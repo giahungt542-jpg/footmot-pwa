@@ -2,7 +2,11 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#070b10">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
 <title>FOOTMOT — Dữ liệu cầu thủ & CLB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
@@ -837,6 +841,29 @@ body[data-view="season"]::before{background:url("data:image/svg+xml,%3Csvg%20xml
 .two-legs [class^="md-"]{font-size:12px}
 @media (max-width:760px){.two-legs{grid-template-columns:1fr}}
 </style>
+<style>
+/* ---------- ĐIỆN THOẠI ---------- */
+@media (max-width:760px){
+  html,body{overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+  body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  header{position:static;backdrop-filter:none}
+  .hwrap{flex-wrap:wrap;gap:8px;padding:10px 12px}
+  .search{order:2;flex:1 1 100%;max-width:none}
+  .hactions{order:3;width:100%;margin:0;display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px}
+  .hactions .btn{flex:none;min-height:40px}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:90;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0b1119;border-top:1px solid var(--line);border-radius:0}
+  .tab{min-height:46px;padding:4px;font-size:12.5px}
+  .wrap{padding:0 12px}
+  input,select,textarea{font-size:16px!important}
+  .grid,.clubgrid,.clubsquad{grid-template-columns:minmax(0,1fr)}
+  .oinner{padding:12px 12px 90px}
+  .dstats{grid-template-columns:repeat(2,1fr)}
+  .modal-wrap{padding:8px}
+  .modal{max-height:92dvh;overflow-y:auto;padding-left:14px;padding-right:14px}
+  .btn{min-height:38px}
+  body::before{display:none}
+}
+</style>
 </head>
 <body>
 
@@ -860,6 +887,8 @@ body[data-view="season"]::before{background:url("data:image/svg+xml,%3Csvg%20xml
       <button class="btn primary" onclick="openPlayerModal()">+ Cầu thủ</button>
       <button class="btn" onclick="openClubModal()">+ Đội bóng</button>
       <button type="button" class="btn" onclick="exportData()">⬇ Xuất dữ liệu</button>
+      <button type="button" class="btn" onclick="document.getElementById('importFile').click()">⬆ Nhập dữ liệu</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden onchange="importData(this)">
       <button class="btn sm danger" onclick="resetDefaultData()" title="Khôi phục 15 CLB & 165 cầu thủ gốc">Khôi phục gốc</button>
     </div>
   </div>
@@ -3960,6 +3989,20 @@ async function exportData() {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+
+async function importData(input) {
+  const file = input.files[0]; input.value = '';
+  if (!file) return;
+  try {
+    const text = await file.text(), d = JSON.parse(text);
+    const cur = JSON.parse(localStorage.getItem(LS_BUNDLE) || '{}');
+    if (!d || typeof d !== 'object' || (Object.keys(cur).length && !Object.keys(cur).some(k => k in d))) throw new Error('sai định dạng');
+    if (!confirm('Thay toàn bộ dữ liệu trên máy này bằng file vừa chọn?')) return;
+    localStorage.setItem(LS_BUNDLE, text);
+    location.reload();
+  } catch (e) { alert('Không nhập được file: ' + e.message); }
+}
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 
 function cupHeaderHtml(key) {
   const br = SEASON.brackets[key];
