@@ -2,11 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<meta name="theme-color" content="#070b10">
-<meta name="mobile-web-app-capable" content="yes">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FOOTMOT — Dữ liệu cầu thủ & CLB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
@@ -841,29 +837,6 @@ body[data-view="season"]::before{background:url("data:image/svg+xml,%3Csvg%20xml
 .two-legs [class^="md-"]{font-size:12px}
 @media (max-width:760px){.two-legs{grid-template-columns:1fr}}
 </style>
-<style>
-/* ---------- ĐIỆN THOẠI ---------- */
-@media (max-width:760px){
-  html,body{overflow-x:hidden;-webkit-tap-highlight-color:transparent}
-  body{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
-  header{position:static;backdrop-filter:none}
-  .hwrap{flex-wrap:wrap;gap:8px;padding:10px 12px}
-  .search{order:2;flex:1 1 100%;max-width:none}
-  .hactions{order:3;width:100%;margin:0;display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px}
-  .hactions .btn{flex:none;min-height:40px}
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:90;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0b1119;border-top:1px solid var(--line);border-radius:0}
-  .tab{min-height:46px;padding:4px;font-size:12.5px}
-  .wrap{padding:0 12px}
-  input,select,textarea{font-size:16px!important}
-  .grid,.clubgrid,.clubsquad{grid-template-columns:minmax(0,1fr)}
-  .oinner{padding:12px 12px 90px}
-  .dstats{grid-template-columns:repeat(2,1fr)}
-  .modal-wrap{padding:8px}
-  .modal{max-height:92dvh;overflow-y:auto;padding-left:14px;padding-right:14px}
-  .btn{min-height:38px}
-  body::before{display:none}
-}
-</style>
 </head>
 <body>
 
@@ -886,9 +859,8 @@ body[data-view="season"]::before{background:url("data:image/svg+xml,%3Csvg%20xml
     <div class="hactions">
       <button class="btn primary" onclick="openPlayerModal()">+ Cầu thủ</button>
       <button class="btn" onclick="openClubModal()">+ Đội bóng</button>
+      <button type="button" class="btn" onclick="uvOpen('awards')">🌌 Vũ trụ</button>
       <button type="button" class="btn" onclick="exportData()">⬇ Xuất dữ liệu</button>
-      <button type="button" class="btn" onclick="document.getElementById('importFile').click()">⬆ Nhập dữ liệu</button>
-      <input type="file" id="importFile" accept=".json,application/json" hidden onchange="importData(this)">
       <button class="btn sm danger" onclick="resetDefaultData()" title="Khôi phục 15 CLB & 165 cầu thủ gốc">Khôi phục gốc</button>
     </div>
   </div>
@@ -1359,54 +1331,6 @@ function getTeamTraitProfile(clubName, opponentClubName = '') {
   };
 }
 
-function getPlayerTraitMultipliers(p, oppHasPress, oppHasTackle) {
-  const press = !!oppHasPress;
-  const tackle = !!oppHasTackle;
-
-  // 1) Trait gốc
-  const t = TRAITS[p.trait];
-  let traitGoalPct = 0, traitAssistPct = 0, traitRatingBoost = 0;
-  if (t && t.bonus) {
-    const b = t.bonus;
-    traitGoalPct = b.goal || 0;
-    traitAssistPct = b.assist || 0;
-
-    if (p.trait === 'Sát thủ vòng cấm') {
-      traitGoalPct = press ? 4.2 : 6.0;
-    }
-    if (p.trait === 'Ảo thuật gia' && tackle) {
-      traitAssistPct = Math.max(0, traitAssistPct - 0.2);
-      traitGoalPct = Math.max(0, traitGoalPct - 0.1);
-    }
-
-    if (p.trait === 'Nhạc trưởng' || p.trait === 'Sát thủ vòng cấm' || p.trait === 'Ảo thuật gia') traitRatingBoost = 0.10;
-    else if (p.trait === 'Sút 1 chạm' || p.trait === 'Bậc thầy chạy chỗ') traitRatingBoost = 0.08;
-    else traitRatingBoost = 0.04;
-  }
-
-  // 2) OVR factor (base 75)
-  const ovr = Number(p.ovr || 75);
-  const ovrDelta = Math.max(0, ovr - 75);
-  const ovrGoalMult   = 1 + ovrDelta * 0.02;
-  const ovrAssistMult = 1 + ovrDelta * 0.018;
-  const ovrRatingBoost = ovrDelta * 0.01;
-
-  // 3) Status factor
-  const status = (p.status || '').trim();
-  let stGoal = 1, stAssist = 1;
-  if (status === 'Siêu sao')     { stGoal = 2.0;  stAssist = 1.8;  }
-  else if (status === 'Trụ cột') { stGoal = 1.3;  stAssist = 1.25; }
-
-  // 4) Trait factor
-  const traitGoalMult   = 1 + traitGoalPct / 100;
-  const traitAssistMult = 1 + traitAssistPct / 100;
-
-  return {
-    goalMult:    ovrGoalMult   * stGoal   * traitGoalMult,
-    assistMult:  ovrAssistMult * stAssist * traitAssistMult,
-    ratingBoost: ovrRatingBoost + traitRatingBoost
-  };
-}
 /* ============================================================
    DỮ LIỆU GỐC v5: 15 CLB (165 CẦU THỦ - 11 NGƯỜI/ĐỘI)
    CÓ LEAGUE + SUMMARY LORE CHO TỪNG CLB
@@ -1754,26 +1678,7 @@ let SEASON = null;
 const state = { view:'home', q:'', club:'all', pos:'all', status:'all', sort:'ovr', clubSort:'value', league:'Premier League', bracket:'Champions League' };
 
 const LS_BUNDLE = 'footmot_v5_bundle';
-const LATEST_DATA_MARKER = 'footmot_latest_dataset_220_28_v1';
-async function fetchLatestData(){
-  const r = await fetch('./footmot-data.json', { cache: 'no-store' });
-  if (!r.ok) throw new Error('Không tải được footmot-data.json');
-  const d = await r.json();
-  if (!d || !Array.isArray(d.players) || !Array.isArray(d.clubs) || d.players.length !== 220 || d.clubs.length !== 28 || !d.season) {
-    throw new Error('Dữ liệu không đúng phiên bản 220 cầu thủ / 28 CLB');
-  }
-  return d;
-}
 async function loadData(){
-  // Nạp bộ dữ liệu mới đúng một lần, kể cả khi máy đang lưu bộ cũ 209/29.
-  if (localStorage.getItem(LATEST_DATA_MARKER) !== '1') {
-    try {
-      const latest = await fetchLatestData();
-      localStorage.setItem(LS_BUNDLE, JSON.stringify(latest));
-      localStorage.setItem(LATEST_DATA_MARKER, '1');
-    } catch (e) { console.error('Không thể nạp bộ dữ liệu mới:', e); }
-  }
-
   try {
     if (window.footmot && typeof window.footmot.loadData === 'function') {
       const d = await window.footmot.loadData();
@@ -1829,25 +1734,22 @@ async function saveData(){
 }
 async function resetDefaultData() {
   if (blockedInSandbox()) return;
-  if (!await askConfirm('Khôi phục bộ dữ liệu FOOTMOT mới nhất gồm 220 cầu thủ và 28 CLB? Mọi thay đổi tự thêm sẽ mất.')) return;
-  if (!await askConfirm('Bạn chắc chắn chứ? Dữ liệu hiện tại trên máy sẽ được thay thế.')) return;
+  if (!await askConfirm('Khôi phục lại toàn bộ 15 CLB (kèm lore) và 165 cầu thủ gốc? Mọi thay đổi tự thêm sẽ mất.')) return;
+  if (!await askConfirm('Bạn chắc chắn chứ? Toàn bộ dữ liệu bạn tự thêm sẽ mất.')) return;
+  overlayStack = [];
+  PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
+  CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
+  SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
+  migrateData();
   try {
-    const d = await fetchLatestData();
-    overlayStack = [];
-    PLAYERS = d.players;
-    CLUBS = d.clubs;
-    SEASON = d.season;
-    localStorage.setItem(LS_BUNDLE, JSON.stringify(d));
-    localStorage.setItem(LATEST_DATA_MARKER, '1');
-    migrateData();
-    try {
-      if (window.footmot && typeof window.footmot.resetData === 'function') {
-        await window.footmot.resetData({ players: PLAYERS, clubs: CLUBS, season: SEASON });
-      }
-    } catch (e) { console.error('resetData IPC:', e); }
-    initFilters(); render(); closeOverlay();
-    alert('Đã khôi phục bộ dữ liệu mới nhất: 220 cầu thủ và 28 CLB.');
-  } catch (e) { alert('Không thể khôi phục dữ liệu: ' + e.message); }
+    if (window.footmot && typeof window.footmot.resetData === 'function') {
+      await window.footmot.resetData({ players: PLAYERS, clubs: CLUBS, season: SEASON });
+    }
+  } catch (e) { console.error('resetData IPC:', e); }
+  initFilters();
+  render();
+  closeOverlay();
+  alert('Đã khôi phục dữ liệu gốc v5 và ghi đè file JSON!');
 }
 
 /* ============================================================
@@ -2126,7 +2028,11 @@ function renderSeason(){
 function renderLeagueTable(){
   const table = $('#league-table');
   if(!table || !SEASON || !SEASON.standings) return;
-  const rows = SEASON.standings[state.league];
+  const viewing = state.viewPhase?.startsWith(state.league + '|') && SEASON.phaseSnap?.[state.viewPhase];
+  const rows = [...(viewing || SEASON.standings[state.league] || [])].sort((a, b) => (a.rank || 99) - (b.rank || 99));
+  let note = document.querySelector('#phase-note');
+  if (!note) { note = document.createElement('div'); note.id = 'phase-note'; table.parentNode.insertBefore(note, table); }
+  note.innerHTML = viewing ? `<div style="display:flex;justify-content:center;align-items:center;gap:10px;padding:8px;color:#f5c542;font-weight:700">Bảng xếp hạng sau GĐ${state.viewPhase.split('|')[1]} <button type="button" class="btn sm" onclick="state.viewPhase='';renderLeagueTable()">Về hiện tại</button></div>` : '';
   if(!rows || !rows.length){
     table.innerHTML = `<tr><td style="padding:30px;text-align:center;color:var(--muted)">Chưa có dữ liệu bảng xếp hạng cho giải này.</td></tr>`;
     return;
@@ -2373,6 +2279,8 @@ function trophyRowsHtml(p) {
 }
 
 // Toàn bộ trận của cầu thủ trong mùa, mới nhất đứng đầu
+// đội phụ chỉ tồn tại trong bộ máy mô phỏng, không hiện tên trên app
+const isFillerClub = name => / · Đội \d+$/.test(name || '');
 function playerMatches(p) {
   const out = [];
   const add = (d, info) => {
@@ -2384,7 +2292,7 @@ function playerMatches(p) {
       assists: ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === p.id : e.assist === p.name)).length,
       mins: d.minutes?.[p.id] ?? (off ? Math.floor(off.minute) : d.aet ? 120 : 90) });
   };
-  const league = (d, own, opp, gf, ga) => add(d, { when: `GĐ${d.phase}`, order: Number(d.phase || 0), comp: d.competition, own, opp, gf, ga });
+  const league = (d, own, opp, gf, ga) => add(d, { when: `GĐ${d.phase}`, order: Number(d.phase || 0), comp: d.competition, own, opp: isFillerClub(opp) ? 'Đội bóng khác' : opp, gf, ga });
   (SEASON.matchHistory || []).forEach(m => {
     const home = m.ratings?.[p.id] !== undefined && (m.events || []).some(e => e.playerId === p.id || e.scorerId === p.id) ? (m.events.find(e => e.playerId === p.id || e.scorerId === p.id).team === m.home) : p.club === m.home;
     league(m, home ? m.home : m.away, home ? m.away : m.home, home ? m.scoreHome : m.scoreAway, home ? m.scoreAway : m.scoreHome);
@@ -2839,7 +2747,7 @@ function updateMarketValues(seasonId, withC1) {
     const ratings = [...(lg.ratings || []), ...(cup?.ratings || [])];
     const played = Math.max(Number(lg.matches || 0) + Number(cup?.matches || 0), ratings.length);
     const old = Number(p.valueNum || 0);
-    if (!old || !played) return;
+    if (!old || (!played && Number(p.age || 26) < 30)) return;
     const avg = ratings.length ? sum(ratings) / ratings.length : 6.8;
     const share = Math.min(1, played / 20);
     const ga = (Number(lg.goals || 0) + Number(cup?.goals || 0) + Number(lg.assists || 0) + Number(cup?.assists || 0)) / played;
@@ -2849,6 +2757,16 @@ function updateMarketValues(seasonId, withC1) {
     if (cup?.ratings?.length && sum(cup.ratings) / cup.ratings.length >= 7.2) change += 0.05;
     if (champion && p.club === champion) change += 0.05;
     change = Math.max(-0.25, Math.min(0.3, change));
+    // Qua tuổi 30 (mùa mới từ 31 tuổi): trừ theo vị trí, phong độ mùa trước bù hoặc trừ thêm
+    if (age + 1 > 30) {
+      const pos = (p.position || '').split('/')[0].trim().toUpperCase();
+      const cut = pos === 'GK' ? 0.05 : /^(RB|LB|RM|LM|RWB|LWB|RW|LW)$/.test(pos) ? 0.35
+        : /^(CB|RCB|LCB)$/.test(pos) ? 0.15 : /^(ST|CF|SS)$/.test(pos) ? 0.30 : 0.25;
+      let form = ((avg - 6.9) * 0.2 + Math.min(ga, 1.2) * 0.1) * share - (1 - share) * 0.05;
+      if (cup?.ratings?.length && sum(cup.ratings) / cup.ratings.length >= 7.2) form += 0.05;
+      if (champion && p.club === champion) form += 0.05;
+      change = -cut + Math.max(-0.15, Math.min(0.2, form));
+    }
     const value = Math.round(Math.min(300, old * (1 + change)) * 10) / 10;
     if (!Array.isArray(p.transfers)) p.transfers = [];
     if (!p.transfers.length && start >= 2025) p.transfers.push({ m: 8, y: start, club: p.club, value: old });
@@ -3553,6 +3471,8 @@ ST|Thierry Henrico|Pháp|🇫🇷|26|89|185|Siêu sao|Sát thủ vòng cấm|300
 }
 
 function migrateData() {
+  if (!CLUBS.some(c => c.name === 'Bournemouth'))
+    Object.values(SEASON?.standings || {}).forEach(rows => rows.forEach(r => { if (r.club === 'Bournemouth') r.club = 'Bournmeth'; }));
   seedMoreCareers();
   seedMansightCareers();
   seedRealCareers();
@@ -3982,21 +3902,10 @@ window.alert = msg => { showDialog(String(msg)); };
 
 // Xem lại BXH và kết quả từng giai đoạn
 function viewPhase(n) {
-  document.querySelector('#phase-view')?.remove();
-  const lg = state.league, rows = SEASON.phaseSnap?.[`${lg}|${n}`];
-  const games = (SEASON.matchHistory || []).filter(m => m.competition === lg && m.phase === n);
-  const table = rows ? `<table style="width:100%;font-size:13px;text-align:center"><tr><th>#</th><th style="text-align:left">Đội</th><th>Trận</th><th>T-H-B</th><th>HS</th><th>Điểm</th></tr>
-    ${rows.map((r, i) => `<tr><td>${i + 1}</td><td style="text-align:left">${escapeAttr(r.club)}</td><td>${r.played}</td><td>${r.win}-${r.draw}-${r.loss}</td><td>${r.gf - r.ga}</td><td><b>${r.win * 3 + r.draw}</b></td></tr>`).join('')}</table>`
-    : '<p style="color:#8fa2b8">Chưa có bảng lưu cho giai đoạn này (chưa đá, hoặc đá trước khi có tính năng này).</p>';
-  const box = document.createElement('div');
-  box.id = 'phase-view';
-  box.style.cssText = 'position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;background:rgba(3,7,12,.72);padding:16px';
-  box.innerHTML = `<div style="width:min(620px,100%);max-height:85vh;overflow:auto;background:#141c28;border:1px solid rgba(200,255,60,.35);border-radius:16px;padding:20px">
-    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">${[1, 2, 3].map(i => `<button type="button" class="btn sm ${i === n ? 'primary' : ''}" onclick="viewPhase(${i})">GĐ${i}</button>`).join('')}
-      <button type="button" class="btn sm" style="margin-left:auto" onclick="document.querySelector('#phase-view').remove()">Đóng</button></div>
-    <b>${escapeAttr(lg)} · sau GĐ${n}</b>${table}
-    ${games.map(m => `<div style="font-size:13px;padding:4px 0">${escapeAttr(m.home)} <b>${m.scoreHome} - ${m.scoreAway}</b> ${escapeAttr(m.away)}</div>`).join('')}</div>`;
-  document.body.appendChild(box);
+  const key = `${state.league}|${n}`;
+  if (state.viewPhase !== key && !SEASON.phaseSnap?.[key]) return alert(`Chưa có bảng lưu cho GĐ${n} (chưa đá, hoặc đá trước khi có tính năng này).`);
+  state.viewPhase = state.viewPhase === key ? '' : key; // bấm lại để về hiện tại
+  renderLeagueTable();
 }
 
 // Tải toàn bộ dữ liệu đang lưu trong app ra 1 file để sao lưu / gộp vào bản mới
@@ -4011,21 +3920,6 @@ async function exportData() {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-
-async function importData(input) {
-  const file = input.files[0]; input.value = '';
-  if (!file) return;
-  try {
-    const text = await file.text(), d = JSON.parse(text);
-    const cur = JSON.parse(localStorage.getItem(LS_BUNDLE) || '{}');
-    if (!d || typeof d !== 'object' || !Array.isArray(d.players) || !Array.isArray(d.clubs) || !d.season) throw new Error('File phải có players, clubs và season hợp lệ');
-    if (!confirm('Thay toàn bộ dữ liệu trên máy này bằng file vừa chọn?')) return;
-    localStorage.setItem(LS_BUNDLE, text);
-    localStorage.setItem(LATEST_DATA_MARKER, '1');
-    location.reload();
-  } catch (e) { alert('Không nhập được file: ' + e.message); }
-}
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 
 function cupHeaderHtml(key) {
   const br = SEASON.brackets[key];
@@ -4270,12 +4164,12 @@ function samplePoisson(lambda) {
 
 
 const TACTICS = {
-  possession: { name: 'Kiểm soát bóng', atk: 1.05, con: 0.90, plus: 'Làm chủ thế trận, ít thủng lưới', shape: '4-3-3', alt: '4-4-2 kim cương, 4-2-3-1', desc: 'Giữ tam giác tuyến giữa dày, dễ luân chuyển bóng và bẻ khoá khối thấp.', minus: 'Dễ bị phản công' },
-  press:      { name: 'Gegenpressing', atk: 1.13, con: 1.01, plus: 'Ghi nhiều bàn, ép sớm', shape: '4-3-3', alt: '4-2-3-1, 4-4-2', desc: 'Cự ly đội hình hẹp, tiền đạo và tiền vệ ép rát ngay khi mất bóng.', minus: 'Đuối sau phút 70' },
-  counter:    { name: 'Phòng ngự phản công', atk: 0.95, con: 0.90, plus: 'Chắc chắn, khắc kiểm soát bóng và tổng lực', shape: '4-4-2', alt: '5-4-1, 4-5-1', desc: 'Hai lớp khối thấp kỷ luật, chừa 1–2 mũi tốc độ để chuyển trạng thái.', minus: 'Bế tắc trước đội cũng lùi sâu' },
-  total:      { name: 'Tấn công tổng lực', atk: 1.18, con: 1.13, plus: 'Ghi nhiều bàn, khó bắt bài', shape: '4-2-4', alt: '3-4-3, 4-3-3', desc: 'Dồn hoả lực lên tuyến trên, chấp nhận hở sườn nếu bị phản công nhanh.', minus: 'Thủng lưới nhiều' },
-  balanced:   { name: 'Cân bằng', atk: 1.03, con: 0.96, shape: '4-2-3-1', alt: '4-3-3, 4-4-2', desc: 'Cặp tiền vệ trụ che chắn tuyến sau, bộ 3 hộ công linh hoạt tạo đột biến.', plus: 'Linh hoạt, khoá trục tốt, dễ xoay chuyển công thủ', minus: 'Hở khoảng trống sau lưng cặp trụ khi bị phản công nhanh' },
-  three:      { name: 'Hệ thống 3 trung vệ', atk: 1.02, con: 0.93, plus: 'Cân bằng công thủ', shape: '3-5-2', alt: '3-4-2-1, 3-4-3', desc: 'Wing-back cày biên để cân bằng trung lộ, giữ 3 chốt chặn phía sau.', minus: 'Yếu trước tấn công tổng lực' }
+  possession: { name: 'Kiểm soát bóng', atk: 1.02, con: 0.9, plus: 'Làm chủ bóng, rất ít thủng lưới; khắc Phòng ngự phản công', minus: 'Ghi ít đột biến; bị Gegenpressing bắt bài', shape: '4-3-3', alt: '4-4-2 kim cương, 4-2-3-1', desc: 'Giữ tam giác tuyến giữa dày, dễ luân chuyển bóng và bẻ khoá khối thấp.', minus: 'Dễ bị phản công' },
+  press:      { name: 'Gegenpressing', atk: 1.18, con: 1.07, plus: 'Ghi nhiều bàn; khắc Kiểm soát bóng', minus: 'Hở sau lưng; bị Phản công và 3 trung vệ khắc', shape: '4-3-3', alt: '4-2-3-1, 4-4-2', desc: 'Cự ly đội hình hẹp, tiền đạo và tiền vệ ép rát ngay khi mất bóng.', minus: 'Đuối sau phút 70' },
+  counter:    { name: 'Phòng ngự phản công', atk: 0.87, con: 0.86, plus: 'Chắc chắn; khắc Gegenpressing và Tổng lực', minus: 'Ghi ít bàn; bị Kiểm soát bóng khắc', shape: '4-4-2', alt: '5-4-1, 4-5-1', desc: 'Hai lớp khối thấp kỷ luật, chừa 1–2 mũi tốc độ để chuyển trạng thái.', minus: 'Bế tắc trước đội cũng lùi sâu' },
+  total:      { name: 'Tấn công tổng lực', atk: 1.28, con: 1.22, plus: 'Ghi rất nhiều bàn; khắc 3 trung vệ', minus: 'Thủng lưới rất nhiều; bị Phản công khắc', shape: '4-2-4', alt: '3-4-3, 4-3-3', desc: 'Dồn hoả lực lên tuyến trên, chấp nhận hở sườn nếu bị phản công nhanh.', minus: 'Thủng lưới nhiều' },
+  balanced:   { name: 'Cân bằng', atk: 1.0, con: 1.0, plus: 'Không có điểm yếu rõ, không bị khắc chế', minus: 'Không khắc chế được ai', shape: '4-2-3-1', alt: '4-3-3, 4-4-2', desc: 'Cặp tiền vệ trụ che chắn tuyến sau, bộ 3 hộ công linh hoạt tạo đột biến.', minus: 'Hở khoảng trống sau lưng cặp trụ khi bị phản công nhanh' },
+  three:      { name: 'Hệ thống 3 trung vệ', atk: 0.98, con: 0.92, plus: 'Công thủ ổn; khắc Gegenpressing', minus: 'Bị Tấn công tổng lực khắc', shape: '3-5-2', alt: '3-4-2-1, 3-4-3', desc: 'Wing-back cày biên để cân bằng trung lộ, giữ 3 chốt chặn phía sau.', minus: 'Yếu trước tấn công tổng lực' }
 };
 const TACTIC_DEFAULTS = { 'Mansight City': 'possession', 'Varcerona FC': 'possession', 'Loverpool': 'press', 'Devilguy FC': 'press', 'Re_Al Madrino': 'counter', 'WSG': 'total' };
 
@@ -4317,17 +4211,12 @@ function tacticDesc(key) {
 }
 
 // Hệ số bàn thắng của đội dùng chiến thuật a khi gặp b
+const TACTIC_COUNTERS = { press: { possession: 1.22 }, possession: { counter: 1.15 }, counter: { press: 1.24, total: 1.2 }, total: { three: 1.14 }, three: { press: 1.12 } };
 function tacticFactor(a, b) {
   if (!a || !b) return 1;
-  let f = TACTICS[a].atk * TACTICS[b].con;
-  if (a === 'counter' && (b === 'possession' || b === 'total')) f *= 1.14;
-  if (a === 'counter' && b === 'counter') f *= 0.88;
-  if (a === 'counter' && b === 'balanced') f *= 1.1;
-  if (a === 'total' && b === 'three') f *= 1.12;
-  return f;
+  return TACTICS[a].atk * TACTICS[b].con * (TACTIC_COUNTERS[a]?.[b] || 1);
 }
 
-// Gegenpressing: ghi bàn sớm nhiều hơn, thủng lưới muộn nhiều hơn
 function tacticMinute(minute, own, opp) {
   if (minute > 90) return minute;
   if (own === 'press' && minute > 70 && Math.random() < 0.35) return 1 + Math.floor(Math.random() * 70);
@@ -4337,12 +4226,14 @@ function tacticMinute(minute, own, opp) {
 
 function simulateScore(tprA, tprB, opts = {}) {
   const { isKnockout = false, homeAdvantage = false } = opts;
-  const adv = homeAdvantage ? 1.5 : 0;
-  const diff = ((tprA || 75) + adv) - (tprB || 75);
-
+  // Kèo trận tính từ tỉ lệ thắng theo TPR của từng đội (cột hiện trên trang CLB)
+  const odds = tpr => { const w = expectedWinRateFromTPR(tpr || 75); return Math.log(w / (1 - w)); };
+  const d = odds(tprA) - odds(tprB) + (homeAdvantage ? 0.2 : 0);
   const baseLambda = isKnockout ? 1.25 : 1.35;
-  const lambdaA = Math.max(0.25, Math.min(3.4, baseLambda + diff * 0.045));
-  const lambdaB = Math.max(0.25, Math.min(3.4, baseLambda - diff * 0.045));
+  const defence = opp => 1 - Math.max(0, Math.min(8, (opp || 75) - 80)) * 0.035; // hàng thủ đội mạnh
+  const clampGoals = v => Math.max(0.25, Math.min(3.4, v));
+  const lambdaA = clampGoals(baseLambda * Math.exp(0.37 * d) * defence(tprB));
+  const lambdaB = clampGoals(baseLambda * Math.exp(-0.37 * d) * defence(tprA));
 
   return {
     goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB) * starFactor(opts.clubA, opts.clubB)),
@@ -4393,7 +4284,9 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
       else if (/LM|RM|CM/.test(pos)) w = 1.4;
       else if (/CB|LB|RB|CDM/.test(pos)) w = 0.6;
       else w = 0.05;
-      if (/Nỗ lực đến cùng|Bậc thầy không chiến|Sát thủ/.test(trait)) w *= 1.35;
+      if (/Nỗ lực đến cùng|Bậc thầy không chiến|Sát thủ|Sút 1 chạm/.test(trait)) w *= 1.55;
+      else if (trait === 'Bậc thầy chạy chỗ') w *= 1.4;
+      w *= p.status === 'Siêu sao' ? 1.15 : p.status === 'Trụ cột' ? 1.07 : 1;
       if (oppHasTackle) w *= 0.9;
     } else if (role === 'assist') {
       if (/CAM|CM|LW|RW|LM|RM/.test(pos)) w = 3.8;
@@ -4401,11 +4294,12 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
       else if (/CDM|CB/.test(pos)) w = 0.8;
       else w = 0.1;
       if (/Nhạc trưởng|Ảo thuật gia/.test(trait)) w = Math.max(w, 3.0) * 1.4;
+      else if (trait === 'Nỗ lực đến cùng') w *= 1.2;
       if (oppHasPress) w *= 0.9;
     }
-    if (w >= 1 && Number(p.ovr) >= 90) w *= 1.3;
-    if (role === 'goal' && seasonGoals(p) > 22) w *= Math.max(0.15, 1 - (seasonGoals(p) - 22) * 0.07);
-    return Math.max(0.05, w * Math.pow(1.11, Number(p.ovr || 80) - 82));
+    
+    if (role === 'goal' && seasonGoals(p) > 18) w *= Math.max(0.15, 1 - (seasonGoals(p) - 18) * 0.075);
+    return Math.max(0.05, w * Math.pow(1.12, Number(p.ovr || 80) - 82));
   });
 
   const total = weights.reduce((a, b) => a + b, 0);
@@ -4527,21 +4421,31 @@ function generateDefensiveActions(p, ga) {
 // Chấm điểm cả đội: nền theo cách biệt tỉ số, cộng đóng góp; chỉ ngôi sao đội thắng đậm mới được 9+
 function rateSquad(players, gf, ga, events) {
   const m = gf - ga, ev = events || [];
-  const base = m <= -3 ? 5.9 : m < 0 ? 6.3 : m === 0 ? 6.6 : [6.8, 7.0, 7.3, 7.5][Math.min(m, 4) - 1];
-  const cap = m < 0 ? 7.6 : m === 0 ? 7.9 : m === 1 ? 7.9 : m === 2 ? 8.3 : 8.9;
-  const floor = m > 0 ? 6.3 : m === 0 ? 5.9 : m > -3 ? 5.6 : 5.2;
+  const posOf = p => (p.position || '').split('/')[0].trim().toUpperCase();
+  const groupOf = p => posOf(p) === 'GK' ? 'gk' : /^(CB|LB|RB|LWB|RWB)$/.test(posOf(p)) ? 'def' : /^(ST|CF|SS|LW|RW)$/.test(posOf(p)) ? 'fwd' : 'mid';
+  const rnd = () => Math.random() + Math.random() - 1; // -1..1, hay gần 0
+  const ids = new Set(players.map(p => p.id));
+  // mỗi bàn thua có thể do lỗi trực tiếp của một người (thủ môn, hậu vệ, tiền vệ)
+  const fault = {};
+  for (let n = 0; n < ga; n++) {
+    if (Math.random() > 0.4) continue;
+    const pool = players.filter(p => groupOf(p) !== 'fwd');
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    if (p) fault[p.id] = (fault[p.id] || 0) + 1;
+  }
+  const oppPenMiss = ev.filter(e => e.type === 'penmiss' && !ids.has(e.playerId)).length;
   const list = players.map(p => {
-    const pos = (p.position || '').split('/')[0].trim().toUpperCase();
-    const atk = /^(ST|CF|LW|RW|CAM)$/.test(pos), def = /^(GK|CB|LB|RB|CDM)$/.test(pos);
+    const group = groupOf(p), atk = group === 'fwd' || posOf(p) === 'CAM', def = group === 'def' || group === 'gk' || posOf(p) === 'CDM';
     const n = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === p.id).length;
     const g = n('goal'), a = ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === p.id : e.assist === p.name)).length;
     const chances = n('chance') + n('trait'), red = n('red');
-    let r = base + (Math.random() - 0.5) * 0.6 + (Number(p.ovr || 75) - 80) * 0.015
-      + g * 0.7 + a * 0.45 + chances * 0.1 - n('penmiss') * 0.6 + (atk ? 0.2 : 0) - n('yellow') * 0.1;
-    if (def && ga === 0) r += 0.25;
-    if (def && ga >= 3) r -= 0.25;
-    r = Math.max(floor, Math.min(cap, r));
-    if (red) r = Math.max(4.5, r - 1.3);
+    let r = 6.5 + m * 0.08 + (Number(p.ovr || 75) - 80) * 0.02 + rnd() * 0.8 - n('yellow') * 0.2 - n('penmiss') * 1.0 - (fault[p.id] || 0) * 0.7;
+    if (group === 'fwd') r += g * 1.0 + a * 0.7 + chances * 0.2 + rnd() * 0.4 - (!g && Math.random() < 0.2 ? 0.4 : 0); // bỏ lỡ cơ hội lớn
+    else if (group === 'mid') r += g * 1.0 + a * 0.75 + chances * 0.25 + rnd() * 0.5; // key pass, tranh chấp
+    else if (group === 'def') r += g * 1.1 + a * 0.6 + chances * 0.25 + rnd() * 0.4 + (ga === 0 ? 0.7 : -0.15 * ga);
+    else r += (ga === 0 ? 0.8 : -0.22 * ga) + Math.random() * 0.8 + oppPenMiss * 1.2; // cứu thua
+    r = Math.max(4, Math.min(10, r));
+    if (red) r = Math.max(3.5, r - 1.5);
     return { p, r, g, a, red, leaky: def && ga >= 2, score: g + a * 0.7 + chances * 0.15 + (atk ? 0.05 : 0) };
   });
   const star = list.filter(x => !x.red && !x.leaky).sort((x, y) => y.score - x.score || y.r - x.r)[0];
@@ -4550,7 +4454,7 @@ function rateSquad(players, gf, ga, events) {
     if (m >= 3 && (ga2 >= 2 || (m >= 4 && ga2 >= 1))) {
       star.r = Math.min(9.8, 9.0 + Math.max(0, ga2 - 2) * 0.25 + (m - 3) * 0.1 + Math.random() * 0.2);
     } else {
-      star.r = Math.min(m === 1 ? 8.4 : 8.9, Math.max(star.r, best + 0.2));
+      star.r = Math.max(star.r, Math.min(m === 1 ? 8.4 : 8.9, best + 0.2));
     }
   }
   // Thắng quá đậm (4+ bàn): thêm tối đa 2 người được 9+ nếu đóng góp rất nhiều
@@ -4887,41 +4791,52 @@ function autoRankCurrentLeague(){
   const rows = SEASON.standings[league];
   if(!rows || !rows.length) return;
 
-  const leagueSizes = {
-    'Premier League':20, 'Bundesliga':18, 'Serie A':20, 'Ligue 1':18, 'La Liga':20
-  };
-  const totalSize = leagueSizes[league] || 20;
-
-  const realSorted = [...rows].map(r => {
-    const w = Number(r.win||0), d = Number(r.draw||0), l = Number(r.loss||0);
-    const gf = Number(r.gf||0), ga = Number(r.ga||0);
-    return { ...r, _pts: w*3+d, _gd: gf-ga, _gf: gf };
-  }).sort((a,b) => b._pts - a._pts || b._gd - a._gd || b._gf - a._gf);
-
-  const maxPts = Math.max(...realSorted.map(r => r._pts), 1);
-  const minPts = Math.min(...realSorted.map(r => r._pts), 0);
-  const ghostCount = Math.max(0, totalSize - realSorted.length);
-  const ghosts = [];
-  for(let i=0; i<ghostCount; i++){
-    const p = Math.floor(minPts*0.4 + Math.random() * Math.max(1, (maxPts*0.88 - minPts*0.4)));
-    ghosts.push({ _ghost:true, _pts:p, _gd: Math.floor(Math.random()*24)-12, _gf: Math.floor(Math.random()*45) });
-  }
-
-  const combined = [
-    ...realSorted.map(r => ({ ...r, _isReal:true })),
-    ...ghosts
-  ].sort((a,b) => (b._pts - a._pts) || ((b._gd||0) - (a._gd||0)) || ((b._gf||0) - (a._gf||0)));
-
-  const newReal = [];
-  combined.forEach((item, idx) => {
-    if(item._isReal){
-      const { _pts, _gd, _gf, _isReal, ...rest } = item;
-      newReal.push({ ...rest, rank: idx + 1 });
-    }
-  });
-
+  const real = new Set(rows.map(r => r.club));
+  const fill = SEASON.sched?.[league]?.fill || [];
+  const pts = r => Number(r.win || 0) * 3 + Number(r.draw || 0);
+  const gd = r => Number(r.gf || 0) - Number(r.ga || 0);
+  const table = [...rows, ...fill].sort((a, b) => pts(b) - pts(a) || gd(b) - gd(a) || Number(b.gf || 0) - Number(a.gf || 0));
+  table.forEach((r, i) => r.rank = i + 1);
+  const newReal = table.filter(r => real.has(r.club));
   SEASON.standings[league] = newReal;
 }
+const LEAGUE_SIZE = 20;
+const blankRow = club => ({ club, played: 0, win: 0, draw: 0, loss: 0, gf: 0, ga: 0, form: [] });
+function leagueSchedule(league, rows) {
+  const all = SEASON.sched || (SEASON.sched = {});
+  const names = rows.map(r => r.club);
+  let sc = all[league];
+  const fresh = rows.every(r => !Number(r.played || 0));
+  if (!sc || sc.season !== SEASON.seasonId || names.some(n => !sc.teams.includes(n)) || (fresh && sc.fill.some(f => f.played))) {
+    const fill = [];
+    for (let i = 1; names.length + fill.length < LEAGUE_SIZE; i++) {
+      const r = blankRow(`${league} · Đội ${i}`), done = Math.min(38, ...rows.map(x => Number(x.played || 0)));
+      r.str = Math.round((66 + Math.random() * 11) * 10) / 10;
+      for (let k = 0; k < done; k++) addResult(r, ...Object.values(simulateScore(r.str, 72)));
+      fill.push(r);
+    }
+    const teams = [...names, ...fill.map(f => f.club)].sort(() => Math.random() - 0.5);
+    sc = all[league] = { season: SEASON.seasonId, teams, fill };
+  }
+  return sc;
+}
+function addResult(r, gf, ga) {
+  r.played = Number(r.played || 0) + 1; r.gf = Number(r.gf || 0) + gf; r.ga = Number(r.ga || 0) + ga;
+  const k = gf > ga ? 'win' : gf < ga ? 'loss' : 'draw';
+  r[k] = Number(r[k] || 0) + 1;
+  r.form = [...(r.form || []), k === 'win' ? 'W' : k === 'loss' ? 'L' : 'D'].slice(-5);
+}
+// Vòng n (0..37): xếp lịch xoay vòng, lượt về đảo sân
+function roundPairs(teams, n) {
+  const size = teams.length, m = size - 1, r = n % m, rest = teams.slice(1);
+  const order = [teams[0], ...rest.slice(r), ...rest.slice(0, r)];
+  return Array.from({ length: size / 2 }, (_, i) => {
+    let p = [order[i], order[size - 1 - i]];
+    if (i === 0 && r % 2) p.reverse();
+    return n >= m ? p.reverse() : p;
+  });
+}
+
 async function advancePhase() {
   if (blockedInSandbox()) return;
   if (!SEASON) return;
@@ -4943,24 +4858,10 @@ async function advancePhase() {
 
   if (!await askConfirm(`Mô phỏng Giai đoạn ${curPhase} (tới ${target} trận/đội) cho ${league}?`)) return;
 
-  const realTeams = rows.map(r => r.club);
-
-  let allPairs = [];
-  for (let i = 0; i < realTeams.length; i++) {
-    for (let j = 0; j < realTeams.length; j++) {
-      if (i !== j) allPairs.push({ home: realTeams[i], away: realTeams[j] });
-    }
-  }
-  for (let i = allPairs.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [allPairs[i], allPairs[j]] = [allPairs[j], allPairs[i]];
-  }
-
-  const capPerTeam = curPhase === 1 ? 2 : 4;
-  const realMatchCount = {};
+  const sched = leagueSchedule(league, rows);
   const newHistory = [];
 
-  // Bám OVR gốc + trần động theo từng đội
+  // Phong độ từng giai đoạn
   const phaseForm = {};
   const crisisLog = [];
   rows.forEach(r => {
@@ -4986,50 +4887,43 @@ async function advancePhase() {
     phaseForm[r.club] = clampedTarget - baseOvr;
   });
 
-  for (const p of allPairs) {
-    const rowH = rows.find(r => r.club === p.home);
-    const rowA = rows.find(r => r.club === p.away);
-    if (!rowH || !rowA) continue;
-    if (Number(rowH.played||0) >= target || Number(rowA.played||0) >= target) continue;
-
-    const cntH = realMatchCount[p.home] || 0;
-    const cntA = realMatchCount[p.away] || 0;
-    if (cntH >= capPerTeam || cntA >= capPerTeam) continue;
-
-    const effH = teamStrength(p.home) + (phaseForm[p.home] || 0);
-    const effA = teamStrength(p.away) + (phaseForm[p.away] || 0);
-    const detail = simulateMatchDetail(p.home, p.away, league, curPhase, `GĐ${curPhase} · Lượt đấu`, effH, effA);
-    newHistory.push(detail);
+  const named = n => rows.find(r => r.club === n);
+  const filler = n => sched.fill.find(f => f.club === n);
+  // mỗi đội có phong độ riêng cả mùa và thay đổi sau mỗi 8 vòng
+  const gauss = () => Math.random() + Math.random() + Math.random() - 1.5;
+  const swing = (club, round) => {
+    const all = sched.swing || (sched.swing = {});
+    const f = all[club] || (all[club] = [gauss() * 4, ...Array.from({ length: 5 }, () => gauss() * 4)]);
+    return f[0] + f[1 + Math.min(4, Math.floor((round - 1) / 8))];
+  };
+  const play = (home, away, round) => {
+    const h = named(home), a = named(away), rowH = h || filler(home), rowA = a || filler(away);
+    const strH = (h ? teamStrength(home) + (phaseForm[home] || 0) : rowH.str) + swing(home, round);
+    const strA = (a ? teamStrength(away) + (phaseForm[away] || 0) : rowA.str) + swing(away, round);
+    if (!h && !a) {
+      const { goalsA, goalsB } = simulateScore(strH, strA, { homeAdvantage: true });
+      addResult(rowH, goalsA, goalsB); addResult(rowA, goalsB, goalsA);
+      return;
+    }
+    const detail = simulateMatchDetail(home, away, league, curPhase, `Vòng ${round}`, strH, strA);
     applyDetailToStandings(rowH, rowA, detail);
     applyDetailToPlayerStats(detail);
-    recordH2H(detail);
-
-    realMatchCount[p.home] = cntH + 1;
-    realMatchCount[p.away] = cntA + 1;
-  }
-
-  // Bù trận với đội ảo cho đủ mốc target (có cộng stats cầu thủ + chấn thương/treo giò)
-  rows.forEach(r => {
-    const cur = Number(r.played||0);
-    const need = target - cur;
-    if (need <= 0) return;
-    const str = teamStrength(r.club) + (phaseForm[r.club] || 0);
-    for (let i = 0; i < need; i++) {
-      const ghostStr = 66 + Math.random() * 11;
-      const { goalsA, goalsB } = simulateScore(str, ghostStr, { homeAdvantage: true, tacticA: getTactic(r.club), tacticB: 'three' });
-      r.played = Number(r.played||0) + 1;
-      r.gf = Number(r.gf||0) + goalsA;
-      r.ga = Number(r.ga||0) + goalsB;
-      if (goalsA > goalsB) { r.win = Number(r.win||0) + 1; r.form = [...(r.form||[]), 'W'].slice(-5); }
-      else if (goalsA < goalsB) { r.loss = Number(r.loss||0) + 1; r.form = [...(r.form||[]), 'L'].slice(-5); }
-      else { r.draw = Number(r.draw||0) + 1; r.form = [...(r.form||[]), 'D'].slice(-5); }
-
-      const ghostDetail = simulateGhostMatchForClub(r.club, goalsA, goalsB, league, curPhase);
-      applyDetailToPlayerStats(ghostDetail);
-      (SEASON.ghostHistory || (SEASON.ghostHistory = [])).push({ club: r.club, competition: league, phase: curPhase, gf: goalsA, ga: goalsB,
-        events: ghostDetail.events, ratings: ghostDetail.ratings, positions: rollPositions(Object.keys(ghostDetail.ratings || {})), minutes: ghostDetail.minutes });
+    if (h && a) recordH2H(detail);
+    // không lưu cầu thủ tạm của đội phụ để đỡ tốn bộ nhớ
+    for (const key of ['ratings', 'positions']) for (const id in detail[key]) if (id.startsWith('gen-')) delete detail[key][id];
+    newHistory.push(detail);
+  };
+  const first = Math.min(...rows.map(r => Number(r.played || 0)));
+  for (let n = first; n < target; n++) {
+    for (const [home, away] of roundPairs(sched.teams, n)) {
+      const sides = [home, away].map(named).filter(Boolean);
+      if (sides.some(r => Number(r.played || 0) > n) || sched.fill.length + rows.length < 2) continue;
+      if (!named(home) && !filler(home) || !named(away) && !filler(away)) continue;
+      play(home, away, n + 1);
     }
-  });
+  }
+  // bù trận nếu bảng được sửa tay làm lệch số trận
+  rows.forEach(r => { while (Number(r.played || 0) < target && sched.fill.length) play(r.club, sched.fill[Math.floor(Math.random() * sched.fill.length)].club, Number(r.played) + 1); });
 
   autoRankCurrentLeague();
 
@@ -5070,7 +4964,7 @@ function renderPhaseBar() {
 function renderMatchHistory() {
   const wrap = $('#match-history-list');
   if (!wrap || !SEASON || !Array.isArray(SEASON.matchHistory)) return;
-  const list = SEASON.matchHistory.filter(m => m.competition === state.league);
+  const list = SEASON.matchHistory.filter(m => m.competition === state.league && !isFillerClub(m.home) && !isFillerClub(m.away));
   if (!list.length) {
     wrap.innerHTML = `<p style="color:var(--muted);padding:20px;text-align:center">Chưa có trận nào giữa các đội thật trong giải này. Bấm "Mô phỏng GĐ" để tạo.</p>`;
     return;
@@ -6832,44 +6726,33 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     }
   });
 
-  // Thẻ vàng
-  ['home', 'away'].forEach(side => {
-    const pool = side === 'home' ? homePlayers : awayPlayers;
-    if (!pool.length) return;
-    const baseYellows = competition === 'Champions League' ? 2 : 3;
-    const count = Math.floor(Math.random() * (baseYellows + 1));
-    for (let i = 0; i < count; i++) {
-      if (Math.random() < 0.25) continue;
-      const fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
-      const p = pickCardPlayer(fresh.length && Math.random() > 0.005 ? fresh : pool, false);
-      events.push({
-        minute: 1 + Math.floor(Math.random() * 90),
-        team: side,
-        type: 'yellow',
-        player: p.name,
-        playerId: p.id
-      });
-    }
-  });
-
-  // Thẻ đỏ
-  const redChance = 0.025; // thẻ đỏ trực tiếp ở knock-out: khoảng 40 trận mới có 1
-  if (Math.random() < redChance) {
-    const side = Math.random() < 0.5 ? 'home' : 'away';
-    const pool = side === 'home' ? homePlayers : awayPlayers;
-    if (pool.length) {
-      const p = pickCardPlayer(pool, true);
-      events.push({
-        minute: 1 + Math.floor(Math.random() * 90),
-        team: side,
-        type: 'red',
-        player: p.name,
-        playerId: p.id
-      });
+  // Thẻ theo số liệu C1: Tứ kết/Bán kết ~4,75 vàng, Chung kết ~3,75; đỏ 0,12-0,18/trận
+  const isFinal = /Chung kết/.test(roundLabel);
+  const meanY = (isFinal ? 3.75 : /Tứ kết|Bán kết/.test(roundLabel) ? 4.75 : 4.3) - (competition === 'Champions League' ? 0 : 0.3);
+  let yellows = 0;
+  for (let p = Math.random(), L = Math.exp(-meanY); p > L && yellows < 9; p *= Math.random()) yellows++;
+  const addCard = (side, p, type, minute, of) => events.push({ minute, team: side, type, player: p.name, playerId: p.id, ...(of ? { of: true } : {}) });
+  const pickSide = () => { const side = Math.random() < 0.5 ? 'home' : 'away'; return [side, side === 'home' ? homePlayers : awayPlayers]; };
+  for (let n = 0; n < yellows; n++) {
+    const [side, pool] = pickSide();
+    const fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
+    if (fresh.length) addCard(side, pickCardPlayer(fresh, false), 'yellow', 1 + Math.floor(Math.random() * 90));
+  }
+  // thẻ vàng thứ hai
+  if (Math.random() < (isFinal ? 0.03 : 0.07)) {
+    const booked = events.filter(e => e.type === 'yellow' && e.minute < 88);
+    const first = booked[Math.floor(Math.random() * booked.length)];
+    if (first) {
+      const p = { id: first.playerId, name: first.player }, minute = first.minute + 1 + Math.floor(Math.random() * (90 - first.minute));
+      addCard(first.team, p, 'yellow', minute); addCard(first.team, p, 'red', minute, true);
     }
   }
+  // thẻ đỏ trực tiếp
+  if (Math.random() < (isFinal ? 0.035 : 0.08)) {
+    const [side, pool] = pickSide();
+    if (pool.length) addCard(side, pickCardPlayer(pool, true), 'red', 1 + Math.floor(Math.random() * 90));
+  }
 
-  // Chấn thương
   ['home', 'away'].forEach(side => {
     if (Math.random() >= 0.18) return;
     const pool = side === 'home' ? homePlayers : awayPlayers;
@@ -7547,6 +7430,143 @@ function updateClubPowerPreview(){
   if (el) el.innerHTML = `TPR dự kiến: <b class="${ti.cls}" style="color:var(--accent)">${tpr.toFixed(1)}</b> (${ti.label}) · Tỉ lệ thắng TB: <b style="color:var(--accent)">${wr.toFixed(1)}%</b>`;
 }
 init();
+
+/* ===== VŨ TRỤ: trao giải, phát triển OVR, chuyển nhượng giữa mùa, kỷ lục ===== */
+const uvAvg = s => { const a = (s?.ratings || []).map(x => Number(x?.r ?? x)).filter(x => x > 0); return { n: a.length, avg: a.length ? a.reduce((t, x) => t + x, 0) / a.length : 0 }; };
+const uvPos = p => (p.position || '').split('/')[0].trim().toUpperCase();
+const uvLine = p => uvPos(p) === 'GK' ? 'GK' : /^(CB|LB|RB|LWB|RWB)$/.test(uvPos(p)) ? 'DEF' : /^(ST|CF|SS|LW|RW)$/.test(uvPos(p)) ? 'FWD' : 'MID';
+const uvHall = () => SEASON.hall || (SEASON.hall = { seasons: [], records: {} });
+function uvRecord(key, value, who, season) {
+  const r = uvHall().records;
+  if (value > 0 && (!r[key] || value > r[key].value)) r[key] = { value, who, season };
+}
+function uvSnapshot() {
+  const champs = Object.entries(SEASON.standings || {}).map(([lg, rows]) => {
+    const t = [...rows].sort((a, b) => (a.rank || 99) - (b.rank || 99))[0];
+    return t && t.played >= 38 ? { lg, club: t.club, pts: t.win * 3 + t.draw } : null;
+  }).filter(Boolean);
+  const players = PLAYERS.map(p => { const s = SEASON.playerSeasonStats?.[p.id] || {}; return { p, id: p.id, name: p.name, club: p.club, age: Number(p.age), goals: s.goals || 0, assists: s.assists || 0, ...uvAvg(s) }; });
+  let unbeaten = { n: 0 };
+  const run = {};
+  (SEASON.matchHistory || []).forEach(m => [[m.home, m.scoreHome - m.scoreAway], [m.away, m.scoreAway - m.scoreHome]].forEach(([c, d]) => {
+    if (!CLUBS.some(x => x.name === c)) return;
+    run[c] = d >= 0 ? (run[c] || 0) + 1 : 0;
+    if (run[c] > unbeaten.n) unbeaten = { n: run[c], club: c };
+  }));
+  const rows = Object.values(SEASON.standings || {}).flat().map(r => ({ club: r.club, pts: r.win * 3 + r.draw, gf: r.gf }));
+  return { id: SEASON.seasonId, champs, players, unbeaten, rows };
+}
+function uvAwards(snap) {
+  const top = (list, f) => [...list].sort((a, b) => f(b) - f(a))[0];
+  const champ = new Set(snap.champs.map(c => c.club));
+  const reg = snap.players.filter(x => x.n >= 20);
+  if (!reg.length) return;
+  const gold = x => x.avg * 10 + x.goals * 0.6 + x.assists * 0.4 + (champ.has(x.club) ? 4 : 0);
+  const tag = (x, v) => x ? `${x.name} (${x.club}) · ${v}` : '—';
+  const boot = top(snap.players, x => x.goals), ast = top(snap.players, x => x.assists), ball = top(reg, gold), young = top(reg.filter(x => x.age <= 21), gold);
+  const best = [['GK', 1], ['DEF', 4], ['MID', 3], ['FWD', 3]].flatMap(([line, n]) => reg.filter(x => uvLine(x.p) === line).sort((a, b) => b.avg - a.avg).slice(0, n).map(x => `${x.name} ${x.avg.toFixed(2)}`));
+  uvHall().seasons.unshift({ id: snap.id, champs: snap.champs, ball: tag(ball, ball.avg.toFixed(2)), boot: tag(boot, boot.goals + ' bàn'), ast: tag(ast, ast.assists + ' kiến tạo'), young: tag(young, young?.avg.toFixed(2)), best });
+  uvRecord('Nhiều bàn nhất một mùa', boot.goals, `${boot.name} (${boot.club})`, snap.id);
+  uvRecord('Nhiều kiến tạo nhất một mùa', ast.assists, `${ast.name} (${ast.club})`, snap.id);
+  snap.rows.forEach(r => { uvRecord('CLB nhiều điểm nhất một mùa', r.pts, r.club, snap.id); uvRecord('CLB ghi nhiều bàn nhất', r.gf, r.club, snap.id); });
+  uvRecord('Chuỗi bất bại dài nhất', snap.unbeaten.n, snap.unbeaten.club, snap.id);
+}
+// Trẻ đá hay thì tăng, lớn tuổi thì giảm
+function uvDevelop(snap) {
+  const log = [];
+  snap.players.forEach(x => {
+    const p = x.p, age = x.age, played = x.n >= 10, a = x.avg;
+    let d = 0;
+    if (age <= 21) d = played && a >= 7 ? 2 : played && a >= 6.6 ? 1 : 0;
+    else if (age <= 24) d = played && a >= 7.2 ? 1 : 0;
+    else if (age <= 29) d = played && a >= 7.6 ? 1 : played && a < 6.2 ? -1 : 0;
+    else if (age <= 32) d = played && a < 6.6 ? -1 : 0;
+    else d = age >= 35 && !(a >= 7.2) ? -2 : -1;
+    const old = Number(p.ovr), next = Math.max(55, Math.min(Math.max(92, old), old + d));
+    if (next === old) return;
+    p.ovr = next;
+    log.push(`${p.name} ${old} → ${next}`);
+  });
+  uvHall().develop = log;
+}
+const uvCloseOriginal = confirmCloseSeason;
+confirmCloseSeason = async function () {
+  if (!SEASON) return;
+  const snap = uvSnapshot();
+  await uvCloseOriginal();
+  if (SEASON.seasonId === snap.id) return; // đã bấm huỷ
+  uvAwards(snap); uvDevelop(snap);
+  await saveData();
+  uvOpen('awards');
+};
+/* Chuyển nhượng giữa mùa: đổi người cùng tuyến để đội nào cũng đủ quân */
+const uvValue = p => Number(p.valueNum || 1);
+function uvBudget(club) {
+  const b = SEASON.budgets || (SEASON.budgets = {});
+  if (b[club] === undefined) b[club] = Math.round(PLAYERS.filter(p => p.club === club).reduce((t, p) => t + uvValue(p), 0) * 0.12);
+  return b[club];
+}
+function uvRumours() {
+  const real = CLUBS.map(c => c.name).filter(n => PLAYERS.filter(p => p.club === n).length >= 7);
+  const used = new Set(), out = [];
+  for (let i = 0; i < 600 && out.length < 6; i++) {
+    const to = real[Math.floor(Math.random() * real.length)];
+    const star = PLAYERS[Math.floor(Math.random() * PLAYERS.length)];
+    if (!star || star.club === to || !real.includes(star.club) || used.has(star.id) || Number(star.age) > 32) continue;
+    const back = PLAYERS.filter(p => p.club === to && uvLine(p) === uvLine(star) && !used.has(p.id) && Number(p.ovr) < Number(star.ovr)).sort((a, b) => a.ovr - b.ovr)[0];
+    if (!back) continue;
+    const fee = Math.round(Math.max(5, uvValue(star) * (1.05 + Math.random() * 0.3) - uvValue(back)));
+    if (fee > uvBudget(to)) continue;
+    used.add(star.id); used.add(back.id);
+    out.push({ star: star.id, back: back.id, from: star.club, to, fee, big: uvValue(star) >= 90 });
+  }
+  return out;
+}
+async function uvDeal(i) {
+  const d = SEASON.window.list[i], star = PLAYERS.find(p => p.id === d.star), back = PLAYERS.find(p => p.id === d.back);
+  if (!d || d.done || !star || !back || star.club !== d.from || back.club !== d.to || uvBudget(d.to) < d.fee) return;
+  const y = Number(String(SEASON.seasonId).slice(0, 4)) + 1;
+  [[star, d.to], [back, d.from]].forEach(([p, club]) => {
+    const list = Array.isArray(p.transfers) ? p.transfers : [];
+    if (!list.length) list.push({ m: 7, y: y - 1, club: p.club, value: uvValue(p) });
+    list.push({ m: 1, y, club, value: uvValue(p) });
+    p.transfers = list; p.club = club;
+  });
+  SEASON.budgets[d.to] -= d.fee; SEASON.budgets[d.from] = uvBudget(d.from) + d.fee;
+  d.done = true;
+  await saveData(); uvOpen('window');
+}
+function uvOpenWindow() {
+  if (Object.values(SEASON.phaseByLeague || {}).every(v => v < 2)) return;
+  SEASON.window = { season: SEASON.seasonId, list: uvRumours() };
+  saveData(); uvOpen('window');
+}
+function uvOpen(tab) {
+  let box = document.getElementById('uvBox');
+  if (!box) { box = document.createElement('div'); box.id = 'uvBox'; document.body.appendChild(box); }
+  box.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(3,6,10,.85);overflow:auto;padding:24px 12px';
+  const h = uvHall(), e = v => escapeAttr(String(v));
+  const card = body => `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px">${body}</div>`;
+  let body = '';
+  if (tab === 'awards') body = h.seasons.map(s => card(`<b>Mùa ${e(s.id)}</b><br>🏆 ${s.champs.map(c => `${e(c.lg)}: ${e(c.club)} (${c.pts})`).join(' · ')}<br>🥇 Quả bóng vàng: ${e(s.ball)}<br>👟 Vua phá lưới: ${e(s.boot)}<br>🎯 Vua kiến tạo: ${e(s.ast)}<br>🌱 Trẻ hay nhất: ${e(s.young)}<br>⭐ Đội hình tiêu biểu: ${s.best.map(e).join(', ')}`)).join('') || card('Chốt một mùa để có lễ trao giải.');
+  if (tab === 'awards' && h.develop?.length) body += card(`<b>Lên xuống OVR sau mùa</b><br>${h.develop.map(e).join(' · ')}`);
+  if (tab === 'records') {
+    const titles = {};
+    h.seasons.forEach(s => s.champs.forEach(c => titles[c.club] = (titles[c.club] || 0) + 1));
+    body = Object.entries(h.records).map(([k, r]) => card(`${e(k)}: <b>${r.value}</b> — ${e(r.who)} (${e(r.season)})`)).join('') + card(`<b>CLB nhiều chức vô địch quốc nội</b><br>${Object.entries(titles).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${e(c)}: ${n}`).join('<br>') || 'Chưa có.'}`);
+  }
+  if (tab === 'window') {
+    const w = SEASON.window?.season === SEASON.seasonId ? SEASON.window : null;
+    if (!w) body = card('Kỳ chuyển nhượng mở sau khi đá xong GĐ1. Mỗi mùa một lần.<br><button class="btn" onclick="uvOpenWindow()">Mở kỳ chuyển nhượng</button>');
+    else body = w.list.map((d, i) => {
+      const a = PLAYERS.find(p => p.id === d.star), b = PLAYERS.find(p => p.id === d.back);
+      return a && b ? card(`${d.big ? '💣 <b>BOM TẤN</b>' : '🗞️ Tin đồn'}: <b>${e(a.name)}</b> (${a.ovr}) ${e(d.from)} → ${e(d.to)}<br>Giá €${d.fee}M + ${e(b.name)} (${b.ovr}) đi chiều ngược lại · Ngân sách ${e(d.to)}: €${uvBudget(d.to)}M<br>${d.done ? '✅ Đã hoàn tất' : `<button class="btn" onclick="uvDeal(${i})">Chốt thương vụ</button>`}`) : '';
+    }).join('') || card('Kỳ này không có tin nào đáng chú ý.');
+  }
+  box.innerHTML = `<div style="max-width:720px;margin:auto;background:#0b1119;border:1px solid var(--line);border-radius:16px;padding:16px">
+    ${[['awards', '🏅 Trao giải'], ['window', '💰 Chuyển nhượng'], ['records', '📜 Kỷ lục']].map(([k, t]) => `<button class="btn" style="${k === tab ? 'border-color:#c6f432' : ''}" onclick="uvOpen('${k}')">${t}</button>`).join(' ')}
+    <button class="btn" onclick="document.getElementById('uvBox').remove()">Đóng</button>${body}</div>`;
+}
 </script>
 </body>
 </html>
