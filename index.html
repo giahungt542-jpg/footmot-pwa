@@ -7474,7 +7474,7 @@ function uvSnapshot() {
     if (run[c] > unbeaten.n) unbeaten = { n: run[c], club: c };
   }));
   const rows = Object.values(SEASON.standings || {}).flat().map(r => ({ club: r.club, pts: r.win * 3 + r.draw, gf: r.gf }));
-  return { id: SEASON.seasonId, champs, players, unbeaten, rows, c1: JSON.parse(JSON.stringify(SEASON.cupStats?.[C1] || {})) };
+  return { id: SEASON.seasonId, ranks: Object.values(SEASON.standings || {}).flat().map(r => ({ club: r.club, rank: r.rank })), champs, players, unbeaten, rows, c1: JSON.parse(JSON.stringify(SEASON.cupStats?.[C1] || {})) };
 }
 function uvAwards(snap) {
   const top = (list, f) => [...list].sort((a, b) => f(b) - f(a))[0];
@@ -7508,11 +7508,16 @@ function uvDevelop(snap) {
   const rows = snap.players.map(x => {
     const age = x.age, played = x.n >= 10, a = x.avg, old = Number(x.p.ovr);
     let d = 0;
-    if (age <= 21) d = played && a >= 7 ? 2 : played && a >= 6.6 ? 1 : 0;
+    if (age <= 21) d = played && a >= 7 ? 2 : (played ? a >= 6.6 : Math.random() < 0.5) ? 1 : 0;
     else if (age <= 24) d = played && a >= 7.2 ? 1 : 0;
     else if (age <= 29) d = played && a >= 7.6 ? 1 : played && a < 6.2 ? -1 : 0;
     else if (age <= 32) d = played && a < 6.6 ? -1 : 0;
     else d = age >= 35 && !(a >= 7.2) ? -2 : -1;
+    // cầu thủ trẻ tiến bộ dần tới tiềm năng riêng
+    if (age <= 25) {
+      if (!x.p.potential) x.p.potential = Math.min(92, old + 2 + Math.floor(Math.random() * 7));
+      if (old < x.p.potential) d = Math.max(d, Math.min(x.p.potential - old, age <= 21 ? (played ? 4 : 3) : (played ? 3 : 1)));
+    }
     const dom = uvDominant(x, snap);
     let next = old + d, why = played ? `${age} tuổi, rating ${a.toFixed(2)}` : `${age} tuổi, ít ra sân`;
     if (dom && age < 33 && old >= 92) next = old + 1;
@@ -7538,11 +7543,14 @@ function uvNominees() {
   const same = getC1Season() === b.season, cup = same ? SEASON.cupStats?.[C1] || {} : {};
   const c1Win = same ? SEASON.brackets?.[C1]?.final?.winner : null;
   return Object.entries(b.stats).filter(([, s]) => s.n >= 20).map(([id, s]) => {
-    const p = PLAYERS.find(x => x.id === id);
+    const p = PLAYERS.find(x => x.id === id) || SEASON.retired?.find(x => x.id === id);
     if (!p) return null;
     const c = cup[id] || {}, cr = uvAvg(c);
     const goals = s.g + (c.goals || 0), assists = s.a + (c.assists || 0), avg = (s.sum + cr.avg * cr.n) / (s.n + cr.n);
-    const score = avg * 10 + goals * 0.6 + assists * 0.4 + (b.champs.includes(p.club) ? 3 : 0) + (p.club === c1Win ? 4 : 0);
+    // mỗi vị trí được tính theo đặc thù: [hệ số bàn/kiến tạo, điểm bù]; tiền đạo vẫn nhiều cơ hội nhất
+    const pos = (p.position || '').split('/')[0].trim();
+    const [k, bonus] = /^(ST|CF|SS)$/.test(pos) ? [0.68, 0] : /^(LW|RW|LM|RM)$/.test(pos) ? [0.59, 2.8] : /^(CAM|CM|CDM)$/.test(pos) ? [0.81, 1.9] : pos === 'GK' ? [0.08, 16.7] : [0.79, 4.7];
+    const score = avg * 10 + (goals * 0.6 + assists * 0.4) * k + bonus + (b.champs.includes(p.club) ? 3 : 0) + (p.club === c1Win ? 4 : 0);
     return { id, name: p.name, club: p.club, goals, assists, avg, league: s.m, c1: Number(c.matches || 0), score };
   }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 5);
 }
@@ -7553,7 +7561,7 @@ async function uvPickBallon(id) {
       && !await askConfirm('C1 mùa ' + b.season + ' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?')) return;
   const title = `Quả bóng vàng ${b.season}`;
   PLAYERS.forEach(p => { if (p.trophies?.includes(title)) p.trophies = p.trophies.filter(t => t !== title); });
-  const p = PLAYERS.find(x => x.id === id);
+  const p = PLAYERS.find(x => x.id === id) || SEASON.retired.find(x => x.id === id);
   p.trophies = [...(p.trophies || []), title];
   b.frozen = list; b.pick = id;
   const season = uvHall().seasons.find(x => x.id === b.season);
@@ -7598,52 +7606,180 @@ confirmCloseSeason = async function () {
   await uvCloseOriginal();
   if (SEASON.seasonId === snap.id) return; // đã bấm huỷ
   uvAwards(snap); uvDevelop(snap);
+  SEASON.offseasonDue = true; SEASON.lastRanks = snap.ranks;
   SEASON.ballon = { season: snap.id, champs: snap.champs.map(c => c.club), pick: null, stats: Object.fromEntries(snap.players.filter(x => x.n).map(x => [x.id, { m: x.n, n: x.n, g: x.goals, a: x.assists, sum: x.avg * x.n }])) };
   await saveData();
   uvOpen('awards');
 };
-/* Chuyển nhượng giữa mùa: đổi người cùng tuyến để đội nào cũng đủ quân */
-const uvValue = p => Number(p.valueNum || 1);
-function uvBudget(club) {
-  const b = SEASON.budgets || (SEASON.budgets = {});
-  if (b[club] === undefined) b[club] = Math.round(PLAYERS.filter(p => p.club === club).reduce((t, p) => t + uvValue(p), 0) * 0.12);
-  return b[club];
-}
-function uvRumours() {
-  const real = CLUBS.map(c => c.name).filter(n => PLAYERS.filter(p => p.club === n).length >= 7);
-  const used = new Set(), out = [];
-  for (let i = 0; i < 600 && out.length < 6; i++) {
-    const to = real[Math.floor(Math.random() * real.length)];
-    const star = PLAYERS[Math.floor(Math.random() * PLAYERS.length)];
-    if (!star || star.club === to || !real.includes(star.club) || used.has(star.id) || Number(star.age) > 32) continue;
-    const back = PLAYERS.filter(p => p.club === to && uvLine(p) === uvLine(star) && !used.has(p.id) && Number(p.ovr) < Number(star.ovr)).sort((a, b) => a.ovr - b.ovr)[0];
-    if (!back) continue;
-    const fee = Math.round(Math.max(5, uvValue(star) * (1.05 + Math.random() * 0.3) - uvValue(back)));
-    if (fee > uvBudget(to)) continue;
-    used.add(star.id); used.add(back.id);
-    out.push({ star: star.id, back: back.id, from: star.club, to, fee, big: uvValue(star) >= 90 });
-  }
-  return out;
-}
-async function uvDeal(i) {
-  const d = SEASON.window.list[i], star = PLAYERS.find(p => p.id === d.star), back = PLAYERS.find(p => p.id === d.back);
-  if (!d || d.done || !star || !back || star.club !== d.from || back.club !== d.to || uvBudget(d.to) < d.fee) return;
-  const y = Number(String(SEASON.seasonId).slice(0, 4)) + 1;
-  [[star, d.to], [back, d.from]].forEach(([p, club]) => {
-    const list = Array.isArray(p.transfers) ? p.transfers : [];
-    if (!list.length) list.push({ m: 7, y: y - 1, club: p.club, value: uvValue(p) });
-    list.push({ m: 1, y, club, value: uvValue(p) });
-    p.transfers = list; p.club = club;
+/* ----- Kỳ chuyển hè: giải nghệ, tài năng trẻ, chuyển nhượng cạnh tranh ----- */
+const MK_NAMES = {
+  'Anh': ['🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'Ethan Jack Mason Leo Harvey Kai Archie', 'Colton Walkers Reedman Foden Hartwell Banks Ellison'],
+  'Pháp': ['🇫🇷', 'Lucas Enzo Noah Yanis Mathis Rayan Théo', 'Moreaux Diallon Kanteu Lefèvre Barros Mbembe Girard'],
+  'Tây Ban Nha': ['🇪🇸', 'Pablo Iker Hugo Álvaro Marc Unai Nico', 'Garrido Navarra Ortega Pedrosa Vidalo Serrano Ruizo'],
+  'Đức': ['🇩🇪', 'Jonas Finn Luka Paul Felix Noel Tim', 'Weberg Kramer Schulte Hartmann Vogel Brandtner Kochs'],
+  'Brazil': ['🇧🇷', 'Endri Kauan Thiago Luiz Rafael Davi Igor', 'Moraiz Silveiro Cardozo Ribeira Teixo Barbosinha Nunis'],
+  'Ý': ['🇮🇹', 'Marco Luca Matteo Davide Simone Pietro Nicolo', 'Morettini Ricci Fontana Galloni Ferrara Bianco Rinaldo'],
+  'Nhật Bản': ['🇯🇵', 'Kenji Haruto Sota Ren Yuki Daiki Riku', 'Satomi Tanabe Kurokawa Fujita Ishida Mori Endoh']
+};
+const mkRnd = a => a[Math.floor(Math.random() * a.length)];
+const mkWeighted = (list, w) => { let t = Math.random() * list.reduce((s, x) => s + w(x), 0); return list.find(x => (t -= w(x)) <= 0) || list[list.length - 1]; };
+const mkValue = p => Math.max(0.5, Math.round(4 * Math.pow(2, (Number(p.ovr) - 70) / 3) * (p.age <= 21 ? 1.5 : p.age >= 32 ? 0.5 : 1) * 10) / 10);
+const mkSquad = c => PLAYERS.filter(p => p.club === c);
+const mkClubs = () => CLUBS.map(c => c.name).filter(n => mkSquad(n).length >= 7);
+const mkStrength = c => { const l = mkSquad(c).map(p => Number(p.ovr)).sort((a, b) => b - a).slice(0, 11); return l.reduce((s, x) => s + x, 0) / (l.length || 1); };
+const mkWeakest = (club, line) => mkSquad(club).filter(p => uvLine(p) === line).sort((a, b) => a.ovr - b.ovr)[0];
+const mkStartYear = () => parseSeasonStartYear(SEASON.seasonId);
+
+function mkRetire(report) {
+  const chance = p => {
+    const age = Number(p.age) - (uvLine(p) === 'GK' ? 2 : 0);
+    const base = age >= 39 ? 0.95 : age === 38 ? 0.75 : age === 37 ? 0.55 : age === 36 ? 0.35 : age === 35 ? 0.18 : age === 34 ? 0.08 : 0;
+    return p.ovr >= 87 && age < 39 ? base / 2 : base;
+  };
+  const gone = PLAYERS.filter(p => Math.random() < chance(p));
+  SEASON.retired = SEASON.retired || [];
+  gone.forEach(p => {
+    // chỉ giữ tên, sự nghiệp và danh hiệu cho nhẹ dữ liệu
+    SEASON.retired.push({ id: p.id, name: p.name, club: p.club, position: p.position, age: p.age, ovr: p.ovr, matches: p.matches, goals: p.goals, assists: p.assists, trophies: p.trophies || [], year: mkStartYear() });
+    report.retired.push(`${p.name} (${p.club}, ${p.age} tuổi)`);
   });
-  SEASON.budgets[d.to] -= d.fee; SEASON.budgets[d.from] = uvBudget(d.from) + d.fee;
-  d.done = true;
+  PLAYERS = PLAYERS.filter(p => !gone.includes(p));
+  return gone;
+}
+function mkNewPlayer(position, ovr, age, n) {
+  const nat = mkRnd(Object.keys(MK_NAMES)), [flag, first, last] = MK_NAMES[nat];
+  const taken = new Set([...PLAYERS, ...(SEASON.retired || [])].map(p => p.name));
+  let name; do { name = `${mkRnd(first.split(' '))} ${mkRnd(last.split(' '))}${taken.size > 600 && Math.random() < 0.5 ? ' Jr' : ''}`; } while (taken.has(name) && (name += ' ' + 'IVX'[Math.floor(Math.random() * 3)]) && taken.has(name));
+  const p = { id: `yg-${mkStartYear()}-${n}-${Math.random().toString(36).slice(2, 6)}`, name, club: '', position, nationality: nat, flag, ovr, age, status: 'Dự bị', potential: n < 10 ? (Math.random() < 0.05 ? 90 + Math.floor(Math.random() * 5) : 82 + Math.floor(Math.random() * 8)) : 76 + Math.floor(Math.random() * 10), trait: '', matches: 0, goals: 0, assists: 0, trophies: [], bio: 'Tài năng trẻ mới lên đội một', transfers: [] };
+  p.valueNum = mkValue(p); p.valueLabel = p.valueNum + 'M';
+  return p;
+}
+function mkJoin(p, club) {
+  p.club = club;
+  p.transfers = [...(p.transfers || []), { m: 7, y: mkStartYear(), club, value: Number(p.valueNum || 1) }];
+}
+// CLB mạnh có lợi thế, đội thiếu người hoặc yếu ở vị trí đó cũng hấp dẫn cầu thủ
+const mkAppeal = (club, p) => Math.exp((mkStrength(club) - 78) / 7) * (1 + Math.max(0, p.ovr - (mkWeakest(club, uvLine(p))?.ovr || 60)) / 5);
+
+function mkYouth(report, retiredCount) {
+  const POS = ['ST', 'LW', 'RW', 'CAM', 'CM', 'CDM', 'CB', 'CB', 'LB', 'RB', 'GK'];
+  const lineOf = pos => uvLine({ position: pos });
+  const take = (p, clubs, star) => {
+    const club = mkWeighted(clubs, c => mkAppeal(c, p));
+    PLAYERS.push(p); mkJoin(p, club);
+    if (star) report.youth.push(`${p.name} · ${p.age} tuổi · ${p.position} · OVR ${p.ovr} → ${club}`);
+  };
+  let n = 0;
+  // bù cho đội thiếu người trước
+  mkClubs().forEach(c => {
+    while (mkSquad(c).length < 11) {
+      const have = mkSquad(c).map(uvLine), line = !have.includes('GK') ? 'GK' : ['DEF', 'MID', 'FWD'].sort((a, b) => have.filter(x => x === a).length - have.filter(x => x === b).length)[0];
+      const p = mkNewPlayer(mkRnd(POS.filter(x => lineOf(x) === line)), 66 + Math.floor(Math.random() * 6), 17 + Math.floor(Math.random() * 4), n++);
+      PLAYERS.push(p); mkJoin(p, c);
+    }
+  });
+  const total = Math.max(10, retiredCount - n);
+  for (let i = 0; i < total; i++) {
+    const star = i < 10, roll = Math.random();
+    const ovr = star ? (roll < 0.04 ? 79 + Math.floor(Math.random() * 2) : 70 + Math.floor(Math.random() * 8)) : 66 + Math.floor(Math.random() * 6);
+    const p = mkNewPlayer(mkRnd(POS), ovr, 17 + Math.floor(Math.random() * 4), n++);
+    let free = mkClubs().filter(c => mkSquad(c).length < 14);
+    if (!free.length) {
+      const out = PLAYERS.filter(x => x.age >= 27 && mkSquad(x.club).length > 11 && uvLine(x) !== 'GK').sort((a, b) => (a.ovr - a.age / 4) - (b.ovr - b.age / 4))[0];
+      if (!out) continue;
+      SEASON.retired.push({ id: out.id, name: out.name, club: out.club, position: out.position, age: out.age, ovr: out.ovr, matches: out.matches, goals: out.goals, assists: out.assists, trophies: out.trophies || [], year: mkStartYear() });
+      PLAYERS = PLAYERS.filter(x => x !== out);
+      free = [out.club];
+    }
+    take(p, free, star);
+  }
+}
+function mkBudgets() {
+  const rank = {};
+  Object.values(SEASON.lastRanks || {}).forEach(r => rank[r.club] = r.rank);
+  SEASON.budgets = Object.fromEntries(mkClubs().map(c => [c, 40 + Math.max(0, 12 - (rank[c] || 20)) * 12
+    + (SEASON.brackets?.[C1]?.final?.winner === c ? 80 : 0) + (SEASON.brackets?.['Global Club WC']?.final?.winner === c ? 40 : 0)]));
+}
+function mkMove(p, to, fee, back, report) {
+  const from = p.club, deal = { id: p.id, from, to, fee, back: back?.id || null };
+  mkJoin(p, to); if (back) mkJoin(back, from);
+  SEASON.budgets[to] -= fee; SEASON.budgets[from] = (SEASON.budgets[from] || 0) + fee;
+  deal.text = `${p.name} (${p.ovr}, ${p.age} tuổi) ${from} → ${to} · €${fee}M${back ? ` + ${back.name} đi chiều ngược lại` : ''}`;
+  report.deals.push(deal);
+}
+function mkTransfers(report, dropped) {
+  const clubs = mkClubs(), average = clubs.reduce((t, c) => t + mkStrength(c), 0) / (clubs.length || 1);
+  const moved = new Set(), incoming = {};
+  const buy = (p, buyers, fee) => {
+    const list = buyers.filter(c => c !== p.club && !moved.has(p.id) && SEASON.budgets[c] >= fee && (incoming[c] || 0) < 2);
+    if (!list.length) return;
+    const to = mkWeighted(list, c => mkAppeal(c, p));
+    // không để đội nào dưới 11 người, quá 14 người hoặc mất thủ môn duy nhất
+    const sellerShort = mkSquad(p.club).length <= 11 || (uvLine(p) === 'GK' && mkSquad(p.club).filter(x => uvLine(x) === 'GK').length < 2);
+    const need = sellerShort || mkSquad(to).length >= 14;
+    const back = need ? mkSquad(to).filter(x => uvLine(x) === uvLine(p) && !moved.has(x.id) && !x.id.startsWith(`yg-${mkStartYear()}-`)).sort((a, b) => a.ovr - b.ovr)[0] : null;
+    if (need && !back) return;
+    moved.add(p.id); if (back) moved.add(back.id);
+    incoming[to] = (incoming[to] || 0) + 1;
+    mkMove(p, to, fee, back, report);
+  };
+  // 1. cầu thủ sa sút hoặc lớn tuổi ở đội mạnh trôi xuống đội yếu hơn
+  [...PLAYERS].sort(() => Math.random() - 0.5).forEach(p => {
+    if (report.deals.length >= 8 || p.ovr >= 90 || !mkClubs().includes(p.club) || mkStrength(p.club) < average + 1) return;
+    const chance = Math.min(0.6, (dropped[p.name] || 0) * 0.2 + Math.max(0, p.age - 30) * 0.09);
+    if (Math.random() >= chance) return;
+    const own = mkStrength(p.club);
+    buy(p, mkClubs().filter(c => mkStrength(c) < own - 1 && p.ovr > (mkWeakest(c, uvLine(p))?.ovr || 60)), Math.max(3, Math.round(Number(p.valueNum || 1) * 0.8)));
+  });
+  // 2. đội mạnh săn người cho vị trí yếu nhất
+  mkClubs().sort(() => Math.random() - 0.5).forEach(c => {
+    if (report.deals.length >= 16 || mkStrength(c) < average || Math.random() > 0.55) return;
+    const line = mkRnd(['DEF', 'MID', 'FWD', 'GK']), weak = mkWeakest(c, line);
+    if (!weak) return;
+    const targets = PLAYERS.filter(p => uvLine(p) === line && !moved.has(p.id) && p.club !== c && p.age <= 30 && p.ovr >= weak.ovr + 2 && mkClubs().includes(p.club) && mkStrength(p.club) < mkStrength(c));
+    if (!targets.length) return;
+    const p = mkWeighted(targets, x => Math.exp((x.ovr - 75) / 3));
+    buy(p, mkClubs().filter(x => mkStrength(x) > mkStrength(p.club) && p.ovr > (mkWeakest(x, line)?.ovr || 60)), Math.max(5, Math.round(Number(p.valueNum || 1) * 1.15)));
+  });
+}
+function mkOffseason() {
+  const report = { season: SEASON.seasonId, retired: [], youth: [], deals: [] };
+  mkBudgets();
+  const dropped = Object.fromEntries((uvHall().develop || []).filter(x => x.from > x.to).map(x => [x.n, x.from - x.to]));
+  const gone = mkRetire(report);
+  mkYouth(report, gone.length);
+  mkTransfers(report, dropped);
+  SEASON.market = report;
+  delete SEASON.offseasonDue;
+}
+const mkCanCancel = () => SEASON.market?.season === SEASON.seasonId && Object.values(SEASON.standings).flat().every(r => !r.played);
+async function mkCancel(i) {
+  const d = SEASON.market.deals[i];
+  const p = PLAYERS.find(x => x.id === d.id), back = d.back && PLAYERS.find(x => x.id === d.back);
+  if (!d || d.cancelled || !mkCanCancel() || !p || p.club !== d.to || (back && back.club !== d.from)) return;
+  if (!back && mkSquad(d.to).length <= 11) return alert('Huỷ thương vụ này sẽ làm ' + d.to + ' còn dưới 11 người.');
+  [[p, d.from], [back, d.to]].forEach(([x, club]) => { if (x) { x.club = club; x.transfers.pop(); } });
+  SEASON.budgets[d.to] += d.fee; SEASON.budgets[d.from] -= d.fee;
+  d.cancelled = true;
   await saveData(); uvOpen('window');
 }
-function uvOpenWindow() {
-  if (Object.values(SEASON.phaseByLeague || {}).every(v => v < 2)) return;
-  SEASON.window = { season: SEASON.seasonId, list: uvRumours() };
-  saveData(); uvOpen('window');
+function mkHtml(card, e) {
+  const m = SEASON.market;
+  let head = SEASON.offseasonDue ? card('Kỳ chuyển hè sẽ diễn ra khi bạn bấm đá trận đầu của mùa mới (sau khi đá C1).') : '';
+  if (!m) return head || card('Kỳ chuyển hè đầu tiên diễn ra sau lần chốt mùa tiếp theo.');
+  const open = mkCanCancel();
+  return head + `<h3 style="margin-top:14px">Kỳ chuyển hè ${e(m.season)}</h3>` +
+    card(`<b>🔁 Chuyển nhượng (${m.deals.length})</b>` + m.deals.map((d, i) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span style="${d.cancelled ? 'text-decoration:line-through;opacity:.5' : ''}">${e(d.text)}</span>${open && !d.cancelled ? `<button class="btn sm" onclick="mkCancel(${i})">Huỷ</button>` : ''}</div>`).join('')) +
+    card(`<b>🌱 10 tài năng trẻ</b><br>${m.youth.map(e).join('<br>')}`) +
+    card(`<b>👋 Giải nghệ (${m.retired.length})</b><br>${m.retired.map(e).join('<br>') || 'Không có ai.'}`);
 }
+const mkAdvanceOriginal = advancePhase;
+advancePhase = async function () {
+  if (!SEASON?.offseasonDue || inSandbox()) return mkAdvanceOriginal();
+  if (SEASON.koSeason && !SEASON.brackets?.[C1]?.final?.winner && !await askConfirm('C1 chưa đá xong. Mở kỳ chuyển hè bây giờ sẽ đổi đội hình, tiếp tục?')) return;
+  mkOffseason();
+  await saveData(); render(); uvOpen('window');
+};
 function uvOpen(tab) {
   let box = document.getElementById('uvBox');
   if (!box) { box = document.createElement('div'); box.id = 'uvBox'; document.body.appendChild(box); }
@@ -7659,16 +7795,9 @@ function uvOpen(tab) {
     h.seasons.forEach(s => s.champs.forEach(c => titles[c.club] = (titles[c.club] || 0) + 1));
     body = Object.entries(h.records).map(([k, r]) => card(`${e(k)}: <b>${r.value}</b> — ${e(r.who)} (${e(r.season)})`)).join('') + card(`<b>CLB nhiều chức vô địch quốc nội</b><br>${Object.entries(titles).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${e(c)}: ${n}`).join('<br>') || 'Chưa có.'}`);
   }
-  if (tab === 'window') {
-    const w = SEASON.window?.season === SEASON.seasonId ? SEASON.window : null;
-    if (!w) body = card('Kỳ chuyển nhượng mở sau khi đá xong GĐ1. Mỗi mùa một lần.<br><button class="btn" onclick="uvOpenWindow()">Mở kỳ chuyển nhượng</button>');
-    else body = w.list.map((d, i) => {
-      const a = PLAYERS.find(p => p.id === d.star), b = PLAYERS.find(p => p.id === d.back);
-      return a && b ? card(`${d.big ? '💣 <b>BOM TẤN</b>' : '🗞️ Tin đồn'}: <b>${e(a.name)}</b> (${a.ovr}) ${e(d.from)} → ${e(d.to)}<br>Giá €${d.fee}M + ${e(b.name)} (${b.ovr}) đi chiều ngược lại · Ngân sách ${e(d.to)}: €${uvBudget(d.to)}M<br>${d.done ? '✅ Đã hoàn tất' : `<button class="btn" onclick="uvDeal(${i})">Chốt thương vụ</button>`}`) : '';
-    }).join('') || card('Kỳ này không có tin nào đáng chú ý.');
-  }
+  if (tab === 'window') body = mkHtml(card, e);
   box.innerHTML = `<div style="max-width:720px;margin:auto;background:#0b1119;border:1px solid var(--line);border-radius:16px;padding:16px">
-    ${[['ballon', '🥇 Quả bóng vàng'], ['awards', '🏅 Trao giải'], ['window', '💰 Chuyển nhượng'], ['records', '📜 Kỷ lục']].map(([k, t]) => `<button class="btn" style="${k === tab ? 'border-color:#c6f432' : ''}" onclick="uvOpen('${k}')">${t}</button>`).join(' ')}
+    ${[['ballon', '🥇 Quả bóng vàng'], ['awards', '🏅 Trao giải'], ['window', '💰 Chuyển hè'], ['records', '📜 Kỷ lục']].map(([k, t]) => `<button class="btn" style="${k === tab ? 'border-color:#c6f432' : ''}" onclick="uvOpen('${k}')">${t}</button>`).join(' ')}
     <button class="btn" onclick="document.getElementById('uvBox').remove()">Đóng</button>${body}</div>`;
 }
 </script>
