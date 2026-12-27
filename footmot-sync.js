@@ -1,0 +1,227 @@
+/* FOOTMOT đồng bộ Supabase: dùng chung cho Electron (máy tính) và web (điện thoại) */
+(async () => {
+  if (window.__footmotSync) return; window.__footmotSync = true;
+  const URL_ = 'https://scqyszutvugmdxaphrlc.supabase.co';
+  const KEY = 'sb_publishable_dSKV76Avsb22ALlbImoD2A_2LwKLpMp';
+  const isPC = !!window.footmot, META = 'footmot_sync_meta', TABLE = 'footmot_data';
+
+  const pill = document.createElement('button');
+  pill.style.cssText = 'position:fixed;right:10px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:400;padding:8px 12px;border-radius:999px;border:1px solid #2a3a4f;background:#0e151f;color:#e8eef7;font-size:12px;cursor:pointer';
+  document.body.appendChild(pill);
+  const status = t => pill.textContent = t;
+  status('☁️ Đang tải…');
+
+  try {
+    await new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+      s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+    });
+  } catch (e) { status('⚠️ Không có mạng, mở lại app để đồng bộ'); window.__footmotSync = false; return; }
+  // chờ app nạp xong dữ liệu
+  while (!PLAYERS.length) await new Promise(r => setTimeout(r, 200));
+  await new Promise(r => setTimeout(r, 1500));
+
+  const db = window.supabase.createClient(URL_, KEY, { auth: { flowType: 'pkce', detectSessionInUrl: !isPC } });
+  let user = null, busy = false, again = false, channel = null;
+
+  const payload = () => ({ players: PLAYERS, clubs: CLUBS, season: SEASON });
+  // so sánh nội dung, không phụ thuộc thứ tự khoá (database có thể đổi thứ tự)
+  const canon = v => Array.isArray(v) ? '[' + v.map(x => canon(x) ?? 'null').join() + ']'
+    : v && typeof v === 'object' ? '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + canon(v[k])).join() + '}'
+    : JSON.stringify(v);
+  const hash = () => { const s = canon(JSON.parse(JSON.stringify(payload()))); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return `${s.length}:${h >>> 0}`; };
+  const meta = () => { const m = JSON.parse(localStorage.getItem(META) || 'null'); return m && m.uid === user.id ? m : null; };
+  const setMeta = (rev, h) => localStorage.setItem(META, JSON.stringify({ uid: user.id, rev, hash: h }));
+  const backup = (data, name) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.download = `footmot-${name}-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+
+  const localSave = saveData; // ghi vào máy, không đụng cloud
+  const DEV = isPC ? 'may-tinh' : 'dien-thoai';
+  const WHY = { 'tu-dong': 'trước khi lưu thay đổi', 'truoc-khi-tai-ve': 'trước khi nhận bản cloud', 'xung-dot': 'bản không được chọn', 'truoc-khoi-phuc': 'trước khi khôi phục', 'khoi-phuc': 'trước khi ghi bản khôi phục' };
+  let paused = false, asking = false;
+  const snap = () => JSON.parse(JSON.stringify(payload()));
+  const valid = d => Array.isArray(d?.players) && d.players.length > 0 && Array.isArray(d?.clubs);
+  const hashOf = d => { const c = canon(JSON.parse(JSON.stringify(d))); let h = 2166136261; for (let i = 0; i < c.length; i++) h = Math.imul(h ^ c.charCodeAt(i), 16777619); return `${c.length}:${h >>> 0}`; };
+
+  // ---- hộp thoại: Huỷ, Esc, bấm ra ngoài đều trả về null và không làm gì ----
+  function ask(text, choices) {
+    return new Promise(done => {
+      asking = true;
+      const box = document.createElement('div'); box.id = 'syncAsk';
+      box.style.cssText = 'position:fixed;inset:0;z-index:500;background:rgba(3,6,10,.85);display:flex;align-items:center;justify-content:center;padding:16px';
+      const card = document.createElement('div');
+      card.style.cssText = 'background:#0e151f;color:#e8eef7;border:1px solid #2a3a4f;border-radius:14px;padding:16px;max-width:460px;width:100%;max-height:85vh;overflow:auto;white-space:pre-line;font-size:14px';
+      card.textContent = text;
+      const close = v => { box.remove(); removeEventListener('keydown', esc, true); asking = false; done(v); };
+      const esc = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); } };
+      [...choices, ['Huỷ', null]].forEach(([label, value]) => {
+        const b = document.createElement('button'); b.textContent = label;
+        b.style.cssText = 'display:block;width:100%;margin-top:8px;padding:11px;border-radius:9px;border:1px solid #2a3a4f;background:#131c27;color:inherit;cursor:pointer;text-align:left';
+        b.onclick = () => close(value); card.appendChild(b);
+      });
+      box.onclick = e => { if (e.target === box) close(null); };
+      addEventListener('keydown', esc, true); box.appendChild(card); document.body.appendChild(box);
+    });
+  }
+
+  // ---- bản sao trên thiết bị (IndexedDB) ----
+  const idb = new Promise((ok, fail) => { const r = indexedDB.open('footmot_backups', 1); r.onupgradeneeded = () => r.result.createObjectStore('b', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
+  const tx = async (mode, fn) => { const d = await idb; return new Promise((ok, fail) => { const t = d.transaction('b', mode), r = fn(t.objectStore('b')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => fail(t.error || new Error('Không ghi được bản sao trên thiết bị')); }); };
+  async function saveOnDevice(data, reason, id) {
+    const row = { id: id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, uid: user.id, created_at: new Date().toISOString(), device: DEV, reason, players: data.players.length, payload: data };
+    await tx('readwrite', s => s.put(row));
+    if (!(await tx('readonly', s => s.get(row.id)))) throw new Error('Không ghi được bản sao trên thiết bị');
+  }
+  async function saveOnCloud(data, reason) {
+    const { data: r, error } = await db.from('footmot_backups').insert({ owner_id: user.id, device: DEV, reason, players: data.players.length, payload: data }).select('id');
+    if (error || !r?.length) throw new Error('Không sao lưu được lên cloud: ' + (error?.message || 'không có phản hồi'));
+  }
+
+  async function fetchCloud() {
+    const { data, error } = await db.from(TABLE).select('payload,updated_at').eq('owner_id', user.id).maybeSingle();
+    if (error) throw error;
+    if (data && !valid(data.payload)) throw new Error('Dữ liệu trên cloud không hợp lệ, không dùng');
+    return data;
+  }
+  // thay dữ liệu trên máy; ghi hỏng thì trả lại như cũ
+  async function applyLocal(d) {
+    const old = snap(), write = async data => {
+      if (isPC) { const r = await window.footmot.saveData(data); if (!r?.ok) throw new Error('Không ghi được vào thư mục data'); try { localStorage.setItem(LS_BUNDLE, JSON.stringify(data)); } catch (e) {} }
+      else localStorage.setItem(LS_BUNDLE, JSON.stringify(data));
+    };
+    try { await write(d); } catch (e) { try { await write(old); } catch (_) {} throw e; }
+    PLAYERS = d.players; CLUBS = d.clubs; if (d.season) SEASON = d.season;
+  }
+  async function pull(remote) {
+    const mine = snap(), m = meta();
+    if (hashOf(mine) !== hashOf(remote.payload)) {
+      await saveOnDevice(mine, 'truoc-khi-tai-ve');
+      // máy chưa đổi gì từ lần đồng bộ trước thì bản này đã nằm trong lịch sử cloud
+      if (!m || hashOf(mine) !== m.hash) await saveOnCloud(mine, 'truoc-khi-tai-ve');
+      await applyLocal(JSON.parse(JSON.stringify(remote.payload)));
+      setMeta(remote.updated_at, hash());
+      location.reload();
+    } else setMeta(remote.updated_at, hash());
+  }
+  async function push(remote, reason) {
+    const data = snap(), h = hashOf(data);
+    if (!valid(data)) throw new Error('Dữ liệu máy này trống, không ghi lên cloud');
+    if (remote) await saveOnDevice(remote.payload, reason);
+    const { data: rev, error } = await db.rpc('footmot_save', { p_payload: data, p_expected: remote?.updated_at ?? null, p_device: DEV, p_reason: reason });
+    if (error) throw error;
+    if (!rev) { again = true; return; } // máy khác vừa ghi trước
+    setMeta(rev, h);
+  }
+  function differ(a, b) {
+    const by = list => new Map(list.map(x => [x.id || x.name, x]));
+    const part = (x, y) => { const A = by(x), B = by(y), out = []; new Set([...A.keys(), ...B.keys()]).forEach(k => { if (canon(A.get(k) ?? null) !== canon(B.get(k) ?? null)) out.push((A.get(k) || B.get(k)).name); }); return out; };
+    const p = part(a.players, b.players), c = part(a.clubs, b.clubs);
+    const s = Object.keys({ ...a.season, ...b.season }).filter(k => canon(a.season?.[k] ?? null) !== canon(b.season?.[k] ?? null));
+    return `Khác nhau: ${p.length} cầu thủ${p.length ? ' (' + p.slice(0, 5).join(', ') + (p.length > 5 ? '…' : '') + ')' : ''}, ${c.length} CLB, ${s.length ? 'dữ liệu mùa giải: ' + s.slice(0, 6).join(', ') : 'mùa giải giống nhau'}.`;
+  }
+
+  async function sync(manual) {
+    if (!user || busy) { again = again || busy; return; }
+    if (manual === true) paused = false;
+    if (paused) return status('⏸️ Chưa đồng bộ, bấm để chọn');
+    if (!navigator.onLine) return status('📴 Ngoại tuyến, sẽ đồng bộ sau');
+    busy = true; status('🔄 Đang đồng bộ…');
+    const stop = () => { paused = true; status('⏸️ Chưa đồng bộ, bấm để chọn'); };
+    try {
+      const { data: head, error } = await db.from(TABLE).select('updated_at').eq('owner_id', user.id).maybeSingle();
+      if (error) throw error;
+      const m = meta(), changed = !m || hash() !== m.hash;
+      if (head && m && head.updated_at === m.rev && !changed) return status('✅ Đã đồng bộ');
+      const remote = head ? await fetchCloud() : null;
+      if (!remote) {
+        if (!isPC) return status('⏳ Hãy đăng nhập trên máy tính trước');
+        if (!await ask('Cloud chưa có dữ liệu.\nĐưa dữ liệu trên máy tính này lên làm bản chuẩn?', [['Đưa lên cloud', 1]])) return stop();
+        await saveOnDevice(snap(), 'truoc-khi-tai-ve'); await push(null, 'tu-dong');
+      } else if (hashOf(remote.payload) === hash()) setMeta(remote.updated_at, hash());
+      else if (m && remote.updated_at === m.rev) { // chỉ máy này sửa
+        if (snap().players.length < remote.payload.players.length * 0.8 && !await ask(`Máy này chỉ còn ${PLAYERS.length} cầu thủ, cloud có ${remote.payload.players.length}.\nVẫn ghi lên cloud?`, [['Vẫn ghi (bản cũ được sao lưu)', 1]])) return stop();
+        await push(remote, 'tu-dong');
+      } else if (m && !changed) { // chỉ máy khác sửa
+        if (document.activeElement?.matches('input,textarea,select') || (typeof overlayStack !== 'undefined' && overlayStack.length)) return status('⬇️ Có dữ liệu mới, đóng cửa sổ rồi bấm đây');
+        await pull(remote);
+      } else {
+        const pick = await ask(`${m ? 'Cả hai bên đều đã sửa.' : 'Lần đầu đồng bộ: máy này và cloud đang khác nhau.'}\n${differ(snap(), remote.payload)}\n\nBản không được chọn sẽ được giữ trong Bản sao lưu.`,
+          [['Dùng bản trên cloud', 'cloud'], ['Dùng bản của máy này', 'mine']]);
+        if (!pick) return stop();
+        if (pick === 'cloud') await pull(remote);
+        else await push(remote, 'xung-dot');
+      }
+      if (!again) status('✅ Đã đồng bộ');
+    } catch (e) { console.error('sync:', e); status('⚠️ Lỗi đồng bộ, chưa ghi đè gì. Bấm để thử lại'); pill.title = e.message; }
+    finally { busy = false; if (again) { again = false; setTimeout(sync, 500); } }
+  }
+
+  async function history() {
+    let cloud = [], note = '';
+    const { data, error } = await db.from('footmot_backups').select('id,created_at,device,reason,players').eq('owner_id', user.id).order('created_at', { ascending: false }).limit(20);
+    if (error) note = '\n(Không tải được danh sách trên cloud)'; else cloud = data;
+    const local = (await tx('readonly', s => s.getAll())).filter(x => x.uid === user.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 20);
+    const label = (x, where) => [`${where} · ${new Date(x.created_at).toLocaleString('vi-VN')} · ${x.players} cầu thủ · ${x.device} · ${WHY[x.reason] || x.reason}`, { x, where }];
+    const pick = await ask('Bản sao lưu (mới nhất trước)' + note, [...cloud.map(x => label(x, '☁️')), ...local.map(x => label(x, '💾'))]);
+    if (pick) await restore(pick);
+  }
+  async function restore({ x, where }) {
+    if (!await ask('Khôi phục bản này?\nDữ liệu hiện tại sẽ được sao lưu trước.', [['Khôi phục', 1]])) return;
+    if (busy) return alert('Đang đồng bộ, thử lại sau vài giây.');
+    busy = true;
+    try {
+      let data = x.payload;
+      if (where === '☁️') { const r = await db.from('footmot_backups').select('payload').eq('id', x.id).single(); if (r.error) throw r.error; data = r.data.payload; }
+      if (!valid(data)) throw new Error('Bản sao không hợp lệ');
+      const now = snap();
+      await saveOnDevice(now, 'truoc-khoi-phuc'); await saveOnCloud(now, 'truoc-khoi-phuc');
+      // giữ nguyên mốc đồng bộ: nếu máy kia vừa sửa, lần đồng bộ sau sẽ hỏi chứ không tự ghi đè
+      await applyLocal(JSON.parse(JSON.stringify(data)));
+      location.reload();
+    } catch (e) { alert('Không khôi phục được, dữ liệu giữ nguyên: ' + e.message); }
+    finally { busy = false; }
+  }
+
+  let wait = 0;
+  const later = () => { clearTimeout(wait); wait = setTimeout(sync, 3000); };
+  saveData = async function () { await localSave(); if (user) later(); };
+
+  async function login() {
+    try {
+      if (!isPC) return await db.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.origin + location.pathname } });
+      const { data, error } = await db.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: 'http://127.0.0.1:54321/callback', skipBrowserRedirect: true } });
+      if (error) throw error;
+      status('🌐 Đăng nhập trên trình duyệt vừa mở…');
+      const code = await window.footmotAuth.login(data.url);
+      const r = await db.auth.exchangeCodeForSession(code);
+      if (r.error) throw r.error;
+    } catch (e) { alert('Đăng nhập lỗi: ' + e.message); status('🔑 Đăng nhập GitHub'); }
+  }
+  pill.onclick = async () => {
+    if (!user) return login();
+    if (asking) return;
+    const pick = await ask(`Đang đăng nhập: ${user.user_metadata?.user_name || user.email}`, [['Đồng bộ ngay', 'sync'], ['Bản sao lưu / khôi phục', 'history'], ['Đăng xuất (dữ liệu máy này giữ nguyên)', 'out']]);
+    if (pick === 'sync') sync(true);
+    else if (pick === 'history') history().catch(e => alert(e.message));
+    else if (pick === 'out') await db.auth.signOut();
+  };
+  db.auth.onAuthStateChange((_e, session) => setTimeout(() => { // không gọi database ngay trong callback
+    const next = session?.user || null;
+    if (next?.id === user?.id) return;
+    user = next;
+    if (channel) { db.removeChannel(channel); channel = null; }
+    if (!user) return status('🔑 Đăng nhập GitHub');
+    channel = db.channel('footmot').on('postgres_changes', { event: '*', schema: 'public', table: TABLE, filter: 'owner_id=eq.' + user.id }, () => asking || sync()).subscribe();
+    sync();
+  }, 0));
+  status('🔑 Đăng nhập GitHub');
+  addEventListener('online', () => sync());
+  addEventListener('offline', () => user && status('📴 Ngoại tuyến'));
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && !asking && sync());
+  setInterval(() => sync(), 30000); // phòng khi realtime bị lỡ
+})();
