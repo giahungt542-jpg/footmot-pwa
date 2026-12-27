@@ -865,6 +865,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
     <div class="hactions">
       <button class="btn primary" onclick="openPlayerModal()">+ Cầu thủ</button>
       <button class="btn" onclick="openClubModal()">+ Đội bóng</button>
+      <button type="button" class="btn" onclick="uvOpen('ballon')">🥇 Quả bóng vàng</button>
       <button type="button" class="btn" onclick="uvOpen('awards')">🌌 Vũ trụ</button>
       <button type="button" class="btn" onclick="exportData()">⬇ Xuất dữ liệu</button>
       <button class="btn sm danger" onclick="resetDefaultData()" title="Khôi phục 15 CLB & 165 cầu thủ gốc">Khôi phục gốc</button>
@@ -894,7 +895,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
   <section class="wrap" id="view-players" style="display:none">
     <div class="hero">
       <h1>Dữ liệu <em>cầu thủ</em> — FOOTMOT <span class="season-now"></span></h1>
-      <p>Đội hình & CLB · OVR tối đa 90 · Toàn bộ tên cầu thủ thuộc vũ trụ giả tưởng FOOTMOT + lore CLB đầy đủ.</p>
+      <p>Đội hình & CLB · OVR tối đa 95 · Toàn bộ tên cầu thủ thuộc vũ trụ giả tưởng FOOTMOT + lore CLB đầy đủ.</p>
     </div>
 
     <div class="statstrip" id="statstrip"></div>
@@ -1009,7 +1010,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
       <div class="field"><label>Vị trí *</label><select id="pm-pos"></select><div style="font-size:11px;opacity:.6;margin:6px 0 4px">Vị trí phụ</div><div id="pm-pos2" style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px"></div></div>
       <div class="field"><label>Quốc tịch *</label><input id="pm-nat" type="text" list="nat-list" placeholder="Gõ hoặc chọn quốc gia" oninput="if(flagOf(this.value)) document.querySelector('#pm-flag').value=flagOf(this.value)"><datalist id="nat-list"></datalist></div>
       <div class="field"><label>Cờ (emoji)</label><input id="pm-flag" type="text" placeholder="🏴󠁧󠁢󠁥󠁮󠁧󠁿" maxlength="8"></div>
-      <div class="field"><label>OVR (tối đa 90) *</label><input id="pm-ovr" type="number" min="40" max="90" value="75"></div>
+      <div class="field"><label>OVR (tối đa 95) *</label><input id="pm-ovr" type="number" min="40" max="95" value="75"></div>
       <div class="field"><label>Tuổi *</label><input id="pm-age" type="number" min="15" max="45" value="24"></div>
       <div class="field"><label>Giá trị (M €) *</label><input id="pm-val" type="number" min="0" step="0.5" value="10"></div>
       <div class="field"><label>Nhãn giá trị (tùy chọn)</label><input id="pm-vallabel" type="text" placeholder="VD: 50M (từ CLB cũ 30M)"></div>
@@ -1039,7 +1040,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
         <button type="button" class="btn sm" onclick="addTransferRow()">+ Thêm mốc</button><datalist id="tf-clubs"></datalist></div>
       <div class="field full"><label>Tiểu sử</label><textarea id="pm-bio" placeholder="Mô tả phong cách thi đấu..."></textarea></div>
     </div>
-    <div class="hint">Lưu ý: OVR tối đa 90.</div>
+    <div class="hint">Lưu ý: OVR tối đa 95.</div>
     <div class="modal-actions">
       <button class="btn" onclick="closeModal('playerModal')">Hủy</button>
       <button class="btn primary" onclick="savePlayer()">Lưu cầu thủ</button>
@@ -3095,7 +3096,7 @@ async function savePlayer(){
   }
   let ovr = Number($('#pm-ovr').value);
   if(isNaN(ovr) || ovr < 40) ovr = 40;
-  if(ovr > 90) ovr = 90;
+  if(ovr > 95) ovr = 95;
 
   const age = Math.max(15, Math.min(45, Number($('#pm-age').value) || 24));
   const typed = Math.max(0, Number($('#pm-val').value) || 0);
@@ -6595,6 +6596,23 @@ function getSquad(name) {
   return list;
 }
 
+// Chia sự kiện phụ cho nhiều cầu thủ hơn; bàn thắng, kiến tạo và thẻ đỏ giữ nguyên
+function diversifyEvents(events, pools) {
+  const used = {}, use = id => { if (id) used[id] = (used[id] || 0) + 1; };
+  const out = new Set(events.filter(e => e.type === 'red' || e.type === 'injury').map(e => e.playerId));
+  const fixed = e => e.type === 'goal' || e.type === 'red' || e.type === 'injury' || e.type === 'penmiss' || e.set || out.has(e.playerId);
+  events.filter(fixed).forEach(e => { use(e.playerId); use(e.assistId); });
+  events.filter(e => !fixed(e)).forEach(e => {
+    // thỉnh thoảng (12%) vẫn cho một người xuất hiện lại
+    if (!used[e.playerId] || Math.random() < 0.12) return use(e.playerId);
+    if (e.type === 'trait') return events.splice(events.indexOf(e), 1); // lời tả gắn riêng với người đó nên bỏ
+    const fresh = (pools[e.team] || []).filter(p => !used[p.id] && !out.has(p.id) && !/^GK/.test(p.position || ''));
+    if (!fresh.length) return use(e.playerId);
+    const p = e.type === 'yellow' || e.type === 'foul' ? pickCardPlayer(fresh, false) : fresh[Math.floor(Math.random() * fresh.length)];
+    e.player = p.name; e.playerId = p.id; use(p.id);
+  });
+}
+
 function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts = {}) {
   const baseH = teamStrength(homeClub);
   const baseA = teamStrength(awayClub);
@@ -6871,6 +6889,7 @@ for (const p of traitCandidates) {
     : (pens && pens.away > pens.home ? awayClub : homeClub);
 
   const ratings = {};
+  diversifyEvents(events, { home: homePlayers, away: awayPlayers });
   const rate = (list, gf, ga) => Object.assign(ratings, rateSquad(list.filter(p => !String(p.id).startsWith('gen-')), gf, ga, events));
   rate(homePlayers, scoreHome, scoreAway);
   rate(awayPlayers, scoreAway, scoreHome);
@@ -7455,7 +7474,7 @@ function uvSnapshot() {
     if (run[c] > unbeaten.n) unbeaten = { n: run[c], club: c };
   }));
   const rows = Object.values(SEASON.standings || {}).flat().map(r => ({ club: r.club, pts: r.win * 3 + r.draw, gf: r.gf }));
-  return { id: SEASON.seasonId, champs, players, unbeaten, rows };
+  return { id: SEASON.seasonId, champs, players, unbeaten, rows, c1: JSON.parse(JSON.stringify(SEASON.cupStats?.[C1] || {})) };
 }
 function uvAwards(snap) {
   const top = (list, f) => [...list].sort((a, b) => f(b) - f(a))[0];
@@ -7464,31 +7483,113 @@ function uvAwards(snap) {
   if (!reg.length) return;
   const gold = x => x.avg * 10 + x.goals * 0.6 + x.assists * 0.4 + (champ.has(x.club) ? 4 : 0);
   const tag = (x, v) => x ? `${x.name} (${x.club}) · ${v}` : '—';
-  const boot = top(snap.players, x => x.goals), ast = top(snap.players, x => x.assists), ball = top(reg, gold), young = top(reg.filter(x => x.age <= 21), gold);
+  const boot = top(snap.players, x => x.goals), ast = top(snap.players, x => x.assists), young = top(reg.filter(x => x.age <= 21), gold);
   const best = [['GK', 1], ['DEF', 4], ['MID', 3], ['FWD', 3]].flatMap(([line, n]) => reg.filter(x => uvLine(x.p) === line).sort((a, b) => b.avg - a.avg).slice(0, n).map(x => `${x.name} ${x.avg.toFixed(2)}`));
-  uvHall().seasons.unshift({ id: snap.id, champs: snap.champs, ball: tag(ball, ball.avg.toFixed(2)), boot: tag(boot, boot.goals + ' bàn'), ast: tag(ast, ast.assists + ' kiến tạo'), young: tag(young, young?.avg.toFixed(2)), best });
+  uvHall().seasons.unshift({ id: snap.id, champs: snap.champs, ball: 'Chờ bạn chọn', boot: tag(boot, boot.goals + ' bàn'), ast: tag(ast, ast.assists + ' kiến tạo'), young: tag(young, young?.avg.toFixed(2)), best });
   uvRecord('Nhiều bàn nhất một mùa', boot.goals, `${boot.name} (${boot.club})`, snap.id);
   uvRecord('Nhiều kiến tạo nhất một mùa', ast.assists, `${ast.name} (${ast.club})`, snap.id);
   snap.rows.forEach(r => { uvRecord('CLB nhiều điểm nhất một mùa', r.pts, r.club, snap.id); uvRecord('CLB ghi nhiều bàn nhất', r.gf, r.club, snap.id); });
   uvRecord('Chuỗi bất bại dài nhất', snap.unbeaten.n, snap.unbeaten.club, snap.id);
 }
-// Trẻ đá hay thì tăng, lớn tuổi thì giảm
+// Trẻ đá hay thì tăng, lớn tuổi thì giảm.
+// Chặn mềm 90-92: cả vũ trụ tối đa 5 người từ 90 trở lên. 93-95 (chặn cứng) chỉ khi vượt trội hẳn giải VĐQG hoặc C1.
+function uvDominant(x, snap) {
+  const lg = p => CLUBS.find(c => c.name === p.club)?.domesticLeague;
+  const beats = (me, others, minGA) => {
+    if (!me || !others.length) return false;
+    const avg = Math.max(...others.map(o => o.avg)), ga = Math.max(...others.map(o => o.ga));
+    return (me.avg >= 7.8 && me.avg >= avg + 0.25) || (me.ga >= minGA && me.ga >= ga * 1.35 && me.avg >= 7.5);
+  };
+  const league = snap.players.filter(o => o.n >= 20 && lg(o) === lg(x)).map(o => ({ id: o.id, avg: o.avg, ga: o.goals + o.assists }));
+  const cup = Object.entries(snap.c1).map(([id, st]) => ({ id, ga: (st.goals || 0) + (st.assists || 0), ...uvAvg(st) })).filter(o => o.n >= 5);
+  return [[league, 30], [cup, 8]].some(([list, min]) => beats(list.find(o => o.id === x.id), list.filter(o => o.id !== x.id), min));
+}
 function uvDevelop(snap) {
-  const log = [];
-  snap.players.forEach(x => {
-    const p = x.p, age = x.age, played = x.n >= 10, a = x.avg;
+  const rows = snap.players.map(x => {
+    const age = x.age, played = x.n >= 10, a = x.avg, old = Number(x.p.ovr);
     let d = 0;
     if (age <= 21) d = played && a >= 7 ? 2 : played && a >= 6.6 ? 1 : 0;
     else if (age <= 24) d = played && a >= 7.2 ? 1 : 0;
     else if (age <= 29) d = played && a >= 7.6 ? 1 : played && a < 6.2 ? -1 : 0;
     else if (age <= 32) d = played && a < 6.6 ? -1 : 0;
     else d = age >= 35 && !(a >= 7.2) ? -2 : -1;
-    const old = Number(p.ovr), next = Math.max(55, Math.min(Math.max(92, old), old + d));
-    if (next === old) return;
-    p.ovr = next;
-    log.push(`${p.name} ${old} → ${next}`);
+    const dom = uvDominant(x, snap);
+    let next = old + d, why = played ? `${age} tuổi, rating ${a.toFixed(2)}` : `${age} tuổi, ít ra sân`;
+    if (dom && age < 33 && old >= 92) next = old + 1;
+    else if (old >= 92 && d > 0) next = old;
+    if (dom && next > 92) why += ', vượt trội cả giải';
+    next = Math.max(55, Math.min(dom ? 95 : 92, next));
+    // muốn chạm mốc 90 phải có mùa thật sự đỉnh
+    if (old < 90 && next >= 90 && !(x.n >= 20 && a >= 7.4)) next = 89;
+    return { x, old, next, why, dom };
   });
-  uvHall().develop = log;
+  const rank = r => (r.dom ? 1000 : 0) + r.x.avg * 10 + (r.x.goals + r.x.assists) * 0.2 + r.next;
+  rows.filter(r => r.next >= 90).sort((a, b) => rank(b) - rank(a)).slice(5).forEach(r => { r.next = 89; r.why += ', ngoài nhóm 5 người đỉnh nhất'; });
+  uvHall().develop = rows.filter(r => r.next !== r.old).map(r => {
+    r.x.p.ovr = r.next;
+    return { n: r.x.name, club: r.x.club, from: r.old, to: r.next, age: r.x.age, why: r.why };
+  });
+}
+/* ----- Quả bóng vàng: 5 đề cử, bạn chọn người thắng ----- */
+function uvNominees() {
+  const b = SEASON.ballon;
+  if (!b) return [];
+  if (b.frozen) return b.frozen;
+  const same = getC1Season() === b.season, cup = same ? SEASON.cupStats?.[C1] || {} : {};
+  const c1Win = same ? SEASON.brackets?.[C1]?.final?.winner : null;
+  return Object.entries(b.stats).filter(([, s]) => s.n >= 20).map(([id, s]) => {
+    const p = PLAYERS.find(x => x.id === id);
+    if (!p) return null;
+    const c = cup[id] || {}, cr = uvAvg(c);
+    const goals = s.g + (c.goals || 0), assists = s.a + (c.assists || 0), avg = (s.sum + cr.avg * cr.n) / (s.n + cr.n);
+    const score = avg * 10 + goals * 0.6 + assists * 0.4 + (b.champs.includes(p.club) ? 3 : 0) + (p.club === c1Win ? 4 : 0);
+    return { id, name: p.name, club: p.club, goals, assists, avg, league: s.m, c1: Number(c.matches || 0), score };
+  }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 5);
+}
+async function uvPickBallon(id) {
+  const b = SEASON.ballon, list = uvNominees(), win = list.find(x => x.id === id);
+  if (!win) return;
+  if (!b.frozen && !(getC1Season() === b.season && SEASON.brackets?.[C1]?.final?.winner)
+      && !await askConfirm('C1 mùa ' + b.season + ' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?')) return;
+  const title = `Quả bóng vàng ${b.season}`;
+  PLAYERS.forEach(p => { if (p.trophies?.includes(title)) p.trophies = p.trophies.filter(t => t !== title); });
+  const p = PLAYERS.find(x => x.id === id);
+  p.trophies = [...(p.trophies || []), title];
+  b.frozen = list; b.pick = id;
+  const season = uvHall().seasons.find(x => x.id === b.season);
+  if (season) season.ball = `${win.name} (${win.club}) · ${win.avg.toFixed(2)}`;
+  await saveData(); uvOpen('ballon');
+}
+function uvBallonHtml(card, e) {
+  const b = SEASON.ballon, list = uvNominees();
+  if (!list.length) return card('Đề cử sẽ có sau lần chốt mùa tiếp theo.');
+  return `<h2 style="margin:14px 0 4px;color:var(--gold)">🥇 Quả bóng vàng ${e(b.season)}</h2><div style="color:var(--muted);font-size:12px">Bấm vào một đề cử để chọn người thắng. Số liệu gồm VĐQG và C1.</div>` +
+    list.map(x => `<div onclick="uvPickBallon('${x.id}')" style="cursor:pointer;border:${x.id === b.pick ? '2px solid var(--gold)' : '1px solid var(--line)'};border-radius:12px;padding:12px;margin-top:10px">
+      <b style="font-size:15px">${x.id === b.pick ? '👑 ' : ''}${e(x.name)}</b> <span style="color:var(--muted)">${e(x.club)}</span>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px;text-align:center">
+      ${[['Bàn', x.goals], ['Kiến tạo', x.assists], ['Rating TB', x.avg.toFixed(2)], ['Trận VĐQG', x.league], ['Trận C1', x.c1]].map(([k, v]) => `<div><b>${v}</b><div style="font-size:10px;color:var(--muted)">${k}</div></div>`).join('')}
+      </div></div>`).join('');
+}
+/* ----- Lên xuống OVR ----- */
+let uvClub = '';
+function uvDevelopHtml(card, e) {
+  const all = (uvHall().develop || []).map(x => {
+    if (typeof x !== 'string') return x;
+    const m = x.match(/^(.*) (\d+) → (\d+)$/), p = m && PLAYERS.find(p => p.name === m[1]);
+    return m ? { n: m[1], club: p?.club || '', from: Number(m[2]), to: Number(m[3]), age: p ? Number(p.age) - 1 : 0, why: '' } : null;
+  }).filter(Boolean);
+  if (!all.length) return '';
+  const clubs = [...new Set(all.map(x => x.club))].sort(), list = all.filter(x => !uvClub || x.club === uvClub);
+  const by = (l, up) => l.filter(x => up ? x.to > x.from : x.to < x.from).sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from) || b.to - a.to);
+  const up = by(list, true), down = by(list, false);
+  const tone = x => x.to > x.from ? '#2ee66b' : '#ff6b6b';
+  const hot = (title, x) => `<div style="flex:1;min-width:150px;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center"><div style="font-size:11px;color:var(--muted)">${title}</div>${x ? `<b>${e(x.n)}</b><div style="font-size:18px;font-weight:900;color:${tone(x)}">${x.from} → ${x.to}</div>` : '—'}</div>`;
+  const row = x => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><div><b>${e(x.n)}</b><div style="font-size:11px;color:var(--muted)">${e(x.club)}${x.why ? ' · ' + e(x.why) : ''}</div></div><b style="white-space:nowrap;color:${tone(x)}">${x.from} → ${x.to}</b></div>`;
+  const col = (title, l) => `<div style="flex:1;min-width:250px"><b>${title} (${l.length})</b>${l.map(row).join('') || '<div style="color:var(--muted)">Không có</div>'}</div>`;
+  return card(`<b>Lên xuống OVR sau mùa</b>
+    <select style="float:right" onchange="uvClub=this.value;uvOpen('awards')"><option value="">Tất cả CLB</option>${clubs.map(c => `<option ${c === uvClub ? 'selected' : ''}>${e(c)}</option>`).join('')}</select>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0">${hot('🚀 Bùng nổ nhất', up[0])}${hot('🥀 Sa sút nhất', down[0])}${hot('🌱 Sao trẻ đáng chú ý', up.find(x => x.age <= 21))}</div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap">${col('📈 Tăng', up)}${col('📉 Giảm', down)}</div>`);
 }
 const uvCloseOriginal = confirmCloseSeason;
 confirmCloseSeason = async function () {
@@ -7497,6 +7598,7 @@ confirmCloseSeason = async function () {
   await uvCloseOriginal();
   if (SEASON.seasonId === snap.id) return; // đã bấm huỷ
   uvAwards(snap); uvDevelop(snap);
+  SEASON.ballon = { season: snap.id, champs: snap.champs.map(c => c.club), pick: null, stats: Object.fromEntries(snap.players.filter(x => x.n).map(x => [x.id, { m: x.n, n: x.n, g: x.goals, a: x.assists, sum: x.avg * x.n }])) };
   await saveData();
   uvOpen('awards');
 };
@@ -7550,7 +7652,8 @@ function uvOpen(tab) {
   const card = body => `<div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px">${body}</div>`;
   let body = '';
   if (tab === 'awards') body = h.seasons.map(s => card(`<b>Mùa ${e(s.id)}</b><br>🏆 ${s.champs.map(c => `${e(c.lg)}: ${e(c.club)} (${c.pts})`).join(' · ')}<br>🥇 Quả bóng vàng: ${e(s.ball)}<br>👟 Vua phá lưới: ${e(s.boot)}<br>🎯 Vua kiến tạo: ${e(s.ast)}<br>🌱 Trẻ hay nhất: ${e(s.young)}<br>⭐ Đội hình tiêu biểu: ${s.best.map(e).join(', ')}`)).join('') || card('Chốt một mùa để có lễ trao giải.');
-  if (tab === 'awards' && h.develop?.length) body += card(`<b>Lên xuống OVR sau mùa</b><br>${h.develop.map(e).join(' · ')}`);
+  if (tab === 'awards') body += uvDevelopHtml(card, e);
+  if (tab === 'ballon') body = uvBallonHtml(card, e);
   if (tab === 'records') {
     const titles = {};
     h.seasons.forEach(s => s.champs.forEach(c => titles[c.club] = (titles[c.club] || 0) + 1));
@@ -7565,7 +7668,7 @@ function uvOpen(tab) {
     }).join('') || card('Kỳ này không có tin nào đáng chú ý.');
   }
   box.innerHTML = `<div style="max-width:720px;margin:auto;background:#0b1119;border:1px solid var(--line);border-radius:16px;padding:16px">
-    ${[['awards', '🏅 Trao giải'], ['window', '💰 Chuyển nhượng'], ['records', '📜 Kỷ lục']].map(([k, t]) => `<button class="btn" style="${k === tab ? 'border-color:#c6f432' : ''}" onclick="uvOpen('${k}')">${t}</button>`).join(' ')}
+    ${[['ballon', '🥇 Quả bóng vàng'], ['awards', '🏅 Trao giải'], ['window', '💰 Chuyển nhượng'], ['records', '📜 Kỷ lục']].map(([k, t]) => `<button class="btn" style="${k === tab ? 'border-color:#c6f432' : ''}" onclick="uvOpen('${k}')">${t}</button>`).join(' ')}
     <button class="btn" onclick="document.getElementById('uvBox').remove()">Đóng</button>${body}</div>`;
 }
 </script>
