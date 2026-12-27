@@ -34,8 +34,8 @@
   /* ---------- HEADER ---------- */
   header{
     position:sticky;top:0;z-index:60;
-    background:rgba(7,11,16,.88);
-    backdrop-filter:blur(16px);
+    background:transparent;
+    backdrop-filter:blur(24px);
     border-bottom:1px solid var(--line);
   }
   .hwrap{max-width:1240px;margin:0 auto;padding:0 20px;min-height:66px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
@@ -47,7 +47,7 @@
     box-shadow:0 6px 18px rgba(201,255,61,.25);
   }
   .logo span{color:var(--accent)}
-  .search{flex:1;max-width:360px;position:relative}
+  .search{flex:1 1 230px;min-width:230px;max-width:360px;position:relative}
   .search input{
     width:100%;height:40px;border-radius:11px;
     background:var(--panel);border:1px solid var(--line);
@@ -382,8 +382,6 @@ table.ltable tr.gwc td:first-child{box-shadow:inset 3px 0 0 #4aa8ff}
 .b-col-title{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:800;text-align:center;margin-bottom:6px}
 .b-match{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;position:relative;transition:.15s}
 .b-match:hover{border-color:rgba(201,255,61,.4)}
-.b-match.final-match{border:2px solid var(--gold);background:linear-gradient(180deg,rgba(255,210,74,.12),var(--panel));box-shadow:0 0 24px rgba(255,210,74,.18)}
-.b-match.final-match .b-col-title{color:var(--gold)}
 .b-team{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line);cursor:pointer;font-size:13px;font-weight:600;transition:.15s}
 .b-team:hover{border-color:var(--accent)}
 .b-team.empty{color:var(--muted);font-style:italic;font-weight:500;border-style:dashed}
@@ -392,7 +390,8 @@ table.ltable tr.gwc td:first-child{box-shadow:inset 3px 0 0 #4aa8ff}
 .b-team .b-mini-btn{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;width:24px;height:24px;display:grid;place-items:center;cursor:pointer;font-size:12px;padding:0}
 .b-team .b-mini-btn:hover{border-color:var(--accent);color:var(--accent)}
 .b-vs{text-align:center;font-size:10px;font-weight:800;color:var(--muted);letter-spacing:1px;margin:-2px 0}
-.b-final-trophy{text-align:center;font-size:26px;line-height:1;margin-bottom:4px}
+.b-match[data-label]::before{content:attr(data-label);position:absolute;left:0;right:0;bottom:calc(100% + 8px);font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:800;text-align:center}
+.b-match.final[data-label]::before{color:var(--gold)}
 .badge-champ{display:inline-block;font-size:10px;font-weight:800;padding:2px 6px;border-radius:5px;background:rgba(255,210,74,.2);color:var(--gold);border:1px solid rgba(255,210,74,.4);margin-left:5px;vertical-align:middle}
 /* ---------- SEASON PHASE BAR & MATCH HISTORY ---------- */
 .phase-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
@@ -817,6 +816,11 @@ table.ltable tr.gwc td:first-child{box-shadow:inset 3px 0 0 #4aa8ff}
 .tpr-badge.tier-90{--tier-color:#ff4d4d}
 
 /* Nền sân vận động: đèn pha + mặt cỏ */
+header{background:
+    radial-gradient(ellipse 40% 35% at 8% 0%, rgba(190,235,255,.13), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 92% 0%, rgba(190,235,255,.13), transparent 70%),
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20600%27%20preserveAspectRatio%3D%27xMidYMax%20slice%27%3E%3Cg%20fill%3D%27%231f7a3a%27%20fill-opacity%3D%27.22%27%3E%3Cpath%20d%3D%27M380%20120H502L420%20600H100Z%27/%3E%3Cpath%20d%3D%27M624%20120H746L740%20600H470Z%27/%3E%3Cpath%20d%3D%27M868%20120H990L1130%20600H860Z%27/%3E%3Cpath%20d%3D%27M1112%20120H1220L1500%20600H1180Z%27/%3E%3C/g%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23b8ffc8%27%20stroke-opacity%3D%27.2%27%20stroke-width%3D%273%27%3E%3Cpath%20d%3D%27M380%20120H1220L1500%20600H100Z%27/%3E%3Cpath%20d%3D%27M262%20322H1338%27/%3E%3Cellipse%20cx%3D%27800%27%20cy%3D%27322%27%20rx%3D%27170%27%20ry%3D%2762%27/%3E%3Cpath%20d%3D%27M640%20120L622%20185H978L960%20120%27/%3E%3Cpath%20d%3D%27M500%20600L540%20470H1060L1100%20600%27/%3E%3C/g%3E%3C/svg%3E") center bottom / cover no-repeat,
+    linear-gradient(to bottom, transparent 45%, rgba(22,101,52,.28));}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:
     radial-gradient(ellipse 40% 35% at 8% 0%, rgba(190,235,255,.13), transparent 70%),
@@ -824,9 +828,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
     url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20600%27%20preserveAspectRatio%3D%27xMidYMax%20slice%27%3E%3Cg%20fill%3D%27%231f7a3a%27%20fill-opacity%3D%27.22%27%3E%3Cpath%20d%3D%27M380%20120H502L420%20600H100Z%27/%3E%3Cpath%20d%3D%27M624%20120H746L740%20600H470Z%27/%3E%3Cpath%20d%3D%27M868%20120H990L1130%20600H860Z%27/%3E%3Cpath%20d%3D%27M1112%20120H1220L1500%20600H1180Z%27/%3E%3C/g%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23b8ffc8%27%20stroke-opacity%3D%27.2%27%20stroke-width%3D%273%27%3E%3Cpath%20d%3D%27M380%20120H1220L1500%20600H100Z%27/%3E%3Cpath%20d%3D%27M262%20322H1338%27/%3E%3Cellipse%20cx%3D%27800%27%20cy%3D%27322%27%20rx%3D%27170%27%20ry%3D%2762%27/%3E%3Cpath%20d%3D%27M640%20120L622%20185H978L960%20120%27/%3E%3Cpath%20d%3D%27M500%20600L540%20470H1060L1100%20600%27/%3E%3C/g%3E%3C/svg%3E") center bottom / cover no-repeat,
     linear-gradient(to bottom, transparent 45%, rgba(22,101,52,.28));}
 
-body[data-view="players"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%235ee6e6%27%20stroke-opacity%3D%27.3%27%20stroke-width%3D%272%27%3E%3Ccircle%20cx%3D%271150%27%20cy%3D%27190%27%20r%3D%2760%27/%3E%3Ccircle%20cx%3D%271150%27%20cy%3D%27190%27%20r%3D%27125%27/%3E%3Ccircle%20cx%3D%271150%27%20cy%3D%27190%27%20r%3D%27210%27%20stroke-dasharray%3D%276%2012%27/%3E%3Ccircle%20cx%3D%271150%27%20cy%3D%27190%27%20r%3D%27300%27%20stroke-opacity%3D%27.15%27/%3E%3Cpath%20d%3D%27M1150%200V520M820%20190H1480M1030%2080h-30v30M1270%2080h30v30M1030%20300h-30v-30M1270%20300h30v-30%27/%3E%3Cpath%20d%3D%27M380%2090h18M389%2081v18M380%20330h18M389%20321v18M380%20580h18M389%20571v18M550%2090h18M559%2081v18M550%20330h18M559%20321v18M550%20580h18M559%20571v18M720%2090h18M729%2081v18M720%20330h18M729%20321v18M720%20580h18M729%20571v18M890%2090h18M899%2081v18M890%20330h18M899%20321v18M890%20580h18M899%20571v18M1060%2090h18M1069%2081v18M1060%20330h18M1069%20321v18M1060%20580h18M1069%20571v18M1230%2090h18M1239%2081v18M1230%20330h18M1239%20321v18M1230%20580h18M1239%20571v18%27/%3E%3Cpath%20d%3D%27M0%20420h180l60%2060h220M0%20650h320l50-50h200%27%20stroke-opacity%3D%27.18%27/%3E%3C/g%3E%3Cpath%20d%3D%27M1150%20190L1460%200H1560Z%27%20fill%3D%27%235ee6e6%27%20fill-opacity%3D%27.18%27/%3E%3C/svg%3E") center top / cover no-repeat, linear-gradient(180deg,rgba(14,70,82,.55),rgba(6,20,28,.2) 75%);}
-body[data-view="clubs"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M800%200L520%20560H1080Z%27%20fill%3D%27%23dbe9ff%27%20fill-opacity%3D%27.09%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23d9b36c%27%20stroke-opacity%3D%27.32%27%20stroke-width%3D%275%27%3E%3Cpath%20d%3D%27M20%20800V260a110%20110%200%200%201%20220%200V800%27/%3E%3Cpath%20d%3D%27M310%20800V260a90%2090%200%200%201%20180%200V800%27/%3E%3Cpath%20d%3D%27M1110%20800V260a90%2090%200%200%201%20180%200V800%27/%3E%3Cpath%20d%3D%27M1360%20800V260a110%20110%200%200%201%20220%200V800%27/%3E%3Cpath%20d%3D%27M85%20250h90v60q-5%2055-45%2075q-40-20-45-75Z%27/%3E%3Ccircle%20cx%3D%27130%27%20cy%3D%27305%27%20r%3D%2724%27/%3E%3Cpath%20d%3D%27M355%20250h90v60q-5%2055-45%2075q-40-20-45-75Z%27/%3E%3Ccircle%20cx%3D%27400%27%20cy%3D%27305%27%20r%3D%2724%27/%3E%3Cpath%20d%3D%27M1155%20250h90v60q-5%2055-45%2075q-40-20-45-75Z%27/%3E%3Ccircle%20cx%3D%271200%27%20cy%3D%27305%27%20r%3D%2724%27/%3E%3Cpath%20d%3D%27M1425%20250h90v60q-5%2055-45%2075q-40-20-45-75Z%27/%3E%3Ccircle%20cx%3D%271470%27%20cy%3D%27305%27%20r%3D%2724%27/%3E%3Cpath%20d%3D%27M600%20800V420q0-60%2060-60H940q60%200%2060%2060V800M640%20800V440q0-35%2035-35H925q35%200%2035%2035V800%27/%3E%3Cpath%20d%3D%27M300%200L640%20200H960L1300%200M480%200L700%20140H900L1120%200%27/%3E%3C/g%3E%3Cg%20fill%3D%27%23fff1c9%27%20fill-opacity%3D%27.75%27%3E%3Ccircle%20cx%3D%27430%27%20cy%3D%27150%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%271170%27%20cy%3D%27150%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%27560%27%20cy%3D%2790%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%271040%27%20cy%3D%2790%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%27690%27%20cy%3D%2750%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%27910%27%20cy%3D%2750%27%20r%3D%277%27/%3E%3C/g%3E%3C/svg%3E") center top / cover no-repeat, linear-gradient(180deg,rgba(70,52,30,.5),rgba(20,14,10,.3) 75%);}
-body[data-view="season"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M740%200L480%20520H1120L860%200Z%27%20fill%3D%27%23ffe9a8%27%20fill-opacity%3D%27.13%27/%3E%3Cg%20fill%3D%27%23e8c766%27%20fill-opacity%3D%27.42%27%3E%3Cpath%20d%3D%27M735%20120h130q0%20110-48%20135v55h30v28h-94v-28h30v-55q-48-25-48-135Z%27/%3E%3C/g%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23e8c766%27%20stroke-opacity%3D%27.4%27%20stroke-width%3D%278%27%3E%3Cpath%20d%3D%27M737%20140h-42q0%2065%2058%2080M863%20140h42q0%2065-58%2080%27/%3E%3C/g%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23cfe8c8%27%20stroke-opacity%3D%27.28%27%20stroke-width%3D%273%27%3E%3Cpath%20d%3D%27M1230%2060h330v300h-330ZM1320%2060v55h150V60M1290%20210q50-80%2090-60M1380%20150l80%20100M1340%20300l-40-70%27/%3E%3Ccircle%20cx%3D%271290%27%20cy%3D%27210%27%20r%3D%2711%27/%3E%3Ccircle%20cx%3D%271380%27%20cy%3D%27150%27%20r%3D%2711%27/%3E%3Ccircle%20cx%3D%271460%27%20cy%3D%27250%27%20r%3D%2711%27/%3E%3Ccircle%20cx%3D%271340%27%20cy%3D%27300%27%20r%3D%2711%27/%3E%3Ccircle%20cx%3D%271500%27%20cy%3D%27130%27%20r%3D%2711%27/%3E%3Cpath%20d%3D%27M60%2070v340M60%2090h20M60%20140h12M60%20190h20M60%20240h12M60%20290h20M60%20340h12%27/%3E%3Cpath%20d%3D%27M0%20380Q800%20250%201600%20380M0%20440Q800%20320%201600%20440%27/%3E%3Cellipse%20cx%3D%27800%27%20cy%3D%27590%27%20rx%3D%27260%27%20ry%3D%2790%27/%3E%3Cpath%20d%3D%27M0%20590H1600%27/%3E%3C/g%3E%3C/svg%3E") center top / cover no-repeat, linear-gradient(180deg,rgba(38,66,30,.5),rgba(10,30,14,.3) 75%);}
+body[data-view="players"] header,body[data-view="players"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%235ee6e6%27%20stroke-opacity%3D%27.3%27%20stroke-width%3D%272%27%3E%3Ccircle%20cx%3D%271150%27%20cy%3D%27190%27%20r%3D%2760%27/%3E%3Ccircle%20cx%3D%271150%27%20cy%3D%27190%27%20r%3D%27125%27/%3E%3Ccircle%20cx%3D%271150%27%20cy%3D%27190%27%20r%3D%27210%27%20stroke-dasharray%3D%276%2012%27/%3E%3Ccircle%20cx%3D%271150%27%20cy%3D%27190%27%20r%3D%27300%27%20stroke-opacity%3D%27.15%27/%3E%3Cpath%20d%3D%27M1150%200V520M820%20190H1480M1030%2080h-30v30M1270%2080h30v30M1030%20300h-30v-30M1270%20300h30v-30%27/%3E%3Cpath%20d%3D%27M380%2090h18M389%2081v18M380%20330h18M389%20321v18M380%20580h18M389%20571v18M550%2090h18M559%2081v18M550%20330h18M559%20321v18M550%20580h18M559%20571v18M720%2090h18M729%2081v18M720%20330h18M729%20321v18M720%20580h18M729%20571v18M890%2090h18M899%2081v18M890%20330h18M899%20321v18M890%20580h18M899%20571v18M1060%2090h18M1069%2081v18M1060%20330h18M1069%20321v18M1060%20580h18M1069%20571v18M1230%2090h18M1239%2081v18M1230%20330h18M1239%20321v18M1230%20580h18M1239%20571v18%27/%3E%3Cpath%20d%3D%27M0%20420h180l60%2060h220M0%20650h320l50-50h200%27%20stroke-opacity%3D%27.18%27/%3E%3C/g%3E%3Cpath%20d%3D%27M1150%20190L1460%200H1560Z%27%20fill%3D%27%235ee6e6%27%20fill-opacity%3D%27.18%27/%3E%3C/svg%3E") center top / cover no-repeat, linear-gradient(180deg,rgba(14,70,82,.55),rgba(6,20,28,.2) 75%);}
+body[data-view="clubs"] header,body[data-view="clubs"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M800%200L520%20560H1080Z%27%20fill%3D%27%23dbe9ff%27%20fill-opacity%3D%27.09%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23d9b36c%27%20stroke-opacity%3D%27.32%27%20stroke-width%3D%275%27%3E%3Cpath%20d%3D%27M20%20800V260a110%20110%200%200%201%20220%200V800%27/%3E%3Cpath%20d%3D%27M310%20800V260a90%2090%200%200%201%20180%200V800%27/%3E%3Cpath%20d%3D%27M1110%20800V260a90%2090%200%200%201%20180%200V800%27/%3E%3Cpath%20d%3D%27M1360%20800V260a110%20110%200%200%201%20220%200V800%27/%3E%3Cpath%20d%3D%27M85%20250h90v60q-5%2055-45%2075q-40-20-45-75Z%27/%3E%3Ccircle%20cx%3D%27130%27%20cy%3D%27305%27%20r%3D%2724%27/%3E%3Cpath%20d%3D%27M355%20250h90v60q-5%2055-45%2075q-40-20-45-75Z%27/%3E%3Ccircle%20cx%3D%27400%27%20cy%3D%27305%27%20r%3D%2724%27/%3E%3Cpath%20d%3D%27M1155%20250h90v60q-5%2055-45%2075q-40-20-45-75Z%27/%3E%3Ccircle%20cx%3D%271200%27%20cy%3D%27305%27%20r%3D%2724%27/%3E%3Cpath%20d%3D%27M1425%20250h90v60q-5%2055-45%2075q-40-20-45-75Z%27/%3E%3Ccircle%20cx%3D%271470%27%20cy%3D%27305%27%20r%3D%2724%27/%3E%3Cpath%20d%3D%27M600%20800V420q0-60%2060-60H940q60%200%2060%2060V800M640%20800V440q0-35%2035-35H925q35%200%2035%2035V800%27/%3E%3Cpath%20d%3D%27M300%200L640%20200H960L1300%200M480%200L700%20140H900L1120%200%27/%3E%3C/g%3E%3Cg%20fill%3D%27%23fff1c9%27%20fill-opacity%3D%27.75%27%3E%3Ccircle%20cx%3D%27430%27%20cy%3D%27150%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%271170%27%20cy%3D%27150%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%27560%27%20cy%3D%2790%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%271040%27%20cy%3D%2790%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%27690%27%20cy%3D%2750%27%20r%3D%277%27/%3E%3Ccircle%20cx%3D%27910%27%20cy%3D%2750%27%20r%3D%277%27/%3E%3C/g%3E%3C/svg%3E") center top / cover no-repeat, linear-gradient(180deg,rgba(70,52,30,.5),rgba(20,14,10,.3) 75%);}
+body[data-view="season"] header,body[data-view="season"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M740%200L480%20520H1120L860%200Z%27%20fill%3D%27%23ffe9a8%27%20fill-opacity%3D%27.13%27/%3E%3Cg%20fill%3D%27%23e8c766%27%20fill-opacity%3D%27.42%27%3E%3Cpath%20d%3D%27M735%20120h130q0%20110-48%20135v55h30v28h-94v-28h30v-55q-48-25-48-135Z%27/%3E%3C/g%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23e8c766%27%20stroke-opacity%3D%27.4%27%20stroke-width%3D%278%27%3E%3Cpath%20d%3D%27M737%20140h-42q0%2065%2058%2080M863%20140h42q0%2065-58%2080%27/%3E%3C/g%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23cfe8c8%27%20stroke-opacity%3D%27.28%27%20stroke-width%3D%273%27%3E%3Cpath%20d%3D%27M1230%2060h330v300h-330ZM1320%2060v55h150V60M1290%20210q50-80%2090-60M1380%20150l80%20100M1340%20300l-40-70%27/%3E%3Ccircle%20cx%3D%271290%27%20cy%3D%27210%27%20r%3D%2711%27/%3E%3Ccircle%20cx%3D%271380%27%20cy%3D%27150%27%20r%3D%2711%27/%3E%3Ccircle%20cx%3D%271460%27%20cy%3D%27250%27%20r%3D%2711%27/%3E%3Ccircle%20cx%3D%271340%27%20cy%3D%27300%27%20r%3D%2711%27/%3E%3Ccircle%20cx%3D%271500%27%20cy%3D%27130%27%20r%3D%2711%27/%3E%3Cpath%20d%3D%27M60%2070v340M60%2090h20M60%20140h12M60%20190h20M60%20240h12M60%20290h20M60%20340h12%27/%3E%3Cpath%20d%3D%27M0%20380Q800%20250%201600%20380M0%20440Q800%20320%201600%20440%27/%3E%3Cellipse%20cx%3D%27800%27%20cy%3D%27590%27%20rx%3D%27260%27%20ry%3D%2790%27/%3E%3Cpath%20d%3D%27M0%20590H1600%27/%3E%3C/g%3E%3C/svg%3E") center top / cover no-repeat, linear-gradient(180deg,rgba(38,66,30,.5),rgba(10,30,14,.3) 75%);}
 .match-card.featured{border:2px solid #f5c542;background:linear-gradient(135deg,rgba(245,197,66,.16),rgba(20,28,40,.96) 45%);box-shadow:0 0 22px rgba(245,197,66,.28)}
 .featured-tag{text-align:center;color:#f5c542;font-weight:800;font-size:12px;letter-spacing:.12em;margin-bottom:8px}
 #matchDetailModal.two > *{width:min(1100px,96vw)!important;max-width:96vw!important;max-height:94vh;overflow:auto}
@@ -836,6 +840,8 @@ body[data-view="season"]::before{background:url("data:image/svg+xml,%3Csvg%20xml
 .two-legs .btn{padding:4px 8px;font-size:11px}
 .two-legs [class^="md-"]{font-size:12px}
 @media (max-width:760px){.two-legs{grid-template-columns:1fr}}
+/* thanh trên che nội dung cuộn qua nhưng vẫn là nền của mục */
+html body header{background-attachment:fixed!important;background-color:var(--bg)!important;backdrop-filter:none!important;}
 </style>
 </head>
 <body>
@@ -1114,7 +1120,7 @@ body[data-view="season"]::before{background:url("data:image/svg+xml,%3Csvg%20xml
     <div class="hint" style="margin-bottom:10px">Bấm chốt mùa sẽ cộng dồn số liệu mùa này vào Sự nghiệp cầu thủ, thêm danh hiệu tương ứng, lưu trữ mùa cũ và tạo mùa mới.</div>
     <div class="modal-actions">
       <button class="btn" onclick="closeModal('seasonSummaryModal')">Đóng</button>
-      <button class="btn primary" onclick="confirmCloseSeason()">Chốt mùa & Sang mùa mới</button>
+      <button class="btn primary" onclick="confirmCloseSeason()">Chốt mùa & đến giải Knock-out</button>
     </div>
   </div>
 </div>
@@ -2299,7 +2305,6 @@ function playerMatches(p) {
   });
   (SEASON.ghostHistory || []).forEach(m => league(m, m.club, 'Đối thủ khác', m.gf, m.ga));
   Object.entries(SEASON.brackets || {}).forEach(([key, br]) => {
-    if (key === 'Champions League' && SEASON.c1Season && SEASON.c1Season !== SEASON.seasonId) return;
     [['TK', br.qf, 10], ['BK', br.sf, 20], ['CK', [br.final], 30]].forEach(([label, list, base]) => (list || []).forEach(node => {
       (node?.legs || [node?.detail]).forEach((d, i) => {
         if (!d) return;
@@ -3783,21 +3788,9 @@ function leaguesFinished() {
 }
 
 function isC1Locked(key) {
-  return !inSandbox() && key === C1 && getC1Season() === SEASON.seasonId && !leaguesFinished();
+  return !inSandbox() && key === C1 && (!SEASON.koSeason || getC1Season() !== SEASON.koSeason);
 }
 
-async function resetC1() {
-  const br = SEASON.brackets[C1];
-  if (!br.final.winner && !await askConfirm('C1 mùa ' + getC1Season() + ' chưa có nhà vô địch. Vẫn reset?')) return;
-  const next = SEASON.c1Next || { ...br, qf: br.qf.map(m => ({ teamA: m.teamA, teamB: m.teamB, winner: null })), sf: [], final: null };
-  SEASON.brackets[C1] = JSON.parse(JSON.stringify(next));
-  syncBracket(SEASON.brackets[C1]);
-  SEASON.c1Next = null;
-  SEASON.c1Season = SEASON.seasonId;
-  if (SEASON.cupStats) SEASON.cupStats[C1] = {};
-  saveData();
-  renderBracket();
-}
 
 function cupLeadersHtml(comp) {
   const list = Object.entries((SEASON.cupStats || {})[comp] || {})
@@ -3925,12 +3918,9 @@ function cupHeaderHtml(key) {
   const br = SEASON.brackets[key];
   let top = inSandbox() ? '<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#2b1f05;border:1px solid #f5c542;border-radius:12px;padding:10px 16px;font-size:13px"><b style="color:#f5c542">🧪 GIẢI MÔ PHỎNG · không tính vào sự nghiệp</b><button type="button" class="btn sm primary" onclick="closeSandbox()">Đóng giải mô phỏng</button></div>' : '<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button type="button" class="btn sm" onclick="openSandbox()">🧪 Mở giải mô phỏng</button></div>';
   if (key === C1 && !inSandbox()) {
-    const season = getC1Season(), old = season !== SEASON.seasonId;
-    const label = old || br.final.winner ? `Kết quả C1 ${season}` : `Mùa hiện tại ${season}`;
     top += `<div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap">
-      ${isC1Locked(key) ? '<span style="color:var(--muted);font-size:12px">🔒 Mô phỏng xong tất cả giải VĐQG để đá C1</span>' : ''}
-      ${old ? `<button type="button" class="btn sm" onclick="resetC1()">↻ Reset sang mùa ${SEASON.seasonId}</button>` : ''}
-      <b style="color:var(--gold)">${label}</b></div>`;
+      ${isC1Locked(key) ? `<span style="color:var(--muted);font-size:12px">🔒 ${escapeAttr(c1LockReason())}</span>` : ''}
+      <span style="font-weight:800;font-size:13px">C1 mùa ${getC1Season()}</span></div>`;
   }
   return `<div>${top}
     <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-top:8px">${cupLeadersHtml(key)}</div></div>`;
@@ -3962,25 +3952,26 @@ function renderBracket(){
     </div>`;
   };
 
-  const renderMatchBox = (round, idx, m) => {
-    const hasBoth = m.teamA && m.teamB;
+  const renderMatchBox = (round, idx, m, label) => {
+    const off = m.teamA && m.teamB ? '' : 'disabled';
     const two = round !== 'final' && (m.legs || !m.detail);
     const view = m.view || 0;
     const detail = two ? m.legs?.[view] : m.detail;
     const agg = m.legs?.[1] ? legAgg(m.legs) : null;
     return `
-      <div class="b-match ${round === 'final' ? 'final-match' : ''}">
-        ${two && hasBoth ? `<div style="display:flex;justify-content:center;gap:6px;margin-bottom:6px">
-          ${['Lượt đi', 'Lượt về'].map((t, v) => `<button type="button" class="btn sm ${v === view ? 'primary' : ''}" onclick="setLeg('${round}',${idx},${v})">${t}${m.legs?.[v] ? ` · ${v ? m.legs[v].scoreAway + '-' + m.legs[v].scoreHome : m.legs[v].scoreHome + '-' + m.legs[v].scoreAway}` : ''}</button>`).join('')}
+      <div class="b-match ${round === 'final' ? 'final' : ''}" ${label ? `data-label="${escapeAttr(label)}"` : ''}>
+        ${two ? `<div style="display:flex;justify-content:center;gap:6px;margin-bottom:6px">
+          ${['Lượt đi', 'Lượt về'].map((t, v) => `<button type="button" class="btn sm ${v === view ? 'primary' : ''}" ${off} onclick="setLeg('${round}',${idx},${v})">${t}${m.legs?.[v] ? ` · ${v ? m.legs[v].scoreAway : m.legs[v].scoreHome}-${v ? m.legs[v].scoreHome : m.legs[v].scoreAway}` : ''}</button>`).join('')}
         </div>` : ''}
         ${renderTeamBtn(round, idx, 'teamA', m.teamA)}
         <div class="b-vs">VS</div>
         ${renderTeamBtn(round, idx, 'teamB', m.teamB)}
-        ${hasBoth ? `<div style="display:flex;justify-content:center;gap:6px;margin-top:4px;flex-wrap:wrap">
-          <button type="button" class="btn sm" onclick="simulateBracketMatch('${round}',${idx})">⚡ Mô phỏng</button>
+        <div style="display:flex;justify-content:center;gap:6px;margin-top:4px;flex-wrap:wrap">
+          <button type="button" class="btn sm" ${off} onclick="simulateBracketMatch('${round}',${idx})">⚡ Mô phỏng</button>
           ${agg ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('${round}',${idx})">📊 Tổng ${agg[0]}-${agg[1]}</button>`
             : detail ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('${round}',${idx})">📊 ${detail.scoreHome}-${detail.scoreAway}</button>` : ''}
-        </div>` : ''}
+        </div>
+        ${round === 'final' && m.winner ? `<div style="text-align:center;font-size:11.5px;font-weight:800;color:var(--gold);margin-top:2px">Vô địch: ${escapeAttr(m.winner)}</div>` : ''}
       </div>`;
   };
 
@@ -3993,28 +3984,20 @@ function renderBracket(){
   }
   head.innerHTML = cupHeaderHtml(key);
 
+  // tiêu đề ẩn giữ chỗ để thẻ đứng nguyên, chữ hiển thị nằm sát thẻ
+  const finalTitle = `🏆 Chung kết — ${br.title || key}`;
   wrap.innerHTML = `
     <div class="b-col">
       <div class="b-col-title">Tứ kết (4 cặp)</div>
       ${br.qf.map((m, i) => renderMatchBox('qf', i, m)).join('')}
     </div>
     <div class="b-col">
-      <div class="b-col-title">Bán kết (2 cặp)</div>
-      ${br.sf.map((m, i) => renderMatchBox('sf', i, m)).join('')}
+      <div class="b-col-title" style="visibility:hidden">Bán kết (2 cặp)</div>
+      ${br.sf.map((m, i) => renderMatchBox('sf', i, m, i ? '' : 'Bán kết (2 cặp)')).join('')}
     </div>
     <div class="b-col">
-      <div class="b-col-title" style="color:var(--gold)">🏆 Chung kết — ${escapeAttr(br.title || key)}</div>
-      <div class="b-match final-match">
-        <div class="b-final-trophy">🏆</div>
-        ${renderTeamBtn('final', 0, 'teamA', br.final.teamA)}
-        <div class="b-vs">VS</div>
-        ${renderTeamBtn('final', 0, 'teamB', br.final.teamB)}
-        ${br.final.teamA && br.final.teamB ? `<div style="display:flex;justify-content:center;gap:6px;margin-top:4px">
-          <button type="button" class="btn sm" onclick="simulateBracketMatch('final',0)">⚡ Mô phỏng</button>
-          ${br.final.detail ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('final',0)">📊 ${br.final.detail.scoreHome}-${br.final.detail.scoreAway}</button>` : ''}
-        </div>` : ''}
-        ${br.final.winner ? `<div style="text-align:center;font-size:11.5px;font-weight:800;color:var(--gold);margin-top:2px">Vô địch: ${escapeAttr(br.final.winner)}</div>` : ''}
-      </div>
+      <div class="b-col-title" style="visibility:hidden">${escapeAttr(finalTitle)}</div>
+      ${renderMatchBox('final', 0, br.final, finalTitle)}
     </div>`;
 }
 
@@ -4077,9 +4060,12 @@ function clearBracketTeam(round, idx, side){
   renderBracket();
 }
 
+function c1LockReason() {
+  return 'Đá xong 5 giải VĐQG rồi bấm "Chốt mùa & đến giải Knock-out" để mở C1.';
+}
 function pickBracketWinner(round, idx, side){
   if(!SEASON || !SEASON.brackets) return;
-  if (isC1Locked(state.bracket)) return alert('Phải mô phỏng xong tất cả giải VĐQG mùa ' + SEASON.seasonId + ' mới được đá C1.');
+  if (isC1Locked(state.bracket)) return alert(c1LockReason());
   const br = SEASON.brackets[state.bracket];
   const m = round === 'final' ? br.final : br[round][idx];
   const team = m[side];
@@ -4418,53 +4404,65 @@ function generateDefensiveActions(p, ga) {
   return Math.max(0, Math.round(raw));
 }
 
-// Chấm điểm cả đội: nền theo cách biệt tỉ số, cộng đóng góp; chỉ ngôi sao đội thắng đậm mới được 9+
+// [số lần trung bình mỗi trận, điểm cho 1 lần]
+const RATE_ACTIONS = {
+  gk:  [[2.8, 0.18], [0.4, 0.4], [1.2, 0.08], [2, 0.05]],                                   // cứu thua, cứu thua xuất thần, bắt bóng bổng, phát động
+  cb:  [[1.6, 0.12], [1.4, 0.13], [3, 0.05], [2.5, 0.08], [0.6, -0.2]],                      // tắc, cắt, giải nguy, tranh chấp/không chiến, bị qua người
+  fb:  [[1.8, 0.1], [1.1, 0.11], [1.2, 0.16], [2.5, 0.07], [0.8, -0.18]],                    // tắc, cắt, tạt chuẩn, chuyền tịnh tiến, bị qua người
+  mid: [[3, 0.07], [1.2, 0.18], [0.3, 0.3], [3, 0.06], [3, 0.05], [0.5, -0.28], [1, -0.08]], // tịnh tiến, key pass, xA, thu hồi, tranh chấp, mất bóng nguy hiểm, chuyền hỏng
+  fwd: [[1.4, 0.17], [1.5, 0.1], [3, 0.03], [0.4, 0.2], [0.45, -0.45], [0.7, -0.09]]         // trúng đích, rê qua, chạm bóng vòng cấm, xG cao, bỏ lỡ cơ hội lớn, việt vị
+};
+function rollCount(mean) { let n = 0, p = Math.exp(-mean), sum = p; const u = Math.random(); while (u > sum && n < 10) { n++; p *= mean / n; sum += p; } return n; }
+
+// Tỉ số tác động chủ yếu lên thủ môn, hậu vệ và người ghi bàn/kiến tạo, không kéo đều cả 11 người
 function rateSquad(players, gf, ga, events) {
   const m = gf - ga, ev = events || [];
   const posOf = p => (p.position || '').split('/')[0].trim().toUpperCase();
-  const groupOf = p => posOf(p) === 'GK' ? 'gk' : /^(CB|LB|RB|LWB|RWB)$/.test(posOf(p)) ? 'def' : /^(ST|CF|SS|LW|RW)$/.test(posOf(p)) ? 'fwd' : 'mid';
-  const rnd = () => Math.random() + Math.random() - 1; // -1..1, hay gần 0
+  const groupOf = p => posOf(p) === 'GK' ? 'gk' : /^(CB|RCB|LCB)$/.test(posOf(p)) ? 'cb' : /^(LB|RB|LWB|RWB)$/.test(posOf(p)) ? 'fb' : /^(ST|CF|SS|LW|RW)$/.test(posOf(p)) ? 'fwd' : 'mid';
   const ids = new Set(players.map(p => p.id));
-  // mỗi bàn thua có thể do lỗi trực tiếp của một người (thủ môn, hậu vệ, tiền vệ)
+  // bàn mở tỉ số, gỡ hoà, ấn định giá trị hơn bàn nới rộng cách biệt
+  const weight = new Map();
+  let diff = 0;
+  ev.filter(e => e.type === 'goal').sort((a, b) => a.minute - b.minute).forEach(e => {
+    const own = ids.has(e.scorerId || e.playerId), before = own ? diff : -diff;
+    weight.set(e, (before <= -2 ? 0.8 : before === -1 || before === 0 ? 1.15 + (e.minute >= 80 ? 0.25 : 0) : before === 1 ? 0.85 : 0.65));
+    diff += own ? 1 : -1;
+  });
   const fault = {};
   for (let n = 0; n < ga; n++) {
-    if (Math.random() > 0.4) continue;
+    if (Math.random() > 0.3) continue;
     const pool = players.filter(p => groupOf(p) !== 'fwd');
     const p = pool[Math.floor(Math.random() * pool.length)];
     if (p) fault[p.id] = (fault[p.id] || 0) + 1;
   }
   const oppPenMiss = ev.filter(e => e.type === 'penmiss' && !ids.has(e.playerId)).length;
   const list = players.map(p => {
-    const group = groupOf(p), atk = group === 'fwd' || posOf(p) === 'CAM', def = group === 'def' || group === 'gk' || posOf(p) === 'CDM';
-    const n = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === p.id).length;
-    const g = n('goal'), a = ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === p.id : e.assist === p.name)).length;
-    const chances = n('chance') + n('trait'), red = n('red');
-    let r = 6.5 + m * 0.08 + (Number(p.ovr || 75) - 80) * 0.02 + rnd() * 0.8 - n('yellow') * 0.2 - n('penmiss') * 1.0 - (fault[p.id] || 0) * 0.7;
-    if (group === 'fwd') r += g * 1.0 + a * 0.7 + chances * 0.2 + rnd() * 0.4 - (!g && Math.random() < 0.2 ? 0.4 : 0); // bỏ lỡ cơ hội lớn
-    else if (group === 'mid') r += g * 1.0 + a * 0.75 + chances * 0.25 + rnd() * 0.5; // key pass, tranh chấp
-    else if (group === 'def') r += g * 1.1 + a * 0.6 + chances * 0.25 + rnd() * 0.4 + (ga === 0 ? 0.7 : -0.15 * ga);
-    else r += (ga === 0 ? 0.8 : -0.22 * ga) + Math.random() * 0.8 + oppPenMiss * 1.2; // cứu thua
-    r = Math.max(4, Math.min(10, r));
+    const group = groupOf(p), pos = posOf(p);
+    const mine = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === p.id);
+    const goals = mine('goal'), g = goals.length;
+    const a = ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === p.id : e.assist === p.name)).length;
+    const chances = mine('chance').length + mine('trait').length, red = mine('red').length;
+    const out = ev.some(e => (e.type === 'red' || e.type === 'injury') && e.playerId === p.id && e.minute < 60);
+    let r = 6.45 + (Number(p.ovr || 75) - 80) * 0.02 + (Math.random() - 0.5) * 0.3;
+    RATE_ACTIONS[group].forEach(([mean, w]) => r += (rollCount(mean) - mean) * w);
+    r += goals.reduce((t, e) => t + 0.95 * weight.get(e), 0) + a * 0.65 + chances * 0.12;
+    if (ga === 0 && !out) r += group === 'gk' ? 0.8 : group === 'cb' ? 0.7 : group === 'fb' ? 0.6 : pos === 'CDM' ? 0.25 : 0;
+    r -= ga * (group === 'gk' ? 0.25 : group === 'cb' ? 0.18 : group === 'fb' ? 0.15 : pos === 'CDM' ? 0.07 : 0);
+    if (group === 'fwd' && !g && !a && Math.random() < 0.15) r -= 0.45; // "mất hút"
+    r -= mine('yellow').length * 0.2 + mine('penmiss').length * 1.0 + (fault[p.id] || 0) * 0.7;
+    if (group === 'gk') r += oppPenMiss * 1.2;
+    r = Math.max(4, Math.min(8.9, r));
     if (red) r = Math.max(3.5, r - 1.5);
-    return { p, r, g, a, red, leaky: def && ga >= 2, score: g + a * 0.7 + chances * 0.15 + (atk ? 0.05 : 0) };
+    return { p, r, g, a, red };
   });
-  const star = list.filter(x => !x.red && !x.leaky).sort((x, y) => y.score - x.score || y.r - x.r)[0];
-  if (star && m > 0 && star.score > 0) {
-    const best = Math.max(...list.map(x => x.r)), ga2 = star.g + star.a;
-    if (m >= 3 && (ga2 >= 2 || (m >= 4 && ga2 >= 1))) {
-      star.r = Math.min(9.8, 9.0 + Math.max(0, ga2 - 2) * 0.25 + (m - 3) * 0.1 + Math.random() * 0.2);
-    } else {
-      star.r = Math.max(star.r, Math.min(m === 1 ? 8.4 : 8.9, best + 0.2));
-    }
+  // 9+ chỉ dành cho người nổi bật nhất khi thắng đậm và có đóng góp lớn
+  const stars = list.filter(x => !x.red && x.g + x.a >= 2 && !(ga >= 2 && /^(gk|cb|fb)$/.test(groupOf(x.p))))
+    .sort((x, y) => (y.g + y.a * 0.7) - (x.g + x.a * 0.7) || y.r - x.r);
+  if (m >= 3 && stars[0]) {
+    stars[0].r = Math.min(9.8, 9.0 + (stars[0].g + stars[0].a - 2) * 0.25 + (m - 3) * 0.1 + Math.random() * 0.2);
+    if (m >= 5) stars.slice(1, 3).filter(x => x.g + x.a >= 3 && Math.random() < 0.4)
+      .forEach(x => x.r = Math.min(stars[0].r - 0.1, 9.0 + Math.random() * 0.3));
   }
-  // Thắng quá đậm (4+ bàn): thêm tối đa 2 người được 9+ nếu đóng góp rất nhiều
-  if (m >= 4 && star && star.r >= 9) {
-    list.filter(x => x !== star && !x.red && x.g + x.a >= 3 && Math.random() < (m >= 6 ? 0.6 : 0.4))
-      .sort((x, y) => y.score - x.score).slice(0, 2)
-      .forEach(x => { x.r = Math.max(9.0, Math.min(star.r - 0.1, 9.0 + (x.g + x.a - 2) * 0.2 + Math.random() * 0.2)); });
-  }
-  // Thủng từ 2 bàn: hàng thủ, GK và tiền vệ phòng ngự không được 9+
-  list.forEach(x => { if (x.leaky) x.r = Math.min(x.r, 8.9); });
   return Object.fromEntries(list.map(x => [x.p.id, Math.round(x.r * 10) / 10]));
 }
 /* ============================================================
@@ -5083,13 +5081,13 @@ function openSeasonSummaryModal() {
   html += `<div class="dsection">
     <h3>Nhà vô địch 3 giải chính</h3>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:13px">
-      <div>🏆 C1: <b>${getC1Season() === SEASON.seasonId && brs['Champions League']?.final?.winner ? escapeAttr(brs['Champions League'].final.winner) : '—'}</b></div>
+      <div>🏆 C1: <b>${getC1Season() === (SEASON.koSeason || SEASON.seasonId) && brs['Champions League']?.final?.winner ? escapeAttr(brs['Champions League'].final.winner) : '—'}</b></div>
       <div>🌍 Global Club WC: <b>${brs['Global Club WC']?.final?.winner ? escapeAttr(brs['Global Club WC'].final.winner) : '—'}</b></div>
       <div>🌐 World Cup: <b>${brs['World Cup']?.final?.winner ? escapeAttr(brs['World Cup'].final.winner) : '—'}</b></div>
     </div>
   </div>`;
 
-  if (getC1Season() === SEASON.seasonId) {
+  if (getC1Season() === (SEASON.koSeason || SEASON.seasonId)) {
     html += `<div class="dsection"><h3>Champions League</h3><div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px">${cupLeadersHtml(C1)}</div></div>`;
   }
 
@@ -5108,11 +5106,13 @@ function getNextSeasonId(id) {
 async function confirmCloseSeason() {
   if (blockedInSandbox()) return;
   if(!SEASON) return;
-  if(!await askConfirm('Chốt mùa ' + SEASON.seasonId + '? Số liệu mùa này sẽ cộng vào Sự nghiệp cầu thủ, tự chọn 8 đội C1/GWC mùa sau và bắt đầu mùa mới.')) return;
+  if (!leaguesFinished()) return alert('Cần đá xong cả 5 giải VĐQG rồi mới chốt mùa.');
+  if(!await askConfirm('Chốt mùa ' + SEASON.seasonId + '? Số liệu mùa này sẽ cộng vào Sự nghiệp cầu thủ, VĐQG sang mùa mới và chọn đội cho C1/Global Club WC.')) return;
 
   const oldId = SEASON.seasonId || '2033/34';
-  const c1Current = getC1Season() === oldId;
-  if (c1Current && !SEASON.brackets[C1].final.winner && !await askConfirm('C1 mùa ' + oldId + ' chưa đá xong. Chốt mùa là bỏ luôn C1 mùa này, tiếp tục?')) return;
+  const koSeason = SEASON.koSeason || oldId; // mùa của giải knock-out đang nằm trên nhánh đấu
+  const c1Current = getC1Season() === koSeason;
+  if (SEASON.koSeason && !SEASON.brackets[C1].final.winner && !await askConfirm('C1 mùa ' + koSeason + ' chưa đá xong. Chốt mùa là bỏ luôn giải này, tiếp tục?')) return;
   updateMarketValues(oldId, c1Current);
   const leagues = Object.keys(SEASON.standings || {});
   const archived = {
@@ -5158,7 +5158,7 @@ async function confirmCloseSeason() {
   const brs = { ...(SEASON.brackets || {}) };
   awardC1();
   const clWinners = [
-    { key: 'Global Club WC', trophy: `Vô địch Global Club WC ${oldId}`, isNation: false },
+    { key: 'Global Club WC', trophy: `Vô địch Global Club WC ${koSeason}`, isNation: false },
     { key: 'World Cup', trophy: `Vô địch World Cup ${oldId}`, isNation: true }
   ];
   clWinners.forEach(cw => {
@@ -5194,17 +5194,18 @@ async function confirmCloseSeason() {
         if (rArr.length && (!topRating || avg > topRating.avg)) topRating = { p, avg };
       });
       const compShort = comp === 'Champions League' ? 'C1' : (comp === 'Global Club WC' ? 'GWC' : comp);
+      const cupSeason = comp === 'Global Club WC' ? koSeason : oldId;
       if (topScorer && topScorer.g > 0) {
         const p = topScorer.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Vua phá lưới ${compShort} ${oldId}`);
+        p.trophies.push(`Vua phá lưới ${compShort} ${cupSeason}`);
       }
       if (topAssist && topAssist.a > 0) {
         const p = topAssist.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Vua kiến tạo ${compShort} ${oldId}`);
+        p.trophies.push(`Vua kiến tạo ${compShort} ${cupSeason}`);
       }
       if (topRating) {
         const p = topRating.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Rating TB cao nhất ${compShort} ${oldId}`);
+        p.trophies.push(`Rating TB cao nhất ${compShort} ${cupSeason}`);
       }
     });
   }
@@ -5223,7 +5224,7 @@ async function confirmCloseSeason() {
   SEASON.ghostHistory = [];
   SEASON.phaseSnap = {};
   SEASON.playerSeasonStats = {};
-  SEASON.cupStats = { [C1]: (SEASON.cupStats || {})[C1] || {} };
+  SEASON.cupStats = {};
   SEASON.gwcWinner = '';
   SEASON.phaseByLeague = {};
   leagues.forEach(lg => {
@@ -5233,8 +5234,8 @@ async function confirmCloseSeason() {
       played: 0, win: 0, draw: 0, loss: 0, gf: 0, ga: 0, form: []
     }));
   });
-  SEASON.c1Next = nextBrackets[C1];
-  SEASON.brackets = { ...nextBrackets, [C1]: SEASON.brackets[C1] };
+  SEASON.brackets = nextBrackets.brackets;
+  SEASON.koSeason = SEASON.c1Season = oldId; // C1 & GWC của mùa vừa xong được mở ngay
 
   // 7. Tăng tuổi cầu thủ +1
   PLAYERS.forEach(p => { p.age = Number(p.age || 0) + 1; });
@@ -5244,7 +5245,9 @@ async function confirmCloseSeason() {
   initFilters();
   render();
   renderSeason();
-  alert(`Đã chốt mùa ${oldId}! Đã tự chọn 8 đội C1 & 8 đội GWC mùa ${nextId}. Tuổi cầu thủ +1.`);
+  state.bracket = C1;
+  renderBracket();
+  alert(`Đã chốt mùa ${oldId}. VĐQG sang mùa ${nextId}, tuổi cầu thủ +1.\n\n${nextBrackets.report}`);
 }
 /* ============================================================
    TRAITS SYSTEM — DATA & SVG ICONS
@@ -6078,52 +6081,50 @@ function renderHome(){
 /* ============================================================
    KNOCKOUT SIMULATION + TRAIT EVENTS + AUTO SEED
    ============================================================ */
-function pickWeightedTeams(candidates, count) {
-  const pool = [...candidates];
-  const picked = [];
-  while (picked.length < count && pool.length) {
-    const weights = pool.map(n => {
-      const ovr = teamStrength(n);
-      return Math.pow(Math.max(1, ovr - 62), 3);
-    });
-    const total = weights.reduce((a,b)=>a+b,0);
-    let r = Math.random() * total;
-    let idx = 0;
-    for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) { idx = i; break; } }
-    picked.push(pool.splice(idx, 1)[0]);
-  }
-  return picked;
-}
 
 function buildNextBracketsFromStandings() {
-  const candidateC1 = [], candidateGWC = [];
-  const standings = SEASON.standings || {};
-  Object.keys(standings).forEach(lg => {
-    const rows = [...(standings[lg] || [])].sort((a,b) => (Number(a.rank||99) - Number(b.rank||99)));
-    const top3 = rows.slice(0, 3).map(r => r.club);
-    const next2 = rows.slice(3, 5).map(r => r.club);
-    candidateC1.push(...top3);
-    candidateGWC.push(...next2);
-  });
-  const c1Teams = pickWeightedTeams(candidateC1, 8);
-  const gwcTeams = pickWeightedTeams(candidateGWC, 8);
+  const teams = Object.values(SEASON.standings || {}).flat().filter(r => CLUBS.some(c => c.name === r.club))
+    .map(r => ({ club: r.club, rank: Number(r.rank || 99), pts: Number(r.win || 0) * 3 + Number(r.draw || 0), gd: Number(r.gf || 0) - Number(r.ga || 0), gf: Number(r.gf || 0) }))
+    .sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.gf - a.gf);
+  const log = [], losers = [];
+  // một trận loại trực tiếp; hoà thì luân lưu
+  const playoff = (a, b) => {
+    const r = simulateScore(teamStrength(a.club), teamStrength(b.club), { isKnockout: true, clubA: a.club, clubB: b.club, tacticA: getTactic(a.club), tacticB: getTactic(b.club) });
+    const aWins = r.goalsA === r.goalsB ? Math.random() < 0.5 : r.goalsA > r.goalsB;
+    log.push(`${a.club} ${r.goalsA}-${r.goalsB} ${b.club}${r.goalsA === r.goalsB ? ` (luân lưu: ${(aWins ? a : b).club})` : ''}`);
+    losers.push(aWins ? b : a);
+    return aWins ? a : b;
+  };
+  // C1: các đội top 4 trên bảng; thừa thì những đội ít điểm nhất đá loại
+  let c1 = teams.filter(t => t.rank <= 4);
+  while (c1.length > 8) {
+    const ties = c1.length - (c1.length > 16 ? 16 : 8);
+    const safe = c1.slice(0, c1.length - ties * 2), risk = c1.slice(c1.length - ties * 2);
+    const winners = Array.from({ length: ties }, (_, i) => playoff(risk[i], risk[risk.length - 1 - i]));
+    c1 = [...safe, ...winners].sort((a, b) => teams.indexOf(a) - teams.indexOf(b));
+  }
+  c1.push(...teams.filter(t => t.rank > 5).slice(0, 8 - c1.length)); // thiếu: đội nhiều điểm nhất ngoài top 5
+  // GWC: hạng 5, rồi đội thua play-off, rồi đội nhiều điểm còn lại
+  const byPts = list => [...list].sort((a, b) => teams.indexOf(a) - teams.indexOf(b));
+  const gwc = [...new Set([...teams.filter(t => t.rank === 5), ...byPts(losers), ...teams])].filter(t => !c1.includes(t)).slice(0, 8);
 
   const shuffle = arr => { const a = [...arr]; for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
-  const makeBracket = (teams, title) => {
-    const sh = shuffle(teams);
-    const qf = [];
-    for (let i = 0; i < 8; i += 2) qf.push({ teamA: sh[i], teamB: sh[i+1], winner: null, detail: null });
+  const makeBracket = (list, title) => {
+    const sh = shuffle(list.map(t => t.club));
     return {
       title,
-      qf,
+      qf: [0, 2, 4, 6].map(i => ({ teamA: sh[i] || null, teamB: sh[i+1] || null, winner: null, detail: null })),
       sf: [{ teamA:null, teamB:null, winner:null, detail:null }, { teamA:null, teamB:null, winner:null, detail:null }],
       final: { teamA:null, teamB:null, winner:null, detail:null }
     };
   };
   return {
-    'Champions League': makeBracket(c1Teams, 'Champions League (C1)'),
-    'Global Club WC': makeBracket(gwcTeams, 'Global Club World Cup'),
-    'World Cup': JSON.parse(JSON.stringify(DEFAULT_SEASON.brackets['World Cup']))
+    brackets: {
+      'Champions League': makeBracket(c1, 'Champions League (C1)'),
+      'Global Club WC': makeBracket(gwc, 'Global Club World Cup'),
+      'World Cup': JSON.parse(JSON.stringify(DEFAULT_SEASON.brackets['World Cup']))
+    },
+    report: (log.length ? 'Play-off tranh suất C1:\n' + log.join('\n') + '\n\n' : '') + `C1: ${c1.map(t => t.club).join(', ')}\nGlobal Club WC: ${gwc.map(t => t.club).join(', ')}`
   };
 }
 
@@ -6740,11 +6741,11 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   }
   // thẻ vàng thứ hai
   if (Math.random() < (isFinal ? 0.03 : 0.07)) {
-    const booked = events.filter(e => e.type === 'yellow' && e.minute < 88);
+    const booked = events.filter(e => e.type === 'yellow' && e.minute <= 75);
     const first = booked[Math.floor(Math.random() * booked.length)];
     if (first) {
-      const p = { id: first.playerId, name: first.player }, minute = first.minute + 1 + Math.floor(Math.random() * (90 - first.minute));
-      addCard(first.team, p, 'yellow', minute); addCard(first.team, p, 'red', minute, true);
+      const p = { id: first.playerId, name: first.player }, minute = first.minute + 10 + Math.floor(Math.random() * (81 - first.minute));
+      addCard(first.team, p, 'yellow', minute); // thẻ đỏ được tạo ở bước "2 thẻ vàng" bên dưới
     }
   }
   // thẻ đỏ trực tiếp
@@ -6914,7 +6915,7 @@ function backfillCupCareer() {
 }
 
 // Giải mô phỏng được lưu cùng dữ liệu; chỉ nút "Đóng giải mô phỏng" mới xoá
-const SANDBOX_FIELDS = ['brackets', 'cupStats', 'playerSeasonStats', 'c1Season', 'c1Next', 'cupCareerDone'];
+const SANDBOX_FIELDS = ['brackets', 'cupStats', 'playerSeasonStats', 'c1Season', 'koSeason', 'cupCareerDone'];
 function inSandbox() { return Boolean(SEASON?.sandboxReal); }
 
 function syncSandboxBar() { document.querySelector('#sandbox-bar')?.remove(); }
@@ -6985,7 +6986,7 @@ async function simulateBracketMatch(round, idx) {
   if (!br) return;
   const node = round === 'final' ? br.final : br[round][idx];
   if (!node || !node.teamA || !node.teamB) return alert('Cần đủ 2 đội mới mô phỏng!');
-  if (isC1Locked(key)) return alert('Phải mô phỏng xong tất cả giải VĐQG mùa ' + SEASON.seasonId + ' mới được đá C1.');
+  if (isC1Locked(key)) return alert(c1LockReason());
   const two = round !== 'final' && (node.legs || !node.detail);
   const leg = two ? (node.view || 0) : 0;
   if (leg === 1 && !node.legs?.[0]) return alert('Đá lượt đi trước đã nhé.');
