@@ -4839,7 +4839,7 @@ async function advancePhase() {
 
   if (rows.every(r => Number(r.played||0) >= target)) {
     SEASON.phaseByLeague[league] = curPhase + 1;
-    saveData(); renderSeason();
+    await saveData(); renderSeason();
     return alert(`GĐ${curPhase} đã đạt mốc ${target} trận trước đó. Chuyển sang GĐ${curPhase + 1}.`);
   }
 
