@@ -7007,41 +7007,48 @@ function buildKicks(pens) {
   const high = Math.max(home, away), low = Math.min(home, away);
   const winningSide = home > away ? 0 : 1;
   const first = Math.random() < 0.5 ? 0 : 1;
-  const kicks = [];
-  const push = (side, goal) => kicks.push({ side, goal, synthetic: true });
+  const push = (out, side, goal) => out.push({ side, goal, synthetic: true });
 
-  // Trường hợp kết thúc trong 5 lượt: ghi đúng số bàn và để luật dừng
-  // sớm tự quyết định có cần đá đủ 5 quả mỗi bên hay không.
-  if (high <= 5) {
-    const scored = [home, away], taken = [0, 0], score = [0, 0];
-    for (let i = 0; i < 10; i++) {
-      const side = (i + first) % 2;
-      if (taken[side] >= 5) continue;
-      const goal = taken[side] < scored[side];
-      push(side, goal);
-      taken[side]++;
-      if (goal) score[side]++;
-      const early = taken[0] <= 5 && taken[1] <= 5 &&
-        (score[0] > score[1] + 5 - taken[1] || score[1] > score[0] + 5 - taken[0]);
-      if (early) break;
-    }
-    if (score[0] === home && score[1] === away) return kicks;
-    return [];
-  }
+  // Tìm một chuỗi hợp lệ trong 5 lượt đầu, tôn trọng luật dừng sớm.
+  const firstFive = target => {
+    const walk = (step, taken, score, out) => {
+      if (step === 10) return score[0] === target[0] && score[1] === target[1] ? out : null;
+      const side = (step + first) % 2;
+      const choices = Math.random() < 0.5 ? [true, false] : [false, true];
+      for (const goal of choices) {
+        if (goal && score[side] >= target[side]) continue;
+        const nextTaken = [...taken], nextScore = [...score], nextOut = [...out];
+        nextTaken[side]++;
+        if (goal) nextScore[side]++;
+        push(nextOut, side, goal);
+        const early = nextScore[0] > nextScore[1] + 5 - nextTaken[1] ||
+          nextScore[1] > nextScore[0] + 5 - nextTaken[0];
+        if (early) {
+          if (nextScore[0] === target[0] && nextScore[1] === target[1]) return nextOut;
+          continue;
+        }
+        const found = walk(step + 1, nextTaken, nextScore, nextOut);
+        if (found) return found;
+      }
+      return null;
+    };
+    return walk(0, [0, 0], [0, 0], []);
+  };
 
-  // Sudden death chỉ hợp lệ khi 5 lượt đầu hoà và hai đội tiếp tục
-  // ghi cùng số bàn cho tới cặp quyết định cuối cùng.
+  if (high <= 5) return firstFive([home, away]) || [];
+
+  // Sudden death: sau 5 lượt hai đội phải hoà; các cặp tiếp theo
+  // giữ tỷ số cân bằng cho đến cặp quyết định cuối cùng.
   if (low < 5 || high !== low + 1) return [];
-  for (let i = 0; i < 5; i++) {
-    push(first, true);
-    push(1 - first, true);
+  const common = Math.floor(Math.random() * 6);
+  const kicks = firstFive([common, common]);
+  if (!kicks) return [];
+  for (let i = common; i < low; i++) {
+    push(kicks, first, true);
+    push(kicks, 1 - first, true);
   }
-  for (let i = 5; i < low; i++) {
-    push(first, true);
-    push(1 - first, true);
-  }
-  push(first, first === winningSide);
-  push(1 - first, 1 - first === winningSide);
+  push(kicks, first, first === winningSide);
+  push(kicks, 1 - first, 1 - first === winningSide);
   return kicks;
 }
 // Loạt sút được dựng 1 lần rồi lưu cùng trận, xem lại luôn giống nhau
