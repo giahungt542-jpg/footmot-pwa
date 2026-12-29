@@ -4,12 +4,50 @@ const path = require('path');
 const fs = require('fs');
 
 const DATA_DIR = path.join(__dirname, 'data');
+const BUNDLE_FILE  = path.join(DATA_DIR, 'bundle.json');
 const PLAYERS_FILE = path.join(DATA_DIR, 'players.json');
 const CLUBS_FILE   = path.join(DATA_DIR, 'clubs.json');
 const SEASON_FILE  = path.join(DATA_DIR, 'season.json');
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+function validDataBundle(data) {
+  return Boolean(data && Array.isArray(data.players) && Array.isArray(data.clubs));
+}
+
+function writeAtomicJson(file, value) {
+  const temp = path.join(DATA_DIR, '.' + path.basename(file) + '.' + process.pid + '.' + Date.now() + '.' + Math.random().toString(36).slice(2) + '.tmp');
+  let fd = null;
+  try {
+    fd = fs.openSync(temp, 'wx', 0o600);
+    fs.writeFileSync(fd, JSON.stringify(value, null, 2), 'utf-8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(temp, file);
+  } catch (error) {
+    if (fd !== null) { try { fs.closeSync(fd); } catch (_) {} }
+    try { if (fs.existsSync(temp)) fs.unlinkSync(temp); } catch (_) {}
+    throw error;
+  }
+}
+
+function writeDataBundle(data) {
+  if (!validDataBundle(data)) throw new Error('Dữ liệu lưu không hợp lệ');
+  ensureDataDir();
+  // The complete bundle is the single source of truth for future loads.
+  writeAtomicJson(BUNDLE_FILE, data);
+  // Keep legacy files current for older builds and manual inspection.
+  // Mirror failures do not invalidate the already committed bundle.
+  try {
+    writeAtomicJson(PLAYERS_FILE, data.players);
+    writeAtomicJson(CLUBS_FILE, data.clubs);
+    if (data.season) writeAtomicJson(SEASON_FILE, data.season);
+  } catch (error) {
+    console.warn('Legacy data mirror update failed; bundle remains committed:', error);
+  }
 }
 
 function createWindow() {
@@ -48,14 +86,20 @@ function createWindow() {
 ipcMain.handle('load-data', () => {
   try {
     ensureDataDir();
+    if (fs.existsSync(BUNDLE_FILE)) {
+      const bundle = JSON.parse(fs.readFileSync(BUNDLE_FILE, 'utf-8'));
+      if (!validDataBundle(bundle)) throw new Error('Bundle dữ liệu không hợp lệ; từ chối nạp dữ liệu dở dang');
+      return bundle;
+    }
+    // One-time backward-compatible migration from the three-file layout.
     if (!fs.existsSync(PLAYERS_FILE) || !fs.existsSync(CLUBS_FILE)) return null;
     const players = JSON.parse(fs.readFileSync(PLAYERS_FILE, 'utf-8'));
-    const clubs   = JSON.parse(fs.readFileSync(CLUBS_FILE,   'utf-8'));
-    let season = null;
-    if (fs.existsSync(SEASON_FILE)) {
-      season = JSON.parse(fs.readFileSync(SEASON_FILE, 'utf-8'));
-    }
-    return { players, clubs, season };
+    const clubs = JSON.parse(fs.readFileSync(CLUBS_FILE, 'utf-8'));
+    const season = fs.existsSync(SEASON_FILE) ? JSON.parse(fs.readFileSync(SEASON_FILE, 'utf-8')) : null;
+    const legacy = { players, clubs, season };
+    if (!validDataBundle(legacy)) throw new Error('Dữ liệu cũ không hợp lệ');
+    writeAtomicJson(BUNDLE_FILE, legacy);
+    return legacy;
   } catch (e) {
     console.error('load-data error:', e);
     return null;
@@ -64,12 +108,7 @@ ipcMain.handle('load-data', () => {
 
 ipcMain.handle('save-data', (e, data) => {
   try {
-    ensureDataDir();
-    fs.writeFileSync(PLAYERS_FILE, JSON.stringify(data.players, null, 2), 'utf-8');
-    fs.writeFileSync(CLUBS_FILE,   JSON.stringify(data.clubs,   null, 2), 'utf-8');
-    if (data.season) {
-      fs.writeFileSync(SEASON_FILE, JSON.stringify(data.season, null, 2), 'utf-8');
-    }
+    writeDataBundle(data);
     return { ok: true };
   } catch (err) {
     console.error('save-data error:', err);
@@ -79,14 +118,10 @@ ipcMain.handle('save-data', (e, data) => {
 
 ipcMain.handle('reset-data', (e, data) => {
   try {
-    ensureDataDir();
-    fs.writeFileSync(PLAYERS_FILE, JSON.stringify(data.players, null, 2), 'utf-8');
-    fs.writeFileSync(CLUBS_FILE,   JSON.stringify(data.clubs,   null, 2), 'utf-8');
-    if (data.season) {
-      fs.writeFileSync(SEASON_FILE, JSON.stringify(data.season, null, 2), 'utf-8');
-    }
+    writeDataBundle(data);
     return { ok: true };
   } catch (err) {
+    console.error('reset-data error:', err);
     return { ok: false, error: err.message };
   }
 });
