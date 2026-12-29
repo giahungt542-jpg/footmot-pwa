@@ -116,3 +116,6 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - A deliberate replay failure was also injected into the actual bracket replay flow. The before/after snapshots were equal for player stats, cup stats, ledger, bracket and career totals; the replay was aborted rather than partially committed.
 - All 8 inline JavaScript blocks and the Operations Center UI script passed syntax compilation after these changes.
 - Not yet performed: a real-browser test of localStorage/desktop file writes, actual Supabase cloud commits, realtime conflict handling, or a phone-to-computer / computer-to-phone round trip. The repository-level tests do not prove cloud synchronization under a real authenticated session.
+
+- The cup-stat rollback preflight also verifies player career matches/goals/assists before subtraction. If a career total is too low to reverse safely, the transaction stops instead of silently clamping it to zero.
+- `renderBracket()` now persists successful automatic bracket reconciliation locally when feeder/result state or saved match effects changed. It skips honour backfills while bracket integrity rollback is blocked. Cloud synchronization remains queued by the existing sync connector after local save.
