@@ -126,7 +126,15 @@
   async function push(remote, reason) {
     const data = snap(), h = hashOf(data);
     if (!valid(data)) throw new Error('Dữ liệu máy này trống, không ghi lên cloud');
+    if (hasActiveEditor()) throw new Error('Đang mở trình chỉnh sửa. Hãy lưu hoặc đóng cửa sổ trước khi đồng bộ.');
+
     if (remote) await saveOnDevice(remote.payload, reason);
+
+    // The local snapshot may have changed while the remote backup was being
+    // written. Never send an obsolete snapshot to the CAS RPC in that case.
+    if (hashOf(snap()) !== h || hasActiveEditor()) {
+      throw new Error('Dữ liệu trên máy vừa thay đổi trong lúc chuẩn bị đồng bộ. Hãy lưu xong rồi đồng bộ lại.');
+    }
 
     // The RPC must perform an atomic compare-and-swap against p_expected.
     // A null revision means another device won; never treat that as success.
