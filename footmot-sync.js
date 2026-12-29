@@ -97,12 +97,27 @@
     try { await write(d); } catch (e) { try { await write(old); } catch (_) {} throw e; }
     PLAYERS = d.players; CLUBS = d.clubs; if (d.season) SEASON = d.season;
   }
+  const hasActiveEditor = () =>
+    document.activeElement?.matches('input,textarea,select') ||
+    (typeof overlayStack !== 'undefined' && overlayStack.length > 0);
+
   async function pull(remote) {
-    const mine = snap(), m = meta();
-    if (hashOf(mine) !== hashOf(remote.payload)) {
+    const mine = snap(), mineHash = hashOf(mine), m = meta();
+    if (mineHash !== hashOf(remote.payload)) {
       await saveOnDevice(mine, 'truoc-khi-tai-ve');
       // máy chưa đổi gì từ lần đồng bộ trước thì bản này đã nằm trong lịch sử cloud
-      if (!m || hashOf(mine) !== m.hash) await saveOnCloud(mine, 'truoc-khi-tai-ve');
+      if (!m || mineHash !== m.hash) await saveOnCloud(mine, 'truoc-khi-tai-ve');
+
+      // Backups are asynchronous. Do not apply a cloud snapshot if the user
+      // started editing (or an editor/overlay opened) while they were running.
+      // Keep the local state intact and let the next sync resolve the new
+      // revision as a conflict instead of silently replacing those edits.
+      if (hashOf(snap()) !== mineHash || hasActiveEditor()) {
+        again = true;
+        status('✏️ Có thay đổi mới trên máy, đang kiểm tra lại…');
+        return;
+      }
+
       await applyLocal(JSON.parse(JSON.stringify(remote.payload)));
       setMeta(remote.updated_at, hash());
       location.reload();
