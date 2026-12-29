@@ -3841,6 +3841,9 @@ function renderBracket(){
   $$('#bracket-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.bracket === key));
   const wrap = $('#bracket-rounds');
   if(!wrap) return;
+  const integrityNotice = br.integrityWarning
+    ? '<div style="padding:10px 12px;margin-bottom:10px;border:1px solid #a65b47;border-radius:10px;color:#ffb4a2;font-size:12px">⚠️ '+escapeAttr(br.integrityWarning)+' Kết quả cũ đang được giữ nguyên; hãy kiểm tra thủ công trước khi thay đổi nhánh đấu.</div>'
+    : '';
 
   const renderTeamBtn = (round, idx, side, team) => {
     if(!team) return `<div class="b-team empty" onclick="openBracketTeamModal('${round}',${idx},'${side}')"><span>+ Thêm đội</span></div>`;
@@ -3889,7 +3892,7 @@ function renderBracket(){
 
   // tiêu đề ẩn giữ chỗ để thẻ đứng nguyên, chữ hiển thị nằm sát thẻ
   const finalTitle = `🏆 Chung kết — ${br.title || key}`;
-  wrap.innerHTML = `
+  wrap.innerHTML = integrityNotice + `
     <div class="b-col">
       <div class="b-col-title">Tứ kết (4 cặp)</div>
       ${br.qf.map((m, i) => renderMatchBox('qf', i, m)).join('')}
@@ -3930,7 +3933,8 @@ function saveBracketTeam(){
   if(!bracketSlotTarget || !SEASON || !SEASON.brackets) return;
   const name = $('#btm-team').value.trim();
   if(!name) return alert('Vui lòng nhập tên đội!');
-  const br = SEASON.brackets[state.bracket];
+  const key = state.bracket, br = SEASON.brackets[key];
+  const before = cloneFootmotValue(br);
   const { round, idx, side } = bracketSlotTarget;
 
   if(round === 'final'){
@@ -3940,7 +3944,13 @@ function saveBracketTeam(){
     br[round][idx][side] = name;
     if(br[round][idx].winner && br[round][idx].winner !== br[round][idx].teamA && br[round][idx].winner !== br[round][idx].teamB) br[round][idx].winner = null;
   }
-  syncBracket(br);
+  if (!syncBracket(br, key)) {
+    const warning = SEASON.brackets[key]?.integrityWarning;
+    Object.keys(br).forEach(k => delete br[k]); Object.assign(br, before);
+    if (warning) br.integrityWarning = warning;
+    renderBracket();
+    return alert(warning || 'Không thể đổi đội vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
+  }
   saveData();
   closeModal('bracketTeamModal');
   renderBracket();
@@ -3948,7 +3958,8 @@ function saveBracketTeam(){
 
 function clearBracketTeam(round, idx, side){
   if(!SEASON || !SEASON.brackets) return;
-  const br = SEASON.brackets[state.bracket];
+  const key = state.bracket, br = SEASON.brackets[key];
+  const before = cloneFootmotValue(br);
   if(round === 'final'){
     const old = br.final[side];
     br.final[side] = null;
@@ -3958,7 +3969,13 @@ function clearBracketTeam(round, idx, side){
     br[round][idx][side] = null;
     if(br[round][idx].winner === old) br[round][idx].winner = null;
   }
-  syncBracket(br);
+  if (!syncBracket(br, key)) {
+    const warning = SEASON.brackets[key]?.integrityWarning;
+    Object.keys(br).forEach(k => delete br[k]); Object.assign(br, before);
+    if (warning) br.integrityWarning = warning;
+    renderBracket();
+    return alert(warning || 'Không thể xóa đội vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
+  }
   saveData();
   renderBracket();
 }
@@ -3969,12 +3986,19 @@ function c1LockReason() {
 function pickBracketWinner(round, idx, side){
   if(!SEASON || !SEASON.brackets) return;
   if (isC1Locked(state.bracket)) return alert(c1LockReason());
-  const br = SEASON.brackets[state.bracket];
+  const key = state.bracket, br = SEASON.brackets[key];
+  const before = cloneFootmotValue(br);
   const m = round === 'final' ? br.final : br[round][idx];
   const team = m[side];
   if(!team) return;
   m.winner = (m.winner === team) ? null : team;
-  syncBracket(br);
+  if (!syncBracket(br, key)) {
+    const warning = SEASON.brackets[key]?.integrityWarning;
+    Object.keys(br).forEach(k => delete br[k]); Object.assign(br, before);
+    if (warning) br.integrityWarning = warning;
+    renderBracket();
+    return alert(warning || 'Không thể đổi đội thắng vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
+  }
   saveData();
   renderBracket();
 }
@@ -5128,6 +5152,7 @@ async function confirmCloseSeason() {
   SEASON.phaseSnap = {};
   SEASON.playerSeasonStats = {};
   SEASON.cupStats = {};
+  SEASON.cupStatLedger = {};
   SEASON.gwcWinner = '';
   SEASON.phaseByLeague = {};
   leagues.forEach(lg => {
@@ -7085,6 +7110,10 @@ function readAvailability(pid) {
 function simulateKnockoutMatchStaged(home, away, competition, roundLabel, opts = {}) {
   const ids = [...new Set([...getSquad(home), ...getSquad(away)].map(p => p.id).filter(Boolean))];
   const hadContainer = Boolean(SEASON?.playerSeasonStats);
+  const clubTactics = [home, away].map(name => {
+    const club = CLUBS.find(c => c.name === name);
+    return club ? { club, had:Object.prototype.hasOwnProperty.call(club,'tactic'), value:club.tactic } : null;
+  }).filter(Boolean);
   const originalRows = new Map(ids.map(pid => [
     pid,
     Object.prototype.hasOwnProperty.call(SEASON.playerSeasonStats || {}, pid)
@@ -7110,6 +7139,10 @@ function simulateKnockoutMatchStaged(home, away, competition, roundLabel, opts =
     detail.availabilityJournal = { version:1, changes };
     return detail;
   } finally {
+    clubTactics.forEach(saved => {
+      if (saved.had) saved.club.tactic = saved.value;
+      else delete saved.club.tactic;
+    });
     if (!hadContainer) {
       delete SEASON.playerSeasonStats;
     } else {
@@ -7176,6 +7209,7 @@ function captureBracketTransaction(competition, br) {
     cupStatLedger: cloneFootmotValue(SEASON.cupStatLedger || {}),
     hadCupStatLedger: Object.prototype.hasOwnProperty.call(SEASON, 'cupStatLedger'),
     bracket: cloneFootmotValue(br),
+    bracketRef: br,
     careers: PLAYERS.map(p => ({
       id:p.id,
       fields:['matches','goals','assists'].map(field => ({
@@ -7200,7 +7234,12 @@ function restoreBracketTransaction(competition, snapshot) {
       else delete p[field];
     });
   });
-  SEASON.brackets[competition] = snapshot.bracket;
+  const target = snapshot.bracketRef || SEASON.brackets[competition];
+  if (target) {
+    Object.keys(target).forEach(key => delete target[key]);
+    Object.assign(target, snapshot.bracket);
+    SEASON.brackets[competition] = target;
+  } else SEASON.brackets[competition] = snapshot.bracket;
 }
 
 function discardBracketNodeEffects(competition, node) {
@@ -7241,7 +7280,7 @@ async function simulateBracketMatch(round, idx) {
   const downstreamNodes = round === 'qf'
     ? [br.final, ...(br.sf || []).slice().reverse()]
     : round === 'sf' ? [br.final] : [];
-  const downstreamDetails = downstreamNodes.flatMap(bracketNodeDetails);
+  const downstreamDetails = downstreamNodes.flatMap(n => bracketNodeDetails(n).reverse());
   const currentDetails = old
     ? (two && leg === 0 ? bracketNodeDetails(node).reverse() : [old])
     : [];
@@ -7416,13 +7455,12 @@ function getFeats(d) {
 
 // Tỉ lệ lấy từ chính bộ mô phỏng (đủ OVR, trait, chiến thuật), không làm đổi dữ liệu
 function matchOdds(h, a, comp, two) {
-  const snap = JSON.stringify(SEASON.playerSeasonStats || {}), n = [0, 0, 0];
+  const n = [0, 0, 0];
   for (let i = 0; i < 600; i++) {
     const d = simulateKnockoutMatchStaged(h, a, comp, 'x', { noET: true });
     let x = d.scoreHome, y = d.scoreAway;
     if (two) { const r = simulateKnockoutMatchStaged(a, h, comp, 'x', { noET: true }); x += r.scoreAway; y += r.scoreHome; }
     n[x === y ? 1 : x > y ? 0 : 2]++;
-    SEASON.playerSeasonStats = JSON.parse(snap);
   }
   return n.map(x => Math.round(x / 6));
 }
