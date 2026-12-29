@@ -18,6 +18,8 @@ jobs:
           node --check main.js
           node --check footmot-sync.js
           for file in ai/*.js; do node --check "$file"; done
+      - name: Run sync persistence regression tests
+        run: node --test tests/*.test.cjs
       - name: Extract and check inline application scripts
         run: |
           python3 - <<'PY'
