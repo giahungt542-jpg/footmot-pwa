@@ -965,6 +965,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
       <button class="tab" data-view="players">Cầu thủ</button>
       <button class="tab" data-view="clubs">Đội bóng</button>
       <button class="tab" data-view="season">Mùa giải</button>
+      <button class="tab" data-view="aiops">AI Operations</button>
     </div>
     <div class="hactions">
       <button class="btn primary" onclick="openPlayerModal()">+ Cầu thủ</button>
@@ -1083,6 +1084,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
     <div class="section-title" style="margin-top:26px">Lịch sử trận đấu (Đội thật gặp nhau)</div>
     <div id="match-history-list"></div>
   </section>
+  <section class="wrap" id="view-aiops" style="display:none"><div class="ao-head"><h1>FOOTMOT <em>Operations Center</em></h1><p>Trung tâm giám sát dữ liệu và vận hành. Các báo cáo ở giai đoạn này chỉ đọc dữ liệu, không tự thay đổi thế giới FOOTMOT.</p></div><div id="ao-content"><div class="ao-empty">Đang khởi tạo kiểm tra dữ liệu…</div></div></section>
 </main>
 
 <footer>
@@ -1747,6 +1749,8 @@ overlayStack = [];
   if (SEASON) document.querySelectorAll('.season-now').forEach(el => el.textContent = SEASON.seasonId);
   $('#view-clubs').style.display = v==='clubs' ? '' : 'none';
   $('#view-season').style.display = v==='season' ? '' : 'none';
+  const ao = $('#view-aiops'); if (ao) ao.style.display = v==='aiops' ? '' : 'none';
+  if (v==='aiops' && window.FOOTMOTRenderOperations) window.FOOTMOTRenderOperations();
   render();
 }
 
@@ -8230,6 +8234,8 @@ body[data-view="uni"] header,body[data-view="uni"]::before{background:url("data:
 body[data-view="fun"] header,body[data-view="fun"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M250%200L-10%20800h520z%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27250%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M800%200L540%20800h520z%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27800%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M1350%200L1090%20800h520z%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%271350%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.4%27/%3E%3C/svg%3E") center top/cover no-repeat,var(--bg)!important}
 body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] header,body[data-view="uni"] header,body[data-view="fun"] header{background-attachment:fixed!important}
 </style>
+<script src="ai/ai-operations-core.js"></script>
+<script src="ai/ai-operations-ui.js"></script>
 <script src="footmot-sync.js"></script>
 </body>
 </html>
