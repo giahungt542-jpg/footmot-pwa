@@ -40,6 +40,14 @@
    if(ph===null||pa===null||ph<0||pa<0||!Number.isInteger(ph)||!Number.isInteger(pa)||ph===pa)add('PENALTY_SCORE_INVALID','Penalty shootout score must be non-negative integers with a winner.');
    if(!m.aet)add('PENALTIES_WITHOUT_EXTRA_TIME','A penalty shootout is recorded without extra time.');
    if(!Array.isArray(m.kicks)||!m.kicks.length)add('PENALTY_KICKS_MISSING','Penalty score exists but kick-by-kick data is missing.');
+   else {
+    const invalidKick=m.kicks.some(k=>(k?.side!==0&&k?.side!==1)||typeof k?.goal!=='boolean');
+    if(invalidKick)add('PENALTY_KICK_INVALID','A penalty kick has an invalid side or outcome.');
+    const logHome=m.kicks.filter(k=>k?.side===0&&k?.goal===true).length;
+    const logAway=m.kicks.filter(k=>k?.side===1&&k?.goal===true).length;
+    if(ph!==null&&pa!==null&&(logHome!==ph||logAway!==pa))add('PENALTY_KICK_LOG_MISMATCH',`Penalty score ${ph}-${pa} does not match kick log ${logHome}-${logAway}.`);
+    if(m.kicks.some((k,i)=>i>0&&k?.side===m.kicks[i-1]?.side))add('PENALTY_TURN_ORDER_INVALID','Penalty kicks do not alternate between teams.');
+   }
   }
   if(m.aet&&sh===null)add('EXTRA_TIME_SCORE_INVALID','Extra-time flag is set but score is invalid.');
   if(m.winner!==null&&m.winner!==undefined){
