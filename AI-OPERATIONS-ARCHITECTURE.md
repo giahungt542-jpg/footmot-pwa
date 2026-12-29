@@ -119,3 +119,11 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 
 - The cup-stat rollback preflight also verifies player career matches/goals/assists before subtraction. If a career total is too low to reverse safely, the transaction stops instead of silently clamping it to zero.
 - `renderBracket()` now persists successful automatic bracket reconciliation locally when feeder/result state or saved match effects changed. It skips honour backfills while bracket integrity rollback is blocked. Cloud synchronization remains queued by the existing sync connector after local save.
+### Cross-device sync and desktop durability review
+
+- Desktop persistence now commits the complete `{ players, clubs, season }` payload to one `data/bundle.json` file using a same-directory temporary file, file flush, and rename. This avoids a partially updated three-file state becoming the next startup source of truth.
+- Existing `players.json`, `clubs.json`, and `season.json` remain compatibility mirrors. Startup prefers the committed bundle; installations using the legacy three-file layout are migrated once on first load.
+- Cloud pushes now verify that the returned RPC revision matches the subsequently fetched cloud row and that the stored payload hash matches the exact local snapshot. A mismatch schedules another sync pass rather than marking the device clean.
+- Offline edits remain local-first. After connectivity returns, the existing revision/hash comparison decides whether the device can push, pull, or must ask the user to resolve a conflict. No automatic field-level merge is attempted.
+- Important deployment dependency: safe simultaneous writers require the deployed `footmot_save` PostgreSQL RPC to compare `p_expected` and update the row in one database transaction, returning null when the expected revision is stale. The function definition and live two-device race have not yet been verified from this repository; client-side verification is not a substitute for an atomic database compare-and-swap.
+- Not yet performed: Electron power-loss testing, browser offline/reconnect testing, and authenticated two-device Supabase race testing. Do not treat the sync path as production-verified until these are run against the deployed database function.
