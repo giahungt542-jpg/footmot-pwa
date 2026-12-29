@@ -165,3 +165,11 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Updated `push(remote, reason)` to refuse a push while an editor is active. After the asynchronous local backup of the remote snapshot, it re-hashes the current in-memory payload and checks editor state again before calling `footmot_save`.
 - If local state changed during backup preparation, the RPC is not called; the user receives a clear retry message and the existing cloud revision is left untouched.
 - This prevents the specific stale-snapshot window before the RPC call. It cannot cancel a local edit that begins after the RPC has already been sent; the subsequent local-save sync and database compare-and-swap still need integration testing for that interleaving.
+
+
+## Final-apply window: still requires a serialized edit gate
+
+- A further read-only review found that the pull/restore guards re-check the payload immediately before `applyLocal`, but `applyLocal` itself awaits the Electron persistence IPC before replacing the in-memory `PLAYERS/CLUBS/SEASON` references. A user interaction could theoretically mutate the old in-memory state during that await.
+- The same general concern applies to any workflow that yields between validating a snapshot and committing it. Hash checks around backup preparation alone do not establish an atomic UI-level transaction.
+- Do not attempt to fix this with another isolated hash check. A robust fix should introduce a shared application edit/commit gate (or an explicit maintenance lock honored by every data-mutating UI action), then serialize pull/restore and local saves through that gate. The gate must be released in `finally`, surface a clear busy state, and preserve/queue edits rather than discard them.
+- This gate has not been implemented. It requires auditing all mutation entry points in `index.html` and the Electron save path, followed by tests that deliberately trigger edits during delayed persistence. Until then, pull/restore protection is partial, not complete.
