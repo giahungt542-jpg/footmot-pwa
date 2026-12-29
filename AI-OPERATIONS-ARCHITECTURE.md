@@ -158,3 +158,10 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Updated `pull(remote)` to snapshot and hash the local payload before backup awaits. Immediately before applying the remote snapshot, it rechecks the live payload hash and active editor/overlay state. If local data changed or an editor opened during the backup wait, it aborts the pull, leaves local state untouched, and schedules another sync pass so the newer local revision is handled as a conflict.
 - Updated `restore(...)` with the same pre-apply guard after local/cloud backup writes. If local data changed or an editor opened while backups were being prepared, restore aborts before applying the selected backup.
 - These guards close the identified asynchronous backup-preparation window. They do not replace integration tests, and they do not prove protection against every possible edit during the subsequent persistence operation. Real browser/Electron interaction tests remain required.
+
+
+## Cloud-push snapshot guard
+
+- Updated `push(remote, reason)` to refuse a push while an editor is active. After the asynchronous local backup of the remote snapshot, it re-hashes the current in-memory payload and checks editor state again before calling `footmot_save`.
+- If local state changed during backup preparation, the RPC is not called; the user receives a clear retry message and the existing cloud revision is left untouched.
+- This prevents the specific stale-snapshot window before the RPC call. It cannot cancel a local edit that begins after the RPC has already been sent; the subsequent local-save sync and database compare-and-swap still need integration testing for that interleaving.
