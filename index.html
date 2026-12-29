@@ -6403,7 +6403,15 @@ function shootout(pools) {
     const early = n[0] <= 5 && n[1] <= 5 && (score[0] > score[1] + 5 - n[1] || score[1] > score[0] + 5 - n[0]);
     if (early || (n[0] >= 5 && n[0] === n[1] && score[0] !== score[1])) break;
   }
-  if (score[0] === score[1]) score[first]++;
+  // Nếu chạm giới hạn mô phỏng mà vẫn hoà, ghi nhận quả phân định vào log
+  // để tỷ số penalty luôn khớp với danh sách các cú sút được phát lại.
+  if (score[0] === score[1]) {
+    const side = first;
+    const p = takers[side][n[side] % (takers[side].length || 1)] || { name: 'Cầu thủ' };
+    kicks.push({ side, goal: true, name: p.name, tiebreak: true });
+    score[side]++;
+    n[side]++;
+  }
   return { home: score[0], away: score[1], kicks };
 }
 
