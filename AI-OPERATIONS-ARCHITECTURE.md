@@ -23,3 +23,21 @@
 `ai/ai-operations-core.js` is a pure, deterministic, read-only audit helper. It accepts a snapshot and returns a report. It does not write to localStorage, Supabase, or the supplied object.
 
 This is groundwork, not the full autonomous system. The UI integration, server-side scheduler, model provider, authentication/authorization and end-to-end tests remain separate implementation stages. No AI API key should be placed in frontend files.
+
+## AI World event and Task Center foundations
+
+- `ai/ai-world-events.js` extracts stable, deterministic event records from saved completed matches: match result, red-card match, hat-trick and high-scoring match.
+- Event IDs are derived from the stored match ID and event category/player ID. Re-running extraction produces the same IDs.
+- `ai/ai-operations-tasks.js` creates advisory review tasks from red-card and hat-trick events. Task records and user-selected statuses are stored under a separate localStorage key (`footmot_ai_tasks_v1`), not in the season payload.
+- Task actions only record the user's choice (approved/rejected/ignored). Approval does not trigger a transfer, player edit, match change or other core operation.
+- Current task storage is device-local. It is not yet synchronized across devices or backed by a server-side queue.
+- The current detector is rule-based, not an LLM. AI-generated news, model-backed analysis and scheduled jobs are not implemented yet.
+
+## Validation performed
+
+- Current snapshot was inspected: 220 players, 28 clubs and 139 saved match-history records.
+- Event extraction produced 139 match-result events, 11 red-card events, 6 hat-trick events and 20 high-scoring events.
+- Event IDs were unique and stable across repeated runs.
+- Task generation was idempotent across repeated sync calls (17 tasks in the current snapshot); changing one task status persisted separately.
+- The source snapshot remained unchanged during event and task tests.
+- These are module-level tests. A full browser end-to-end test and cross-device sync test have not yet been performed.
