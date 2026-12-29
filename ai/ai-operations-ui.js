@@ -1,0 +1,47 @@
+/* FOOTMOT Operations Center — local, read-only audit UI. */
+(function(){
+ 'use strict';
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const css=`
+ #view-aiops{padding-bottom:50px}
+ .ao-head{padding:25px 0 10px}.ao-head h1{font-size:28px;font-weight:900}.ao-head em{color:var(--accent);font-style:normal}
+ .ao-head p{color:var(--muted);font-size:13px;margin-top:7px;max-width:780px;line-height:1.6}
+ .ao-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+ .ao-stat{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px}
+ .ao-stat b{display:block;font-size:22px}.ao-stat span{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+ .ao-panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+ .ao-panel h2{font-size:15px;margin-bottom:8px}.ao-muted{font-size:12px;color:var(--muted);line-height:1.6}
+ .ao-issue{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line)}
+ .ao-issue:first-of-type{border-top:0}.ao-pill{font-size:10px;font-weight:800;border-radius:6px;padding:4px 7px;white-space:nowrap;background:#243244;color:#cbd8e8}
+ .ao-pill.critical,.ao-pill.high{background:rgba(255,92,92,.13);color:#ff9292}.ao-pill.medium{background:rgba(255,210,74,.12);color:var(--gold)}
+ .ao-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+ .ao-empty{padding:18px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:12px;line-height:1.6}
+ @media(max-width:760px){.ao-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ao-head h1{font-size:23px}}
+ `;
+ const style=document.createElement('style');style.textContent=css;document.head.appendChild(style);
+ function render(){
+  const host=document.getElementById('ao-content');if(!host)return;
+  if(!window.FOOTMOTOperationsCore){host.innerHTML='<div class="ao-empty">Operations Core chưa được tải.</div>';return;}
+  const report=window.FOOTMOTOperationsCore.audit({players:window.PLAYERS||[],clubs:window.CLUBS||[],season:window.SEASON||{}});
+  const s=report.summary;
+  const issues=report.issues.length?report.issues.map(x=>`<div class="ao-issue"><span class="ao-pill ${esc(x.severity)}">${esc(x.severity.toUpperCase())}</span><div><b>${esc(x.code)}</b><div class="ao-muted">Số trường hợp: ${x.count}${x.samples?.length?' · Mẫu: '+x.samples.map(esc).join(', '):''}</div></div></div>`).join(''):'<div class="ao-empty">Chưa phát hiện lỗi thuộc các quy tắc kiểm tra hiện tại. Điều này không đồng nghĩa toàn bộ dữ liệu đã được xác minh.</div>';
+  host.innerHTML=`
+   <div class="ao-grid">
+    <div class="ao-stat"><b>${s.clubs}</b><span>CLB đang theo dõi</span></div>
+    <div class="ao-stat"><b>${s.players}</b><span>Cầu thủ trong dữ liệu</span></div>
+    <div class="ao-stat"><b>${s.matchHistory}</b><span>Trận trong lịch sử</span></div>
+    <div class="ao-stat"><b>${s.issueCount}</b><span>Vấn đề phát hiện</span></div>
+   </div>
+   <div class="ao-panel"><h2>🛡️ Data Audit</h2><div class="ao-muted">Trạng thái: <b>${esc(s.status)}</b> · Mùa: ${esc(s.seasonId||'Chưa xác định')} · Kiểm tra chỉ đọc</div>${issues}
+    <div class="ao-actions"><button class="btn primary sm" id="ao-refresh">↻ Kiểm tra lại</button><button class="btn sm" id="ao-export">⬇ Xuất báo cáo JSON</button></div>
+   </div>
+   <div class="ao-panel"><h2>🧠 AI Operations Center</h2><div class="ao-empty"><b>Chưa kết nối AI phân tích.</b><br>Giai đoạn này mới cung cấp bộ kiểm tra dữ liệu xác định. Chưa có mô hình AI, lịch chạy nền hay hệ thống tin tức tự động. Các tác vụ quan trọng vẫn cần người dùng phê duyệt.</div></div>
+   <div class="ao-panel"><h2>🔒 Quyền kiểm soát</h2><div class="ao-muted">Module hiện tại không sửa cầu thủ, CLB, kết quả trận đấu, bảng xếp hạng hoặc dữ liệu mùa giải. Báo cáo được tạo từ snapshot đang nạp trong ứng dụng.</div></div>`;
+  document.getElementById('ao-refresh').onclick=render;
+  document.getElementById('ao-export').onclick=()=>{
+   const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
+   const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='footmot-data-audit.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+ }
+ window.FOOTMOTRenderOperations=render;
+})();
