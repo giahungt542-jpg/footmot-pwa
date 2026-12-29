@@ -3614,35 +3614,65 @@ function saveStandings(){
    ============================================================ */
 let bracketSlotTarget = null;
 
-function syncBracket(br){
-  if(!br) return;
-  if(!br.qf) br.qf = [];
-  if(!br.sf) br.sf = [];
-  if(!br.final) br.final = { teamA:null, teamB:null, winner:null };
+function syncBracket(br, competition = state.bracket) {
+  if (!br) return false;
+  if (!br.qf) br.qf = [];
+  if (!br.sf) br.sf = [];
+  if (!br.final) br.final = { teamA:null, teamB:null, winner:null };
+  while (br.sf.length < 2) br.sf.push({ teamA:null, teamB:null, winner:null });
 
-  // Đẩy đội thắng Tứ kết vào Bán kết
-  br.sf[0] = br.sf[0] || { teamA:null, teamB:null, winner:null };
-  br.sf[1] = br.sf[1] || { teamA:null, teamB:null, winner:null };
-  br.sf[0].teamA = br.qf[0]?.winner || null;
-  br.sf[0].teamB = br.qf[1]?.winner || null;
-  br.sf[1].teamA = br.qf[2]?.winner || null;
-  br.sf[1].teamB = br.qf[3]?.winner || null;
-  [...br.qf, ...br.sf].forEach(m => {
-    if (m?.legs && (m.legs[0].home !== m.teamA || m.legs[0].away !== m.teamB)) {
-      delete m.legs; delete m.guess; m.detail = null; m.winner = null;
-    }
+  const targets = new Map();
+  (br.qf || []).forEach(node => targets.set(node, {
+    teamA:node?.teamA || null, teamB:node?.teamB || null
+  }));
+  const semiTargets = [
+    { teamA:br.qf[0]?.winner || null, teamB:br.qf[1]?.winner || null },
+    { teamA:br.qf[2]?.winner || null, teamB:br.qf[3]?.winner || null }
+  ];
+  semiTargets.forEach((target,index) => targets.set(br.sf[index], target));
+  targets.set(br.final, {
+    teamA:br.sf[0]?.winner || null,
+    teamB:br.sf[1]?.winner || null
   });
 
-  // Đẩy đội thắng Bán kết vào Chung kết
+  const stale = node => {
+    const detail = (Array.isArray(node?.legs) && node.legs.length ? node.legs[0] : node?.detail) || null;
+    if (!detail) return false;
+    const target = targets.get(node) || {};
+    return !target.teamA || !target.teamB ||
+      detail.home !== target.teamA || detail.away !== target.teamB;
+  };
+  const staleNodes = [
+    br.final,
+    ...[...(br.sf || [])].reverse(),
+    ...[...(br.qf || [])].reverse()
+  ].filter(stale);
+
+  if (staleNodes.length) {
+    const snapshot = captureBracketTransaction(competition, br);
+    try {
+      ensureCupStatLedger(competition, br);
+      staleNodes.forEach(node => discardBracketNodeEffects(competition, node));
+    } catch (error) {
+      restoreBracketTransaction(competition, snapshot);
+      const restored = SEASON.brackets[competition];
+      if (restored) restored.integrityWarning = error?.message || 'Không thể hoàn tác trận cũ an toàn.';
+      return false;
+    }
+  }
+
+  semiTargets.forEach((target,index) => {
+    br.sf[index].teamA = target.teamA;
+    br.sf[index].teamB = target.teamB;
+  });
   br.final.teamA = br.sf[0].winner || null;
   br.final.teamB = br.sf[1].winner || null;
-
-  // Xóa winner nếu không còn hợp lệ
-  [br.sf[0], br.sf[1], br.final].forEach(m => {
-    if(m.winner && m.winner !== m.teamA && m.winner !== m.teamB) m.winner = null;
+  [...br.sf, br.final].forEach(node => {
+    if (node.winner && node.winner !== node.teamA && node.winner !== node.teamB) node.winner = null;
   });
+  delete br.integrityWarning;
+  return true;
 }
-
 const C1 = 'Champions League';
 function prevSeasonId(id) { return formatSeasonFromYear(parseSeasonStartYear(id) - 1); }
 
@@ -3805,7 +3835,7 @@ function renderBracket(){
   const key = state.bracket || 'Champions League';
   const br = SEASON.brackets[key];
   if(!br) return;
-  syncBracket(br);
+  syncBracket(br, key);
   const honoursChanged = !inSandbox() && [backfillCupCareer(), backfillHonours(), awardC1()].some(Boolean);
   if (honoursChanged) saveData();
   $$('#bracket-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.bracket === key));
@@ -6891,7 +6921,7 @@ function backfillCupCareer() {
 }
 
 // Giải mô phỏng được lưu cùng dữ liệu; chỉ nút "Đóng giải mô phỏng" mới xoá
-const SANDBOX_FIELDS = ['brackets', 'cupStats', 'playerSeasonStats', 'c1Season', 'koSeason', 'cupCareerDone'];
+const SANDBOX_FIELDS = ['brackets', 'cupStats', 'cupStatLedger', 'playerSeasonStats', 'c1Season', 'koSeason', 'cupCareerDone'];
 function inSandbox() { return Boolean(SEASON?.sandboxReal); }
 
 function syncSandboxBar() { document.querySelector('#sandbox-bar')?.remove(); }
@@ -6904,9 +6934,10 @@ function openSandbox() {
   Object.values(SEASON.brackets).forEach(br => {
     br.qf.forEach(m => { Object.assign(m, { winner: null, detail: null, scoreA: null, scoreB: null }); delete m.legs; delete m.guess; delete m.view; });
     br.sf = []; br.final = null;
-    syncBracket(br);
+    syncBracket(br, 'sandbox');
   });
   SEASON.cupStats = {};
+  SEASON.cupStatLedger = {};
   saveData();
   renderBracket();
 }
