@@ -51,7 +51,7 @@
   }
   const ids=events.filter(e=>e?.id).map(e=>e.id);
   if(new Set(ids).size!==ids.length)add('DUPLICATE_EVENT_ID','Event IDs are not unique.');
-  return {valid:issues.length===0,issueCount:issues.length,issues,summary:{home,away,scoreHome:sh,scoreAway,goalEventsHome:gh,goalEventsAway:ga,eventCount:events.length,redCards:redAt.size,extraTime:Boolean(m.aet),penalties:Boolean(pens),winner:m.winner??null}};
+  return {valid:issues.length===0,issueCount:issues.length,issues,summary:{home,away,scoreHome:sh,scoreAway:sa,goalEventsHome:gh,goalEventsAway:ga,eventCount:events.length,redCards:redAt.size,extraTime:Boolean(m.aet),penalties:Boolean(pens),winner:m.winner??null}};
  }
  function auditMany(matches){const rows=arr(matches).map((m,i)=>({index:i,...auditMatch(m)}));return {total:rows.length,valid:rows.filter(x=>x.valid).length,invalid:rows.filter(x=>!x.valid).length,rows};}
  root.FOOTMOTMatchIntegrity=Object.freeze({auditMatch,auditMany});
