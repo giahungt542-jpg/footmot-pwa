@@ -66,3 +66,11 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Rankings are explicit about the selected metric and omit records where that metric is unavailable. No hidden score is presented as an objective football truth.
 - The Operations Center Analyst panel displays these reports from the currently loaded snapshot. It is deterministic and read-only; recommendations remain evidence-led and no player/club attributes are changed.
 - Limitations: the stored player season stats may include generated squad IDs that do not map to named players; these are not silently converted into named-player claims. Club power rating is shown as a stored value, not independently validated. A club's top scorers are based on season-stat records joined to the current roster.
+
+## Match integrity and knockout shootout validation
+
+- `ai/ai-match-integrity.js` audits saved match-detail objects without changing them. It checks score/event consistency, participating-team references, dismissal discipline, penalty-result consistency where shootout data exists, and duplicate event identifiers.
+- The auditor is wired into Operations Center as a read-only report. On the current saved `season.matchHistory` snapshot, all 139 records passed the implemented checks. This result is limited to those checks and does not certify the full match simulator.
+- The knockout shootout fallback was corrected so that, if the simulator reaches its hard cap while still level, the final deciding kick is appended to the kick log as well as reflected in the score. This prevents a score/log mismatch in that rare fallback path.
+- Validation: 100,000 isolated shootout runs with a fixed 72% kick-success probability produced zero mismatches between the returned score and the recorded kick log. A forced all-miss edge case also produced a recorded deciding kick and a matching 0–1 score.
+- Full end-to-end knockout match stress testing (including red-card tactical behavior, extra time, aggregate ties and penalties) has not yet been completed. Do not treat the module-level checks above as a substitute.
