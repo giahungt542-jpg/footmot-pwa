@@ -1,0 +1,35 @@
+name: Validate JavaScript
+
+on:
+  push:
+    branches: ["main", "feat/footmot-autonomous-world"]
+  pull_request:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check standalone JavaScript
+        run: |
+          node --check main.js
+          node --check footmot-sync.js
+          for file in ai/*.js; do node --check "$file"; done
+      - name: Extract and check inline application scripts
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script\b([^>]*)>([\s\S]*?)</script\s*>', html, re.I)
+          inline = [(attrs, body) for attrs, body in scripts if not re.search(r'\bsrc\s*=', attrs, re.I)]
+          if not inline:
+              raise SystemExit("No inline scripts found")
+          for index, (_, body) in enumerate(inline):
+              Path(f"/tmp/footmot-inline-{index}.js").write_text(body, encoding="utf-8")
+          print(f"Extracted {len(inline)} inline scripts")
+          PY
+          for file in /tmp/footmot-inline-*.js; do node --check "$file"; done
