@@ -30,7 +30,12 @@
    const pid=e?.playerId||e?.scorerId;
    if(!pid)return;
    const minute=num(e.minute),sentOff=redAt.get(pid);
-   if(sentOff!==undefined&&e.type!=='red'&&minute!==null&&minute>=sentOff)add('EVENT_AFTER_RED_CARD',`Player ${pid} has an event at/after their dismissal (event ${i+1}).`);
+   const isSecondYellow= e.type==='yellow' && events.some(r=>
+    r?.type==='red' && r.playerId===pid && r.team===e.team &&
+    Number(r.minute)===Number(e.minute) && r.of?.type==='yellow' &&
+    r.of.playerId===pid && Number(r.of.minute)===Number(e.minute)
+   );
+   if(sentOff!==undefined&&e.type!=='red'&&!isSecondYellow&&minute!==null&&minute>=sentOff)add('EVENT_AFTER_RED_CARD',`Player ${pid} has an event at/after their dismissal (event ${i+1}).`);
    const assistId=e?.assistId;
    if(e.type==='goal'&&assistId){const assistOff=redAt.get(assistId);if(assistOff!==undefined&&minute!==null&&minute>=assistOff)add('ASSIST_AFTER_RED_CARD',`Dismissed player ${assistId} is credited with an assist after dismissal.`);}
   });
