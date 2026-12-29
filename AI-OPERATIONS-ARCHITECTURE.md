@@ -74,3 +74,21 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The knockout shootout fallback was corrected so that, if the simulator reaches its hard cap while still level, the final deciding kick is appended to the kick log as well as reflected in the score. This prevents a score/log mismatch in that rare fallback path.
 - Validation: 100,000 isolated shootout runs with a fixed 72% kick-success probability produced zero mismatches between the returned score and the recorded kick log. A forced all-miss edge case also produced a recorded deciding kick and a matching 0–1 score.
 - Full end-to-end knockout match stress testing (including red-card tactical behavior, extra time, aggregate ties and penalties) has not yet been completed. Do not treat the module-level checks above as a substitute.
+
+## Knockout engine regression pass (development branch)
+
+- Consolidated red-card scoring effects into one post-event processing layer. The previous red-card effect in `addDrama()` was removed so it cannot stack with the later red-impact pass.
+- A dismissed side is marked with an internal `counter` tactical shift from the dismissal minute. This is recorded in the match detail as `tacticalShifts`; the club's saved tactic is not changed and no modal is shown.
+- The remaining red-card effect is bounded by the existing time-based 5–20% factor per dismissal, accumulated to a 35% cap for multiple dismissals on one side. It affects post-dismissal goal/chance conversion and extra-time goal chances.
+- Red-card/injury discipline enforcement now precomputes the earliest off-pitch minute before filtering events. This makes same-minute ordering deterministic and preserves the second-yellow event that directly triggers a dismissal, while rejecting later actions by the dismissed player.
+- Legacy penalty replay reconstruction now uses a bounded search for valid opening-five kick sequences and a deterministic sudden-death reconstruction. It no longer retries random logs up to 200,000 times. Impossible scorelines return no fabricated replay.
+- The shootout hard-cap fallback now appends a balanced sudden-death pair, so both sides take the same number of kicks and the kick log matches the final shootout score.
+- Match Integrity checks now compare penalty kick log totals with `pens.home/away`, validate kick side/outcome fields, and verify alternating kick order. It also inspects saved knockout bracket details (`legs` when available, otherwise `detail`) in the Operations Center. The current snapshot contains 0 saved knockout detail objects in each of its 3 bracket competitions, so no historical knockout details were available for retroactive validation yet.
+
+### Regression results after the changes
+
+- 5,000 completed knockout simulations were run using the actual current 220-player / 28-club roster data, cycling through all 28 clubs. The actual knockout function and its event, red-card, timing, shootout and discipline helpers were extracted from the application code. Surrounding app services (team strength, trait profile, trait-highlight generation and match ratings) were mocked; this is an isolated integration harness, not browser end-to-end testing.
+- In those 5,000 runs: 0 score/event mismatches, 0 Match Integrity failures, 0 actions by a player after dismissal, 0 tactical-shift metadata mismatches, 0 penalty-log mismatches, 0 winner-resolution mismatches and 0 invalid event minutes. The sample included 710 red-card matches, 846 extra-time matches and 434 shootouts.
+- 100,000 additional shootout runs produced 67 distinct penalty scorelines; every observed scoreline was reconstructible for replay (0 unsupported), and every kick log matched its returned score (0 mismatches). The longest observed shootout had 62 kicks, including the documented 60-kick cap plus one sudden-death pair.
+- The saved non-knockout match history was re-audited: 139/139 records passed the current rules. The Operations Center UI script passed JavaScript syntax compilation after adding bracket-detail auditing.
+- Still not completed: real-browser end-to-end tests, cross-device sync tests, and stress tests with the production trait/profile/rating services enabled. The harness results do not certify those areas.
