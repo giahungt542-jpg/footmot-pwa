@@ -7089,6 +7089,11 @@ function applyCupContribution(competition, contribution, sign) {
     addCareer(pid, 'matches', sign * Number(delta.matches || 0));
     addCareer(pid, 'goals', sign * Number(delta.goals || 0));
     addCareer(pid, 'assists', sign * Number(delta.assists || 0));
+    if (sign < 0 &&
+        ['matches','goals','assists','yellow','red'].every(field => Number(st[field] || 0) === 0) &&
+        st.ratings.length === 0) {
+      delete cs[pid];
+    }
   }
 }
 
