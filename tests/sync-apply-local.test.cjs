@@ -17,7 +17,7 @@ const queueLocalWrite = task => {
   localWriteQueue = next.catch(() => {});
   return next;
 };`;
-const applySource = extractFunction(source, 'async function applyLocal(d) {', '\\n  const hasActiveEditor');
+const applySource = extractFunction(source, 'async function applyLocal(d) {', '  const hasActiveEditor');
 
 function deferred() {
   let resolve, reject;
