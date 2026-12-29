@@ -22,7 +22,7 @@
  function render(){
   const host=document.getElementById('ao-content');if(!host)return;
   if(!window.FOOTMOTOperationsCore){host.innerHTML='<div class="ao-empty">Operations Core chưa được tải.</div>';return;}
-  const report=window.FOOTMOTOperationsCore.audit({players:window.PLAYERS||[],clubs:window.CLUBS||[],season:window.SEASON||{}});
+  const report=window.FOOTMOTOperationsCore.audit({players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}});
   const s=report.summary;
   const issues=report.issues.length?report.issues.map(x=>`<div class="ao-issue"><span class="ao-pill ${esc(x.severity)}">${esc(x.severity.toUpperCase())}</span><div><b>${esc(x.code)}</b><div class="ao-muted">Số trường hợp: ${x.count}${x.samples?.length?' · Mẫu: '+x.samples.map(esc).join(', '):''}</div></div></div>`).join(''):'<div class="ao-empty">Chưa phát hiện lỗi thuộc các quy tắc kiểm tra hiện tại. Điều này không đồng nghĩa toàn bộ dữ liệu đã được xác minh.</div>';
   host.innerHTML=`
