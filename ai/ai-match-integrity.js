@@ -22,7 +22,7 @@
   events.forEach((e,i)=>{
    const minute=num(e?.minute);
    if(minute===null||minute<1||minute>120)add('EVENT_MINUTE_INVALID',`Event ${i+1} has an invalid minute.`);
-   if(e?.team!=='home'&&e?.team!=='away')add('EVENT_TEAM_INVALID',`Event ${i+1} has an invalid team side.`);
+   if(side(e)===null)add('EVENT_TEAM_INVALID',`Event ${i+1} has an invalid team side.`);
    const pid=e?.playerId||e?.scorerId;
    if(e?.type==='red'&&pid){if(redAt.has(pid))add('DUPLICATE_RED_CARD',`Player ${pid} has more than one red-card event.`);else redAt.set(pid,minute??0);}
   });
