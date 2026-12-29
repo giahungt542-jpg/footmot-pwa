@@ -3625,7 +3625,7 @@ function syncBracket(br, competition = state.bracket) {
   (br.qf || []).forEach(node => targets.set(node, {
     teamA:node?.teamA || null, teamB:node?.teamB || null
   }));
-  const semiTargets = [
+  let semiTargets = [
     { teamA:br.qf[0]?.winner || null, teamB:br.qf[1]?.winner || null },
     { teamA:br.qf[2]?.winner || null, teamB:br.qf[3]?.winner || null }
   ];
@@ -3668,6 +3668,12 @@ function syncBracket(br, competition = state.bracket) {
     }
   }
 
+  // Recompute feeder winners after rollback: a stale QF/SF result may
+  // just have been cleared, so never propagate its former winner.
+  semiTargets = [
+    { teamA:br.qf[0]?.winner || null, teamB:br.qf[1]?.winner || null },
+    { teamA:br.qf[2]?.winner || null, teamB:br.qf[3]?.winner || null }
+  ];
   semiTargets.forEach((target,index) => {
     br.sf[index].teamA = target.teamA;
     br.sf[index].teamB = target.teamB;
@@ -7322,9 +7328,8 @@ async function simulateBracketMatch(round, idx) {
   const detailsToRollback = [...downstreamDetails, ...currentDetails];
   const seenDetails = new Set();
   const uniqueRollback = detailsToRollback.filter(detail => {
-    const id = String(detail?.id || detail);
-    if (seenDetails.has(id)) return false;
-    seenDetails.add(id);
+    if (!detail || seenDetails.has(detail)) return false;
+    seenDetails.add(detail);
     return true;
   });
 
