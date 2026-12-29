@@ -67,7 +67,7 @@ begin
 
   -- Generate the revision only after acquiring the row lock and validating
   -- the expected revision, so it cannot predate a write we just waited for.
-  stamp := clock_timestamp();
+  stamp := greatest(clock_timestamp(), cur.updated_at + interval '1 microsecond');
 
   insert into public.footmot_backups(device, reason, players, payload)
   values (
