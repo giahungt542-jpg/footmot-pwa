@@ -1576,7 +1576,15 @@ async function loadData(){
         return;
       }
     }
-  } catch(e) { console.error('loadData IPC:', e); }
+  } catch(e) {
+    console.error('loadData IPC:', e);
+    // Electron's data directory is authoritative. Falling back to an older
+    // browser cache here could later overwrite the only current desktop copy.
+    if (window.footmot && typeof window.footmot.loadData === 'function') {
+      alert('Không thể đọc dữ liệu chính trên máy tính. App đã dừng nạp để tránh dùng nhầm bản cũ. Hãy kiểm tra thư mục data và sao lưu trước khi thử lại.');
+      throw new Error('Không thể đọc dữ liệu desktop an toàn: ' + (e?.message || e));
+    }
+  }
 
   try {
     const raw = localStorage.getItem(LS_BUNDLE);
