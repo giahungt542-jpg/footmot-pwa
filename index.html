@@ -4827,7 +4827,13 @@ async function advancePhase() {
   if (!await askConfirm(`Mô phỏng Giai đoạn ${curPhase} (tới ${target} trận/đội) cho ${league}?`)) return;
 
   rollbackSnapshot = cloneFootmotValue(SEASON);
-  h2hSnapshot = CLUBS.map(c => ({ club:c, had:Object.prototype.hasOwnProperty.call(c,'h2h'), value:cloneFootmotValue(c.h2h) }));
+  h2hSnapshot = CLUBS.map(c => ({
+    club:c,
+    h2hHad:Object.prototype.hasOwnProperty.call(c,'h2h'),
+    h2hValue:cloneFootmotValue(c.h2h),
+    tacticHad:Object.prototype.hasOwnProperty.call(c,'tactic'),
+    tacticValue:c.tactic
+  }));
 
   const sched = leagueSchedule(league, rows);
   const newHistory = [];
@@ -4911,8 +4917,10 @@ async function advancePhase() {
       Object.keys(SEASON).forEach(k => delete SEASON[k]);
       Object.assign(SEASON, rollbackSnapshot);
       (h2hSnapshot || []).forEach(saved => {
-        if (saved.had) saved.club.h2h = saved.value;
+        if (saved.h2hHad) saved.club.h2h = saved.h2hValue;
         else delete saved.club.h2h;
+        if (saved.tacticHad) saved.club.tactic = saved.tacticValue;
+        else delete saved.club.tactic;
       });
       await saveData();
       renderSeason();
