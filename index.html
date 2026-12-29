@@ -6274,7 +6274,6 @@ function addStoppage(events, [s1, s2]) {
 function addDrama(events, pools, tacticAt) {
   const rnd = n => Math.floor(Math.random() * n), other = t => t === 'home' ? 'away' : 'home';
   const onPitch = (team, m) => pools[team].filter(p => !events.some(e => e.playerId === p.id && (e.type === 'red' || e.type === 'injury') && e.minute <= m));
-  const drop = e => events.splice(events.indexOf(e), 1);
   const goal = (team, m, extra = {}) => {
     const opponent = team === 'home' ? 'away' : 'home';
     const minute = tacticAt ? tacticMinute(m, tacticAt(team, m), tacticAt(opponent, m)) : m;
@@ -6400,14 +6399,17 @@ function shootout(pools) {
     const early = n[0] <= 5 && n[1] <= 5 && (score[0] > score[1] + 5 - n[1] || score[1] > score[0] + 5 - n[0]);
     if (early || (n[0] >= 5 && n[0] === n[1] && score[0] !== score[1])) break;
   }
-  // Nếu chạm giới hạn mô phỏng mà vẫn hoà, ghi nhận quả phân định vào log
-  // để tỷ số penalty luôn khớp với danh sách các cú sút được phát lại.
+  // Rất hiếm khi chạm giới hạn 60 quả mà vẫn hoà: phân định bằng
+  // một cặp sudden-death, để hai đội có số lượt sút bằng nhau.
   if (score[0] === score[1]) {
-    const side = first;
-    const p = takers[side][n[side] % (takers[side].length || 1)] || { name: 'Cầu thủ' };
-    kicks.push({ side, goal: true, name: p.name, tiebreak: true });
-    score[side]++;
-    n[side]++;
+    const winningSide = Math.random() < 0.5 ? 0 : 1;
+    [first, 1 - first].forEach(side => {
+      const p = takers[side][n[side] % (takers[side].length || 1)] || { name: 'Cầu thủ' };
+      const goal = side === winningSide;
+      kicks.push({ side, goal, name: p.name, tiebreak: true });
+      if (goal) score[side]++;
+      n[side]++;
+    });
   }
   return { home: score[0], away: score[1], kicks };
 }
@@ -6825,10 +6827,6 @@ for (const p of traitCandidates) {
     scoreHome = events.filter(e => e.type === 'goal' && e.team === 'home').length;
     scoreAway = events.filter(e => e.type === 'goal' && e.team === 'away').length;
 
-    events = enforceRedCardDiscipline(events);
-    scoreHome = events.filter(e => e.type === 'goal' && e.team === 'home').length;
-    scoreAway = events.filter(e => e.type === 'goal' && e.team === 'away').length;
-
     if (level()) {
       const so = shootout([homePlayers, awayPlayers].map(l => l.filter(p => !events.some(e => e.playerId === p.id && (e.type === 'red' || e.type === 'injury')))));
       pens = { home: so.home, away: so.away };
@@ -7004,23 +7002,48 @@ function setLeg(round, idx, v) {
 
 // Dựng từng quả luân lưu khớp đúng tỉ số đã tính (không đổi xác suất thắng)
 function buildKicks(pens) {
-  const win = Math.max(pens.home, pens.away), lose = Math.min(pens.home, pens.away);
-  for (let t = 0; t < 200000; t++) {
-    const k = [], sc = [0, 0], n = [0, 0], first = t % 2, p = Math.max(0.12, Math.min(0.92, (win + lose) / 10 + Math.random() * 0.4 - 0.2));
-    for (let i = 0; i < 40; i++) {
-      const side = (i + first) % 2;
-      const goal = (lose >= 5 && i < 2 * lose) ? true : (lose >= 5 ? (side === 0) === (pens.home > pens.away) : Math.random() < p);
-      k.push({ side, goal }); n[side]++; if (goal) sc[side]++;
-      const over = (n[0] <= 5 && n[1] <= 5)
-        ? sc[0] > sc[1] + (5 - n[1]) || sc[1] > sc[0] + (5 - n[0])
-        : n[0] === n[1] && sc[0] !== sc[1];
-      if (over) break;
-    }
-    if (sc[0] === pens.home && sc[1] === pens.away) return k;
-  }
-  return [];
-}
+  const home = Number(pens?.home), away = Number(pens?.away);
+  if (!Number.isInteger(home) || !Number.isInteger(away) || home < 0 || away < 0 || home === away) return [];
+  const high = Math.max(home, away), low = Math.min(home, away);
+  const winningSide = home > away ? 0 : 1;
+  const first = Math.random() < 0.5 ? 0 : 1;
+  const kicks = [];
+  const push = (side, goal) => kicks.push({ side, goal, synthetic: true });
 
+  // Trường hợp kết thúc trong 5 lượt: ghi đúng số bàn và để luật dừng
+  // sớm tự quyết định có cần đá đủ 5 quả mỗi bên hay không.
+  if (high <= 5) {
+    const scored = [home, away], taken = [0, 0], score = [0, 0];
+    for (let i = 0; i < 10; i++) {
+      const side = (i + first) % 2;
+      if (taken[side] >= 5) continue;
+      const goal = taken[side] < scored[side];
+      push(side, goal);
+      taken[side]++;
+      if (goal) score[side]++;
+      const early = taken[0] <= 5 && taken[1] <= 5 &&
+        (score[0] > score[1] + 5 - taken[1] || score[1] > score[0] + 5 - taken[0]);
+      if (early) break;
+    }
+    if (score[0] === home && score[1] === away) return kicks;
+    return [];
+  }
+
+  // Sudden death chỉ hợp lệ khi 5 lượt đầu hoà và hai đội tiếp tục
+  // ghi cùng số bàn cho tới cặp quyết định cuối cùng.
+  if (low < 5 || high !== low + 1) return [];
+  for (let i = 0; i < 5; i++) {
+    push(first, true);
+    push(1 - first, true);
+  }
+  for (let i = 5; i < low; i++) {
+    push(first, true);
+    push(1 - first, true);
+  }
+  push(first, first === winningSide);
+  push(1 - first, 1 - first === winningSide);
+  return kicks;
+}
 // Loạt sút được dựng 1 lần rồi lưu cùng trận, xem lại luôn giống nhau
 function getFeats(d) {
   const win = d.winner === d.home ? 'home' : 'away';
