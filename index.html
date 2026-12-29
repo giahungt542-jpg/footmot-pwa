@@ -7144,7 +7144,11 @@ function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) 
 
 function updateCupStats(competition, detail, sign = 1) {
   if (!detail || (sign !== 1 && sign !== -1)) return false;
-  const ledger = ensureCupStatLedger(competition);
+  // Seeding is an explicit pre-transaction step. Do not rescan live bracket
+  // nodes here: during a multi-match rollback that would re-add a just-removed
+  // ledger entry while its node is still waiting to be cleared.
+  if (!SEASON.cupStatLedger || typeof SEASON.cupStatLedger !== 'object') SEASON.cupStatLedger = {};
+  const ledger = SEASON.cupStatLedger[competition] || (SEASON.cupStatLedger[competition] = {});
   if (!detail.id) throw new Error('Trận cúp chưa có ID ổn định, từ chối cập nhật thống kê.');
   const id = String(detail.id);
 
