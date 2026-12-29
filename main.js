@@ -102,7 +102,8 @@ ipcMain.handle('load-data', () => {
     return legacy;
   } catch (e) {
     console.error('load-data error:', e);
-    return null;
+    // Do not disguise a corrupt/unreadable desktop source as an empty install.
+    throw e;
   }
 });
 
