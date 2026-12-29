@@ -210,8 +210,16 @@
       let data = x.payload;
       if (where === '☁️') { const r = await db.from('footmot_backups').select('payload').eq('id', x.id).single(); if (r.error) throw r.error; data = r.data.payload; }
       if (!valid(data)) throw new Error('Bản sao không hợp lệ');
-      const now = snap();
+      const now = snap(), nowHash = hashOf(now);
       await saveOnDevice(now, 'truoc-khoi-phuc'); await saveOnCloud(now, 'truoc-khoi-phuc');
+
+      // Restoring can also wait on asynchronous backup writes. Abort if the
+      // user edited locally during that wait; the pre-restore snapshots remain
+      // available and the current in-memory data is left untouched.
+      if (hashOf(snap()) !== nowHash || hasActiveEditor()) {
+        throw new Error('Bạn vừa chỉnh sửa dữ liệu trong lúc chuẩn bị khôi phục. Bản khôi phục đã dừng để bảo vệ thay đổi mới.');
+      }
+
       // giữ nguyên mốc đồng bộ: nếu máy kia vừa sửa, lần đồng bộ sau sẽ hỏi chứ không tự ghi đè
       await applyLocal(JSON.parse(JSON.stringify(data)));
       location.reload();
