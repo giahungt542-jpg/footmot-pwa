@@ -44,7 +44,7 @@
    <div class="ao-panel"><h2>🌍 AI World · Sự kiện từ dữ liệu thật</h2><div class="ao-muted">${worldEvents.length} sự kiện được trích xuất xác định từ lịch sử trận đấu đã lưu. Không tự tạo kết quả hoặc sửa dữ liệu gốc.</div>${eventFeed}</div>
    <div class="ao-panel"><h2>📋 Task Center · ${taskList.filter(t=>t.status==='NEW').length} tác vụ mới</h2><div class="ao-muted">Tác vụ được tạo từ sự kiện có thật trong lịch sử. Duyệt chỉ ghi nhận quyết định của m; không tự thực hiện chuyển nhượng, chỉnh sửa cầu thủ hay thay đổi dữ liệu mùa giải.</div>${taskResult.ok?'': '<div class="ao-empty">Không thể lưu trạng thái tác vụ trên thiết bị này. '+esc(taskResult.error||'')+'</div>'}${taskFeed}</div>
    <div class="ao-panel"><h2>📰 AI World · Newsroom</h2><div class="ao-muted">Bản tin nháp được tạo từ sự kiện đã lưu. Nội dung chỉ phản ánh dữ liệu hiện có; chưa được xuất bản ra bên ngoài.</div>${(window.FOOTMOTNewsroom?window.FOOTMOTNewsroom.generate(worldEvents):[]).slice(0,24).map(n=>'<div class="ao-issue"><span class="ao-pill '+esc(n.priority)+'">NHÁP</span><div><b>'+esc(n.headline)+'</b><div class="ao-muted">'+esc(n.body)+'</div><div class="ao-muted">Nguồn: '+esc(n.matchId||'Không rõ')+' · '+esc(n.competition)+'</div></div></div>').join('')||'<div class="ao-empty">Chưa có bản tin phù hợp.</div>'}</div>
-   <div class="ao-panel"><h2>🧠 AI Assistant · Tra cứu dữ liệu</h2><div class="ao-muted">Tra cứu cầu thủ hoặc CLB trực tiếp từ snapshot đang nạp. Kết quả chỉ hiển thị trường dữ liệu có thật; chưa có mô hình hội thoại/LLM.</div><div class="ao-actions"><input id="ao-assistant-query" class="btn" style="flex:1;min-width:220px;text-align:left" placeholder="Nhập tên cầu thủ hoặc CLB…"><button class="btn primary sm" id="ao-assistant-search">Tra cứu</button></div><div id="ao-assistant-results" class="ao-muted" style="margin-top:12px">Nhập tên để bắt đầu tra cứu.</div></div>
+   <div class="ao-panel"><h2>📊 AI Analyst · Phong độ & sức mạnh</h2><div class="ao-muted">Phân tích định lượng dựa trên rating theo trận, thống kê mùa, OVR và bảng xếp hạng. Mọi nhận định đều kèm dữ liệu chứng minh; đây là phân tích quy tắc, chưa phải LLM.</div><div class="ao-actions"><input id="ao-assistant-query" class="btn" style="flex:1;min-width:220px;text-align:left" placeholder="Nhập tên cầu thủ hoặc CLB…"><button class="btn primary sm" id="ao-assistant-search">Tra cứu</button></div><div id="ao-assistant-results" class="ao-muted" style="margin-top:12px">Nhập tên để bắt đầu tra cứu.</div></div>
    <div class="ao-panel"><h2>🧠 AI Operations Center</h2><div class="ao-empty"><b>Chưa kết nối AI phân tích.</b><br>Giai đoạn này mới cung cấp bộ kiểm tra dữ liệu xác định. Chưa có mô hình AI, lịch chạy nền hay hệ thống tin tức tự động. Các tác vụ quan trọng vẫn cần người dùng phê duyệt.</div></div>
    <div class="ao-panel"><h2>🔒 Quyền kiểm soát</h2><div class="ao-muted">Module hiện tại không sửa cầu thủ, CLB, kết quả trận đấu, bảng xếp hạng hoặc dữ liệu mùa giải. Báo cáo được tạo từ snapshot đang nạp trong ứng dụng.</div></div>`;
   document.getElementById('ao-refresh').onclick=render;
@@ -56,13 +56,19 @@
   });
   const ask=()=>{
    const input=document.getElementById('ao-assistant-query'),out=document.getElementById('ao-assistant-results'),q=input.value.trim();
-   if(!q){out.textContent='Nhập tên cầu thủ hoặc CLB để tra cứu.';return;}
-   if(!window.FOOTMOTAssistantContext){out.textContent='Assistant Context chưa được tải.';return;}
-   const ctx=window.FOOTMOTAssistantContext.create({players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[]});
-   const ps=ctx.findPlayer(q),cs=ctx.findClub(q);
-   const ph=ps.map(p=>'<div class="ao-issue"><div><b>'+esc(p.name)+'</b><div class="ao-muted">'+esc(p.club)+' · '+esc(p.position)+' · OVR '+esc(p.ovr)+' · '+esc(p.age)+' tuổi · '+esc(p.matches)+' trận · '+esc(p.goals)+' bàn · '+esc(p.assists)+' kiến tạo · Giá trị '+esc(p.valueLabel||'Chưa có')+'</div></div></div>').join('');
-   const ch=cs.map(x=>'<div class="ao-issue"><div><b>'+esc(x.name)+'</b><div class="ao-muted">'+esc(x.league||'Chưa rõ giải')+' · '+esc(x.size)+' cầu thủ · Sức mạnh '+esc(x.powerRating??'Chưa có')+' · Chiến thuật '+esc(x.tactic||'Chưa có')+'</div><div class="ao-muted">'+esc(x.summary||'Không có mô tả.')+'</div></div></div>').join('');
-   out.innerHTML=ph+ch||'<div class="ao-empty">Không tìm thấy cầu thủ hoặc CLB khớp với từ khóa này.</div>';
+   if(!q){out.textContent='Nhập tên cầu thủ hoặc CLB để phân tích.';return;}
+   if(!window.FOOTMOTAnalytics){out.textContent='Analytics Engine chưa được tải.';return;}
+   const snapshot={players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}};
+   const engine=window.FOOTMOTAnalytics.create(snapshot);
+   const norm=s=>String(s??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+   const key=norm(q);
+   const ps=snapshot.players.filter(p=>norm(p.name).includes(key)).slice(0,8).map(p=>engine.playerReport(p.id)).filter(Boolean);
+   const cs=snapshot.clubs.filter(x=>norm(x.name).includes(key)).slice(0,5).map(x=>engine.clubReport(x.name)).filter(Boolean);
+   const playerHtml=ps.map(p=>'<div class="ao-issue"><div><b>'+esc(p.name)+'</b> · '+esc(p.club)+' · '+esc(p.position)+'</div><div class="ao-muted">OVR '+esc(p.ovr??'N/A')+' · '+esc(p.matches)+' trận · '+esc(p.goals)+' bàn · '+esc(p.assists)+' kiến tạo · Rating TB '+esc(p.averageRating??'Chưa có')+' · 5 trận gần nhất '+esc(p.recentRating??'Chưa có')+' · Đóng góp/90 phút '+esc(p.goalContributionsPer90??'Chưa đủ dữ liệu')+'</div><div class="ao-muted">'+p.findings.map(f=>esc(f.text)).join(' ')+'</div></div>').join('');
+   const clubHtml=cs.map(x=>'<div class="ao-issue"><div><b>'+esc(x.name)+'</b> · '+esc(x.league||'Chưa rõ giải')+'</div><div class="ao-muted">'+(x.standing?'Hạng '+esc(x.standing.rank)+' · '+esc(x.standing.played)+' trận · '+esc(x.standing.win)+'T '+esc(x.standing.draw)+'H '+esc(x.standing.loss)+'B · Hiệu số '+esc(x.standing.goalDifference):'Chưa có dữ liệu bảng xếp hạng')+' · OVR TB đội hình '+esc(x.averageOvr??'Chưa có')+' · Power '+esc(x.powerRating??'Chưa có')+'</div><div class="ao-muted">'+x.findings.map(f=>esc(f.text)).join(' ')+'</div><div class="ao-muted"><b>Rating TB cao nhất:</b> '+x.topRated.map(p=>esc(p.name)+' ('+esc(p.averageRating)+')').join(', ')+'</div><div class="ao-muted"><b>Ghi bàn nhiều nhất:</b> '+x.topScorers.map(p=>esc(p.name)+' ('+esc(p.goals)+')').join(', ')+'</div></div>').join('');
+   const leaders=engine.playerRanking('averageRating',5).map(p=>esc(p.name)+' ('+esc(p.averageRating)+', '+esc(p.ratingSampleSize)+' trận chấm)').join(' · ');
+   out.innerHTML=(playerHtml+clubHtml)||'<div class="ao-empty">Không tìm thấy tên cầu thủ hoặc CLB. Hãy thử từ khóa chính xác hơn.</div>';
+   if(!ps.length&&!cs.length)out.innerHTML+='<div class="ao-muted">Top rating trung bình toàn dữ liệu: '+leaders+'</div>';
   };
   document.getElementById('ao-assistant-search').onclick=ask;
   document.getElementById('ao-assistant-query').addEventListener('keydown',e=>{if(e.key==='Enter')ask();});
