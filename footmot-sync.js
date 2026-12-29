@@ -41,6 +41,16 @@
   };
 
   const localSave = saveData; // ghi vào máy, không đụng cloud
+
+  // Serialize every local persistence operation. In particular, an applyLocal
+  // commit must not race a normal saveData() write to the same desktop bundle.
+  let localWriteQueue = Promise.resolve();
+  const queueLocalWrite = task => {
+    const next = localWriteQueue.then(task, task);
+    localWriteQueue = next.catch(() => {});
+    return next;
+  };
+
   const DEV = isPC ? 'may-tinh' : 'dien-thoai';
   const WHY = { 'tu-dong': 'trước khi lưu thay đổi', 'truoc-khi-tai-ve': 'trước khi nhận bản cloud', 'xung-dot': 'bản không được chọn', 'truoc-khoi-phuc': 'trước khi khôi phục', 'khoi-phuc': 'trước khi ghi bản khôi phục' };
   let paused = false, asking = false;
@@ -88,14 +98,52 @@
     if (data && !valid(data.payload)) throw new Error('Dữ liệu trên cloud không hợp lệ, không dùng');
     return data;
   }
-  // thay dữ liệu trên máy; ghi hỏng thì trả lại như cũ
+  // Commit a cloud/backup snapshot without racing ordinary local saves.
+  // If the live in-memory payload changes while the durable write is pending,
+  // restore that newer local payload to storage and abort the remote apply.
   async function applyLocal(d) {
-    const old = snap(), write = async data => {
-      if (isPC) { const r = await window.footmot.saveData(data); if (!r?.ok) throw new Error('Không ghi được vào thư mục data'); try { localStorage.setItem(LS_BUNDLE, JSON.stringify(data)); } catch (e) {} }
-      else localStorage.setItem(LS_BUNDLE, JSON.stringify(data));
-    };
-    try { await write(d); } catch (e) { try { await write(old); } catch (_) {} throw e; }
-    PLAYERS = d.players; CLUBS = d.clubs; if (d.season) SEASON = d.season;
+    return queueLocalWrite(async () => {
+      const old = snap(), oldHash = hashOf(old);
+      const write = async data => {
+        if (isPC) {
+          const r = await window.footmot.saveData(data);
+          if (!r?.ok) throw new Error('Không ghi được vào thư mục data');
+          try { localStorage.setItem(LS_BUNDLE, JSON.stringify(data)); } catch (e) {}
+        } else {
+          localStorage.setItem(LS_BUNDLE, JSON.stringify(data));
+        }
+      };
+
+      if (hasActiveEditor()) throw new Error('Đang có thao tác chỉnh sửa trên máy. Đã dừng nhận dữ liệu cloud để bảo vệ thay đổi.');
+
+      try {
+        await write(d);
+
+        // Electron IPC is asynchronous. A user action may have changed the
+        // old in-memory objects while the bundle write was in flight.
+        if (hashOf(snap()) !== oldHash || hasActiveEditor()) {
+          const latestLocal = snap();
+          await write(latestLocal);
+          throw new Error('Dữ liệu trên máy thay đổi trong lúc ghi bản đồng bộ. Đã giữ lại bản trên máy và hủy việc thay thế.');
+        }
+
+        // No await between the final validation and this synchronous swap.
+        PLAYERS = d.players;
+        CLUBS = d.clubs;
+        if (d.season) SEASON = d.season;
+      } catch (e) {
+        // If the target write itself failed, make a best-effort restoration of
+        // the original durable snapshot. A newer local snapshot was already
+        // restored explicitly in the edit-during-write branch above.
+        try {
+          if (hashOf(snap()) === oldHash) await write(old);
+        } catch (restoreError) {
+          console.error('applyLocal storage rollback failed:', restoreError);
+          throw new Error((e?.message || e) + ' Đồng thời không xác nhận được bản lưu khôi phục.');
+        }
+        throw e;
+      }
+    });
   }
   const hasActiveEditor = () =>
     document.activeElement?.matches('input,textarea,select') ||
@@ -237,7 +285,10 @@
 
   let wait = 0;
   const later = () => { clearTimeout(wait); wait = setTimeout(sync, 3000); };
-  saveData = async function (options = {}) { await localSave(options); if (user) later(); };
+  saveData = async function (options = {}) {
+    await queueLocalWrite(() => localSave(options));
+    if (user) later();
+  };
 
   async function login() {
     try {
