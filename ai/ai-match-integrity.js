@@ -13,7 +13,9 @@
   if(!home||!away||home===away)add('TEAMS_INVALID','Home and away teams must be present and different.');
   if(sh===null||sa===null||sh<0||sa<0||!Number.isInteger(sh)||!Number.isInteger(sa))add('SCORE_INVALID','Scores must be non-negative integers.');
   const events=arr(m.events),goals=events.filter(e=>e&&e.type==='goal');
-  const gh=goals.filter(e=>e.team==='home').length,ga=goals.filter(e=>e.team==='away').length;
+  const side=e=>e.team==='home'||e.team===home?'home':e.team==='away'||e.team===away?'away':null;
+  const gh=goals.filter(e=>side(e)==='home').length,ga=goals.filter(e=>side(e)==='away').length;
+  if(goals.some(e=>!side(e)))add('GOAL_TEAM_INVALID','A goal event does not identify either participating team.');
   if(sh!==null&&gh!==sh)add('HOME_GOAL_MISMATCH',`Home score ${sh} does not match ${gh} goal events.`);
   if(sa!==null&&ga!==sa)add('AWAY_GOAL_MISMATCH',`Away score ${sa} does not match ${ga} goal events.`);
   const redAt=new Map();
@@ -21,13 +23,16 @@
    const minute=num(e?.minute);
    if(minute===null||minute<1||minute>120)add('EVENT_MINUTE_INVALID',`Event ${i+1} has an invalid minute.`);
    if(e?.team!=='home'&&e?.team!=='away')add('EVENT_TEAM_INVALID',`Event ${i+1} has an invalid team side.`);
-   if(e?.type==='red'&&e.playerId){if(redAt.has(e.playerId))add('DUPLICATE_RED_CARD',`Player ${e.playerId} has more than one red-card event.`);else redAt.set(e.playerId,minute??0);}
+   const pid=e?.playerId||e?.scorerId;
+   if(e?.type==='red'&&pid){if(redAt.has(pid))add('DUPLICATE_RED_CARD',`Player ${pid} has more than one red-card event.`);else redAt.set(pid,minute??0);}
   });
   events.forEach((e,i)=>{
-   if(!e?.playerId)return;
-   const minute=num(e.minute),sentOff=redAt.get(e.playerId);
-   if(sentOff!==undefined&&e.type!=='red'&&minute!==null&&minute>=sentOff)add('EVENT_AFTER_RED_CARD',`Player ${e.playerId} has an event at/after their dismissal (event ${i+1}).`);
-   if(e.type==='goal'&&e.assistId){const assistOff=redAt.get(e.assistId);if(assistOff!==undefined&&minute!==null&&minute>=assistOff)add('ASSIST_AFTER_RED_CARD',`Dismissed player ${e.assistId} is credited with an assist after dismissal.`);}
+   const pid=e?.playerId||e?.scorerId;
+   if(!pid)return;
+   const minute=num(e.minute),sentOff=redAt.get(pid);
+   if(sentOff!==undefined&&e.type!=='red'&&minute!==null&&minute>=sentOff)add('EVENT_AFTER_RED_CARD',`Player ${pid} has an event at/after their dismissal (event ${i+1}).`);
+   const assistId=e?.assistId;
+   if(e.type==='goal'&&assistId){const assistOff=redAt.get(assistId);if(assistOff!==undefined&&minute!==null&&minute>=assistOff)add('ASSIST_AFTER_RED_CARD',`Dismissed player ${assistId} is credited with an assist after dismissal.`);}
   });
   const pens=m.pens;
   if(pens!==null&&pens!==undefined){
