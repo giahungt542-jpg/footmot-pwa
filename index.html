@@ -7108,6 +7108,14 @@ function applyCupContribution(competition, contribution, sign) {
     for (const [pid, delta] of Object.entries(contribution || {})) {
       const st = cs[pid];
       if (!st) throw new Error('Không tìm thấy thống kê cúp của cầu thủ ' + pid);
+      const player = PLAYERS.find(p => p.id === pid);
+      if (player && !inSandbox()) {
+        for (const field of ['matches','goals','assists']) {
+          if (Number(player[field] || 0) < Number(delta[field] || 0)) {
+            throw new Error('Thống kê sự nghiệp không đủ để hoàn tác: ' + pid + ' · ' + field);
+          }
+        }
+      }
       for (const field of ['matches','goals','assists','yellow','red']) {
         if (Number(st[field] || 0) < Number(delta[field] || 0)) {
           throw new Error('Thống kê cúp không đủ để hoàn tác: ' + pid + ' · ' + field);
