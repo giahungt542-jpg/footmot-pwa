@@ -4769,7 +4769,13 @@ function roundPairs(teams, n) {
   });
 }
 
+let phaseAdvanceBusy = false;
 async function advancePhase() {
+  if (phaseAdvanceBusy) return;
+  phaseAdvanceBusy = true;
+  let rollbackSnapshot = null;
+  let h2hSnapshot = null;
+  try {
   if (blockedInSandbox()) return;
   if (!SEASON) return;
   const league = state.league;
@@ -4789,6 +4795,9 @@ async function advancePhase() {
   }
 
   if (!await askConfirm(`Mô phỏng Giai đoạn ${curPhase} (tới ${target} trận/đội) cho ${league}?`)) return;
+
+  rollbackSnapshot = cloneFootmotValue(SEASON);
+  h2hSnapshot = CLUBS.map(c => ({ club:c, had:Object.prototype.hasOwnProperty.call(c,'h2h'), value:cloneFootmotValue(c.h2h) }));
 
   const sched = leagueSchedule(league, rows);
   const newHistory = [];
@@ -4864,9 +4873,24 @@ async function advancePhase() {
   SEASON.phaseByLeague[league] = curPhase + 1;
   (SEASON.phaseSnap || (SEASON.phaseSnap = {}))[`${league}|${curPhase}`] = JSON.parse(JSON.stringify(SEASON.standings[league]));
 
-  saveData(); renderSeason();
+  await saveData(); renderSeason();
   const extra = crisisLog.length ? `\nSự kiện đặc biệt: ${crisisLog.join(' | ')}` : '';
   alert(`Đã mô phỏng GĐ${curPhase}! Có ${newHistory.length} trận giữa đội thật.${extra}`);
+  } catch (error) {
+    if (rollbackSnapshot) {
+      Object.keys(SEASON).forEach(k => delete SEASON[k]);
+      Object.assign(SEASON, rollbackSnapshot);
+      (h2hSnapshot || []).forEach(saved => {
+        if (saved.had) saved.club.h2h = saved.value;
+        else delete saved.club.h2h;
+      });
+      await saveData();
+      renderSeason();
+    }
+    alert('Mô phỏng giai đoạn bị hủy và dữ liệu đã được khôi phục.\\n' + (error?.message || 'Lỗi không xác định.'));
+  } finally {
+    phaseAdvanceBusy = false;
+  }
 }
 
 function renderPhaseBar() {
@@ -7268,7 +7292,11 @@ function discardBracketNodeEffects(competition, node) {
   clearBracketNodeResult(node);
 }
 
+let bracketSimulationBusy = false;
 async function simulateBracketMatch(round, idx) {
+  if (bracketSimulationBusy) return;
+  bracketSimulationBusy = true;
+  try {
   if (!SEASON || !SEASON.brackets) return;
   const key = state.bracket;
   const br = SEASON.brackets[key];
@@ -7385,6 +7413,9 @@ async function simulateBracketMatch(round, idx) {
     openBracketMatchDetail(round, idx);
     if (guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
   });
+  } finally {
+    bracketSimulationBusy = false;
+  }
 }
 
 // Tổng tỉ số [đội A, đội B] sau 2 lượt
