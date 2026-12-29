@@ -7227,36 +7227,113 @@ async function simulateBracketMatch(round, idx) {
   const key = state.bracket;
   const br = SEASON.brackets[key];
   if (!br) return;
-  const node = round === 'final' ? br.final : br[round][idx];
+  const node = round === 'final' ? br.final : br[round]?.[idx];
   if (!node || !node.teamA || !node.teamB) return alert('Cần đủ 2 đội mới mô phỏng!');
   if (isC1Locked(key)) return alert(c1LockReason());
+
   const two = round !== 'final' && (node.legs || !node.detail);
   const leg = two ? (node.view || 0) : 0;
   if (leg === 1 && !node.legs?.[0]) return alert('Đá lượt đi trước đã nhé.');
   const old = two ? node.legs?.[leg] : node.detail;
-  if (old && !await askConfirm('Trận này đã mô phỏng. Mô phỏng lại?')) return;
+  const first = leg ? node.legs[0] : null;
   const roundLabel = round === 'qf' ? 'Tứ kết' : (round === 'sf' ? 'Bán kết' : 'Chung kết');
+
+  const downstreamNodes = round === 'qf'
+    ? [br.final, ...(br.sf || []).slice().reverse()]
+    : round === 'sf' ? [br.final] : [];
+  const downstreamDetails = downstreamNodes.flatMap(bracketNodeDetails);
+  const currentDetails = old
+    ? (two && leg === 0 ? bracketNodeDetails(node).reverse() : [old])
+    : [];
+  const detailsToRollback = [...downstreamDetails, ...currentDetails];
+  const seenDetails = new Set();
+  const uniqueRollback = detailsToRollback.filter(detail => {
+    const id = String(detail?.id || detail);
+    if (seenDetails.has(id)) return false;
+    seenDetails.add(id);
+    return true;
+  });
+
+  if (uniqueRollback.length) {
+    const downstreamCount = downstreamNodes.filter(n => bracketNodeDetails(n).length).length;
+    const message = [
+      old ? 'Trận này đã có kết quả.' : 'Một số trận vòng sau đã có kết quả.',
+      'Thao tác sẽ hoàn tác thống kê và trạng thái chấn thương/treo giò của các trận bị thay thế.',
+      downstreamCount ? `${downstreamCount} trận ở vòng sau sẽ bị xóa kết quả và cần mô phỏng lại.` : '',
+      'Tiếp tục?'
+    ].filter(Boolean).join('\n');
+    if (!await askConfirm(message)) return;
+    const legacy = uniqueRollback.find(d => d?.availabilityJournal?.version !== 1);
+    if (legacy) {
+      return alert('Chưa thể mô phỏng lại an toàn: có trận cũ chưa lưu nhật ký chấn thương/treo giò. Tạm giữ nguyên kết quả và thống kê để tránh làm sai dữ liệu.');
+    }
+  }
+
   let guess = typeof node.guess === 'string' ? node.guess : null;
   if (leg === 0) {
     guess = await askPrediction(node.teamA, node.teamB, key, two);
     if (guess === false) return;
   }
+
   const [h, a] = leg ? [node.teamB, node.teamA] : [node.teamA, node.teamB];
-  const first = leg ? node.legs[0] : null;
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
-  const detail = simulateKnockoutMatch(h, a, key, two ? `${roundLabel} · ${leg ? 'Lượt về' : 'Lượt đi'}` : roundLabel, opts);
-  detail.power = { home: getTeamPowerRating(h), away: getTeamPowerRating(a) };
-  if (!two) detail.guess = guess;
-  if (old) updateCupStats(key, old, -1);
-  // đá lại lượt đi thì lượt về cũ không còn giá trị
-  if (two && leg === 0 && node.legs?.[1]) updateCupStats(key, node.legs[1], -1);
-  getKicks(detail);
-  node.detail = detail;
-  if (two) { node.legs = leg ? [first, detail] : [detail]; node.guess = guess; }
-  node.winner = detail.winner;
-  updateCupStats(key, detail);
-  syncBracket(br);
-  saveData();
+  const transaction = captureBracketTransaction(key, br);
+  let detail;
+  try {
+    ensureCupStatLedger(key, br);
+
+    // Roll back downstream rounds first, then this match. For a two-leg
+    // first-leg replay both old legs are reversed; for a second-leg replay
+    // the first leg remains the base state.
+    uniqueRollback.forEach(saved => {
+      if (!applyKnockoutAvailability(saved, 'reverse')) {
+        throw new Error('Trạng thái chấn thương/treo giò không còn khớp với trận đã lưu; không thể hoàn tác an toàn.');
+      }
+      if (!updateCupStats(key, saved, -1)) {
+        throw new Error('Không tìm thấy đóng góp thống kê đã ghi của trận cũ.');
+      }
+    });
+
+    downstreamNodes.forEach(clearBracketNodeResult);
+    if (two && leg === 0) {
+      clearBracketNodeResult(node);
+    } else if (!two) {
+      clearBracketNodeResult(node);
+    } else {
+      node.detail = first;
+      node.legs = [first];
+      node.winner = null;
+    }
+
+    detail = simulateKnockoutMatchStaged(
+      h, a, key,
+      two ? `${roundLabel} · ${leg ? 'Lượt về' : 'Lượt đi'}` : roundLabel,
+      opts
+    );
+    detail.power = { home: getTeamPowerRating(h), away: getTeamPowerRating(a) };
+    if (!two) detail.guess = guess;
+    getKicks(detail);
+
+    if (!applyKnockoutAvailability(detail, 'forward')) {
+      throw new Error('Không thể áp dụng trạng thái cầu thủ sau trận mới; dữ liệu cũ đã được khôi phục.');
+    }
+
+    node.detail = detail;
+    if (two) { node.legs = leg ? [first, detail] : [detail]; node.guess = guess; }
+    node.winner = detail.winner;
+    if (!updateCupStats(key, detail, 1)) {
+      throw new Error('Trận mới đã tồn tại trong sổ thống kê; từ chối cộng trùng.');
+    }
+    if (!syncBracket(br, key)) {
+      throw new Error(br.integrityWarning || 'Không thể đồng bộ nhánh đấu an toàn.');
+    }
+    await saveData();
+  } catch (error) {
+    restoreBracketTransaction(key, transaction);
+    renderBracket();
+    return alert('Đã hủy thao tác và khôi phục dữ liệu trước đó.\n' + (error?.message || 'Lỗi không xác định.'));
+  }
+
   renderBracket();
   playLive(detail, () => {
     openBracketMatchDetail(round, idx);
@@ -7341,9 +7418,9 @@ function getFeats(d) {
 function matchOdds(h, a, comp, two) {
   const snap = JSON.stringify(SEASON.playerSeasonStats || {}), n = [0, 0, 0];
   for (let i = 0; i < 600; i++) {
-    const d = simulateKnockoutMatch(h, a, comp, 'x', { noET: true });
+    const d = simulateKnockoutMatchStaged(h, a, comp, 'x', { noET: true });
     let x = d.scoreHome, y = d.scoreAway;
-    if (two) { const r = simulateKnockoutMatch(a, h, comp, 'x', { noET: true }); x += r.scoreAway; y += r.scoreHome; }
+    if (two) { const r = simulateKnockoutMatchStaged(a, h, comp, 'x', { noET: true }); x += r.scoreAway; y += r.scoreHome; }
     n[x === y ? 1 : x > y ? 0 : 2]++;
     SEASON.playerSeasonStats = JSON.parse(snap);
   }
