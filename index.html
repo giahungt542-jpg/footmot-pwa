@@ -3642,11 +3642,18 @@ function syncBracket(br, competition = state.bracket) {
     return !target.teamA || !target.teamB ||
       detail.home !== target.teamA || detail.away !== target.teamB;
   };
+  const staleQf = (br.qf || []).filter(stale);
+  const staleSf = (br.sf || []).filter(stale);
+  const staleFinal = stale(br.final);
+  const hasDetails = node => bracketNodeDetails(node).length > 0;
+  // A discarded quarter-final invalidates both semi-finals and the final;
+  // a discarded semi-final invalidates the final even if its old winner
+  // still happens to match the former final participants.
   const staleNodes = [
-    br.final,
-    ...[...(br.sf || [])].reverse(),
-    ...[...(br.qf || [])].reverse()
-  ].filter(stale);
+    ...((staleQf.length || staleSf.length || staleFinal) && hasDetails(br.final) ? [br.final] : []),
+    ...(staleQf.length ? [...(br.sf || [])].reverse().filter(hasDetails) : [...(staleSf)].reverse().filter(hasDetails)),
+    ...[...staleQf].reverse()
+  ];
 
   if (staleNodes.length) {
     const snapshot = captureBracketTransaction(competition, br);
