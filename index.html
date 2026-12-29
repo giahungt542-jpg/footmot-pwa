@@ -7010,10 +7010,10 @@ function buildKicks(pens) {
   const push = (out, side, goal) => out.push({ side, goal, synthetic: true });
 
   // Tìm một chuỗi hợp lệ trong 5 lượt đầu, tôn trọng luật dừng sớm.
-  const firstFive = target => {
+  const firstFive = (target, startingSide) => {
     const walk = (step, taken, score, out) => {
       if (step === 10) return score[0] === target[0] && score[1] === target[1] ? out : null;
-      const side = (step + first) % 2;
+      const side = (step + startingSide) % 2;
       const choices = Math.random() < 0.5 ? [true, false] : [false, true];
       for (const goal of choices) {
         if (goal && score[side] >= target[side]) continue;
@@ -7035,13 +7035,13 @@ function buildKicks(pens) {
     return walk(0, [0, 0], [0, 0], []);
   };
 
-  if (high <= 5) return firstFive([home, away]) || [];
+  if (high <= 5) return firstFive([home, away], first) || firstFive([home, away], 1 - first) || [];
 
   // Sudden death: sau 5 lượt hai đội phải hoà; các cặp tiếp theo
   // giữ tỷ số cân bằng cho đến cặp quyết định cuối cùng.
   if (low < 5 || high !== low + 1) return [];
   const common = Math.floor(Math.random() * 6);
-  const kicks = firstFive([common, common]);
+  const kicks = firstFive([common, common], first) || firstFive([common, common], 1 - first);
   if (!kicks) return [];
   for (let i = common; i < low; i++) {
     push(kicks, first, true);
