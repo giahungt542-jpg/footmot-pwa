@@ -189,7 +189,7 @@
 
   let wait = 0;
   const later = () => { clearTimeout(wait); wait = setTimeout(sync, 3000); };
-  saveData = async function () { await localSave(); if (user) later(); };
+  saveData = async function (options = {}) { await localSave(options); if (user) later(); };
 
   async function login() {
     try {
