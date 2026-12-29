@@ -7180,7 +7180,9 @@ function readAvailability(pid) {
   return {
     exists: Boolean(row),
     injured: Number(row?.injured || 0),
-    suspended: Number(row?.suspended || 0)
+    suspended: Number(row?.suspended || 0),
+    hasInjured: Boolean(row && Object.prototype.hasOwnProperty.call(row, 'injured')),
+    hasSuspended: Boolean(row && Object.prototype.hasOwnProperty.call(row, 'suspended'))
   };
 }
 
@@ -7203,14 +7205,25 @@ function simulateKnockoutMatchStaged(home, away, competition, roundLabel, opts =
     const changes = [];
     ids.forEach(pid => {
       const beforeRow = originalRows.get(pid);
-      const before = { injured:Number(beforeRow?.injured || 0), suspended:Number(beforeRow?.suspended || 0) };
+      const before = {
+        injured:Number(beforeRow?.injured || 0),
+        suspended:Number(beforeRow?.suspended || 0),
+        hasInjured:Boolean(beforeRow && Object.prototype.hasOwnProperty.call(beforeRow,'injured')),
+        hasSuspended:Boolean(beforeRow && Object.prototype.hasOwnProperty.call(beforeRow,'suspended'))
+      };
       const afterState = readAvailability(pid);
-      if (before.injured !== afterState.injured || before.suspended !== afterState.suspended) {
+      if (before.injured !== afterState.injured || before.suspended !== afterState.suspended ||
+          before.hasInjured !== afterState.hasInjured || before.hasSuspended !== afterState.hasSuspended) {
         changes.push({
           playerId:pid,
           existedBefore:beforeRow !== null,
           before,
-          after:{ injured:afterState.injured, suspended:afterState.suspended }
+          after:{
+            injured:afterState.injured,
+            suspended:afterState.suspended,
+            hasInjured:afterState.hasInjured,
+            hasSuspended:afterState.hasSuspended
+          }
         });
       }
     });
@@ -7248,7 +7261,9 @@ function applyKnockoutAvailability(detail, direction = 'forward') {
     const expected = reverse ? change.after : change.before;
     if (current.exists !== expectedExists ||
         current.injured !== Number(expected?.injured || 0) ||
-        current.suspended !== Number(expected?.suspended || 0)) return false;
+        current.suspended !== Number(expected?.suspended || 0) ||
+        (expected?.hasInjured !== undefined && current.hasInjured !== expected.hasInjured) ||
+        (expected?.hasSuspended !== undefined && current.hasSuspended !== expected.hasSuspended)) return false;
   }
   for (const change of journal.changes) {
     const pid = change.playerId;
@@ -7258,8 +7273,10 @@ function applyKnockoutAvailability(detail, direction = 'forward') {
     }
     const st = ensureSeasonPlayerStats(pid);
     const target = reverse ? change.before : change.after;
-    st.injured = Number(target?.injured || 0);
-    st.suspended = Number(target?.suspended || 0);
+    if (target?.hasInjured === false) delete st.injured;
+    else st.injured = Number(target?.injured || 0);
+    if (target?.hasSuspended === false) delete st.suspended;
+    else st.suspended = Number(target?.suspended || 0);
   }
   return true;
 }
