@@ -4566,8 +4566,12 @@ function createUniqueMatchId(prefix = 'm') {
   do {
     footmotMatchIdSequence++;
     const randomPart = Math.random().toString(36).slice(2, 10);
-    const uuidPart = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID() : randomPart;
+    let uuidPart = randomPart;
+    try {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        uuidPart = crypto.randomUUID();
+      }
+    } catch (_) {}
     id = `${prefix}-${Date.now()}-${footmotMatchIdSequence}-${uuidPart}`;
   } while (existing.has(id));
   return id;
