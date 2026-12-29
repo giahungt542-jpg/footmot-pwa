@@ -27,6 +27,10 @@
   const issues=report.issues.length?report.issues.map(x=>`<div class="ao-issue"><span class="ao-pill ${esc(x.severity)}">${esc(x.severity.toUpperCase())}</span><div><b>${esc(x.code)}</b><div class="ao-muted">Số trường hợp: ${x.count}${x.samples?.length?' · Mẫu: '+x.samples.map(esc).join(', '):''}</div></div></div>`).join(''):'<div class="ao-empty">Chưa phát hiện lỗi thuộc các quy tắc kiểm tra hiện tại. Điều này không đồng nghĩa toàn bộ dữ liệu đã được xác minh.</div>';
   const worldEvents=window.FOOTMOTWorldEvents?window.FOOTMOTWorldEvents.detect({season:typeof SEASON!=='undefined'?SEASON:{}}):[];
   const eventFeed=worldEvents.length?worldEvents.slice(0,12).map(e=>`<div class="ao-issue"><span class="ao-pill ${e.priority==='high'?'high':''}">${esc(e.type.replaceAll('_',' ').toUpperCase())}</span><div><b>${esc(e.title)}</b><div class="ao-muted">${esc(e.summary)}</div></div></div>`).join(''):'<div class="ao-empty">Chưa có sự kiện phù hợp trong lịch sử trận đấu.</div>';
+  const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:false,tasks:[]};
+  const taskList=(taskResult.tasks||[]).sort((a,b)=>({NEW:0,APPROVED:1,COMPLETED:2,REJECTED:3,IGNORED:4}[a.status]??5)-({NEW:0,APPROVED:1,COMPLETED:2,REJECTED:3,IGNORED:4}[b.status]??5));
+  const statusText={NEW:'Mới',APPROVED:'Đã duyệt đề xuất',REJECTED:'Từ chối',COMPLETED:'Hoàn tất',IGNORED:'Bỏ qua'};
+  const taskFeed=taskList.length?taskList.slice(0,30).map(t=>`<div class="ao-issue"><span class="ao-pill ${t.priority==='high'?'high':''}">${esc(statusText[t.status]||t.status)}</span><div style="flex:1;min-width:0"><b>${esc(t.title)}</b><div class="ao-muted">${esc(t.detail)}</div><div class="ao-actions"><button class="btn sm" data-task-id="${esc(t.id)}" data-task-status="APPROVED" ${t.status==='APPROVED'?'disabled':''}>Duyệt đề xuất</button><button class="btn sm" data-task-id="${esc(t.id)}" data-task-status="REJECTED" ${t.status==='REJECTED'?'disabled':''}>Từ chối</button><button class="btn sm" data-task-id="${esc(t.id)}" data-task-status="IGNORED" ${t.status==='IGNORED'?'disabled':''}>Bỏ qua</button></div></div></div>`).join(''):'<div class="ao-empty">Chưa có tác vụ nào được tạo từ dữ liệu hiện tại.</div>';
   host.innerHTML=`
    <div class="ao-grid">
     <div class="ao-stat"><b>${s.clubs}</b><span>CLB đang theo dõi</span></div>
@@ -38,9 +42,16 @@
     <div class="ao-actions"><button class="btn primary sm" id="ao-refresh">↻ Kiểm tra lại</button><button class="btn sm" id="ao-export">⬇ Xuất báo cáo JSON</button></div>
    </div>
    <div class="ao-panel"><h2>🌍 AI World · Sự kiện từ dữ liệu thật</h2><div class="ao-muted">${worldEvents.length} sự kiện được trích xuất xác định từ lịch sử trận đấu đã lưu. Không tự tạo kết quả hoặc sửa dữ liệu gốc.</div>${eventFeed}</div>
+   <div class="ao-panel"><h2>📋 Task Center · ${taskList.filter(t=>t.status==='NEW').length} tác vụ mới</h2><div class="ao-muted">Tác vụ được tạo từ sự kiện có thật trong lịch sử. Duyệt chỉ ghi nhận quyết định của m; không tự thực hiện chuyển nhượng, chỉnh sửa cầu thủ hay thay đổi dữ liệu mùa giải.</div>${taskResult.ok?'': '<div class="ao-empty">Không thể lưu trạng thái tác vụ trên thiết bị này. '+esc(taskResult.error||'')+'</div>'}${taskFeed}</div>
    <div class="ao-panel"><h2>🧠 AI Operations Center</h2><div class="ao-empty"><b>Chưa kết nối AI phân tích.</b><br>Giai đoạn này mới cung cấp bộ kiểm tra dữ liệu xác định. Chưa có mô hình AI, lịch chạy nền hay hệ thống tin tức tự động. Các tác vụ quan trọng vẫn cần người dùng phê duyệt.</div></div>
    <div class="ao-panel"><h2>🔒 Quyền kiểm soát</h2><div class="ao-muted">Module hiện tại không sửa cầu thủ, CLB, kết quả trận đấu, bảng xếp hạng hoặc dữ liệu mùa giải. Báo cáo được tạo từ snapshot đang nạp trong ứng dụng.</div></div>`;
   document.getElementById('ao-refresh').onclick=render;
+  host.querySelectorAll('[data-task-id][data-task-status]').forEach(button=>button.onclick=()=>{
+   if(!window.FOOTMOTTasks)return;
+   const result=window.FOOTMOTTasks.setStatus(button.dataset.taskId,button.dataset.taskStatus);
+   if(!result.ok) window.alert('Không cập nhật được tác vụ: '+(result.error||'Lỗi không xác định'));
+   render();
+  });
   document.getElementById('ao-export').onclick=()=>{
    const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'});
    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='footmot-data-audit.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
