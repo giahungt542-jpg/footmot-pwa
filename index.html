@@ -1599,15 +1599,28 @@ async function loadData(){
   await saveData();
 }
 
-async function saveData(){
+async function saveData(options = {}){
+  const strict = options?.strict === true;
   const payload = { players: PLAYERS, clubs: CLUBS, season: SEASON };
-  try { localStorage.setItem(LS_BUNDLE, JSON.stringify(payload)); } catch(e) {}
+  try {
+    localStorage.setItem(LS_BUNDLE, JSON.stringify(payload));
+  } catch(e) {
+    if (strict) throw new Error('Không thể lưu dữ liệu vào bộ nhớ trình duyệt: ' + (e?.message || e));
+    console.error('saveData localStorage:', e);
+  }
   try {
     if (window.footmot && typeof window.footmot.saveData === 'function') {
       const r = await window.footmot.saveData(payload);
-      if (r && !r.ok) console.error('saveData failed:', r.error);
+      if (!r || r.ok !== true) {
+        const error = new Error('Không thể lưu dữ liệu vào thư mục data: ' + (r?.error || 'không có xác nhận thành công'));
+        if (strict) throw error;
+        console.error('saveData failed:', error.message);
+      }
     }
-  } catch(e) { console.error('saveData IPC:', e); }
+  } catch(e) {
+    if (strict) throw e;
+    console.error('saveData IPC:', e);
+  }
 }
 async function resetDefaultData() {
   if (blockedInSandbox()) return;
@@ -7494,8 +7507,14 @@ async function simulateBracketMatch(round, idx) {
     await saveData();
   } catch (error) {
     restoreBracketTransaction(key, transaction);
+    let rollbackSaveError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackSaveError = saveError; console.error('Bracket rollback persistence:', saveError); }
     renderBracket();
-    return alert('Đã hủy thao tác và khôi phục dữ liệu trước đó.\n' + (error?.message || 'Lỗi không xác định.'));
+    const suffix = rollbackSaveError
+      ? '\nCẢNH BÁO: Không xác nhận được việc lưu bản khôi phục: ' + (rollbackSaveError?.message || 'lỗi lưu dữ liệu')
+      : '\nDữ liệu trước thao tác đã được lưu lại.';
+    return alert('Đã hủy thao tác và khôi phục dữ liệu trước đó.\n' + (error?.message || 'Lỗi không xác định.') + suffix);
   }
 
   renderBracket();
