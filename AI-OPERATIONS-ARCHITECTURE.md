@@ -57,3 +57,12 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - `ai/ai-assistant-context.js` provides read-only player and club lookup plus player comparison data from the currently loaded snapshot.
 - The Operations Center exposes a basic search panel for players and clubs. It displays only fields present in FOOTMOT data.
 - This is a grounded retrieval/context layer, not a conversational LLM. Tactical interpretation, natural-language reasoning, external model integration and backend authorization remain future work.
+
+
+## Player and club analytics foundation
+
+- `ai/ai-analytics-engine.js` computes player reports from saved season statistics and rating sequences: average rating, last-five versus previous-five rating trend, goals/assists, contribution per 90 minutes when minutes are available, and disciplinary/injury counters.
+- Club reports use the stored league table and club roster to show rank, W/D/L, goal difference, last-five form, average roster OVR, top-rated players and leading scorers.
+- Rankings are explicit about the selected metric and omit records where that metric is unavailable. No hidden score is presented as an objective football truth.
+- The Operations Center Analyst panel displays these reports from the currently loaded snapshot. It is deterministic and read-only; recommendations remain evidence-led and no player/club attributes are changed.
+- Limitations: the stored player season stats may include generated squad IDs that do not map to named players; these are not silently converted into named-player claims. Club power rating is shown as a stored value, not independently validated. A club's top scorers are based on season-stat records joined to the current roster.
