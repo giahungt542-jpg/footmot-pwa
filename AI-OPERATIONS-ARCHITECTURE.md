@@ -31,7 +31,8 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - `ai/ai-operations-tasks.js` creates advisory review tasks from red-card and hat-trick events. Task records and user-selected statuses are stored under a separate localStorage key (`footmot_ai_tasks_v1`), not in the season payload.
 - Task actions only record the user's choice (approved/rejected/ignored). Approval does not trigger a transfer, player edit, match change or other core operation.
 - Current task storage is device-local. It is not yet synchronized across devices or backed by a server-side queue.
-- The current detector is rule-based, not an LLM. AI-generated news, model-backed analysis and scheduled jobs are not implemented yet.
+- The event detector and newsroom are rule-based, not an LLM. `ai/ai-world-news.js` turns supported event records into deterministic Vietnamese news drafts with stable IDs. Drafts are displayed locally in Operations Center; there is no external publishing step, model-backed writing or scheduled generation yet.
+- News drafts are generated from stored match results, red-card records, hat-tricks and high-scoring matches. They do not infer motives, tactical causes or other facts absent from the source event.
 
 ## Validation performed
 
@@ -41,3 +42,11 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Task generation was idempotent across repeated sync calls (17 tasks in the current snapshot); changing one task status persisted separately.
 - The source snapshot remained unchanged during event and task tests.
 - These are module-level tests. A full browser end-to-end test and cross-device sync test have not yet been performed.
+
+
+## AI World Newsroom foundation
+
+- `ai/ai-world-news.js` converts supported event records into concise Vietnamese draft headlines and summaries.
+- Each draft retains its source event ID and match ID so it can be traced back to saved data.
+- The generator is deterministic and does not publish content, call an LLM, or alter football data.
+- Newsroom drafts are rendered in the Operations Center as drafts, not as published news.
