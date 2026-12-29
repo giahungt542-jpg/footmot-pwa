@@ -3618,8 +3618,9 @@ let bracketSyncLastChanged = false;
 function syncBracket(br, competition = state.bracket) {
   bracketSyncLastChanged = false;
   if (!br) return false;
-  if (!br.qf) br.qf = [];
-  if (!br.sf) br.sf = [];
+  const structureMissing = !Array.isArray(br.qf) || !Array.isArray(br.sf) || !br.final || br.sf.length < 2;
+  if (!Array.isArray(br.qf)) br.qf = [];
+  if (!Array.isArray(br.sf)) br.sf = [];
   if (!br.final) br.final = { teamA:null, teamB:null, winner:null };
   while (br.sf.length < 2) br.sf.push({ teamA:null, teamB:null, winner:null });
 
@@ -3696,7 +3697,7 @@ function syncBracket(br, competition = state.bracket) {
     sf:(br.sf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
     final:br.final ? [br.final.teamA || null,br.final.teamB || null,br.final.winner || null] : null
   });
-  bracketSyncLastChanged = staleNodes.length > 0 || beforeDerived !== afterDerived;
+  bracketSyncLastChanged = structureMissing || staleNodes.length > 0 || beforeDerived !== afterDerived;
   return true;
 }
 const C1 = 'Champions League';
@@ -3863,7 +3864,7 @@ function renderBracket(){
   if(!br) return;
   const syncOk = syncBracket(br, key);
   const syncChanged = syncOk && bracketSyncLastChanged;
-  const honoursChanged = !inSandbox() && [backfillCupCareer(), backfillHonours(), awardC1()].some(Boolean);
+  const honoursChanged = syncOk && !inSandbox() && [backfillCupCareer(), backfillHonours(), awardC1()].some(Boolean);
   if (syncChanged || honoursChanged) saveData();
   $$('#bracket-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.bracket === key));
   const wrap = $('#bracket-rounds');
