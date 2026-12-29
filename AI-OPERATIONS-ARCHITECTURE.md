@@ -173,3 +173,20 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The same general concern applies to any workflow that yields between validating a snapshot and committing it. Hash checks around backup preparation alone do not establish an atomic UI-level transaction.
 - Do not attempt to fix this with another isolated hash check. A robust fix should introduce a shared application edit/commit gate (or an explicit maintenance lock honored by every data-mutating UI action), then serialize pull/restore and local saves through that gate. The gate must be released in `finally`, surface a clear busy state, and preserve/queue edits rather than discard them.
 - This gate has not been implemented. It requires auditing all mutation entry points in `index.html` and the Electron save path, followed by tests that deliberately trigger edits during delayed persistence. Until then, pull/restore protection is partial, not complete.
+
+
+
+## Mutation-entry-point inventory for the sync edit gate
+
+A follow-up audit of the current `index.html` shows that the write surface is broader than the main player/club forms. The gate must account for all of these categories before it can be considered complete:
+
+- Startup and storage lifecycle: `loadData()`, `saveData()`, `resetDefaultData()`, and migration/default-data paths.
+- Player and club CRUD: `savePlayer()`, `deletePlayer()`, `saveClub()`, `deleteClub()`, plus position changes and drag/drop ordering (`setMainPos()`, `dropPlayer()`, `swapPlayers()`).
+- Season and standings: player season-stat/rating handlers, standings editor, season change and age-confirmation flows, phase advancement, season close/summary, and reset operations.
+- Match and knockout workflows: match simulation, bracket team/winner/leg changes, replay/rollback transactions, cup-stat and availability-ledger updates, and career-stat edits.
+- Derived-data writers: automatic ranking/reconciliation, honour/award backfills, market/transfer updates, and other helpers that mutate `SEASON`, `PLAYERS`, or `CLUBS` before calling `saveData()`.
+- UI-originated mutations are not limited to modal Save buttons: there are inline handlers, drag/drop events, direct field handlers, and asynchronous workflows that may mutate state before their eventual save.
+
+This inventory is intentionally a scope map, not proof that every write path has been exhaustively traced. The current application frequently mutates shared objects in place before calling `saveData()`; therefore, locking only the save function or only disabling visible Save buttons would be insufficient. A safe gate must prevent or queue the mutation itself while a remote snapshot is being committed, and must cover the full async persistence window in `applyLocal()`.
+
+Implementation is deferred until each write path can be classified as (1) user mutation, (2) internal deterministic derivation, or (3) controlled sync/restore commit. The next implementation should centralize mutation admission, expose a visible busy state, and guarantee release in `finally`; it must not silently drop edits made while sync is active. Required regression tests should attempt representative edits from each category while Electron persistence is deliberately delayed, and verify that either the edit is preserved and saved after the gate releases or the sync operation safely aborts without replacing it.
