@@ -25,6 +25,8 @@
   const report=window.FOOTMOTOperationsCore.audit({players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}});
   const s=report.summary;
   const issues=report.issues.length?report.issues.map(x=>`<div class="ao-issue"><span class="ao-pill ${esc(x.severity)}">${esc(x.severity.toUpperCase())}</span><div><b>${esc(x.code)}</b><div class="ao-muted">Số trường hợp: ${x.count}${x.samples?.length?' · Mẫu: '+x.samples.map(esc).join(', '):''}</div></div></div>`).join(''):'<div class="ao-empty">Chưa phát hiện lỗi thuộc các quy tắc kiểm tra hiện tại. Điều này không đồng nghĩa toàn bộ dữ liệu đã được xác minh.</div>';
+  const worldEvents=window.FOOTMOTWorldEvents?window.FOOTMOTWorldEvents.detect({season:typeof SEASON!=='undefined'?SEASON:{}}):[];
+  const eventFeed=worldEvents.length?worldEvents.slice(0,12).map(e=>`<div class="ao-issue"><span class="ao-pill ${e.priority==='high'?'high':''}">${esc(e.type.replaceAll('_',' ').toUpperCase())}</span><div><b>${esc(e.title)}</b><div class="ao-muted">${esc(e.summary)}</div></div></div>`).join(''):'<div class="ao-empty">Chưa có sự kiện phù hợp trong lịch sử trận đấu.</div>';
   host.innerHTML=`
    <div class="ao-grid">
     <div class="ao-stat"><b>${s.clubs}</b><span>CLB đang theo dõi</span></div>
@@ -35,6 +37,7 @@
    <div class="ao-panel"><h2>🛡️ Data Audit</h2><div class="ao-muted">Trạng thái: <b>${esc(s.status)}</b> · Mùa: ${esc(s.seasonId||'Chưa xác định')} · Kiểm tra chỉ đọc</div>${issues}
     <div class="ao-actions"><button class="btn primary sm" id="ao-refresh">↻ Kiểm tra lại</button><button class="btn sm" id="ao-export">⬇ Xuất báo cáo JSON</button></div>
    </div>
+   <div class="ao-panel"><h2>🌍 AI World · Sự kiện từ dữ liệu thật</h2><div class="ao-muted">${worldEvents.length} sự kiện được trích xuất xác định từ lịch sử trận đấu đã lưu. Không tự tạo kết quả hoặc sửa dữ liệu gốc.</div>${eventFeed}</div>
    <div class="ao-panel"><h2>🧠 AI Operations Center</h2><div class="ao-empty"><b>Chưa kết nối AI phân tích.</b><br>Giai đoạn này mới cung cấp bộ kiểm tra dữ liệu xác định. Chưa có mô hình AI, lịch chạy nền hay hệ thống tin tức tự động. Các tác vụ quan trọng vẫn cần người dùng phê duyệt.</div></div>
    <div class="ao-panel"><h2>🔒 Quyền kiểm soát</h2><div class="ao-muted">Module hiện tại không sửa cầu thủ, CLB, kết quả trận đấu, bảng xếp hạng hoặc dữ liệu mùa giải. Báo cáo được tạo từ snapshot đang nạp trong ứng dụng.</div></div>`;
   document.getElementById('ao-refresh').onclick=render;
