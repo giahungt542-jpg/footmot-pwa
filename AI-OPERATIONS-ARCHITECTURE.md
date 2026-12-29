@@ -129,3 +129,5 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Not yet performed: Electron power-loss testing, browser offline/reconnect testing, and authenticated two-device Supabase race testing. Do not treat the sync path as production-verified until these are run against the deployed database function.
 
 - Desktop startup now fails closed when the authoritative Electron data read throws (for example, a malformed bundle or unreadable data file). It does not silently fall back to potentially stale browser `localStorage`; the user is shown an explicit warning so the source can be inspected and backed up first.
+
+- Added `supabase/diagnostics/inspect-footmot-save.sql`, a read-only Supabase SQL Editor diagnostic that returns the deployed `footmot_save` definition/signature, relevant table columns and constraints/indexes, plus RLS state and policies. This is diagnostic only; no production database function or policy has been changed. The RPC still requires review and an atomic compare-and-swap implementation before multi-device conflict safety can be confirmed.
