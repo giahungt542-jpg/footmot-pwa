@@ -4534,6 +4534,30 @@ function pickSpread(pick, events) {
   return p;
 }
 
+let footmotMatchIdSequence = 0;
+function createUniqueMatchId(prefix = 'm') {
+  const existing = new Set();
+  const add = detail => { if (detail?.id) existing.add(String(detail.id)); };
+  (SEASON?.matchHistory || []).forEach(add);
+  Object.values(SEASON?.brackets || {}).forEach(br => {
+    ['qf','sf'].forEach(round => (br?.[round] || []).forEach(node => {
+      add(node?.detail);
+      (node?.legs || []).forEach(add);
+    }));
+    add(br?.final?.detail);
+    (br?.final?.legs || []).forEach(add);
+  });
+  let id;
+  do {
+    footmotMatchIdSequence++;
+    const randomPart = Math.random().toString(36).slice(2, 10);
+    const uuidPart = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID() : randomPart;
+    id = `${prefix}-${Date.now()}-${footmotMatchIdSequence}-${uuidPart}`;
+  } while (existing.has(id));
+  return id;
+}
+
 function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, overrideStrH, overrideStrA, opts = {}) {
   const baseH = (overrideStrH !== undefined) ? overrideStrH : teamStrength(homeClub);
   const baseA = (overrideStrA !== undefined) ? overrideStrA : teamStrength(awayClub);
@@ -4615,7 +4639,7 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   events.sort((a, b) => a.minute - b.minute);
 
   return {
-    id: 'm-' + Date.now() + '-' + Math.floor(Math.random()*10000),
+    id: createUniqueMatchId('m'),
     competition: league, phase, round: roundLabel,
     home: homeClub, away: awayClub,
     tactics: { home: getTactic(homeClub), away: getTactic(awayClub) },
@@ -6955,7 +6979,7 @@ for (const p of traitCandidates) {
   events.sort((a, b) => a.minute - b.minute);
 
   return {
-    id: 'ko-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+    id: createUniqueMatchId('ko'),
     competition, round: roundLabel,
     home: homeClub, away: awayClub,
     tactics: { home: initialTactics.home, away: initialTactics.away },
