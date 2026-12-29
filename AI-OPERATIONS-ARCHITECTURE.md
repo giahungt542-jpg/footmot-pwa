@@ -50,3 +50,10 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Each draft retains its source event ID and match ID so it can be traced back to saved data.
 - The generator is deterministic and does not publish content, call an LLM, or alter football data.
 - Newsroom drafts are rendered in the Operations Center as drafts, not as published news.
+
+
+## AI Assistant context foundation
+
+- `ai/ai-assistant-context.js` provides read-only player and club lookup plus player comparison data from the currently loaded snapshot.
+- The Operations Center exposes a basic search panel for players and clubs. It displays only fields present in FOOTMOT data.
+- This is a grounded retrieval/context layer, not a conversational LLM. Tactical interpretation, natural-language reasoning, external model integration and backend authorization remain future work.
