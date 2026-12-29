@@ -151,3 +151,10 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Recovery-path test still required: simulate a cloud RPC commit whose response is lost, then verify the next sync recognizes the identical cloud payload and does not present a false conflict or duplicate destructive write.
 - Additional real-device tests required: concurrent authenticated writes from two sessions; editing while a pull is preparing backups; offline edits followed by reconnect; restore while the other device has newer data; and Electron save failure during pull.
 - No production SQL function or RLS policy has been changed. The timestamp proposal remains a review-only file.
+
+
+## Pull and restore asynchronous-edit guards
+
+- Updated `pull(remote)` to snapshot and hash the local payload before backup awaits. Immediately before applying the remote snapshot, it rechecks the live payload hash and active editor/overlay state. If local data changed or an editor opened during the backup wait, it aborts the pull, leaves local state untouched, and schedules another sync pass so the newer local revision is handled as a conflict.
+- Updated `restore(...)` with the same pre-apply guard after local/cloud backup writes. If local data changed or an editor opened while backups were being prepared, restore aborts before applying the selected backup.
+- These guards close the identified asynchronous backup-preparation window. They do not replace integration tests, and they do not prove protection against every possible edit during the subsequent persistence operation. Real browser/Electron interaction tests remain required.
