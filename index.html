@@ -3614,13 +3614,20 @@ function saveStandings(){
    ============================================================ */
 let bracketSlotTarget = null;
 
+let bracketSyncLastChanged = false;
 function syncBracket(br, competition = state.bracket) {
+  bracketSyncLastChanged = false;
   if (!br) return false;
   if (!br.qf) br.qf = [];
   if (!br.sf) br.sf = [];
   if (!br.final) br.final = { teamA:null, teamB:null, winner:null };
   while (br.sf.length < 2) br.sf.push({ teamA:null, teamB:null, winner:null });
 
+  const beforeDerived = JSON.stringify({
+    qf:(br.qf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
+    sf:(br.sf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
+    final:br.final ? [br.final.teamA || null,br.final.teamB || null,br.final.winner || null] : null
+  });
   const targets = new Map();
   (br.qf || []).forEach(node => targets.set(node, {
     teamA:node?.teamA || null, teamB:node?.teamB || null
@@ -3684,6 +3691,12 @@ function syncBracket(br, competition = state.bracket) {
     if (node.winner && node.winner !== node.teamA && node.winner !== node.teamB) node.winner = null;
   });
   delete br.integrityWarning;
+  const afterDerived = JSON.stringify({
+    qf:(br.qf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
+    sf:(br.sf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
+    final:br.final ? [br.final.teamA || null,br.final.teamB || null,br.final.winner || null] : null
+  });
+  bracketSyncLastChanged = staleNodes.length > 0 || beforeDerived !== afterDerived;
   return true;
 }
 const C1 = 'Champions League';
@@ -3848,9 +3861,10 @@ function renderBracket(){
   const key = state.bracket || 'Champions League';
   const br = SEASON.brackets[key];
   if(!br) return;
-  syncBracket(br, key);
+  const syncOk = syncBracket(br, key);
+  const syncChanged = syncOk && bracketSyncLastChanged;
   const honoursChanged = !inSandbox() && [backfillCupCareer(), backfillHonours(), awardC1()].some(Boolean);
-  if (honoursChanged) saveData();
+  if (syncChanged || honoursChanged) saveData();
   $$('#bracket-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.bracket === key));
   const wrap = $('#bracket-rounds');
   if(!wrap) return;
