@@ -112,9 +112,26 @@
     const data = snap(), h = hashOf(data);
     if (!valid(data)) throw new Error('Dữ liệu máy này trống, không ghi lên cloud');
     if (remote) await saveOnDevice(remote.payload, reason);
-    const { data: rev, error } = await db.rpc('footmot_save', { p_payload: data, p_expected: remote?.updated_at ?? null, p_device: DEV, p_reason: reason });
+
+    // The RPC must perform an atomic compare-and-swap against p_expected.
+    // A null revision means another device won; never treat that as success.
+    const { data: rev, error } = await db.rpc('footmot_save', {
+      p_payload: data,
+      p_expected: remote?.updated_at ?? null,
+      p_device: DEV,
+      p_reason: reason
+    });
     if (error) throw error;
-    if (!rev) { again = true; return; } // máy khác vừa ghi trước
+    if (!rev) { again = true; return; }
+
+    // Confirm the committed revision and payload. This also makes a lost
+    // response recoverable: the next sync can recognize an already-committed
+    // identical payload instead of blindly writing it again.
+    const confirmed = await fetchCloud();
+    if (!confirmed || confirmed.updated_at !== rev || hashOf(confirmed.payload) !== h) {
+      again = true;
+      return;
+    }
     setMeta(rev, h);
   }
   function differ(a, b) {
