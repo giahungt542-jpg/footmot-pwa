@@ -159,6 +159,8 @@
 
   // ---- hộp thoại: Huỷ, Esc, bấm ra ngoài đều trả về null và không làm gì ----
   function ask(text, choices) {
+    // Only one user decision dialog may own the sync UI at a time.
+    if (asking) return Promise.resolve(null);
     return new Promise(done => {
       asking = true;
       const box = document.createElement('div'); box.id = 'syncAsk';
