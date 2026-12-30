@@ -3905,7 +3905,7 @@ function addClubHonour(clubName, comp, season) {
 
 // Trao danh hiệu C1 ngay khi có nhà vô địch; đổi kết quả cùng mùa thì thu hồi rồi trao lại
 function awardC1() {
-  if (!SEASON?.brackets?.[C1]) return false;
+  if (!SEASON?.brackets?.[C1] || SEASON.brackets[C1].integrityWarning) return false;
   const season = getC1Season(), winner = SEASON.brackets[C1].final?.winner || null;
   const stats = Object.entries((SEASON.cupStats || {})[C1] || {}).map(([pid, st]) => ({ pid, st,
     avg: (st.ratings || []).length ? st.ratings.reduce((a, b) => a + Number(b), 0) / st.ratings.length : 0 }))
