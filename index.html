@@ -3923,21 +3923,49 @@ function awardC1() {
   const old = SEASON.c1Award;
   if (old?.key === key || (!winner && old?.season !== season)) return false;
   if (old && old.season === season) {
-    old.players.forEach(([pid, t]) => {
+    // Older saves recorded only awards newly inserted at the time. Recover the
+    // complete recipient list and previous champion from the stable award key
+    // so pre-existing/backfilled honours are also removed when the result changes.
+    const previousPlayers = Array.isArray(old.players) ? old.players.slice() : [];
+    let previousClub = old.club || null;
+    if (typeof old.key === 'string') {
+      try {
+        const previousKey = JSON.parse(old.key);
+        if (Array.isArray(previousKey) && previousKey[0] === season) {
+          if (!previousClub && typeof previousKey[1] === 'string') previousClub = previousKey[1];
+          if (Array.isArray(previousKey[2])) previousPlayers.push(...previousKey[2]);
+        }
+      } catch (error) {
+        console.warn('Could not recover previous C1 award recipients:', error);
+      }
+    }
+    const removed = new Set();
+    previousPlayers.forEach(entry => {
+      if (!Array.isArray(entry) || entry.length < 2) return;
+      const [pid, trophy] = entry;
+      const identity = JSON.stringify([pid, trophy]);
+      if (removed.has(identity)) return;
+      removed.add(identity);
       const p = PLAYERS.find(x => x.id === pid);
-      if (p) p.trophies = (p.trophies || []).filter(x => x !== t);
+      if (p) p.trophies = (p.trophies || []).filter(x => x !== trophy);
     });
-    const c = CLUBS.find(x => x.name === old.club);
+    const c = CLUBS.find(x => x.name === previousClub);
     if (c?.league?.[C1]) c.league[C1] = c.league[C1].filter(y => y !== season);
   }
-  const players = [];
-  wanted.forEach(([pid, t]) => {
+  wanted.forEach(([pid, trophy]) => {
     const p = PLAYERS.find(x => x.id === pid);
+    if (!p) return;
     if (!Array.isArray(p.trophies)) p.trophies = [];
-    if (!p.trophies.includes(t)) { p.trophies.push(t); players.push([pid, t]); }
+    if (!p.trophies.includes(trophy)) p.trophies.push(trophy);
   });
-  const added = winner && addClubHonour(winner, C1, season);
-  SEASON.c1Award = { key, season, players, club: added ? winner : null };
+  if (winner) addClubHonour(winner, C1, season);
+  // Track every intended award, not only items newly inserted. This makes the
+  // next correction fully reversible even when backfill already added an honour.
+  SEASON.c1Award = {
+    key, season,
+    players: wanted.map(([pid, trophy]) => [pid, trophy]),
+    club: winner || null
+  };
   return true;
 }
 

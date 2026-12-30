@@ -177,7 +177,82 @@ test('C1 awards are withheld while bracket reconciliation reports an integrity w
   assert.ok(award.includes('if (!SEASON?.brackets?.[C1] || SEASON.brackets[C1].integrityWarning) return false;'));
 });
 
+test('C1 award corrections remove pre-existing and legacy-tracked honours', () => {
+  const award = section('function awardC1()', '\n// Bù danh hiệu CLB');
+  const season = '2035/36';
+  const championTrophy = 'Vô địch C1 ' + season;
+  const scorerTrophy = 'Vua phá lưới C1 ' + season;
 
+  const makeHarness = (winner, previousAward = null) => {
+    const context = {
+      C1: 'Champions League',
+      PLAYERS: [
+        { id: 'alpha-captain', club: 'Alpha', trophies: [championTrophy] },
+        { id: 'alpha-scorer', club: 'Alpha', trophies: [scorerTrophy] },
+        { id: 'beta-captain', club: 'Beta', trophies: [] },
+        { id: 'beta-scorer', club: 'Beta', trophies: [] }
+      ],
+      CLUBS: [
+        { name: 'Alpha', league: { 'Champions League': [season] } },
+        { name: 'Beta', league: { 'Champions League': [] } }
+      ],
+      SEASON: {
+        c1Season: season,
+        brackets: { 'Champions League': { final: { winner } } },
+        cupStats: {
+          'Champions League': {
+            'alpha-scorer': { matches: 3, goals: 4, assists: 1, ratings: [8, 8] },
+            'beta-scorer': { matches: 3, goals: 2, assists: 1, ratings: [7, 7] }
+          }
+        },
+        c1Award: previousAward
+      }
+    };
+    const harnessCode =
+      'function getC1Season() { return SEASON.c1Season; }\n' +
+      'function addClubHonour(name, competition, year) {' +
+      ' const club = CLUBS.find(item => item.name === name);' +
+      ' if (!club) return false;' +
+      ' if (!club.league || typeof club.league !== "object") club.league = {};' +
+      ' const years = club.league[competition] || (club.league[competition] = []);' +
+      ' if (years.includes(year)) return false;' +
+      ' years.push(year); years.sort(); return true; }\n' +
+      award + '\nthis.runAwardC1 = awardC1;';
+    vm.runInNewContext(harnessCode, context);
+    return context;
+  };
+
+  // New records must include all recipients even when their trophies and the
+  // club honour were already backfilled before the award routine ran.
+  const current = makeHarness('Alpha');
+  assert.equal(current.runAwardC1(), true);
+  assert.equal(current.SEASON.c1Award.club, 'Alpha');
+  assert.ok(current.SEASON.c1Award.players.some(([id, trophy]) => id === 'alpha-captain' && trophy === championTrophy));
+  assert.ok(current.SEASON.c1Award.players.some(([id, trophy]) => id === 'alpha-scorer' && trophy === scorerTrophy));
+
+  current.SEASON.brackets['Champions League'].final.winner = 'Beta';
+  current.SEASON.cupStats['Champions League'] = {
+    'beta-scorer': { matches: 3, goals: 5, assists: 2, ratings: [9, 9] }
+  };
+  assert.equal(current.runAwardC1(), true);
+  assert.equal(current.CLUBS.find(club => club.name === 'Alpha').league['Champions League'].includes(season), false);
+  assert.equal(current.PLAYERS.find(player => player.id === 'alpha-captain').trophies.includes(championTrophy), false);
+  assert.equal(current.PLAYERS.find(player => player.id === 'alpha-scorer').trophies.includes(scorerTrophy), false);
+  assert.equal(current.CLUBS.find(club => club.name === 'Beta').league['Champions League'].includes(season), true);
+  assert.equal(current.PLAYERS.find(player => player.id === 'beta-captain').trophies.includes(championTrophy), true);
+
+  // Older c1Award records may have empty players and club:null; the stable key
+  // still contains enough information to reverse that old award.
+  const legacyKey = JSON.stringify([season, 'Alpha', [
+    ['alpha-captain', championTrophy],
+    ['alpha-scorer', scorerTrophy]
+  ]]);
+  const legacy = makeHarness('Beta', { key: legacyKey, season, players: [], club: null });
+  assert.equal(legacy.runAwardC1(), true);
+  assert.equal(legacy.CLUBS.find(club => club.name === 'Alpha').league['Champions League'].includes(season), false);
+  assert.equal(legacy.PLAYERS.find(player => player.id === 'alpha-captain').trophies.includes(championTrophy), false);
+  assert.equal(legacy.PLAYERS.find(player => player.id === 'alpha-scorer').trophies.includes(scorerTrophy), false);
+});
 
 test('unsafe bracket warnings prevent award and career backfill mutations', () => {
   const awardSource = section('function awardC1()', '\n// Bù danh hiệu CLB');
