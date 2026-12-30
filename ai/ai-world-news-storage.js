@@ -30,8 +30,12 @@
   function write(drafts){
    if(!store)return {ok:false,error:'Bộ nhớ cục bộ không khả dụng.'};
    if(!Array.isArray(drafts)||drafts.length>MAX_DRAFTS||!drafts.every(validDraft))return {ok:false,error:'Bản nháp không hợp lệ; chưa lưu.'};
-   try{store.setItem(KEY,JSON.stringify({version:VERSION,drafts}));return {ok:true};}
-   catch(error){return {ok:false,error:'Không lưu được bản nháp. Hãy kiểm tra dung lượng bộ nhớ.'};}
+   try{
+    const payload=JSON.stringify({version:VERSION,drafts});
+    store.setItem(KEY,payload);
+    if(store.getItem(KEY)!==payload)return {ok:false,error:'Kiểm tra sau lưu không khớp; hãy kiểm tra bộ nhớ bản nháp.'};
+    return {ok:true};
+   }catch(error){return {ok:false,error:'Không lưu được bản nháp. Hãy kiểm tra dung lượng bộ nhớ.'};}
   }
   function syncGenerated(generated){
    const current=read();if(!current.ok)return current;
