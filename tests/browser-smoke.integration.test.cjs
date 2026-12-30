@@ -149,6 +149,35 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.ok(after.stored);
   assert.equal(after.player.id, after.stored.id);
   assert.equal(after.player.name, createdName);
+
+  // Exercise the real player detail -> edit modal -> save flow as well.
+  await page.locator('[data-pid]').filter({ hasText: createdName }).first().click();
+  await page.locator('#overlay').waitFor({ state: 'visible' });
+  await page.locator('#overlay-actions button').filter({ hasText: 'Sửa cầu thủ' }).click();
+  await page.locator('#playerModal').waitFor({ state: 'visible' });
+  const editedName = 'Chromium UI Edited Player';
+  await page.locator('#pm-name').fill(editedName);
+  await page.locator('#playerModal button[onclick="savePlayer()"]').click();
+
+  await page.waitForFunction(name => {
+    const stored = JSON.parse(localStorage.getItem('footmot_v5_bundle') || 'null');
+    return PLAYERS.some(player => player.name === name) &&
+      stored?.players?.some(player => player.name === name);
+  }, editedName, { timeout: 20000 });
+  const editCounts = await page.evaluate(({ oldName, newName }) => {
+    const data = JSON.parse(localStorage.getItem('footmot_v5_bundle'));
+    return {
+      oldLive: PLAYERS.filter(player => player.name === oldName).length,
+      newLive: PLAYERS.filter(player => player.name === newName).length,
+      oldStored: data.players.filter(player => player.name === oldName).length,
+      newStored: data.players.filter(player => player.name === newName).length
+    };
+  }, { oldName: createdName, newName: editedName });
+  assert.deepEqual(editCounts, { oldLive: 0, newLive: 1, oldStored: 0, newStored: 1 });
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(name => PLAYERS.some(player => player.name === name), editedName, { timeout: 20000 });
+  assert.equal(await page.evaluate(name => PLAYERS.find(player => player.name === name)?.name, editedName), editedName);
   assert.deepEqual(pageErrors, [], 'the real app page should not throw uncaught JavaScript errors');
   await context.close();
 });
