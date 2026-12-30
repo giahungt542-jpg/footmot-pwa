@@ -199,6 +199,7 @@ ipcMain.handle('github-login', (e, url) => new Promise((resolve, reject) => {
     if (authServer === server) authServer = null;
     if (cancelPendingAuth === cancel) cancelPendingAuth = null;
     if (server.listening) server.close();
+    else server.once('listening', () => server.close());
   };
   const finish = (error, code) => {
     cleanup();
