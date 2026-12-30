@@ -200,3 +200,13 @@ Implementation is deferred until each write path can be classified as (1) user m
 - The final validation and in-memory reference swap contain no intervening `await`, so browser event handlers cannot interleave between those two synchronous operations.
 - This narrows the previously identified final-apply window and serializes competing persistence calls. It is not yet a complete application-wide mutation gate: asynchronous workflows that began before the apply and later resume, or mutation paths that do not pass through the normal persistence wrapper, still require targeted review and regression tests.
 - Required tests: delayed Electron write with a user edit during the delay; editor opened during the delay; failed incoming write; failed repair write; normal local save queued behind a pull; restore while a local save is pending; and browser localStorage quota/write failure. Verify both in-memory and on-disk payloads after each case.
+
+
+## Queue-wait race guard and regression coverage
+
+- Extended `applyLocal(d, expectedLocalHash)` so cloud pulls and backup restores pass the hash captured before their asynchronous backup preparation.
+- The expected hash is checked again inside the serialized write queue, immediately when the queued commit starts. If a local edit happens after the caller's pre-queue check but while the operation waits behind an earlier write, the remote apply aborts before writing the incoming cloud/backup payload.
+- Both `pull()` and `restore()` now pass their pre-backup snapshot hash into `applyLocal()`; direct callers without a precondition remain supported for controlled uses.
+- Added seven Node regression tests that execute the actual extracted production `applyLocal()` and queue implementation in an isolated VM: successful web apply; edit during delayed Electron IPC; editor opened during delayed IPC; failed Electron write; browser storage quota failure; a normal persistence task queued after apply; and a local edit made while apply is itself waiting in the queue.
+- GitHub Actions run 54 (commit `37d208784b3fd24d4658601bc0d7d9604d4c7a93`) completed successfully. Standalone JavaScript syntax checks, all seven regression tests, and inline `index.html` script syntax checks passed.
+- The regression suite verifies the focused persistence/apply behavior, not full browser UI event coverage, multi-device Supabase races, network loss, or real Electron filesystem/power-loss behavior. The app-wide edit gate described above remains an open requirement.
