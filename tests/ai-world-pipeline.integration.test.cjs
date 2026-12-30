@@ -92,3 +92,81 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
   );
   assert.equal(tasks.sync(events).tasks.length, taskResult.tasks.length);
 });
+
+
+test('AI World includes saved knockout legs with competition and leg-specific provenance', () => {
+  const firstLeg = {
+    id: 'ko-first-leg-001', home: 'North FC', away: 'South FC',
+    scoreHome: 3, scoreAway: 0,
+    events: [
+      { type: 'red', team: 'South FC' },
+      { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' },
+      { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' },
+      { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' }
+    ]
+  };
+  const secondLeg = {
+    id: 'ko-second-leg-001', home: 'South FC', away: 'North FC',
+    scoreHome: 2, scoreAway: 3,
+    events: []
+  };
+  const snapshot = {
+    season: {
+      matchHistory: [],
+      brackets: {
+        'Champions League': {
+          qf: [{ teamA: 'North FC', teamB: 'South FC', legs: [firstLeg, secondLeg], detail: secondLeg }],
+          sf: [],
+          final: null
+        }
+      }
+    }
+  };
+
+  const events = WorldEvents.detect(snapshot);
+  assert.equal(events.length, 5);
+  assert.equal(new Set(events.map(event => event.id)).size, events.length);
+  assert.ok(events.every(event => event.competition === 'Champions League'));
+  assert.equal(events.filter(event => event.matchId === firstLeg.id).length, 3);
+  assert.equal(events.filter(event => event.matchId === secondLeg.id).length, 2);
+  assert.ok(events.filter(event => event.matchId === firstLeg.id).every(event => event.round === 'Tứ kết · Lượt đi'));
+  assert.ok(events.filter(event => event.matchId === secondLeg.id).every(event => event.round === 'Tứ kết · Lượt về'));
+  assert.ok(events.some(event => event.type === 'hat_trick' && event.matchId === firstLeg.id));
+  assert.ok(events.some(event => event.type === 'red_card' && event.matchId === firstLeg.id));
+
+  const drafts = Newsroom.generate(events);
+  assert.equal(drafts.length, events.length);
+  assert.ok(drafts.every(draft => draft.matchId && draft.competition === 'Champions League'));
+  assert.ok(drafts.some(draft => draft.matchId === firstLeg.id && draft.type === 'hat_trick'));
+
+  const tasks = createTaskHarness();
+  const result = tasks.sync(events);
+  assert.equal(result.ok, true);
+  assert.equal(result.tasks.length, 2);
+  assert.ok(result.tasks.every(task => task.matchId === firstLeg.id && task.competition === 'Champions League'));
+});
+
+test('AI World suppresses a duplicate match ID shared by league and knockout history', () => {
+  const shared = {
+    id: 'shared-match-id', home: 'North FC', away: 'South FC',
+    scoreHome: 3, scoreAway: 0,
+    events: [
+      { type: 'goal', scorerId: 'p1', scorer: 'Player One' },
+      { type: 'goal', scorerId: 'p1', scorer: 'Player One' },
+      { type: 'goal', scorerId: 'p1', scorer: 'Player One' }
+    ]
+  };
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [shared],
+      brackets: {
+        'Global Club WC': {
+          qf: [{ detail: { ...shared, scoreHome: 0, scoreAway: 3 } }],
+          sf: [],
+          final: null
+        }
+      }
+    }
+  });
+  assert.deepEqual(events, []);
+});
