@@ -3879,7 +3879,11 @@ function viewPhase(n) {
 
 // Tải toàn bộ dữ liệu đang lưu trong app ra 1 file để sao lưu / gộp vào bản mới
 async function exportData() {
-  await saveData();
+  try {
+    await saveData({ strict:true });
+  } catch (error) {
+    return alert('Không thể lưu bản dữ liệu mới nhất nên chưa tạo file xuất. ' + (error?.message || 'Lỗi không xác định.'));
+  }
   const text = localStorage.getItem(LS_BUNDLE);
   if (!text) return alert('Chưa đọc được dữ liệu đã lưu.');
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
