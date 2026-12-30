@@ -96,3 +96,8 @@ test('first cloud write uses a null expected revision and still confirms success
   assert.equal(h.state.rpcCalls[0].args.p_expected, null);
   assert.equal(h.state.metaCalls.length, 1);
 });
+
+test('sync failure status does not falsely claim cloud was untouched after an uncertain commit', () => {
+  assert.match(source, /Lỗi đồng bộ\\. Hãy kiểm tra trạng thái cloud trước khi thử lại/);
+  assert.doesNotMatch(source, /Lỗi đồng bộ, chưa ghi đè gì/);
+});
