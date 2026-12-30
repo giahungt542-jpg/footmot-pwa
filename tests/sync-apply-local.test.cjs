@@ -98,18 +98,17 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
   };
   const doc = fakeDocument(editor);
   const mutationNames = [
-    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
+    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
+    'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'openSandbox',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
-    'closeSandbox', 'simulateBracketMatch', 'uvPickBallon',
-    'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
+    'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'uvPickBallon',
+    'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
     'fmReveal', 'fmRejudge', 'fmYouth'
   ];
   const syncMutationNames = [
     'updateSeasonField', 'addMatchRating', 'removeMatchRating',
     'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
-    'saveClub', 'saveStandings', 'applyChangeSeason',
-    'confirmDeleteAndChangeSeason', 'openSandbox', 'setLeg',
-    'mkGenerateProposals', 'autoRankCurrentLeague'
+    'setLeg', 'autoRankCurrentLeague'
   ];
   const windowObject = {
     footmot: { saveData: write || (async data => { state.stored = clone(data); return { ok: true }; }) }
@@ -410,14 +409,14 @@ test('synchronous mutation wrappers preserve return values and reject calls duri
     h.state.stored = JSON.parse(JSON.stringify(data));
     return { ok: true };
   }});
-  assert.equal(h.window.saveClub(), 'sync-return', 'sync wrappers preserve normal return values');
+  assert.equal(h.window.autoRankCurrentLeague(), 'sync-return', 'sync wrappers preserve normal return values');
   const pending = h.applyLocal({ players: [{ id: 'cloud' }], clubs: [], season: {} });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.isLocked(), true);
-  assert.equal(h.window.saveClub(), false, 'sync mutation is rejected while the gate is active');
+  assert.equal(h.window.autoRankCurrentLeague(), false, 'sync mutation is rejected while the gate is active');
   gate.resolve();
   await pending;
-  assert.equal(h.window.saveClub(), 'sync-return', 'sync wrapper resumes after the gate releases');
+  assert.equal(h.window.autoRankCurrentLeague(), 'sync-return', 'sync wrapper resumes after the gate releases');
 });
 
 
