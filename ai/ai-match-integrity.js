@@ -5,7 +5,7 @@
 (function(root){
  'use strict';
  const arr=x=>Array.isArray(x)?x:[];
- const num=x=>Number.isFinite(Number(x))?Number(x):null;
+ const num=x=>{if(x===null||x===undefined||typeof x==='boolean'||(typeof x==='string'&&!x.trim()))return null;const n=Number(x);return Number.isFinite(n)?n:null;};
  function auditMatch(m){
   const issues=[],add=(code,message)=>issues.push({code,message});
   if(!m||typeof m!=='object'){return {valid:false,issueCount:1,issues:[{code:'MATCH_MISSING',message:'Match detail is missing or not an object.'}]};}
@@ -13,7 +13,7 @@
   if(!home||!away||home===away)add('TEAMS_INVALID','Home and away teams must be present and different.');
   if(sh===null||sa===null||sh<0||sa<0||!Number.isInteger(sh)||!Number.isInteger(sa))add('SCORE_INVALID','Scores must be non-negative integers.');
   const events=arr(m.events),goals=events.filter(e=>e&&e.type==='goal');
-  const side=e=>e.team==='home'||e.team===home?'home':e.team==='away'||e.team===away?'away':null;
+  const side=e=>e&&(e.team==='home'||e.team===home?'home':e.team==='away'||e.team===away?'away':null);
   const gh=goals.filter(e=>side(e)==='home').length,ga=goals.filter(e=>side(e)==='away').length;
   if(goals.some(e=>!side(e)))add('GOAL_TEAM_INVALID','A goal event does not identify either participating team.');
   if(sh!==null&&gh!==sh)add('HOME_GOAL_MISMATCH',`Home score ${sh} does not match ${gh} goal events.`);
