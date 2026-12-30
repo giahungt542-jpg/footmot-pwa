@@ -12,7 +12,8 @@
   typeof d.body==='string'&&d.body.length>0&&d.body.length<=MAX_TEXT&&
   (d.status==='DRAFT'||d.status==='EDITED')&&typeof d.updatedAt==='string'&&Number.isFinite(Date.parse(d.updatedAt));
  function create(storage){
-  let store=storage;\n  if(storage===undefined){try{store=root.localStorage;}catch(error){store=null;}}
+  let store=storage;
+  if(storage===undefined){try{store=root.localStorage;}catch(error){store=null;}}
   function read(){
    if(!store)return {ok:false,error:'Bộ nhớ cục bộ không khả dụng.',drafts:[]};
    let raw;
