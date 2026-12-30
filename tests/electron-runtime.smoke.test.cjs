@@ -20,7 +20,7 @@ test('real Electron runtime loads preload and completes data IPC roundtrips', { 
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'footmot-electron-runtime-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
 
-  const child = spawn(electronBin, ['.'], {
+  const child = spawn(electronBin, [path.join(repoRoot, 'main.js')], {
     cwd: repoRoot,
     env: {
       ...process.env,
