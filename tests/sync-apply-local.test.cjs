@@ -493,19 +493,24 @@ test('production sync instrumentation matches the actual async and sync app func
     'removeMatchRating', 'setLeg', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole',
     'autoRankAndSave', 'fmReveal', 'fmRejudge', 'fmYouth'
   ];
+  const appLines = appSource.split('\\n');
   for (const name of asyncNames) {
-    const declaration = name.startsWith('fm')
-      ? new RegExp('window\\\\.' + name + '\\\\s*=\\\\s*async\\\\s+function\\\\s*\\\\(')
-      : new RegExp('async\\\\s+function\\\\s+' + name + '\\\\s*\\\\(');
-    assert.match(appSource, declaration, name + ' must be declared async in the app');
+    const declaredAsync = name.startsWith('fm')
+      ? appLines.some(line => line.trim().startsWith('window.' + name + '=async function'))
+      : appLines.some(line => line.trim().startsWith('async function ' + name + '(')
+          || line.trim().startsWith('async function ' + name + ' ('));
+    assert.equal(declaredAsync, true, name + ' must be declared async in the app');
     assert.ok(asyncInstrumentation.includes("'" + name + "'"),
       name + ' must use the async mutation tracker');
   }
 
   for (const name of ['refreshClub', 'autoRankCurrentLeague']) {
-    assert.match(appSource, new RegExp('(?:^|\\\\n)function\\\\s+' + name + '\\\\s*\\\\('),
-      name + ' must remain synchronous in the app');
-    assert.doesNotMatch(appSource, new RegExp('async\\\\s+function\\\\s+' + name + '\\\\s*\\\\('));
+    const declaredSync = appLines.some(line => line.trim().startsWith('function ' + name + '(')
+      || line.trim().startsWith('function ' + name + ' ('));
+    const declaredAsync = appLines.some(line => line.trim().startsWith('async function ' + name + '(')
+      || line.trim().startsWith('async function ' + name + ' ('));
+    assert.equal(declaredSync, true, name + ' must remain synchronous in the app');
+    assert.equal(declaredAsync, false, name + ' must not be classified as async');
     assert.ok(syncInstrumentation.includes("'" + name + "'"),
       name + ' must use the synchronous mutation tracker');
   }
