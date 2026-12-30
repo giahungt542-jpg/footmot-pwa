@@ -277,3 +277,9 @@ The current application frequently mutates shared objects in place before callin
 - Storage reads validate the version, collection, draft fields, timestamps, maximum count and unique IDs. Malformed or unreadable storage is reported and never silently reset or overwritten. Storage quota/write errors are surfaced to the UI.
 - This storage is local to the current browser/Electron profile. It is not synced to Supabase or other devices, and drafts are not published externally. Export/backup and cross-device recovery remain future work.
 - Regression tests cover first-time seeding, idempotent generation, edit persistence across reload, corruption/duplicate rejection, storage failures and explicit deletion.
+
+## Desktop one-time backup regression coverage (30 December 2026)
+
+- Added a regression test that executes the actual production `backupOnce()` function in an isolated VM against a temporary filesystem.
+- The test verifies that the backup is created beside the writable data directory (including the packaged `userData/data` layout) and that a pre-existing backup is never overwritten by later startup attempts.
+- The test does not simulate OS power loss, disk-full conditions, permission changes, or restore-from-backup UX; those remain separate release checks.
