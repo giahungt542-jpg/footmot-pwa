@@ -6,7 +6,7 @@ function memory(initial=null,fail=false){
  let value=initial;
  return {getItem(){return value;},setItem(key,next){if(fail)throw new Error('quota');value=next;},raw(){return value;}};
 }
-const event={id:'news:event-1',sourceEventId:'event-1',type:'match_result',headline:'North thắng',body:'North 2–0 South.',competition:'League',matchId:'m1',priority:'normal',status:'DRAFT'};
+const event={id:'news:event-1',sourceEventId:'event-1',type:'match_result',headline:'North thắng',body:'North 2–0 South.',competition:'League',round:'Vòng 8',matchId:'m1',priority:'normal',status:'DRAFT'};
 test('Newsroom draft storage starts empty and saves generated drafts once',()=>{
  const db=memory(),api=Storage.create(db);
  assert.deepEqual(api.read().drafts,[]);
@@ -21,6 +21,7 @@ test('Newsroom edits survive generated refresh and can be recovered after reload
  const reopened=Storage.create(db).read();
  assert.equal(reopened.drafts[0].headline,'Tiêu đề đã sửa');
  assert.equal(reopened.drafts[0].body,'Nội dung biên tập');
+ assert.equal(reopened.drafts[0].round,'Vòng 8');
  assert.equal(Storage.create(db).syncGenerated([event]).drafts[0].headline,'Tiêu đề đã sửa');
 });
 test('Newsroom storage refuses malformed, duplicate, or oversized stores without overwriting',()=>{
@@ -90,11 +91,24 @@ test('Newsroom deleted drafts stay deleted when the same event is generated agai
 });
 
 test('Newsroom upgrades valid version 1 stores when a new draft is added',()=>{
- const legacy={version:1,drafts:[{...event,updatedAt:new Date().toISOString()}]};
+ const {round:_legacyRound,...legacyDraft}=event;
+ const legacy={version:1,drafts:[{...legacyDraft,updatedAt:new Date().toISOString()}]};
  const db=memory(JSON.stringify(legacy)),api=Storage.create(db);
  const result=api.syncGenerated([{...event,id:'news:event-2',sourceEventId:'event-2'}]);
  assert.equal(result.ok,true);
  assert.equal(result.drafts.length,2);
+ assert.equal(result.drafts.find(d=>d.id===event.id).round,'');
+ assert.equal(result.drafts.find(d=>d.id==='news:event-2').round,'Vòng 8');
  assert.equal(JSON.parse(db.raw()).version,2);
  assert.deepEqual(JSON.parse(db.raw()).removedIds,[]);
+});
+
+test('Newsroom keeps optional round metadata backwards-compatible with older draft rows',()=>{
+ const {round:_round,...legacyDraft}=event;
+ const raw=JSON.stringify({version:2,drafts:[{...legacyDraft,updatedAt:new Date().toISOString()}],removedIds:[]});
+ const db=memory(raw),api=Storage.create(db);
+ const result=api.syncGenerated([{...event,id:'news:event-2',sourceEventId:'event-2'}]);
+ assert.equal(result.ok,true);
+ assert.equal(result.drafts.find(d=>d.id===event.id).round,'');
+ assert.equal(result.drafts.find(d=>d.id==='news:event-2').round,'Vòng 8');
 });
