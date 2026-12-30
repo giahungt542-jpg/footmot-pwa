@@ -50,11 +50,14 @@
   const loaded=load();
   if(!loaded.ok)return {ok:false,error:loaded.error,tasks:[]};
   const store=loaded.store,now=new Date().toISOString();
+  let changed=false;
   for(const t of build(events)){
    if(!Object.prototype.hasOwnProperty.call(store,t.id)){
     store[t.id]={...t,status:'NEW',createdAt:now,updatedAt:now};
+    changed=true;
    }
   }
+  if(!changed)return {ok:true,tasks:tasksArray(store),unchanged:true};
   try{localStorage.setItem(KEY,JSON.stringify(store));return {ok:true,tasks:tasksArray(store)};}
   catch(e){return {ok:false,error:String(e&&e.message||e),tasks:tasksArray(store)};}
  }
