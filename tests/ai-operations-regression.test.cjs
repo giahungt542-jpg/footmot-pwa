@@ -161,3 +161,39 @@ test('high-scoring newsroom draft uses a factual rather than inferred headline',
   assert.match(draft.headline, /Trận đấu nhiều bàn thắng/);
   assert.doesNotMatch(draft.headline, /rượt đuổi/);
 });
+
+
+test('newsroom validates event identity and fields and never calls inherited template keys', () => {
+  const drafts = Newsroom.generate([
+    { id: 'valid-red', type: 'red_card', home: 'North FC', away: 'South FC', summary: 'Một thẻ đỏ.' },
+    { id: 'valid-hat', type: 'hat_trick', playerName: 'A. Player', summary: '' },
+    { id: 'bad-id', type: 'red_card', home: 'North FC', away: 'South FC', summary: 'Thẻ đỏ.', id: 42 },
+    { id: 'bad-score', type: 'match_result', home: 'North FC', away: 'South FC', scoreHome: '2', scoreAway: 1, competition: 'League' },
+    { id: 'missing-summary', type: 'high_scoring', home: 'North FC', away: 'South FC', summary: null },
+    { id: 'constructor', type: 'constructor' },
+    { id: 'to-string', type: 'toString' },
+    { id: 'proto', type: '__proto__' },
+    null,
+    []
+  ]);
+
+  assert.equal(drafts.length, 2);
+  assert.deepEqual(drafts.map(draft => draft.id), ['news:valid-red', 'news:valid-hat']);
+  assert.equal(drafts[0].status, 'DRAFT');
+  assert.equal(drafts[1].headline, 'A. Player lập hat-trick');
+  assert.ok(drafts.every(draft => typeof draft.headline === 'string' && draft.headline.length));
+  assert.ok(drafts.every(draft => typeof draft.body === 'string' && draft.body.length));
+});
+
+test('newsroom skips malformed collections and safely drafts a hat-trick with missing summary', () => {
+  assert.deepEqual(Newsroom.generate(null), []);
+  assert.deepEqual(Newsroom.generate({}), []);
+  const [draft] = Newsroom.generate([{
+    id: 'hat-player',
+    type: 'hat_trick',
+    playerName: 'B. Player',
+    summary: null
+  }]);
+  assert.equal(draft.headline, 'B. Player lập hat-trick');
+  assert.match(draft.body, /ít nhất ba bàn/);
+});
