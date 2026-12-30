@@ -257,9 +257,13 @@ ipcMain.handle('github-login', async (e, url) => {
       if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); return res.end(); }
       if (u.pathname !== '/callback') { res.writeHead(404); return res.end(); }
       const code = u.searchParams.get('code');
-      const error = u.searchParams.get('error_description') || 'Không nhận được mã';
+      const error = u.searchParams.get('error_description') ||
+        u.searchParams.get('error') ||
+        'Không nhận được mã';
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end('<h2>Xong. Bạn quay lại app FOOTMOT nhé.</h2>');
+      res.end(code
+        ? '<h2>Đăng nhập hoàn tất. Bạn quay lại app FOOTMOT nhé.</h2>'
+        : '<h2>Đăng nhập chưa hoàn tất. Bạn quay lại app FOOTMOT để thử lại nhé.</h2>');
       finish(code ? null : new Error(error), code || null);
     });
 
