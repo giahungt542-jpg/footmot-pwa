@@ -6,10 +6,14 @@
  const KEY='footmot_ai_news_drafts_v1', VERSION=1, MAX_DRAFTS=500, MAX_TEXT=12000;
  const record=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const clean=v=>typeof v==='string'?v.trim():'';
- const validDraft=d=>record(d)&&typeof d.id==='string'&&!!d.id.trim()&&
-  typeof d.sourceEventId==='string'&&typeof d.type==='string'&&
+ const validDraft=d=>record(d)&&typeof d.id==='string'&&!!d.id.trim()&&d.id.length<=MAX_TEXT&&
+  typeof d.sourceEventId==='string'&&!!d.sourceEventId.trim()&&d.sourceEventId.length<=MAX_TEXT&&
+  typeof d.type==='string'&&!!d.type.trim()&&d.type.length<=120&&
   typeof d.headline==='string'&&d.headline.length>0&&d.headline.length<=MAX_TEXT&&
   typeof d.body==='string'&&d.body.length>0&&d.body.length<=MAX_TEXT&&
+  typeof d.competition==='string'&&d.competition.length<=MAX_TEXT&&
+  (d.matchId===null||(typeof d.matchId==='string'&&d.matchId.length<=MAX_TEXT))&&
+  (d.priority==='high'||d.priority==='normal')&&
   (d.status==='DRAFT'||d.status==='EDITED')&&typeof d.updatedAt==='string'&&Number.isFinite(Date.parse(d.updatedAt));
  function create(storage){
   let store=storage;
