@@ -46,6 +46,19 @@ test('destructive defaults and standings resets strictly persist and restore the
   assert.doesNotMatch(standings, /\bsaveData\(\s*\);/);
 });
 
+test('sandbox entry and exit strictly persist and can restore the previous sandbox snapshot', () => {
+  const sandbox = section('async function openSandbox()', '\nfunction blockedInSandbox');
+  assert.ok(sandbox.includes('const rollbackSnapshot = cloneFootmotValue(SEASON);'));
+  assert.ok(sandbox.includes("await saveData({ strict:true });"));
+  assert.ok(sandbox.includes('Sandbox open rollback persistence'));
+  assert.ok(sandbox.includes('Sandbox close rollback persistence'));
+  assert.equal((sandbox.match(/await saveData\(\{ strict:true \}\)/g) || []).length, 4);
+
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /'closeSandbox', 'openSandbox', 'simulateBracketMatch'/);
+  assert.doesNotMatch(syncSource, /'confirmDeleteAndChangeSeason', 'openSandbox', 'setLeg'/);
+});
+
 test('season rollover snapshots all affected data and strictly persists commit and rollback', () => {
   const fn = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
   assert.match(fn, /closeSeasonBusy/);
