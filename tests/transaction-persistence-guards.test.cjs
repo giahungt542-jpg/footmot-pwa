@@ -46,6 +46,30 @@ test('destructive defaults and standings resets strictly persist and restore the
   assert.doesNotMatch(standings, /\bsaveData\(\s*\);/);
 });
 
+test('player, club and standings edits use durable persistence with rollback', () => {
+  const playerSave = section('async function savePlayer()', '\nasync function deletePlayer(id)');
+  const playerDelete = section('async function deletePlayer(id)', '\n/* ============================================================\n   CRUD — CLUB MODAL');
+  const clubSave = section('async function saveClub()', '\nasync function deleteClub(name)');
+  const clubDelete = section('async function deleteClub(name)', '\n/* ============================================================\n   LEAGUE & TROPHY');
+  const standings = section('async function saveStandings()', '\n/* ============================================================\n   BRACKET VIEW');
+
+  for (const [name, fn] of [
+    ['player save', playerSave], ['player delete', playerDelete],
+    ['club save', clubSave], ['club delete', clubDelete],
+    ['standings save', standings]
+  ]) {
+    assert.ok(fn.includes('persistMutationOrRollback'), name + ' must use the transactional save helper');
+    assert.ok(fn.includes('await persistMutationOrRollback'), name + ' must wait for confirmed persistence');
+    assert.doesNotMatch(fn, /\bsaveData\(\s*\);/, name + ' must not silently use a non-strict save');
+  }
+
+  assert.match(clubSave, /async function saveClub/);
+  assert.match(standings, /async function saveStandings/);
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /'deleteClub', 'saveClub', 'saveStandings'/);
+  assert.doesNotMatch(syncSource, /'saveClub', 'saveStandings', 'setLeg'/);
+});
+
 test('data export refuses to create a file when latest state cannot be saved', () => {
   const fn = section('async function exportData() {', '\nfunction cupHeaderHtml');
   assert.ok(fn.includes('await saveData({ strict:true });'));
