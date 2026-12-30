@@ -815,6 +815,8 @@ test('device backup readback rejects a record belonging to a different owner or 
         const copy = structuredClone(row);
         if (corruptField === 'uid') copy.uid = 'other-owner';
         if (corruptField === 'reason') copy.reason = 'unexpected-reason';
+        if (corruptField === 'device') copy.device = 'unexpected-device';
+        if (corruptField === 'players') copy.players += 1;
         stored.set(row.id, copy);
         return { result: row.id };
       },
@@ -828,11 +830,13 @@ test('device backup readback rejects a record belonging to a different owner or 
     saveOnDevice(data, 'before-sync', 'backup-owner-mismatch'),
     /không khớp dữ liệu cần lưu/
   );
-  corruptField = 'reason';
-  await assert.rejects(
-    saveOnDevice(data, 'before-sync', 'backup-reason-mismatch'),
-    /không khớp dữ liệu cần lưu/
-  );
+  for (const field of ['reason', 'device', 'players']) {
+    corruptField = field;
+    await assert.rejects(
+      saveOnDevice(data, 'before-sync', 'backup-' + field + '-mismatch'),
+      /không khớp dữ liệu cần lưu/
+    );
+  }
 });
 
 
