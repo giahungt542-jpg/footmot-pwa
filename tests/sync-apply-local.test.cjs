@@ -383,18 +383,17 @@ test('remote apply locks UI events and rejects new tracked mutation workflows un
 test('sync startup tracks asynchronous and synchronous app mutation entry points', () => {
   const h = harness();
   const asyncNames = [
-    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
+    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
+    'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'openSandbox',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
-    'closeSandbox', 'simulateBracketMatch', 'uvPickBallon',
-    'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
+    'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'uvPickBallon',
+    'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
     'fmReveal', 'fmRejudge', 'fmYouth'
   ];
   const syncNames = [
     'updateSeasonField', 'addMatchRating', 'removeMatchRating',
     'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
-    'saveClub', 'saveStandings', 'applyChangeSeason',
-    'confirmDeleteAndChangeSeason', 'openSandbox', 'setLeg',
-    'mkGenerateProposals', 'autoRankCurrentLeague'
+    'setLeg', 'autoRankCurrentLeague'
   ];
   for (const name of asyncNames.concat(syncNames)) {
     assert.equal(h.window[name].__footmotSyncTracked, true, name + ' should be tracked');
