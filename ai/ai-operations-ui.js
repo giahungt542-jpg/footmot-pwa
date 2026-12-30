@@ -54,7 +54,7 @@
   const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:false,tasks:[]};
   const taskList=(taskResult.tasks||[]).sort((a,b)=>({NEW:0,APPROVED:1,COMPLETED:2,REJECTED:3,IGNORED:4}[a.status]??5)-({NEW:0,APPROVED:1,COMPLETED:2,REJECTED:3,IGNORED:4}[b.status]??5));
   const statusText={NEW:'Mới',APPROVED:'Đã duyệt đề xuất',REJECTED:'Từ chối',COMPLETED:'Hoàn tất',IGNORED:'Bỏ qua'};
-  const taskFeed=taskList.length?taskList.slice(0,30).map(t=>{
+  const taskFeed=!taskResult.ok?'<div class="ao-empty">'+esc(taskResult.error||'Không thể đọc hoặc lưu dữ liệu tác vụ.')+'</div>':taskList.length?taskList.slice(0,30).map(t=>{
    const actions=[['APPROVED','Duyệt đề xuất'],['COMPLETED','Đánh dấu hoàn tất'],['REJECTED','Từ chối'],['IGNORED','Bỏ qua']]
     .filter(([next])=>next!==t.status&&window.FOOTMOTTasks?.canTransition(t.status,next))
     .map(([next,label])=>'<button class="btn sm" data-task-id="'+esc(t.id)+'" data-task-status="'+next+'">'+label+'</button>').join('');
