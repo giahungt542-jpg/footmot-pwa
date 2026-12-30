@@ -7878,9 +7878,16 @@ async function simulateBracketMatch(round, idx) {
 // Tổng tỉ số [đội A, đội B] sau 2 lượt
 function legAgg(legs) { return [legs[0].scoreHome + legs[1].scoreAway, legs[0].scoreAway + legs[1].scoreHome]; }
 
-function setLeg(round, idx, v) {
-  SEASON.brackets[state.bracket][round][idx].view = v;
-  saveData();
+async function setLeg(round, idx, v) {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  const node = SEASON?.brackets?.[state.bracket]?.[round]?.[idx];
+  if (!node) return;
+  node.view = v;
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu lượt trận đang xem'
+  )) { renderBracket(); return; }
   renderBracket();
 }
 
