@@ -311,29 +311,58 @@ test('packaged Electron first-run backup is stored outside read-only app.asar', 
   assert.equal(warnings.length, 0);
 });
 
-test('one-time backup failure is logged without escaping the startup helper', t => {
+test('a partial one-time backup is discarded and a later startup can retry safely', t => {
   const root = makeTempRoot(t);
-  const dataDir = path.join(root, 'data');
+  const userDataDir = path.join(root, 'user-data');
+  const dataDir = path.join(userDataDir, 'data');
+  const backupDir = path.join(userDataDir, 'data-backup-truoc-dong-bo');
   fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'bundle.json'), JSON.stringify(bundle('complete-source')));
+
   const backupFunction = mainSource.match(/function backupOnce\(\) \{[\s\S]*?\n\}/);
   assert.ok(backupFunction);
   const warnings = [];
+  let failFirstCopy = true;
   const fsProxy = new Proxy(fs, {
     get(target, key) {
-      if (key === 'cpSync') return () => { throw new Error('backup disk failure'); };
+      if (key === 'cpSync') {
+        return (source, destination, options) => {
+          if (failFirstCopy) {
+            failFirstCopy = false;
+            fs.mkdirSync(destination, { recursive: true });
+            fs.writeFileSync(path.join(destination, 'bundle.json'), 'partial-copy');
+            throw new Error('injected mid-copy disk failure');
+          }
+          return fs.cpSync(source, destination, options);
+        };
+      }
       const value = Reflect.get(target, key, target);
       return typeof value === 'function' ? value.bind(target) : value;
     }
   });
-
-  assert.doesNotThrow(() => vm.runInNewContext(backupFunction[0] + '\nbackupOnce();', {
+  const runBackup = () => vm.runInNewContext(backupFunction[0] + '\nbackupOnce();', {
     DATA_DIR: dataDir,
     __dirname: root,
     path,
     fs: fsProxy,
     console: { warn: (...args) => warnings.push(args) }
-  }));
+  });
+
+  assert.doesNotThrow(runBackup);
   assert.equal(warnings.length, 1);
+  assert.equal(fs.existsSync(backupDir), false, 'a failed copy must not publish a partial backup');
+  assert.deepEqual(
+    fs.readdirSync(userDataDir).filter(name => name.startsWith('.footmot-data-backup-')),
+    [],
+    'the failed staging directory must be cleaned up'
+  );
+
+  assert.doesNotThrow(runBackup);
+  assert.equal(warnings.length, 1, 'the successful retry should not emit another warning');
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(backupDir, 'bundle.json'), 'utf8')).players[0].id,
+    'complete-source'
+  );
 });
 
 test('packaged Electron stores writable data under the OS userData directory', t => {
