@@ -737,3 +737,31 @@ test('blocked IndexedDB backup opens fail safely and close a late connection', a
   request.onsuccess();
   assert.equal(closed, true, 'a connection that succeeds after rejection must be closed');
 });
+
+
+test('IndexedDB backup connection closes when another tab requests a version change', async () => {
+  const start = source.indexOf("  const idb = new Promise((ok, fail) => {");
+  const end = source.indexOf("  const tx = async", start);
+  assert.ok(start >= 0 && end > start, 'production IndexedDB open block must exist');
+  const openSource = source.slice(start, end).trim();
+  let request;
+  let closed = false;
+  const connection = { onversionchange: null, close() { closed = true; } };
+  const context = {
+    indexedDB: {
+      open() {
+        request = {};
+        return request;
+      }
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(openSource + '\nglobalThis.__idbForTest = idb;', context);
+
+  request.result = connection;
+  request.onsuccess();
+  assert.equal(await context.__idbForTest, connection);
+  assert.equal(typeof connection.onversionchange, 'function');
+  connection.onversionchange();
+  assert.equal(closed, true, 'the old connection must release the database for upgrades');
+});
