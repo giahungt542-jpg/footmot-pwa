@@ -344,7 +344,7 @@ test('Electron data IPC rejects untrusted renderer frames', t => {
   const untrustedEvent = { senderFrame: { url: 'https://attacker.example/index.html' } };
 
   assert.throws(() => handlers.get('load-data')(untrustedEvent), /không đáng tin cậy/i);
-  const result = handlers.get('save-data')(un{}, bundle('blocked'));
+  const result = handlers.get('save-data')(untrustedEvent, bundle('blocked'));
   assert.equal(result.ok, false);
   assert.match(result.error, /không đáng tin cậy/i);
   assert.equal(fs.existsSync(path.join(root, 'data')), false, 'untrusted IPC must not create or alter the data directory');
