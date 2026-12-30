@@ -456,3 +456,14 @@ test('individual career trophy grants are idempotent across legacy and repeated 
   assert.deepEqual(legacyPlayer.trophies, ['Vua kiến tạo C1 2036/37']);
   assert.equal(context.addPlayerTrophy(null, trophy), false);
 });
+
+
+test('cup individual awards use the selected player record', () => {
+  const closeSeason = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
+  assert.ok(closeSeason.includes('addPlayerTrophy(topScorer.p,'));
+  assert.ok(closeSeason.includes('addPlayerTrophy(topAssist.p,'));
+  assert.ok(closeSeason.includes('addPlayerTrophy(topRating.p,'));
+  assert.equal(closeSeason.includes('addPlayerTrophy(p, `Vua phá lưới ${compShort}'), false);
+  assert.equal(closeSeason.includes('addPlayerTrophy(p, `Vua kiến tạo ${compShort}'), false);
+  assert.equal(closeSeason.includes('addPlayerTrophy(p, `Rating TB cao nhất ${compShort}'), false);
+});
