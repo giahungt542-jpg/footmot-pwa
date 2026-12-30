@@ -6,16 +6,16 @@
  'use strict';
  const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  function create(snapshot){
-  const players=Array.isArray(snapshot&&snapshot.players)?snapshot.players:[];
-  const clubs=Array.isArray(snapshot&&snapshot.clubs)?snapshot.clubs:[];
+  const players=Array.isArray(snapshot&&snapshot.players)?snapshot.players.filter(p=>p&&typeof p==='object'):[];
+  const clubs=Array.isArray(snapshot&&snapshot.clubs)?snapshot.clubs.filter(c=>c&&typeof c==='object'):[];
   function findPlayer(query){
    const q=norm(query);if(!q)return [];
-   return players.filter(p=>norm(p.name).includes(q)||norm(p.club).includes(q)||norm(p.position).includes(q))
+   return players.filter(p=>p&&typeof p==='object'&&(norm(p.name).includes(q)||norm(p.club).includes(q)||norm(p.position).includes(q)))
     .slice(0,20).map(p=>({id:p.id,name:p.name,club:p.club,position:p.position,age:p.age,ovr:p.ovr,matches:p.matches,goals:p.goals,assists:p.assists,valueLabel:p.valueLabel,status:p.status}));
   }
   function findClub(query){
    const q=norm(query);if(!q)return [];
-   return clubs.filter(c=>norm(c.name).includes(q)||norm(c.domesticLeague).includes(q))
+   return clubs.filter(c=>c&&typeof c==='object'&&(norm(c.name).includes(q)||norm(c.domesticLeague).includes(q)))
     .slice(0,20).map(c=>({name:c.name,league:c.domesticLeague,size:c.size,powerRating:c.powerRating,tactic:c.tactic,value:c.value,summary:c.summary}));
   }
   function comparePlayers(ids){
