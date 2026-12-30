@@ -7,7 +7,7 @@ on:
 
 jobs:
   syntax:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,7 +20,7 @@ jobs:
           for file in ai/*.js; do node --check "$file"; done
       - name: Install Chromium smoke-test runtime
         run: |
-          npm install --no-save --no-package-lock playwright@1.56.1
+          npm install --no-save --no-package-lock playwright@1.66.0
           npx playwright install --with-deps chromium
       - name: Run sync persistence regression tests
         run: node --test tests/*.test.cjs
