@@ -184,6 +184,35 @@ test('edit during delayed Electron write aborts cloud apply and preserves latest
   assert.equal(writes.length, 2, 'incoming write followed by preservation write');
 });
 
+test('failed preservation of an in-flight local edit rolls durable storage back to the pre-apply snapshot', async () => {
+  const gate = deferred();
+  const writes = [];
+  const h = harness({ pc: true, write: async data => {
+    const copy = JSON.parse(JSON.stringify(data));
+    writes.push(copy);
+    if (writes.length === 1) {
+      await gate.promise;
+      h.state.stored = copy;
+      return { ok: true };
+    }
+    if (writes.length === 2) return { ok: false };
+    h.state.stored = copy;
+    return { ok: true };
+  }});
+  const incoming = { players: [{ id: 'cloud' }], clubs: [{ id: 'cloud-club' }], season: { round: 9 } };
+  const pending = h.applyLocal(incoming);
+  await new Promise(resolve => setImmediate(resolve));
+  h.state.PLAYERS[0].name = 'Edited during IPC';
+  gate.resolve();
+
+  await assert.rejects(pending, /Bản lưu bền vững trước đó đã được khôi phục/);
+  assert.equal(h.state.PLAYERS[0].name, 'Edited during IPC', 'the live edit remains available in memory');
+  assert.equal(h.state.stored.players[0].id, 'local', 'the incoming cloud snapshot is not left as the durable copy');
+  assert.equal(h.state.stored.players[0].name, 'Local');
+  assert.equal(writes.length, 3, 'incoming write, failed preservation write, then rollback to the original durable snapshot');
+  assert.equal(h.isLocked(), false, 'the edit gate is released after the failed preservation path');
+});
+
 test('opening an editor during delayed Electron write aborts apply', async () => {
   const gate = deferred();
   let editing = false;
