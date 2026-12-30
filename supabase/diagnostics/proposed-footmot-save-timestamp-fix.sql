@@ -31,9 +31,18 @@ begin
     raise exception 'chua dang nhap';
   end if;
 
-  if jsonb_typeof(p_payload->'players') is distinct from 'array'
-     or jsonb_array_length(p_payload->'players') = 0
-     or jsonb_typeof(p_payload->'clubs') is distinct from 'array' then
+  -- Validate JSON types before calling array-only functions. Keep these
+  -- checks separate so malformed scalar/object input cannot reach
+  -- jsonb_array_length() through an optimizer-reordered OR expression.
+  if jsonb_typeof(p_payload->'players') is distinct from 'array' then
+    raise exception 'du lieu khong hop le';
+  end if;
+
+  if jsonb_array_length(p_payload->'players') = 0 then
+    raise exception 'du lieu khong hop le';
+  end if;
+
+  if jsonb_typeof(p_payload->'clubs') is distinct from 'array' then
     raise exception 'du lieu khong hop le';
   end if;
 
