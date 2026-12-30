@@ -4058,11 +4058,12 @@ function openBracketTeamModal(round, idx, side){
   setTimeout(() => input.focus(), 50);
 }
 
-function saveBracketTeam(){
+async function saveBracketTeam(){
   if(!bracketSlotTarget || !SEASON || !SEASON.brackets) return;
   const name = $('#btm-team').value.trim();
   if(!name) return alert('Vui lòng nhập tên đội!');
   const key = state.bracket, br = SEASON.brackets[key];
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   const before = cloneFootmotValue(br);
   const { round, idx, side } = bracketSlotTarget;
 
@@ -4080,14 +4081,19 @@ function saveBracketTeam(){
     renderBracket();
     return alert(warning || 'Không thể đổi đội vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
   }
-  saveData();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu thay đổi nhánh đấu'
+  )) { renderBracket(); return; }
   closeModal('bracketTeamModal');
   renderBracket();
 }
 
-function clearBracketTeam(round, idx, side){
+async function clearBracketTeam(round, idx, side){
   if(!SEASON || !SEASON.brackets) return;
   const key = state.bracket, br = SEASON.brackets[key];
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   const before = cloneFootmotValue(br);
   if(round === 'final'){
     const old = br.final[side];
@@ -4105,17 +4111,22 @@ function clearBracketTeam(round, idx, side){
     renderBracket();
     return alert(warning || 'Không thể xóa đội vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
   }
-  saveData();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu thay đổi nhánh đấu'
+  )) { renderBracket(); return; }
   renderBracket();
 }
 
 function c1LockReason() {
   return 'Đá xong 5 giải VĐQG rồi bấm "Chốt mùa & đến giải Knock-out" để mở C1.';
 }
-function pickBracketWinner(round, idx, side){
+async function pickBracketWinner(round, idx, side){
   if(!SEASON || !SEASON.brackets) return;
   if (isC1Locked(state.bracket)) return alert(c1LockReason());
   const key = state.bracket, br = SEASON.brackets[key];
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   const before = cloneFootmotValue(br);
   const m = round === 'final' ? br.final : br[round][idx];
   const team = m[side];
@@ -4128,7 +4139,11 @@ function pickBracketWinner(round, idx, side){
     renderBracket();
     return alert(warning || 'Không thể đổi đội thắng vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
   }
-  saveData();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu kết quả nhánh đấu'
+  )) { renderBracket(); return; }
   renderBracket();
 }
 /* ============================================================
