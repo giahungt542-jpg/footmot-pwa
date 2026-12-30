@@ -12,11 +12,13 @@ const KEY = 'footmot_ai_tasks_v1';
 function createHarness(initialRaw = null) {
   let raw = initialRaw;
   let failWrites = false;
+  let failReads = false;
   const calls = { reads: 0, writes: 0 };
   const storage = {
     getItem(key) {
       assert.equal(key, KEY);
       calls.reads += 1;
+      if (failReads) throw new Error('storage read blocked');
       return raw;
     },
     setItem(key, value) {
@@ -32,7 +34,8 @@ function createHarness(initialRaw = null) {
     api: context.FOOTMOTTasks,
     calls,
     get raw() { return raw; },
-    set failWrites(value) { failWrites = value; }
+    set failWrites(value) { failWrites = value; },
+    set failReads(value) { failReads = value; }
   };
 }
 
@@ -143,10 +146,21 @@ test('task sync refuses to overwrite malformed or unreadable storage', () => {
     const before = h.raw;
     const result = h.api.sync([redCard]);
     assert.equal(result.ok, false);
-    assert.match(result.error, /bộ nhớ tác vụ|Cấu trúc bộ nhớ tác vụ/);
+    assert.match(result.error, /Dữ liệu tác vụ|Cấu trúc bộ nhớ tác vụ/);
     assert.equal(h.raw, before, 'corrupt data must remain untouched');
     assert.equal(h.api.setStatus('task:' + redCard.id, 'APPROVED').ok, false);
   }
+});
+
+test('task sync and status changes refuse to mutate storage when reads fail', () => {
+  const h = createHarness();
+  h.failReads = true;
+  const result = h.api.sync([redCard]);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /storage read blocked/);
+  assert.equal(h.calls.writes, 0);
+  assert.equal(h.api.setStatus('task:' + redCard.id, 'APPROVED').ok, false);
+  assert.equal(h.calls.writes, 0);
 });
 
 test('task sync and status changes report storage failures without claiming success', () => {
