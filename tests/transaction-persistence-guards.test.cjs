@@ -66,7 +66,8 @@ test('player, club and standings edits use durable persistence with rollback', (
   assert.match(clubSave, /async function saveClub/);
   assert.match(standings, /async function saveStandings/);
   assert.ok(clubDelete.includes('SEASON?.standings'));
-  assert.ok(clubDelete.includes('filter(row => row.club !== name)'));
+  assert.ok(clubDelete.includes('filter(row => row?.club !== name)'));
+  assert.ok(clubDelete.includes('if (Array.isArray(rows))'));
   assert.ok(clubDelete.includes('delete SEASON.teamPowerMods[name]'));
   const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
   assert.match(syncSource, /'deleteClub', 'saveClub', 'saveStandings'/);
