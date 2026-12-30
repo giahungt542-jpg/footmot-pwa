@@ -1640,12 +1640,11 @@ async function resetDefaultData() {
     clubs: cloneFootmotValue(CLUBS),
     season: cloneFootmotValue(SEASON)
   };
-  PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
-  CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
-  SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
-  migrateData();
-
   try {
+    PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
+    CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
+    SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
+    migrateData();
     // Use the common strict persistence path on web and Electron. The old
     // reset-only IPC path did not persist browser localStorage and ignored
     // an Electron { ok:false } response.
@@ -5088,6 +5087,7 @@ async function resetStandingsZero() {
   if (!await askConfirm('Reset toàn bộ BXH các giải về 0 trận (về GĐ1) và xóa lịch sử trận mô phỏng? Cầu thủ/CLB vẫn giữ nguyên.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Lịch sử trận sẽ mất và không lấy lại được.')) return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
+  try {
   SEASON.phaseSnap = {};
   Object.keys(SEASON.standings || {}).forEach(lg => {
     SEASON.standings[lg] = (SEASON.standings[lg] || []).map((r, idx) => ({
@@ -5102,7 +5102,6 @@ async function resetStandingsZero() {
   SEASON.ghostHistory = [];
   SEASON.phaseSnap = {};
   SEASON.playerSeasonStats = {};
-  try {
     await saveData({ strict:true });
   } catch (error) {
     SEASON = rollbackSnapshot;
@@ -7215,6 +7214,7 @@ async function openSandbox() {
   if (inSandbox()) return;
   if (!SEASON || !SEASON.brackets) return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
+  try {
   const real = {};
   SANDBOX_FIELDS.forEach(f => { if (SEASON[f] !== undefined) real[f] = JSON.parse(JSON.stringify(SEASON[f])); });
   SEASON.sandboxReal = real;
@@ -7225,7 +7225,6 @@ async function openSandbox() {
   });
   SEASON.cupStats = {};
   SEASON.cupStatLedger = {};
-  try {
     await saveData({ strict:true });
   } catch (error) {
     SEASON = rollbackSnapshot;
@@ -7249,10 +7248,10 @@ async function closeSandbox() {
   if (!inSandbox()) return;
   if (!await askConfirm('Đóng giải mô phỏng? Toàn bộ trận trong giải này sẽ bị xoá.')) return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
+  try {
   const real = SEASON.sandboxReal;
   SANDBOX_FIELDS.forEach(f => { if (f in real) SEASON[f] = real[f]; else delete SEASON[f]; });
   delete SEASON.sandboxReal;
-  try {
     await saveData({ strict:true });
   } catch (error) {
     SEASON = rollbackSnapshot;
