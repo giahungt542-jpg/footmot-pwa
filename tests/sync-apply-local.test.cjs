@@ -59,7 +59,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     console
   };
   vm.createContext(context);
-  vm.runInContext(queueSource + '\\n' + applySource, context);
+  vm.runInContext(queueSource + '\n' + applySource, context);
   return { state, applyLocal: context.applyLocal, queueLocalWrite: context.queueLocalWrite, context };
 }
 
