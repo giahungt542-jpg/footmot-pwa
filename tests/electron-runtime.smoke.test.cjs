@@ -37,7 +37,7 @@ test('real Electron runtime loads preload and completes data IPC roundtrips', { 
     main: 'main.js'
   }));
 
-  const child = spawn(electronBin, [appRoot], {
+  const child = spawn(electronBin, ['--no-sandbox', appRoot], {
     cwd: repoRoot,
     env: {
       ...process.env,
