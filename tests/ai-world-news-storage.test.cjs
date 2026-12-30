@@ -41,3 +41,10 @@ test('Newsroom draft deletion is explicit and leaves unrelated drafts intact',()
  const result=api.remove(event.id);assert.equal(result.ok,true);
  assert.deepEqual(result.drafts.map(x=>x.id),['news:event-2']);
 });
+
+test('Newsroom storage verifies writes by reading the exact payload back',()=>{
+ const silent={getItem(){return null;},setItem(){return undefined;}};
+ const result=Storage.create(silent).syncGenerated([event]);
+ assert.equal(result.ok,false);
+ assert.match(result.error,/Kiểm tra sau lưu/);
+});
