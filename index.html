@@ -8444,9 +8444,10 @@ function mkMove(p, to, fee, source) {
   m.completedCount = mkDealCount();
   return deal;
 }
-function mkGenerateProposals() {
+async function mkGenerateProposals() {
   const m = mkEnsureMarket();
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const existing = new Set(m.proposals.filter(x => x.status === 'pending').map(x => x.playerId));
   const proposals = [];
   const clubs = mkClubs();
@@ -8465,7 +8466,12 @@ function mkGenerateProposals() {
     proposals.push({ id: `proposal-${p.id}-${Date.now()}-${proposals.length}`, playerId: p.id, playerName: p.name, from: p.club, to, fee, reason: `${to} có thể tăng cường chất lượng đội hình; đây chỉ là gợi ý dựa trên OVR và giá trị hiện tại.`, status: 'pending' });
   }
   m.proposals = [...m.proposals.filter(x => x.status !== 'pending'), ...proposals];
-  saveData().then(() => uvOpen('window'));
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu đề xuất chuyển nhượng'
+  )) return;
+  uvOpen('window');
   if (!proposals.length) alert('Chưa tìm được đề xuất phù hợp với đội hình và ngân sách hiện tại.');
 }
 async function mkConfirmProposal(id) {
@@ -8478,16 +8484,28 @@ async function mkConfirmProposal(id) {
     const err = mkValidateDeal(p, q.to, Number(q.fee));
     if (err) return alert(err);
     if (!await askConfirm(`Xác nhận ${p.name}: ${q.from} → ${q.to}, phí €${q.fee}M?`)) return;
+    const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
     mkMove(p, q.to, Number(q.fee), 'ai-approved');
     q.status = 'accepted';
-    await saveData(); uvOpen('window');
+    if (!await persistMutationOrRollback(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      'Không thể lưu thương vụ đã xác nhận'
+    )) return;
+    uvOpen('window');
   } catch (err) { alert(err.message || 'Không thể hoàn tất thương vụ.'); }
 }
 async function mkRejectProposal(id) {
-  const q = mkEnsureMarket().proposals.find(x => x.id === id);
+  const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id);
   if (!q || q.status !== 'pending') return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   q.status = 'rejected';
-  await saveData(); uvOpen('window');
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu trạng thái đề xuất'
+  )) return;
+  uvOpen('window');
 }
 async function mkManual() {
   const playerId = document.getElementById('mk-p')?.value;
@@ -8499,8 +8517,16 @@ async function mkManual() {
   const error = mkValidateDeal(p, to, fee);
   if (error) return alert(error);
   if (!await askConfirm(`Xác nhận ${p.name}: ${p.club} → ${to}, phí €${fee}M?`)) return;
-  try { mkMove(p, to, fee, 'manual'); await saveData(); uvOpen('window'); }
-  catch (err) { alert(err.message || 'Không thể hoàn tất thương vụ.'); }
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
+  try {
+    mkMove(p, to, fee, 'manual');
+    if (!await persistMutationOrRollback(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      'Không thể lưu giao dịch chuyển nhượng'
+    )) return;
+    uvOpen('window');
+  } catch (err) { alert(err.message || 'Không thể hoàn tất thương vụ.'); }
 }
 function mkHtml(card, e) {
   const m = mkEnsureMarket();
