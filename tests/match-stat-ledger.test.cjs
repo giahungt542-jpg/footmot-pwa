@@ -324,3 +324,45 @@ test('failed two-leg cup rollback can restore the complete pre-transaction snaps
   ctx.restoreBracketTransaction('Cup', snapshot);
   assert.equal(JSON.stringify({ season, players }), before);
 });
+
+
+test('season archive preserves complete league and ghost match history as detached snapshots', () => {
+  const archiveSource = section('function createSeasonArchive(', '\nfunction getNextSeasonId');
+  const context = {
+    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
+  };
+  vm.runInNewContext(archiveSource + '\nthis.createSeasonArchive = createSeasonArchive;', context);
+
+  const matches = [
+    { id: 'league-archive-1', home: 'Alpha', away: 'Beta', scoreHome: 2, scoreAway: 1, events: [{ type: 'goal', scorerId: 'p1' }] }
+  ];
+  const ghostMatches = [
+    { id: 'ghost-archive-1', club: 'Alpha', gf: 3, ga: 0 }
+  ];
+  const brackets = { Cup: { final: { winner: 'Alpha', detail: { id: 'cup-archive-1' } } } };
+
+  const archive = context.createSeasonArchive('2036/37', brackets, matches, ghostMatches);
+  assert.equal(archive.seasonId, '2036/37');
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.matchHistory)), matches);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.ghostHistory)), ghostMatches);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.brackets)), brackets);
+
+  matches[0].scoreHome = 9;
+  ghostMatches[0].gf = 10;
+  brackets.Cup.final.winner = 'Beta';
+  assert.equal(archive.matchHistory[0].scoreHome, 2);
+  assert.equal(archive.ghostHistory[0].gf, 3);
+  assert.equal(archive.brackets.Cup.final.winner, 'Alpha');
+});
+
+test('season rollover snapshots both match-history collections before clearing the new season', () => {
+  const rollover = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
+  const archiveAt = rollover.indexOf('createSeasonArchive(');
+  const clearLeagueHistoryAt = rollover.indexOf('SEASON.matchHistory = []');
+  const clearGhostHistoryAt = rollover.indexOf('SEASON.ghostHistory = []');
+  assert.ok(archiveAt >= 0, 'rollover must build an archive');
+  assert.ok(archiveAt < clearLeagueHistoryAt, 'league history must be archived before reset');
+  assert.ok(archiveAt < clearGhostHistoryAt, 'ghost history must be archived before reset');
+  assert.match(rollover, /SEASON\.matchHistory\s*\)/);
+  assert.match(rollover, /SEASON\.ghostHistory\s*\)/);
+});
