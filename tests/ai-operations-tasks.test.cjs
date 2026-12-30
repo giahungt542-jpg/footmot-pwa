@@ -74,8 +74,11 @@ test('task sync is idempotent and preserves a user decision', () => {
   assert.equal(approved.task.status, 'APPROVED');
   assert.ok(approved.task.approvedAt);
 
+  const writesBeforeRepeat = h.calls.writes;
   const second = h.api.sync([redCard, hatTrick, redCard]);
   assert.equal(second.ok, true);
+  assert.equal(second.unchanged, true);
+  assert.equal(h.calls.writes, writesBeforeRepeat, 'unchanged sync must not rewrite local storage');
   assert.equal(second.tasks.length, 2, 'repeated events must not duplicate tasks');
   assert.equal(second.tasks.find(task => task.id === id).status, 'APPROVED');
   assert.equal(second.tasks.find(task => task.id === id).approvedAt, approved.task.approvedAt);
