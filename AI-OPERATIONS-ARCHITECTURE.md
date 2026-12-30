@@ -242,3 +242,11 @@ The current application frequently mutates shared objects in place before callin
 - Added a regression test that verifies the OAuth bridge name, its single exposed method, and the exact github-login IPC mapping. Existing data bridge tests continue to assert that the data API exposes only load/save/reset.
 - The current Chromium smoke test exercises real browser UI player creation, local persistence across reload, player-directory navigation, editing an existing player, saving the edited name, and persistence of that edit after another reload. It also checks for uncaught page errors.
 - Scope boundary: Chromium tests exercise the web renderer, not Electron's actual packaged runtime. Electron main/preload tests use mocked Electron objects and a real temporary filesystem. A real Electron binary launch, desktop OAuth round trip, physical-device testing and live multi-client Supabase race testing remain outstanding.
+
+## Real Electron runtime smoke test
+
+- CI now installs the Electron runtime and launches a temporary isolated copy of the app under Xvfb. The test passes `--no-sandbox` only to this isolated CI launch because the hosted runner does not configure Chromium's SUID sandbox helper; the production BrowserWindow configuration is unchanged.
+- The launched app loads the checked-in preload and verifies both exposed bridges. Through the real renderer-to-main IPC path it saves, reads and resets a representative data bundle, then the test verifies the resulting bundle on disk in a temporary directory.
+- The first real-runtime attempt correctly exposed the hosted runner's SUID sandbox configuration issue. The test-only launch flag resolved it; it does not disable sandboxing for normal desktop launches.
+- Latest successful validation run: 28/28 Node tests passed, 0 failures, 0 skipped; Chromium browser smoke passed; 8 inline scripts passed syntax checks.
+- Scope boundary remains: this is a real Electron binary launch and local IPC/storage roundtrip, but not a packaged installer test, a full interactive desktop UI workflow, a live GitHub OAuth exchange, or a live multi-device Supabase concurrency test.
