@@ -2,7 +2,9 @@ const { app, BrowserWindow, screen, ipcMain, shell } = require('electron');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const { fileURLToPath } = require('node:url');
 
+const APP_HTML = path.resolve(__dirname, 'index.html');
 const DATA_DIR = process.env.FOOTMOT_DATA_DIR ? path.resolve(process.env.FOOTMOT_DATA_DIR) : path.join(app.isPackaged ? app.getPath('userData') : __dirname, 'data');
 const BUNDLE_FILE  = path.join(DATA_DIR, 'bundle.json');
 const PLAYERS_FILE = path.join(DATA_DIR, 'players.json');
@@ -15,6 +17,33 @@ function ensureDataDir() {
 
 function validDataBundle(data) {
   return Boolean(data && Array.isArray(data.players) && Array.isArray(data.clubs));
+}
+
+function isTrustedRenderer(event) {
+  try {
+    const frameUrl = new URL(event?.senderFrame?.url || '');
+    return frameUrl.protocol === 'file:' &&
+      path.resolve(fileURLToPath(frameUrl)) === APP_HTML;
+  } catch (_) {
+    return false;
+  }
+}
+
+function assertTrustedRenderer(event) {
+  if (!isTrustedRenderer(event)) {
+    throw new Error('Từ chối yêu cầu IPC từ trang không đáng tin cậy');
+  }
+}
+
+function openExternalHttps(rawUrl) {
+  let target;
+  try { target = new URL(String(rawUrl)); }
+  catch (_) { return false; }
+  if (target.protocol !== 'https:' || target.username || target.password) return false;
+  Promise.resolve(shell.openExternal(target.href)).catch(error => {
+    console.warn('FOOTMOT could not open external HTTPS link:', error);
+  });
+  return true;
 }
 
 function writeAtomicJson(file, value) {
@@ -65,7 +94,26 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
       preload: path.join(__dirname, 'preload.js')
+    }
+  });
+
+  // Keep privileged preload bridges bound to the local application document.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    openExternalHttps(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    try {
+      const target = new URL(url);
+      if (target.protocol === 'file:' &&
+          path.resolve(fileURLToPath(target)) === APP_HTML) return;
+    } catch (_) {}
+    event.preventDefault();
+    if (!openExternalHttps(url)) {
+      console.warn('FOOTMOT blocked unsafe renderer navigation:', url);
     }
   });
 
@@ -120,8 +168,9 @@ function createWindow() {
   });
 }
 
-ipcMain.handle('load-data', () => {
+ipcMain.handle('load-data', (e) => {
   try {
+    assertTrustedRenderer(e);
     ensureDataDir();
     if (fs.existsSync(BUNDLE_FILE)) {
       const bundle = JSON.parse(fs.readFileSync(BUNDLE_FILE, 'utf-8'));
@@ -146,6 +195,7 @@ ipcMain.handle('load-data', () => {
 
 ipcMain.handle('save-data', (e, data) => {
   try {
+    assertTrustedRenderer(e);
     writeDataBundle(data);
     return { ok: true };
   } catch (err) {
@@ -156,6 +206,7 @@ ipcMain.handle('save-data', (e, data) => {
 
 ipcMain.handle('reset-data', (e, data) => {
   try {
+    assertTrustedRenderer(e);
     writeDataBundle(data);
     return { ok: true };
   } catch (err) {
@@ -168,6 +219,7 @@ ipcMain.handle('reset-data', (e, data) => {
 let authServer = null;
 let cancelPendingAuth = null;
 ipcMain.handle('github-login', async (e, url) => {
+  assertTrustedRenderer(e);
   let authUrl;
   try { authUrl = new URL(String(url)); } catch { throw new Error('URL không hợp lệ'); }
   if (
