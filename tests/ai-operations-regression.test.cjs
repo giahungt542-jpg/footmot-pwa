@@ -378,3 +378,19 @@ test('match integrity accepts a consistent extra-time penalty decision', () => {
   assert.equal(report.valid, true);
   assert.equal(report.issueCount, 0);
 });
+
+test('match integrity accepts legacy penalty results without a kick-by-kick log', () => {
+  const report = MatchIntegrity.auditMatch({
+    id: 'legacy-penalty-match',
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 2,
+    scoreAway: 2,
+    aet: true,
+    pens: { home: 3, away: 4 },
+    winner: 'South FC',
+    events: []
+  });
+  assert.equal(report.valid, true);
+  assert.equal(report.issueCount, 0);
+});
