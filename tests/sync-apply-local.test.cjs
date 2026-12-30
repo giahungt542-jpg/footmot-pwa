@@ -47,9 +47,11 @@ function fakeDocument(editor = () => false) {
   }
   const body = node();
   body.appendChild(node());
+  const historyView = { onclick: async () => {} };
   const document = {
     body, activeElement: { matches: () => editor() },
-    createElement: () => node(), getElementById: () => null,
+    createElement: () => node(),
+    getElementById: id => id === 'view-his' ? historyView : null,
     addEventListener(type, handler) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(handler);
@@ -59,7 +61,7 @@ function fakeDocument(editor = () => false) {
     }
   };
   return {
-    document, body,
+    document, body, historyView,
     dispatch(type) {
       const event = {
         type, cancelable: true, defaultPrevented: false,
@@ -95,6 +97,17 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     return c.length + ':' + (h >>> 0);
   };
   const doc = fakeDocument(editor);
+  const mutationNames = [
+    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
+    'closeSandbox', 'simulateBracketMatch', 'uvPickBallon',
+    'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
+    'fmReveal', 'fmRejudge', 'fmYouth'
+  ];
+  const windowObject = {
+    footmot: { saveData: write || (async data => { state.stored = clone(data); return { ok: true }; }) }
+  };
+  mutationNames.forEach(name => { windowObject[name] = async () => true; });
   const context = {
     get PLAYERS() { return state.PLAYERS; },
     set PLAYERS(v) { state.PLAYERS = v; },
@@ -108,7 +121,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     status: () => {},
     isPC: pc,
     LS_BUNDLE: 'bundle',
-    window: { footmot: { saveData: write || (async data => { state.stored = clone(data); return { ok: true }; }) } },
+    window: windowObject,
     localStorage: { setItem: storageWrite || ((key, value) => { state.stored = JSON.parse(value); }) },
     document: doc.document,
     setTimeout,
@@ -128,7 +141,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     trackMutation: context.__trackMutationForTest,
     activeMutationCount: context.__activeMutationCountForTest,
     isLocked: context.__remoteApplyLockedForTest,
-    hashOf, doc, context
+    hashOf, doc, window: windowObject, historyView: doc.historyView, context
   };
 }
 test('successful web apply commits bundle and swaps all live references', async () => {
@@ -322,4 +335,20 @@ test('remote apply locks UI events and rejects new tracked mutation workflows un
   assert.equal(h.isLocked(), false);
   assert.equal(h.doc.body.children[0].inert, false, 'the app root is restored after commit');
   assert.equal(h.doc.dispatch('click').defaultPrevented, false, 'event handlers are restored after commit');
+});
+
+
+test('sync startup tracks every asynchronous app mutation entry point', () => {
+  const h = harness();
+  const names = [
+    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
+    'closeSandbox', 'simulateBracketMatch', 'uvPickBallon',
+    'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
+    'fmReveal', 'fmRejudge', 'fmYouth'
+  ];
+  for (const name of names) {
+    assert.equal(h.window[name].__footmotSyncTracked, true, name + ' should be tracked');
+  }
+  assert.equal(h.historyView.onclick.__footmotSyncTracked, true, 'private history editor handler should be tracked');
 });
