@@ -236,3 +236,76 @@ test('AI World rejects malformed match identities and non-numeric score types', 
   });
   assert.deepEqual(events, []);
 });
+
+
+test('AI World extracts distinct cup-leg events with competition and round provenance', () => {
+  const legOne = {
+    id: 'cup-leg-one', home: 'North FC', away: 'South FC',
+    scoreHome: 3, scoreAway: 1, events: [
+      { type: 'goal', scorerId: 'cup-player', scorer: 'A. Player', team: 'home' },
+      { type: 'goal', scorerId: 'cup-player', scorer: 'A. Player', team: 'home' },
+      { type: 'goal', scorerId: 'cup-player', scorer: 'A. Player', team: 'home' },
+      { type: 'red', playerId: 'south-player', team: 'away' }
+    ]
+  };
+  const legTwo = {
+    id: 'cup-leg-two', home: 'South FC', away: 'North FC',
+    scoreHome: 0, scoreAway: 2, events: [
+      { type: 'goal', scorerId: 'north-player', scorer: 'B. Player', team: 'away' },
+      { type: 'goal', scorerId: 'north-player', scorer: 'B. Player', team: 'away' }
+    ]
+  };
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [],
+      brackets: {
+        'Champions League': {
+          qf: [{ legs: [legOne, legTwo] }],
+          sf: [],
+          final: null
+        }
+      }
+    }
+  });
+  const legOneEvents = events.filter(event => event.matchId === 'cup-leg-one');
+  const legTwoEvents = events.filter(event => event.matchId === 'cup-leg-two');
+  assert.ok(legOneEvents.some(event => event.type === 'red_card'));
+  assert.ok(legOneEvents.some(event => event.type === 'hat_trick'));
+  assert.ok(legTwoEvents.some(event => event.type === 'match_result'));
+  assert.ok(events.every(event => event.competition === 'Champions League'));
+  assert.ok(legOneEvents.every(event => event.round === 'Tứ kết · Lượt đi'));
+  assert.ok(legTwoEvents.every(event => event.round === 'Tứ kết · Lượt về'));
+  assert.equal(new Set(events.map(event => event.id)).size, events.length);
+});
+
+test('AI World suppresses duplicate match IDs across league history and cup brackets', () => {
+  const shared = {
+    id: 'shared-match', home: 'North FC', away: 'South FC',
+    scoreHome: 1, scoreAway: 0, events: []
+  };
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [shared],
+      brackets: {
+        'National Cup': { qf: [{ detail: { ...shared } }], sf: [], final: null }
+      }
+    }
+  });
+  assert.deepEqual(events, []);
+});
+
+test('AI World ignores malformed knockout bracket containers and match details', () => {
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [],
+      brackets: {
+        'Broken Cup': {
+          qf: [null, [], { legs: [null, 'not-a-match', { id: 7, scoreHome: 1, scoreAway: 0 }] }],
+          sf: {},
+          final: []
+        }
+      }
+    }
+  });
+  assert.deepEqual(events, []);
+});
