@@ -38,6 +38,31 @@ jobs:
         run: node --test tests/electron-packaging-config.test.cjs
       - name: Build Windows x64 NSIS installer
         run: npm run dist:win
+      - name: Install and smoke-test packaged Windows app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = (Resolve-Path 'dist/FOOTMOT-1.0.0-Setup-x64.exe').Path
+          $installDir = Join-Path $env:RUNNER_TEMP 'FOOTMOT-Installed'
+          $dataDir = Join-Path $env:RUNNER_TEMP 'FOOTMOT-Smoke-Data'
+          $appExe = Join-Path $installDir 'FOOTMOT.exe'
+          $stdout = Join-Path $env:RUNNER_TEMP 'footmot-smoke.stdout.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'footmot-smoke.stderr.log'
+          $install = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "FOOTMOT installer failed with exit code $($install.ExitCode)" }
+          if (-not (Test-Path $appExe)) { throw "Installed executable not found: $appExe" }
+          $env:FOOTMOT_ELECTRON_SMOKE = '1'
+          $env:FOOTMOT_DATA_DIR = $dataDir
+          $env:ELECTRON_DISABLE_SECURITY_WARNINGS = 'true'
+          $app = Start-Process -FilePath $appExe -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $logs = (Get-Content $stdout -Raw -ErrorAction SilentlyContinue) + (Get-Content $stderr -Raw -ErrorAction SilentlyContinue)
+          if ($app.ExitCode -ne 0) { throw "Installed FOOTMOT app exited with code $($app.ExitCode). Logs: $logs" }
+          if ($logs -notmatch 'FOOTMOT_ELECTRON_RUNTIME_SMOKE_OK') { throw "Installed FOOTMOT app did not report smoke success. Logs: $logs" }
+          $bundle = Join-Path $dataDir 'bundle.json'
+          if (-not (Test-Path $bundle)) { throw "Electron IPC did not persist bundle: $bundle" }
+          $stored = Get-Content $bundle -Raw | ConvertFrom-Json
+          if ($stored.players[0].id -ne 'electron-runtime-reset' -or $stored.season.round -ne 8) { throw 'Installed app persisted unexpected smoke-test data' }
+          Write-Host 'FOOTMOT_WINDOWS_INSTALL_RUNTIME_SMOKE_OK'
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
