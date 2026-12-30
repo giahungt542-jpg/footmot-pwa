@@ -74,7 +74,7 @@
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'mkGenerateProposals',
     'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
-    'updateSeasonField', 'addMatchRating', 'removeMatchRating',
+    'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setLeg',
     'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole', 'autoRankAndSave'
   ].forEach(name => trackMutationWorkflow(window, name));
   ['fmReveal', 'fmRejudge', 'fmYouth'].forEach(name => trackMutationWorkflow(window, name));
@@ -83,7 +83,7 @@
   // capture barrier remains the primary guard for their normal UI events;
   // wrapping also rejects direct programmatic calls during remote commit.
   [
-    'refreshClub', 'setLeg',
+    'refreshClub',
     'autoRankCurrentLeague'
   ].forEach(name => trackSynchronousMutation(window, name));
 
