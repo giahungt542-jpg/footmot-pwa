@@ -102,12 +102,12 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'openSandbox',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
     'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
-    'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole', 'autoRankAndSave',
+    'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setLeg', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole', 'autoRankAndSave',
     'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
     'fmReveal', 'fmRejudge', 'fmYouth'
   ];
   const syncMutationNames = [
-    'refreshClub', 'setLeg', 'autoRankCurrentLeague'
+    'refreshClub', 'autoRankCurrentLeague'
   ];
   const windowObject = {
     footmot: { saveData: write || (async data => { state.stored = clone(data); return { ok: true }; }) }
