@@ -1059,7 +1059,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
   <div class="season-bar">
     <select id="f-league-select"></select>
     <button class="btn sm" onclick="openEditStandingsModal()">Chỉnh sửa BXH</button>
-    <button class="btn sm" onclick="autoRankCurrentLeague(); saveData(); renderSeason();">Xếp hạng theo điểm</button>
+    <button class="btn sm" onclick="autoRankAndSave()">Xếp hạng theo điểm</button>
     <button class="btn sm" onclick="openChangeSeasonModal()">📅 Đổi mùa</button>
     <button class="btn primary sm" onclick="openSeasonSummaryModal()">🏆 Tổng kết & Chốt mùa</button>
   </div>
@@ -4954,6 +4954,17 @@ function autoRankCurrentLeague(){
   const newReal = table.filter(r => real.has(r.club));
   SEASON.standings[league] = newReal;
 }
+
+async function autoRankAndSave() {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  autoRankCurrentLeague();
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu thứ hạng bảng xếp hạng'
+  )) { renderSeason(); return; }
+  renderSeason();
+}
 const LEAGUE_SIZE = 20;
 const blankRow = club => ({ club, played: 0, win: 0, draw: 0, loss: 0, gf: 0, ga: 0, form: [] });
 function leagueSchedule(league, rows) {
@@ -8400,18 +8411,25 @@ function uvNominees() {
   }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 5);
 }
 async function uvPickBallon(id) {
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
   const b = SEASON.ballon, list = uvNominees(), win = list.find(x => x.id === id);
   if (!win) return;
   if (!b.frozen && !(getC1Season() === b.season && SEASON.brackets?.[C1]?.final?.winner)
       && !await askConfirm('C1 mùa ' + b.season + ' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?')) return;
   const title = `Quả bóng vàng ${b.season}`;
   PLAYERS.forEach(p => { if (p.trophies?.includes(title)) p.trophies = p.trophies.filter(t => t !== title); });
-  const p = PLAYERS.find(x => x.id === id) || SEASON.retired.find(x => x.id === id);
+  const p = PLAYERS.find(x => x.id === id) || SEASON.retired?.find(x => x.id === id);
+  if (!p) return alert('Không tìm thấy cầu thủ được chọn trong dữ liệu hiện tại.');
   p.trophies = [...(p.trophies || []), title];
   b.frozen = list; b.pick = id;
   const season = uvHall().seasons.find(x => x.id === b.season);
   if (season) season.ball = `${win.name} (${win.club}) · ${win.avg.toFixed(2)}`;
-  await saveData(); uvOpen('ballon');
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+    'Không thể lưu kết quả Quả bóng vàng'
+  )) return;
+  uvOpen('ballon');
 }
 function uvBallonHtml(card, e) {
   const b = SEASON.ballon, list = uvNominees();
@@ -8449,12 +8467,32 @@ confirmCloseSeason = async function () {
   if (!SEASON) return;
   const snap = uvSnapshot();
   await uvCloseOriginal();
-  if (SEASON.seasonId === snap.id) return; // đã bấm huỷ
-  uvAwards(snap); uvDevelop(snap);
-  SEASON.offseasonDue = true; SEASON.lastRanks = snap.ranks;
-  SEASON.ballon = { season: snap.id, champs: snap.champs.map(c => c.club), pick: null, stats: Object.fromEntries(snap.players.filter(x => x.n).map(x => [x.id, { m: x.n, n: x.n, g: x.goals, a: x.assists, sum: x.avg * x.n }])) };
-  await saveData();
-  uvOpen('awards');
+  if (SEASON.seasonId === snap.id) return; // thao tác gốc đã bị hủy hoặc rollback
+  const awardRollback = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
+  try {
+    uvAwards(snap);
+    uvDevelop(snap);
+    SEASON.offseasonDue = true;
+    SEASON.lastRanks = snap.ranks;
+    SEASON.ballon = { season: snap.id, champs: snap.champs.map(c => c.club), pick: null, stats: Object.fromEntries(snap.players.filter(x => x.n).map(x => [x.id, { m: x.n, n: x.n, g: x.goals, a: x.assists, sum: x.avg * x.n }])) };
+    if (!await persistMutationOrRollback(
+      awardRollback,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể lưu danh hiệu và thống kê tổng kết mùa'
+    )) return;
+    uvOpen('awards');
+  } catch (error) {
+    await rollbackMutationSnapshot(
+      awardRollback,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể hoàn tất tổng kết mùa giải',
+      error
+    );
+  }
 };
 /* ----- Kỳ chuyển nhượng: AI chỉ đề xuất, người dùng xác nhận; tối đa 5 giao dịch ----- */
 const mkSquad = c => PLAYERS.filter(p => p.club === c);
@@ -8641,18 +8679,13 @@ function mkHtml(card, e) {
 // Khóa thay đổi CLB trực tiếp trong form cầu thủ: mọi thay đổi đội bóng phải qua giao dịch xác nhận.
 const mkSaveOriginal = savePlayer;
 savePlayer = async function (...args) {
-  const before = new Map(PLAYERS.map(p => [p.id, p.club]));
+  const playerId = $('#pm-id')?.value;
+  const existing = PLAYERS.find(p => p.id === playerId);
+  const requestedClub = $('#pm-club')?.value;
+  const blocked = Boolean(existing && requestedClub && requestedClub !== existing.club);
+  if (blocked) $('#pm-club').value = existing.club;
   await mkSaveOriginal.apply(this, args);
-  let blocked = false;
-  PLAYERS.forEach(p => {
-    if (before.has(p.id) && before.get(p.id) !== p.club) {
-      p.club = before.get(p.id);
-      blocked = true;
-    }
-  });
   if (blocked) {
-    await saveData();
-    if (typeof render === 'function') render();
     alert('Đã giữ nguyên CLB hiện tại. Muốn đổi CLB, hãy tạo và xác nhận một thương vụ trong mục Vũ trụ → Chuyển hè.');
   }
 };
@@ -8660,8 +8693,28 @@ const mkAdvanceOriginal = advancePhase;
 advancePhase = async function () {
   if (!SEASON?.offseasonDue || inSandbox()) return mkAdvanceOriginal();
   if (SEASON.koSeason && !SEASON.brackets?.[C1]?.final?.winner && !await askConfirm('C1 chưa đá xong. Mở kỳ chuyển hè bây giờ sẽ đổi đội hình, tiếp tục?')) return;
-  mkOffseason();
-  await saveData(); render(); uvOpen('window');
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
+  try {
+    mkOffseason();
+    if (!await persistMutationOrRollback(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể lưu kỳ chuyển nhượng mới'
+    )) return;
+    render();
+    uvOpen('window');
+  } catch (error) {
+    await rollbackMutationSnapshot(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể mở kỳ chuyển nhượng mới',
+      error
+    );
+  }
 };
 function uvOpen(tab) {
   let box = document.getElementById('uvBox');
@@ -9123,22 +9176,54 @@ function kopa(){
 const decide=(list,key)=>list.length>1&&hash(key)%10>=7?1:0;
 function give(p,title){PLAYERS.forEach(x=>{if(x.trophies?.includes(title))x.trophies=x.trophies.filter(t=>t!==title)});p.trophies=[...(p.trophies||[]),title]}
 uvPickBallon=async function(id){const b=SEASON.ballon;if(b.pick)return;b.guess=id;await saveData();uvOpen('ballon')};
-window.fmReveal=async function(){
-  const b=SEASON.ballon,list=uvNominees();if(!list.length)return;
-  if(!b.frozen&&!(getC1Season()===b.season&&SEASON.brackets?.[C1]?.final?.winner)&&!await askConfirm('C1 mùa '+b.season+' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?'))return;
+window.fmReveal=async function(options = {}){
+  const rollbackSnapshot = options.rollbackSnapshot || {
+    players: cloneFootmotValue(PLAYERS),
+    season: cloneFootmotValue(SEASON)
+  };
+  const restore = snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; };
+  const b=SEASON.ballon,list=uvNominees();
+  if(!list.length) {
+    if (options.rollbackSnapshot) restore(rollbackSnapshot);
+    return false;
+  }
+  if(!b.frozen&&!(getC1Season()===b.season&&SEASON.brackets?.[C1]?.final?.winner)&&!await askConfirm('C1 mùa '+b.season+' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?')) {
+    if (options.rollbackSnapshot) restore(rollbackSnapshot);
+    return false;
+  }
   const i=decide(list,'qbv'+b.season),win=list[i];
-  b.frozen=list;b.pick=win.id;b.byApp=true;b.reason='';
-  if(i){const a=list[0],w=titles(find(win.id),b.season),o=titles(find(a.id),b.season);
-    const why=w.length>o.length?`bộ danh hiệu dày hơn (${w.length} so với ${o.length})`:win.goals>a.goals?`ghi nhiều bàn hơn (${win.goals} so với ${a.goals})`:win.assists>a.assists?`kiến tạo nhiều hơn (${win.assists} so với ${a.assists})`:win.avg>a.avg?`phong độ trung bình cao hơn (${win.avg.toFixed(2)} so với ${a.avg.toFixed(2)})`:'hội đồng đánh giá cao dấu ấn ở những trận lớn';
-    b.reason=`Gây tranh cãi: ${a.name} được chấm điểm cao nhất, nhưng phiếu bầu nghiêng về ${win.name} vì ${why}.`}
-  give(find(win.id),`Quả bóng vàng ${b.season}`);
-  const k=kopa();if(k.length){const y=k[decide(k,'kopa'+b.season)].p;give(y,`Kopa Trophy ${b.season}`);b.kopa=y.id}
-  const h=uvHall().seasons.find(x=>x.id===b.season);if(h)h.ball=`${win.name} (${win.club}) · ${win.avg.toFixed(2)}`;
-  await saveData();uvOpen('ballon');
+  const winner=find(win.id);
+  if (!winner) {
+    if (options.rollbackSnapshot) restore(rollbackSnapshot);
+    alert('Không tìm thấy cầu thủ thắng giải trong dữ liệu hiện tại.');
+    return false;
+  }
+  try {
+    b.frozen=list;b.pick=win.id;b.byApp=true;b.reason='';
+    if(i){const a=list[0],w=titles(winner,b.season),o=titles(find(a.id),b.season);
+      const why=w.length>o.length?`bộ danh hiệu dày hơn (${w.length} so với ${o.length})`:win.goals>a.goals?`ghi nhiều bàn hơn (${win.goals} so với ${a.goals})`:win.assists>a.assists?`kiến tạo nhiều hơn (${win.assists} so với ${a.assists})`:win.avg>a.avg?`phong độ trung bình cao hơn (${win.avg.toFixed(2)} so với ${a.avg.toFixed(2)})`:'hội đồng đánh giá cao dấu ấn ở những trận lớn';
+      b.reason=`Gây tranh cãi: ${a.name} được chấm điểm cao nhất, nhưng phiếu bầu nghiêng về ${win.name} vì ${why}.`}
+    give(winner,`Quả bóng vàng ${b.season}`);
+    const k=kopa();if(k.length){const y=k[decide(k,'kopa'+b.season)].p;if(y){give(y,`Kopa Trophy ${b.season}`);b.kopa=y.id;}}
+    const h=uvHall().seasons.find(x=>x.id===b.season);if(h)h.ball=`${win.name} (${win.club}) · ${win.avg.toFixed(2)}`;
+    if (!await persistMutationOrRollback(
+      rollbackSnapshot,
+      restore,
+      'Không thể lưu kết quả danh hiệu mùa giải'
+    )) return false;
+    uvOpen('ballon');
+    return true;
+  } catch (error) {
+    return rollbackMutationSnapshot(rollbackSnapshot,restore,'Không thể công bố danh hiệu mùa giải',error).then(()=>false);
+  }
 };
 window.fmRejudge=async function(){
   if(!await askConfirm('Để app chấm lại mùa này? Người đang giữ Quả bóng vàng mùa này có thể đổi.'))return;
-  const b=SEASON.ballon;delete b.frozen;b.pick=null;await fmReveal();
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
+  const b=SEASON.ballon;
+  delete b.frozen;
+  b.pick=null;
+  await fmReveal({ rollbackSnapshot });
 };
 uvBallonHtml=function(card){
   const b=SEASON.ballon,list=uvNominees();if(!list.length)return card('Đề cử sẽ có sau lần chốt mùa tiếp theo.');
@@ -9161,8 +9246,14 @@ window.fmYouth=async function(){
   if(PLAYERS.filter(p=>p.club===club).length>=14)return msg(club+' đã đủ 14 cầu thủ.');
   const ovr=n('ovr',40,85),age=n('age',15,21),value=Math.max(0,Number(v('value'))||0),pot=Math.max(ovr,n('pot',40,92));
   if(!await askConfirm(`Thêm ${name}, ${age} tuổi, OVR ${ovr}, tiềm năng ${pot} vào ${club}?`))return;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   PLAYERS.push({id:'youth-'+Date.now(),name,club,position:[v('pos'),v('pos2')].filter((x,i,a)=>x&&a.indexOf(x)===i).join('/'),nationality:nat,flag:flagOf(nat)||'🏳️',ovr,age,potential:pot,valueNum:value,valueLabel:value+'M',status:'Tài năng trẻ',trait:'',matches:0,goals:0,assists:0,trophies:[],bio:'Cầu thủ trẻ tự tạo.',transfers:[{m:7,y:mkStartYear(),club,value}]});
-  await saveData();render();uvOpen('window');document.getElementById('fy-msg').textContent='Đã thêm '+name+' vào '+club+'.';
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu cầu thủ trẻ'
+  )) return;
+  render();uvOpen('window');document.getElementById('fy-msg').textContent='Đã thêm '+name+' vào '+club+'.';
 };
 const baseMk=mkHtml;
 mkHtml=function(card,esc){
