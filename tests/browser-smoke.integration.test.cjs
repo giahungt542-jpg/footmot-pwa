@@ -306,6 +306,26 @@ test('PWA manifest and service worker install the shell for offline use', {
   assert.deepEqual(offline, {
     pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true
   });
+
+  // Verify the entire app can cold-start from its cached shell with the
+  // network still disabled, not merely that individual files are cached.
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
+  await page.waitForFunction(() =>
+    typeof PLAYERS !== 'undefined' &&
+    Array.isArray(PLAYERS) && PLAYERS.length > 0 &&
+    Array.isArray(CLUBS) && CLUBS.length > 0
+  , undefined, { timeout: 20000 });
+  const offlineBoot = await page.evaluate(() => ({
+    title: document.title,
+    players: PLAYERS.length,
+    clubs: CLUBS.length,
+    hasPlayerTab: Boolean(document.querySelector('button.tab[data-view="players"]'))
+  }));
+  assert.ok(offlineBoot.title.includes('FOOTMOT'));
+  assert.ok(offlineBoot.players > 0);
+  assert.ok(offlineBoot.clubs > 0);
+  assert.equal(offlineBoot.hasPlayerTab, true);
+
   await context.setOffline(false);
   assert.deepEqual(pageErrors, []);
   await context.close();
