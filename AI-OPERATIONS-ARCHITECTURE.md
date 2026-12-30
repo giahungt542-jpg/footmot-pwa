@@ -283,3 +283,11 @@ The current application frequently mutates shared objects in place before callin
 - The production `backupOnce()` helper copies into a temporary sibling directory and renames the completed copy into place. A failed/partial copy is cleaned up and does not publish a destination that would block a later retry.
 - Regression tests execute the actual production helper in an isolated VM against a temporary filesystem. They verify backup placement beside writable data, preservation of an existing backup, cleanup after an injected mid-copy failure, and successful retry on the next invocation.
 - The failure is logged without preventing app startup. Tests do not simulate OS power loss, abrupt process termination at every filesystem boundary, simultaneous first-run instances, disk-full conditions, permission changes, or restore-from-backup UX; these remain separate release checks.
+
+
+## Desktop OAuth cancellation and overlapping PKCE-flow guard (30 December 2026)
+
+- The loopback callback now distinguishes successful authorization from provider denial/cancellation. A callback without an authorization code no longer displays a success message, and the error surfaced to the renderer prefers `error_description`, then the provider's `error` code.
+- The renderer now serializes desktop login attempts. A second click while a PKCE callback is pending is ignored, preventing a new sign-in attempt from replacing the verifier used by the first pending flow. The guard is released in `finally`, so a later retry remains possible after either success or failure.
+- Added an HTTP loopback regression test for the provider-denial response and a focused renderer test proving duplicate clicks do not start a second flow and a new attempt can start after failure.
+- These tests exercise the callback and concurrency guards with synthetic responses. They do not establish a real GitHub account sign-in, Supabase token exchange/refresh, account recovery, or the exact redirect allowlist behavior of the live project; those remain end-to-end release checks.
