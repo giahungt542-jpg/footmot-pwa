@@ -248,39 +248,25 @@ test('PWA manifest and service worker install the shell for offline use', {
   , undefined, { timeout: 15000 });
   await page.waitForFunction(async () => {
     const registration = await navigator.serviceWorker.getRegistration();
-    return Boolean(registration?.active && navigator.serviceWorker.controller);
+    return Boolean(registration?.active);
   }, undefined, { timeout: 20000 });
+  // The initial page installs the worker; reload once so this document is
+  // served under the newly activated worker before checking offline requests.
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), undefined, { timeout: 20000 });
 
   const installed = await page.evaluate(async () => {
-    const workerDiagnostics = [];
-    const recordWorker = stage => {
-      const controller = navigator.serviceWorker.controller;
-      workerDiagnostics.push({
-        stage,
-        controlled: Boolean(controller),
-        scriptURL: controller?.scriptURL || null,
-        state: controller?.state || null
-      });
-    };
-    recordWorker('before-manifest-fetch');
     const manifestLink = document.querySelector('link[rel="manifest"]');
     const manifestResponse = await fetch(manifestLink.href);
     const manifest = await manifestResponse.json();
-    recordWorker('after-manifest-fetch');
-    await navigator.serviceWorker.getRegistration();
-    recordWorker('after-registration-read');
     const cache = await caches.open('footmot-v4');
     const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
-    recordWorker('after-cache-read');
     const workerResponse = await fetch('./sw.js');
     const workerText = await workerResponse.text();
-    recordWorker('after-worker-script-fetch');
     return {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      controlled: Boolean(navigator.serviceWorker.controller),
-      workerDiagnostics,
       registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v4'"),
       cachedPaths
     };
@@ -289,7 +275,6 @@ test('PWA manifest and service worker install the shell for offline use', {
   assert.equal(installed.manifestStartUrl, './');
   assert.equal(installed.themeColor, '#070b10');
   assert.equal(installed.registeredScriptServed, true);
-  assert.equal(installed.controlled, true, JSON.stringify(installed.workerDiagnostics));
   const shellAssets = [
     'index.html', 'manifest.webmanifest', 'footmot-data.json', 'icon-192.png', 'icon-512.png',
     'footmot-sync.js',
