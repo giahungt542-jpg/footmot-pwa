@@ -256,7 +256,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     const manifestResponse = await fetch(manifestLink.href);
     const manifest = await manifestResponse.json();
     const registration = await navigator.serviceWorker.getRegistration();
-    const cache = await caches.open('footmot-v3');
+    const cache = await caches.open('footmot-v4');
     const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
     return {
       manifestName: manifest.name,
@@ -265,7 +265,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       workerState: registration?.active?.state || null,
       controlled: Boolean(navigator.serviceWorker.controller),
       registeredScriptServed: (await fetch('./sw.js')).ok &&
-        (await (await fetch('./sw.js')).text()).includes("const C='footmot-v3'"),
+        (await (await fetch('./sw.js')).text()).includes("const C='footmot-v4'"),
       cachedPaths
     };
   });
@@ -275,17 +275,37 @@ test('PWA manifest and service worker install the shell for offline use', {
   assert.equal(installed.workerState, 'activated');
   assert.equal(installed.registeredScriptServed, true);
   assert.equal(installed.controlled, true);
-  for (const asset of ['index.html', 'manifest.webmanifest', 'footmot-data.json', 'icon-192.png', 'icon-512.png']) {
+  const shellAssets = [
+    'index.html', 'manifest.webmanifest', 'footmot-data.json', 'icon-192.png', 'icon-512.png',
+    'footmot-sync.js',
+    'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-news.js',
+    'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
+    'ai/ai-match-integrity.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
+  ];
+  for (const asset of shellAssets) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');
   }
 
   await context.setOffline(true);
   const offline = await page.evaluate(async () => {
-    const response = await fetch('./index.html');
-    const html = await response.text();
-    return { ok: response.ok, hasFootmotTitle: html.includes('<title>FOOTMOT') };
+    const [pageResponse, coreResponse, syncResponse] = await Promise.all([
+      fetch('./index.html'),
+      fetch('./ai/ai-operations-core.js'),
+      fetch('./footmot-sync.js')
+    ]);
+    const [html, core, sync] = await Promise.all([
+      pageResponse.text(), coreResponse.text(), syncResponse.text()
+    ]);
+    return {
+      pageOk: pageResponse.ok,
+      hasFootmotTitle: html.includes('<title>FOOTMOT'),
+      coreOk: coreResponse.ok && core.includes('FOOTMOT'),
+      syncOk: syncResponse.ok && sync.includes('footmot_save')
+    };
   });
-  assert.deepEqual(offline, { ok: true, hasFootmotTitle: true });
+  assert.deepEqual(offline, {
+    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true
+  });
   await context.setOffline(false);
   assert.deepEqual(pageErrors, []);
   await context.close();
