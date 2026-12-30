@@ -48,8 +48,14 @@ jobs:
           $appExe = Join-Path $installDir 'FOOTMOT.exe'
           $stdout = Join-Path $env:RUNNER_TEMP 'footmot-smoke.stdout.log'
           $stderr = Join-Path $env:RUNNER_TEMP 'footmot-smoke.stderr.log'
-          $install = Start-Process -FilePath $installer -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "FOOTMOT installer failed with exit code $($install.ExitCode)" }
+          $installLog = Join-Path $env:RUNNER_TEMP 'footmot-installer.log'
+          # NSIS requires /D=... to be the final command-line option.
+          $installArgs = "/S /LOG=$installLog /D=$installDir"
+          $install = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            $installerDetails = Get-Content $installLog -Raw -ErrorAction SilentlyContinue
+            throw "FOOTMOT installer failed with exit code $($install.ExitCode). Installer log: $installerDetails"
+          }
           if (-not (Test-Path $appExe)) { throw "Installed executable not found: $appExe" }
           $env:FOOTMOT_ELECTRON_SMOKE = '1'
           $env:FOOTMOT_DATA_DIR = $dataDir
