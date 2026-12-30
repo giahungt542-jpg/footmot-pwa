@@ -291,3 +291,11 @@ The current application frequently mutates shared objects in place before callin
 - The renderer now serializes desktop login attempts. A second click while a PKCE callback is pending is ignored, preventing a new sign-in attempt from replacing the verifier used by the first pending flow. The guard is released in `finally`, so a later retry remains possible after either success or failure.
 - Added an HTTP loopback regression test for the provider-denial response and a focused renderer test proving duplicate clicks do not start a second flow and a new attempt can start after failure.
 - These tests exercise the callback and concurrency guards with synthetic responses. They do not establish a real GitHub account sign-in, Supabase token exchange/refresh, account recovery, or the exact redirect allowlist behavior of the live project; those remain end-to-end release checks.
+
+
+## Supabase RPC validation and read-only diagnostics hardening (30 December 2026)
+
+- The proposed `footmot_save` SQL now checks that `players` is an array before calling `jsonb_array_length`, then checks non-empty players and array-typed clubs in separate statements. This avoids passing malformed JSON container types to an array-only function.
+- Added static regression tests that keep the diagnostic SQL read-only and verify it continues to inspect the RPC definition, table constraints, RLS state/policies, and effective ACLs.
+- Added static ordering checks for the proposed RPC: authenticated owner check, owner-scoped row lock, expected-revision comparison, post-lock revision timestamp, backup insertion, then data update.
+- Important: `proposed-footmot-save-timestamp-fix.sql` remains a review-only proposal. No production Supabase schema, RPC, policy, grant, or user data was modified by this work. The diagnostics must be run against the live project by an authorized owner before any database change is considered.
