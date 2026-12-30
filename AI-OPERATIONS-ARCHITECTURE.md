@@ -29,7 +29,8 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - `ai/ai-world-events.js` extracts stable, deterministic event records from saved completed matches: match result, red-card match, hat-trick and high-scoring match.
 - Event IDs are derived from the stored match ID and event category/player ID. Re-running extraction produces the same IDs.
 - `ai/ai-operations-tasks.js` creates advisory review tasks from red-card and hat-trick events. Task records and user-selected statuses are stored under a separate localStorage key (`footmot_ai_tasks_v1`), not in the season payload.
-- Task actions only record the user's choice (approved/rejected/ignored). Approval does not trigger a transfer, player edit, match change or other core operation.
+- Task actions only record a review decision. The explicit lifecycle is `NEW → APPROVED → COMPLETED`, with `REJECTED` and `IGNORED` as terminal alternatives; an approved task may also be rejected or ignored before completion. Terminal tasks cannot be reopened through the current UI. “Completed” means the human review task is closed, not that FOOTMOT executed a transfer, player edit, match change or other core operation.
+- The Task Center validates the local task-store shape, keeps records in a null-prototype in-memory dictionary, rejects inherited/fabricated task IDs and invalid state transitions, and reports localStorage write failures without claiming success. Malformed task rows are filtered from the advisory store.
 - Current task storage is device-local. It is not yet synchronized across devices or backed by a server-side queue.
 - The event detector and newsroom are rule-based, not an LLM. `ai/ai-world-news.js` turns supported event records into deterministic Vietnamese news drafts with stable IDs. Drafts are displayed locally in Operations Center; there is no external publishing step, model-backed writing or scheduled generation yet.
 - News drafts are generated from stored match results, red-card records, hat-tricks and high-scoring matches. They do not infer motives, tactical causes or other facts absent from the source event.
@@ -260,3 +261,10 @@ The current application frequently mutates shared objects in place before callin
 - Latest successful validation run (commit `51d567f0d24c468836c142568c2341d8e6bc8ed9`): 30/30 Node tests passed, 0 failures, 0 skipped; Chromium browser smoke passed; real Electron binary smoke passed; 8 inline scripts passed syntax checks. Both push and pull-request GitHub Actions runs completed successfully.
 - The OAuth regression suite now covers both rejection of non-allowlisted authorization URLs and a positive loopback callback roundtrip. The test injects the external-browser launch and sends a synthetic authorization code to `127.0.0.1:54321`; it validates callback handling only, not a real GitHub account, Supabase authorization exchange, or token persistence.
 - Scope boundary remains: this is a real Electron binary launch and local IPC/storage roundtrip, but not a packaged installer test, a full interactive desktop UI workflow, a live GitHub OAuth exchange, or a live multi-device Supabase concurrency test.
+
+## Task Center lifecycle and storage hardening (30 December 2026)
+
+- Added a constrained task state machine: new tasks can be approved, rejected or ignored; approved tasks can be completed, rejected or ignored; rejected, ignored and completed tasks are terminal.
+- The UI now exposes “Đánh dấu hoàn tất” only for approved tasks. The action only closes the advisory review record and never executes a football-data mutation.
+- Task IDs must be non-empty strings from supported world-event types. Stored records are schema-filtered, keyed in a null-prototype in-memory dictionary and accessed using own-property checks to avoid inherited-key confusion.
+- Repeated event sync remains idempotent and preserves the user's saved status/timestamps. Failed localStorage writes return an error instead of a success result.
