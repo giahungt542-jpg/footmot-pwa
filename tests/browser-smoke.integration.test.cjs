@@ -275,6 +275,11 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(phaseResult.savedPhase, 2, 'the strict save should persist the next phase marker');
   assert.deepEqual(phaseResult.savedPlayed, Array(phaseSetup.rows).fill(7));
 
+  // Close the phase-one success dialog before opening phase two; the app
+  // intentionally allows only one active confirmation/result dialog at a time.
+  await page.locator('[role="dialog"] button[data-v="1"]').click();
+  await page.locator('[role="dialog"]').waitFor({ state: 'hidden', timeout: 10000 });
+
   // Continue the same isolated league through the second real phase, proving
   // the 7 -> 24 match boundary and durable next-phase transition.
   const phaseTwoSetup = await page.evaluate(({ league }) => ({
