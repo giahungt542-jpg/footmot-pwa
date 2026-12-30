@@ -98,6 +98,37 @@ test('player season statistics, ratings, positions and trait roles require durab
   assert.match(syncSource, /'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole'/);
 });
 
+test('standings auto-rank and award/history mutations require confirmed storage writes', () => {
+  const rank = section('async function autoRankAndSave()', '\nconst LEAGUE_SIZE');
+  assert.ok(rank.includes('await persistMutationOrRollback'));
+  assert.doesNotMatch(rank, /\bsaveData\(\s*\);/);
+
+  const awardWrapper = section('const uvCloseOriginal = confirmCloseSeason;', '\n/* ----- Kỳ chuyển nhượng');
+  assert.ok(awardWrapper.includes('await persistMutationOrRollback'));
+  assert.ok(awardWrapper.includes('await rollbackMutationSnapshot'));
+
+  const history = section('view.onclick=async e=>', '\nconst tab=document.createElement');
+  assert.equal((history.match(/await persistMutationOrRollback/g) || []).length, 2);
+  assert.doesNotMatch(history, /await saveData\(\)/);
+
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(source.includes('window.fmReveal=async function(options = {})'));
+  const reveal = section('window.fmReveal=async function(options = {})', '\nuvBallonHtml=function');
+  assert.ok(reveal.includes('await persistMutationOrRollback'));
+  assert.ok(reveal.includes('await rollbackMutationSnapshot'));
+
+  const guess = section('uvPickBallon=async function(id)', '\nwindow.fmReveal=');
+  assert.ok(guess.includes('await persistMutationOrRollback'));
+
+  const offseason = section('const mkAdvanceOriginal = advancePhase;', '\nfunction uvOpen');
+  assert.ok(offseason.includes('await persistMutationOrRollback'));
+  assert.doesNotMatch(offseason, /await saveData\(\)/);
+
+  const youth = section('window.fmYouth=async function()', '\nconst baseMk = mkHtml');
+  assert.ok(youth.includes('await persistMutationOrRollback'));
+  assert.doesNotMatch(youth, /await saveData\(\)/);
+});
+
 test('club tactical changes wait for durable persistence and restore on failure', () => {
   const fn = section('async function setTactic(name, el)', '\nfunction tacticDesc');
   assert.ok(fn.includes('const rollbackSnapshot = cloneFootmotValue(CLUBS)'));
