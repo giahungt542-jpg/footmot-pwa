@@ -17,7 +17,7 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
   assert.equal(pkg.build.appId, 'vn.footmot.desktop');
   assert.equal(pkg.build.productName, 'FOOTMOT');
   assert.equal(pkg.build.win.icon, 'icon.ico');
-  assert.match(pkg.scripts['dist:win'], /create-win-icon\\.cjs/);
+  assert.ok(pkg.scripts['dist:win'].includes('create-win-icon.cjs'));
   assert.equal(pkg.build.asar, true);
   assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
   assert.equal(pkg.build.nsis.oneClick, false);
@@ -27,8 +27,8 @@ test('Windows icon generator uses the existing 512x512 PWA icon', () => {
   const generator = path.join(root, 'scripts', 'create-win-icon.cjs');
   assert.ok(fs.existsSync(generator));
   const source = fs.readFileSync(generator, 'utf8');
-  assert.match(source, /icon-512\\.png/);
-  assert.match(source, /icon\\.ico/);
+  assert.ok(source.includes('icon-512.png'));
+  assert.ok(source.includes('icon.ico'));
   const png = fs.readFileSync(path.join(root, 'icon-512.png'));
   assert.equal(png.toString('ascii', 12, 16), 'IHDR');
   assert.ok(png.readUInt32BE(16) >= 256);
