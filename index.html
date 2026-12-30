@@ -1782,6 +1782,7 @@ function initFilters(){
 async function init(){
   await loadData();
   migrateData();
+  await reconcileBracketState();
   await saveData({ strict:true });
   initFilters();
   updateStrips();
@@ -4015,16 +4016,52 @@ function cupHeaderHtml(key) {
     <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-top:8px">${cupLeadersHtml(key)}</div></div>`;
 }
 
+async function reconcileBracketState() {
+  if (!SEASON?.brackets || typeof SEASON.brackets !== 'object') return true;
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
+  const before = JSON.stringify(rollbackSnapshot);
+  try {
+    for (const [key, bracket] of Object.entries(SEASON.brackets)) {
+      if (syncBracket(bracket, key) && bracketSyncLastChanged) {
+        // Changes are included in the one startup commit below.
+      }
+    }
+    if (!inSandbox()) {
+      backfillCupCareer();
+      backfillHonours();
+      awardC1();
+    }
+    const after = JSON.stringify({ players: PLAYERS, clubs: CLUBS, season: SEASON });
+    if (after === before) return true;
+    return await persistMutationOrRollback(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể lưu dữ liệu đồng bộ nhánh đấu và danh hiệu'
+    );
+  } catch (error) {
+    await rollbackMutationSnapshot(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể đồng bộ dữ liệu nhánh đấu khi khởi động',
+      error
+    );
+    return false;
+  }
+}
+
 function renderBracket(){
   syncSandboxBar();
   if(!SEASON || !SEASON.brackets) return;
   const key = state.bracket || 'Champions League';
   const br = SEASON.brackets[key];
   if(!br) return;
-  const syncOk = syncBracket(br, key);
-  const syncChanged = syncOk && bracketSyncLastChanged;
-  const honoursChanged = syncOk && !inSandbox() && [backfillCupCareer(), backfillHonours(), awardC1()].some(Boolean);
-  if (syncChanged || honoursChanged) saveData();
+  // Rendering is deliberately read-only. Bracket reconciliation and its
+  // award/career backfills are committed explicitly during startup or inside
+  // the match/edit transaction that caused the state change.
   $$('#bracket-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.bracket === key));
   const wrap = $('#bracket-rounds');
   if(!wrap) return;
