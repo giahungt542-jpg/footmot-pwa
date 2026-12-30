@@ -1,0 +1,238 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const mainSource = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+const preloadSource = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+
+function normalize(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function makeMainHarness(root, shouldFailRename = () => false) {
+  const handlers = new Map();
+  const warnings = [];
+  const electron = {
+    app: {
+      whenReady: () => ({ then: () => undefined }),
+      on: () => undefined,
+      quit: () => undefined
+    },
+    BrowserWindow: function BrowserWindow() {},
+    screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1200, height: 800 } }) },
+    ipcMain: {
+      handle: (channel, handler) => {
+        assert.equal(handlers.has(channel), false, 'IPC channel must only be registered once');
+        handlers.set(channel, handler);
+      }
+    },
+    shell: { openExternal: () => undefined }
+  };
+
+  const fsProxy = new Proxy(fs, {
+    get(target, key) {
+      if (key === 'renameSync') {
+        return (from, to) => {
+          if (shouldFailRename(from, to)) throw new Error('injected atomic rename failure');
+          return fs.renameSync(from, to);
+        };
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+
+  const context = {
+    require(id) {
+      if (id === 'electron') return electron;
+      if (id === 'fs') return fsProxy;
+      return require(id);
+    },
+    __dirname: root,
+    process,
+    console: {
+      error: () => undefined,
+      warn: (...args) => warnings.push(args),
+      log: () => undefined
+    },
+    URL,
+    setTimeout,
+    clearTimeout
+  };
+  vm.runInNewContext(mainSource, context, { filename: 'main.js' });
+  return { handlers, warnings };
+}
+
+function makeTempRoot(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'footmot-electron-integration-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function bundle(name, round = 1) {
+  return {
+    players: [{ id: name, name }],
+    clubs: [{ name: 'Test FC' }],
+    season: { round }
+  };
+}
+
+test('Electron preload exposes only the three data IPC methods', async () => {
+  const calls = [];
+  let exposedName = null;
+  let exposedApi = null;
+  const electron = {
+    contextBridge: {
+      exposeInMainWorld(name, api) {
+        exposedName = name;
+        exposedApi = api;
+      }
+    },
+    ipcRenderer: {
+      invoke: async (channel, ...args) => {
+        calls.push({ channel, args: normalize(args) });
+        return { ok: true };
+      }
+    }
+  };
+
+  vm.runInNewContext(preloadSource, {
+    require: id => {
+      assert.equal(id, 'electron');
+      return electron;
+    },
+    Object
+  }, { filename: 'preload.js' });
+
+  assert.equal(exposedName, 'footmot');
+  assert.deepEqual(Object.keys(exposedApi).sort(), ['loadData', 'resetData', 'saveData']);
+  const sample = bundle('renderer');
+  await exposedApi.loadData();
+  await exposedApi.saveData(sample);
+  await exposedApi.resetData(sample);
+
+  assert.deepEqual(calls, [
+    { channel: 'load-data', args: [] },
+    { channel: 'save-data', args: [sample] },
+    { channel: 'reset-data', args: [sample] }
+  ]);
+  assert.equal(Object.hasOwn(exposedApi, 'send'), false);
+  assert.equal(Object.hasOwn(exposedApi, 'invoke'), false);
+  assert.equal(Object.hasOwn(exposedApi, 'ipcRenderer'), false);
+});
+
+test('Electron save-data writes a complete atomic bundle and keeps legacy mirrors', t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  const data = bundle('first', 3);
+
+  const result = handlers.get('save-data')({}, data);
+  assert.equal(result.ok, true);
+
+  const dataDir = path.join(root, 'data');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'bundle.json'), 'utf8')), data);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'players.json'), 'utf8')), data.players);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'clubs.json'), 'utf8')), data.clubs);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'season.json'), 'utf8')), data.season);
+  assert.equal(fs.readdirSync(dataDir).some(name => name.endsWith('.tmp')), false);
+});
+
+test('Electron load-data prefers the bundle over stale legacy mirrors', t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  const dataDir = path.join(root, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'bundle.json'), JSON.stringify(bundle('bundle', 8)));
+  fs.writeFileSync(path.join(dataDir, 'players.json'), JSON.stringify([{ id: 'stale' }]));
+  fs.writeFileSync(path.join(dataDir, 'clubs.json'), JSON.stringify([{ name: 'Old FC' }]));
+
+  const loaded = handlers.get('load-data')({});
+  assert.deepEqual(normalize(loaded), bundle('bundle', 8));
+});
+
+test('Electron migrates the legacy three-file layout into a single bundle', t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  const dataDir = path.join(root, 'data');
+  const legacy = bundle('legacy', 4);
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'players.json'), JSON.stringify(legacy.players));
+  fs.writeFileSync(path.join(dataDir, 'clubs.json'), JSON.stringify(legacy.clubs));
+  fs.writeFileSync(path.join(dataDir, 'season.json'), JSON.stringify(legacy.season));
+
+  assert.deepEqual(normalize(handlers.get('load-data')({})), legacy);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'bundle.json'), 'utf8')), legacy);
+});
+
+test('corrupt bundle fails closed instead of falling back to valid legacy files', t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  const dataDir = path.join(root, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'bundle.json'), '{broken json');
+  fs.writeFileSync(path.join(dataDir, 'players.json'), JSON.stringify(bundle('legacy').players));
+  fs.writeFileSync(path.join(dataDir, 'clubs.json'), JSON.stringify(bundle('legacy').clubs));
+
+  assert.throws(() => handlers.get('load-data')({}), /JSON|position|property/i);
+});
+
+test('failed atomic bundle rename preserves the previous bundle and removes temp file', t => {
+  const root = makeTempRoot(t);
+  let failBundleRename = false;
+  const { handlers } = makeMainHarness(root, (_from, to) => failBundleRename && path.basename(to) === 'bundle.json');
+  const previous = bundle('previous', 2);
+  const attempted = bundle('must-not-commit', 9);
+
+  assert.equal(handlers.get('save-data')({}, previous).ok, true);
+  failBundleRename = true;
+  const result = handlers.get('save-data')({}, attempted);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /injected atomic rename failure/);
+
+  const dataDir = path.join(root, 'data');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'bundle.json'), 'utf8')), previous);
+  assert.equal(fs.readdirSync(dataDir).some(name => name.endsWith('.tmp')), false);
+});
+
+test('legacy mirror failure does not invalidate an already committed bundle', t => {
+  const root = makeTempRoot(t);
+  let failPlayerMirror = false;
+  const { handlers, warnings } = makeMainHarness(root, (_from, to) => failPlayerMirror && path.basename(to) === 'players.json');
+  const previous = bundle('previous');
+  const next = bundle('bundle-committed');
+
+  assert.equal(handlers.get('save-data')({}, previous).ok, true);
+  failPlayerMirror = true;
+  const result = handlers.get('save-data')({}, next);
+  assert.equal(result.ok, true);
+
+  const dataDir = path.join(root, 'data');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'bundle.json'), 'utf8')), next);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'players.json'), 'utf8')), previous.players);
+  assert.ok(warnings.length > 0, 'mirror failure should be logged');
+});
+
+test('invalid data is rejected without overwriting a valid Electron bundle', t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  const previous = bundle('safe');
+  assert.equal(handlers.get('save-data')({}, previous).ok, true);
+
+  const invalid = handlers.get('save-data')({}, { players: [], clubs: 'not-an-array' });
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.error, /không hợp lệ/i);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'data', 'bundle.json'), 'utf8')), previous);
+});
+
+test('reset-data uses the same validated atomic persistence path', t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  const reset = bundle('reset', 12);
+
+  assert.equal(handlers.get('reset-data')({}, reset).ok, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'data', 'bundle.json'), 'utf8')), reset);
+});
