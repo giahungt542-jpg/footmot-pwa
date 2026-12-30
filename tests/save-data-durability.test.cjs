@@ -89,3 +89,11 @@ test('every application saveData call site explicitly requests strict durability
   }
   assert.ok(callCount >= 20, 'the guard must cover the app-level persistence call sites');
 });
+
+
+test('application initialization failure is explicitly handled without an unhandled rejection', () => {
+  assert.match(html, /window\.__footmotDataReady = false/);
+  assert.match(html, /window\.__footmotDataError = null/);
+  assert.match(html, /init\(\)\.catch\(error => console\.error\('FOOTMOT initialization failed:', error\)\)/);
+  assert.doesNotMatch(html, /\ninit\(\);\n/);
+});
