@@ -71,7 +71,8 @@
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
     'closeSandbox', 'openSandbox', 'simulateBracketMatch', 'uvPickBallon',
-    'mkConfirmProposal', 'mkRejectProposal', 'mkManual'
+    'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
+    'applyChangeSeason', 'confirmDeleteAndChangeSeason'
   ].forEach(name => trackMutationWorkflow(window, name));
   ['fmReveal', 'fmRejudge', 'fmYouth'].forEach(name => trackMutationWorkflow(window, name));
 
@@ -81,8 +82,7 @@
   [
     'updateSeasonField', 'addMatchRating', 'removeMatchRating',
     'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
-    'saveClub', 'saveStandings', 'applyChangeSeason',
-    'confirmDeleteAndChangeSeason', 'setLeg',
+    'saveClub', 'saveStandings', 'setLeg',
     'mkGenerateProposals', 'autoRankCurrentLeague'
   ].forEach(name => trackSynchronousMutation(window, name));
 
