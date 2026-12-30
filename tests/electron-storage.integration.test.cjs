@@ -588,6 +588,41 @@ test('Electron BrowserWindow points to the checked-in preload with isolation ena
 });
 
 
+
+test('one-time backup stays beside writable data and never overwrites an existing backup', t => {
+  const root = makeTempRoot(t);
+  const dataDir = path.join(root, 'user-data', 'data');
+  const backupDir = path.join(root, 'user-data', 'data-backup-truoc-dong-bo');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'bundle.json'), JSON.stringify(bundle('current')));
+  const backupSource = mainSource.slice(
+    mainSource.indexOf('function backupOnce() {'),
+    mainSource.indexOf('\n\napp.whenReady()', mainSource.indexOf('function backupOnce() {'))
+  );
+  assert.ok(backupSource.startsWith('function backupOnce() {'), 'production backupOnce function must be found');
+
+  const runBackup = () => vm.runInNewContext(
+    backupSource + '\nbackupOnce();',
+    { DATA_DIR: dataDir, fs, path, console: { warn: () => undefined } },
+    { filename: 'main.js:backupOnce' }
+  );
+
+  runBackup();
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(backupDir, 'bundle.json'), 'utf8')).players[0].id,
+    'current'
+  );
+
+  fs.writeFileSync(path.join(backupDir, 'bundle.json'), JSON.stringify(bundle('user-preserved')));
+  fs.writeFileSync(path.join(dataDir, 'bundle.json'), JSON.stringify(bundle('new-current')));
+  runBackup();
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(backupDir, 'bundle.json'), 'utf8')).players[0].id,
+    'user-preserved',
+    'an existing one-time backup must never be overwritten'
+  );
+});
+
 test('Electron preload exposes a narrow OAuth bridge mapped to the main-process login handler', async () => {
   const calls = [];
   const exposed = new Map();
