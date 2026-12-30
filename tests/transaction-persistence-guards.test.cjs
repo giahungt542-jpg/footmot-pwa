@@ -180,8 +180,8 @@ test('C1 awards are withheld while bracket reconciliation reports an integrity w
 
 
 test('unsafe bracket warnings prevent award and career backfill mutations', () => {
-  const awardSource = section('function awardC1()', '\\n// Bù danh hiệu CLB');
-  const careerSource = section('function backfillCupCareer()', '\\n// Giải mô phỏng được lưu cùng dữ liệu');
+  const awardSource = section('function awardC1()', '\n// Bù danh hiệu CLB');
+  const careerSource = section('function backfillCupCareer()', '\n// Giải mô phỏng được lưu cùng dữ liệu');
   let careerWrites = 0;
   const context = {
     C1: 'Champions League',
