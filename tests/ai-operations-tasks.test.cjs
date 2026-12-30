@@ -206,3 +206,43 @@ test('task sync and status changes verify readback after silent storage writes',
   assert.match(changed.error, /Không xác minh được dữ liệu tác vụ sau khi ghi/);
   assert.equal(h.api.read()[id].status, 'NEW');
 });
+
+
+test('Task Center backfills match provenance without changing the saved user decision', () => {
+  const taskId = 'task:' + redCard.id;
+  const prior = {
+    [taskId]: {
+      id: taskId, type: 'review_discipline', priority: 'high',
+      title: 'Rà soát trận đấu có thẻ đỏ', detail: redCard.summary,
+      sourceEventId: redCard.id, createdFrom: 'match-history',
+      status: 'APPROVED', createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z',
+      approvedAt: '2026-01-02T00:00:00.000Z'
+    }
+  };
+  const h = createHarness(JSON.stringify(prior));
+  const result = h.api.sync([{ ...redCard, matchId: 'match-123', competition: 'League One' }]);
+  assert.equal(result.ok, true);
+  const task = result.tasks.find(item => item.id === taskId);
+  assert.equal(task.matchId, 'match-123');
+  assert.equal(task.competition, 'League One');
+  assert.equal(task.status, 'APPROVED');
+  assert.equal(task.createdAt, '2026-01-01T00:00:00.000Z');
+  assert.equal(task.updatedAt, '2026-01-02T00:00:00.000Z');
+  assert.equal(task.approvedAt, '2026-01-02T00:00:00.000Z');
+});
+
+test('Task Center rejects malformed match provenance without overwriting storage', () => {
+  const taskId = 'task:' + redCard.id;
+  const raw = JSON.stringify({
+    [taskId]: {
+      id: taskId, type: 'review_discipline', title: 'Rà soát',
+      sourceEventId: redCard.id, status: 'NEW', matchId: { id: 'bad' }
+    }
+  });
+  const h = createHarness(raw);
+  const result = h.api.sync([redCard]);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /bản ghi tác vụ không hợp lệ/);
+  assert.equal(h.raw, raw);
+});
