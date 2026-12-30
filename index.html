@@ -4893,7 +4893,7 @@ const effA = Math.max(60, Math.min(capA, baseA + (aGoal * 0.2) + (aWin * 0.35) +
   const homePlayers = homeStatus.available;
   const awayPlayers = awayStatus.available;
 
-  const events = [];
+  let events = [];
 const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   if (!pool.length) return;
   const scorer = FOOTMOTMatchEventEngine.chooseGoalScorer(
@@ -4943,15 +4943,21 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   const extra = setPieces(events, [homePlayers, awayPlayers], [homeClub, awayClub]);
   goalsA += extra[0]; goalsB += extra[1];
   capGoals(events, [...homePlayers, ...awayPlayers]);
-  Object.assign(ratings, rateSquad(homePlayers, goalsA, goalsB, events), rateSquad(awayPlayers, goalsB, goalsA, events));
 
+  // Finalize event times and card spacing before applying dismissals. Any
+  // contribution logged at/after a player's dismissal is then removed.
+  spaceGoals(events, homeClub);
+  addStoppage(events, rollStoppage());
+  FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
+  events = enforceRedCardDiscipline(events);
+  goalsA = events.filter(e => e.type === 'goal' && e.team === homeClub).length;
+  goalsB = events.filter(e => e.type === 'goal' && e.team === awayClub).length;
+
+  Object.assign(ratings, rateSquad(homePlayers, goalsA, goalsB, events), rateSquad(awayPlayers, goalsB, goalsA, events));
   applyInjuryAndRedCards([...homePlayers, ...awayPlayers], events);
   tickUnavailableForMatch(homeStatus.unavailable);
   tickUnavailableForMatch(awayStatus.unavailable);
 
-  spaceGoals(events, homeClub);
-  addStoppage(events, rollStoppage());
-  FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
   events.sort((a, b) => a.minute - b.minute);
 
   return {
