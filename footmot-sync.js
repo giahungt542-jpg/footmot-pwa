@@ -419,6 +419,9 @@
 
   async function sync(manual) {
     if (!user || busy) { again = again || busy; return; }
+    // Scheduled sync must not open a second decision dialog while history/restore
+    // or another user-facing prompt is already active.
+    if (asking) return;
     if (manual === true) paused = false;
     if (paused) return status('⏸️ Chưa đồng bộ, bấm để chọn');
     if (!navigator.onLine) return status('📴 Ngoại tuyến, sẽ đồng bộ sau');
