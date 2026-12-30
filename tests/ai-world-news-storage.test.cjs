@@ -56,4 +56,7 @@ test('Newsroom UI keeps unsaved form contents visible when save or delete fails'
  const remove=ui.slice(ui.indexOf("host.querySelectorAll('[data-news-delete]')"),ui.indexOf("document.getElementById('ao-refresh')"));
  assert.match(save,/if\(!result\.ok\)\{window\.alert\([\s\S]*?\);return;\}/);
  assert.match(remove,/if\(!result\.ok\)\{window\.alert\([\s\S]*?\);return;\}/);
+ assert.doesNotMatch(ui,/CSS\.escape/);
+ assert.match(ui,/field=>field\.dataset\.newsTitle===id/);
+ assert.match(ui,/field=>field\.dataset\.newsBody===id/);
 });
