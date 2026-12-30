@@ -20,10 +20,10 @@ jobs:
           for file in ai/*.js; do node --check "$file"; done
       - name: Install Chromium smoke-test runtime
         run: |
-          npm install --no-save --no-package-lock playwright@1.66.0
+          npm install --no-save --no-package-lock playwright@1.66.0 electron@35.7.5
           npx playwright install --with-deps chromium
-      - name: Run sync persistence regression tests
-        run: node --test tests/*.test.cjs
+      - name: Run sync persistence and Electron runtime regression tests
+        run: xvfb-run -a node --test tests/*.test.cjs
       - name: Extract and check inline application scripts
         run: |
           python3 - <<'PY'
