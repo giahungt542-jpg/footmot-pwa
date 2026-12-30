@@ -8772,8 +8772,8 @@ async function mkConfirmProposal(id) {
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
   const p = PLAYERS.find(x => x.id === q.playerId);
   if (!p || p.club !== q.from) {
-    q.status = 'stale';
     const staleSnapshot = cloneFootmotValue(SEASON);
+    q.status = 'stale';
     if (!await persistMutationOrRollback(
       { season: staleSnapshot },
       snapshot => { SEASON = snapshot.season; },
