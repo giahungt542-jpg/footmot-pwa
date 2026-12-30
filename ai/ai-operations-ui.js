@@ -51,7 +51,12 @@
   const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:false,tasks:[]};
   const taskList=(taskResult.tasks||[]).sort((a,b)=>({NEW:0,APPROVED:1,COMPLETED:2,REJECTED:3,IGNORED:4}[a.status]??5)-({NEW:0,APPROVED:1,COMPLETED:2,REJECTED:3,IGNORED:4}[b.status]??5));
   const statusText={NEW:'Mới',APPROVED:'Đã duyệt đề xuất',REJECTED:'Từ chối',COMPLETED:'Hoàn tất',IGNORED:'Bỏ qua'};
-  const taskFeed=taskList.length?taskList.slice(0,30).map(t=>`<div class="ao-issue"><span class="ao-pill ${t.priority==='high'?'high':''}">${esc(statusText[t.status]||t.status)}</span><div style="flex:1;min-width:0"><b>${esc(t.title)}</b><div class="ao-muted">${esc(t.detail)}</div><div class="ao-actions"><button class="btn sm" data-task-id="${esc(t.id)}" data-task-status="APPROVED" ${t.status==='APPROVED'?'disabled':''}>Duyệt đề xuất</button><button class="btn sm" data-task-id="${esc(t.id)}" data-task-status="REJECTED" ${t.status==='REJECTED'?'disabled':''}>Từ chối</button><button class="btn sm" data-task-id="${esc(t.id)}" data-task-status="IGNORED" ${t.status==='IGNORED'?'disabled':''}>Bỏ qua</button></div></div></div>`).join(''):'<div class="ao-empty">Chưa có tác vụ nào được tạo từ dữ liệu hiện tại.</div>';
+  const taskFeed=taskList.length?taskList.slice(0,30).map(t=>{
+   const actions=[['APPROVED','Duyệt đề xuất'],['COMPLETED','Đánh dấu hoàn tất'],['REJECTED','Từ chối'],['IGNORED','Bỏ qua']]
+    .filter(([next])=>next!==t.status&&window.FOOTMOTTasks?.canTransition(t.status,next))
+    .map(([next,label])=>'<button class="btn sm" data-task-id="'+esc(t.id)+'" data-task-status="'+next+'">'+label+'</button>').join('');
+   return '<div class="ao-issue"><span class="ao-pill '+(t.priority==='high'?'high':'')+'">'+esc(statusText[t.status]||t.status)+'</span><div style="flex:1;min-width:0"><b>'+esc(t.title)+'</b><div class="ao-muted">'+esc(t.detail)+'</div><div class="ao-actions">'+(actions||'<span class="ao-muted">Tác vụ đã kết thúc.</span>')+'</div></div></div>';
+  }).join(''):'<div class="ao-empty">Chưa có tác vụ nào được tạo từ dữ liệu hiện tại.</div>';
   const scoutEngine=window.FOOTMOTScoutTactics?window.FOOTMOTScoutTactics.create({players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}}):null;
   host.innerHTML=`
    <div class="ao-grid">
