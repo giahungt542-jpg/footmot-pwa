@@ -59,8 +59,8 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     console
   };
   vm.createContext(context);
-  vm.runInContext(queueSource + '\n' + applySource, context);
-  return { state, applyLocal: context.applyLocal, queueLocalWrite: context.queueLocalWrite, context };
+  vm.runInContext(queueSource + '\n' + applySource + '\nglobalThis.__queueLocalWriteForTest = queueLocalWrite;', context);
+  return { state, applyLocal: context.applyLocal, queueLocalWrite: context.__queueLocalWriteForTest, context };
 }
 
 test('successful web apply commits bundle and swaps all live references', async () => {
