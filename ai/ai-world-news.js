@@ -42,6 +42,7 @@
     priority:e.priority==='high'?'high':'normal',
     headline:text(copy.headline),body:text(copy.body),
     competition:text(e.competition)||'Chưa rõ giải',
+    round:text(e.round),
     matchId:typeof e.matchId==='string'&&e.matchId.trim()?e.matchId:null,
     status:'DRAFT'
    });
