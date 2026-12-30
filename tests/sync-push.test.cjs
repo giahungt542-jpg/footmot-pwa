@@ -97,6 +97,46 @@ test('first cloud write uses a null expected revision and still confirms success
   assert.equal(h.state.metaCalls.length, 1);
 });
 
+
+test('push stops before the compare-and-swap RPC when the remote backup fails', async () => {
+  const h = harness({
+    afterBackup: async () => { throw new Error('device backup failed'); }
+  });
+  await assert.rejects(
+    h.push({ updated_at: 'revision-1', payload: { players: [{ id: 'remote' }], clubs: [], season: {} } }, 'tu-dong'),
+    /device backup failed/
+  );
+  assert.equal(h.state.backupCalls.length, 1);
+  assert.equal(h.state.rpcCalls.length, 0, 'the cloud payload must not be changed when its pre-write backup fails');
+  assert.equal(h.state.metaCalls.length, 0);
+});
+
+test('push RPC errors never advance local sync metadata', async () => {
+  const h = harness({
+    rpc: async () => ({ data: null, error: new Error('compare-and-swap failed') })
+  });
+  await assert.rejects(
+    h.push({ updated_at: 'revision-1', payload: { players: [{ id: 'remote' }], clubs: [], season: {} } }, 'tu-dong'),
+    /compare-and-swap failed/
+  );
+  assert.equal(h.state.rpcCalls.length, 1);
+  assert.equal(h.state.fetchCalls, 0);
+  assert.equal(h.state.metaCalls.length, 0);
+});
+
+test('push keeps metadata unchanged when post-commit cloud confirmation is unavailable', async () => {
+  const h = harness({
+    fetchCloud: async () => { throw new Error('cloud readback unavailable'); }
+  });
+  await assert.rejects(
+    h.push({ updated_at: 'revision-1', payload: { players: [{ id: 'remote' }], clubs: [], season: {} } }, 'tu-dong'),
+    /cloud readback unavailable/
+  );
+  assert.equal(h.state.rpcCalls.length, 1, 'the compare-and-swap may already have committed');
+  assert.equal(h.state.metaCalls.length, 0, 'unconfirmed writes must not be marked synchronized locally');
+});
+
+
 test('sync failure status does not falsely claim cloud was untouched after an uncertain commit', () => {
   assert.match(source, /Lỗi đồng bộ\. Hãy kiểm tra trạng thái cloud trước khi thử lại/);
   assert.doesNotMatch(source, /Lỗi đồng bộ, chưa ghi đè gì/);
