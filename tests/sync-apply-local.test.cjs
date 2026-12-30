@@ -707,3 +707,33 @@ test('cloud restore lookup is explicitly scoped to the signed-in owner', async (
   assert.equal(h.state.applied.length, 1);
   assert.deepEqual(h.state.applied[0].data, payload);
 });
+
+
+test('blocked IndexedDB backup opens fail safely and close a late connection', async () => {
+  const start = source.indexOf("  const idb = new Promise((ok, fail) => {");
+  const end = source.indexOf("  const tx = async", start);
+  assert.ok(start >= 0 && end > start, 'production IndexedDB open block must exist');
+  const openSource = source.slice(start, end).trim();
+  let request;
+  const context = {
+    indexedDB: {
+      open(name, version) {
+        assert.equal(name, 'footmot_backups');
+        assert.equal(version, 1);
+        request = {};
+        return request;
+      }
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(openSource + '\\nglobalThis.__idbForTest = idb;', context);
+
+  const pending = context.__idbForTest;
+  request.onblocked();
+  await assert.rejects(pending, /đang bị khóa bởi cửa sổ FOOTMOT khác/);
+
+  let closed = false;
+  request.result = { close() { closed = true; } };
+  request.onsuccess();
+  assert.equal(closed, true, 'a connection that succeeds after rejection must be closed');
+});
