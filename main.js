@@ -3,7 +3,7 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = process.env.FOOTMOT_DATA_DIR ? path.resolve(process.env.FOOTMOT_DATA_DIR) : path.join(__dirname, 'data');
 const BUNDLE_FILE  = path.join(DATA_DIR, 'bundle.json');
 const PLAYERS_FILE = path.join(DATA_DIR, 'players.json');
 const CLUBS_FILE   = path.join(DATA_DIR, 'clubs.json');
@@ -71,8 +71,45 @@ function createWindow() {
 
   // gắn đồng bộ vào trang, không phải sửa index.html
   win.webContents.on('did-finish-load', () => {
-    win.webContents.executeJavaScript(fs.readFileSync(path.join(__dirname, 'footmot-sync.js'), 'utf-8') + '\n;0')
-      .catch(err => console.error('sync inject:', err));
+    const smokeMode = process.env.FOOTMOT_ELECTRON_SMOKE === '1';
+    const syncSource = fs.readFileSync(path.join(__dirname, 'footmot-sync.js'), 'utf-8');
+    const smokeSource = smokeMode ? `
+      (async () => {
+        if (!window.footmot || !window.footmotAuth || typeof window.footmotAuth.login !== 'function') {
+          throw new Error('Preload bridges were not exposed to the renderer');
+        }
+        const first = {
+          players: [{ id: 'electron-runtime-smoke', name: 'Electron Runtime Smoke' }],
+          clubs: [{ name: 'Runtime Test FC' }],
+          season: { round: 7 }
+        };
+        const saved = await window.footmot.saveData(first);
+        if (!saved || saved.ok !== true) throw new Error('Electron save-data IPC failed');
+        const loaded = await window.footmot.loadData();
+        if (JSON.stringify(loaded) !== JSON.stringify(first)) throw new Error('Electron load-data roundtrip mismatch');
+        const reset = {
+          players: [{ id: 'electron-runtime-reset', name: 'Electron Runtime Reset' }],
+          clubs: [{ name: 'Reset Test FC' }],
+          season: { round: 8 }
+        };
+        const resetResult = await window.footmot.resetData(reset);
+        if (!resetResult || resetResult.ok !== true) throw new Error('Electron reset-data IPC failed');
+        const afterReset = await window.footmot.loadData();
+        if (JSON.stringify(afterReset) !== JSON.stringify(reset)) throw new Error('Electron reset-data roundtrip mismatch');
+        return true;
+      })()
+    ` : '0';
+    win.webContents.executeJavaScript(syncSource + '\\n' + smokeSource)
+      .then(result => {
+        if (!smokeMode) return;
+        if (result !== true) throw new Error('Electron runtime smoke did not complete');
+        console.log('FOOTMOT_ELECTRON_RUNTIME_SMOKE_OK');
+        win.close();
+      })
+      .catch(err => {
+        console.error('Electron renderer startup/smoke failed:', err);
+        if (smokeMode) app.exit(1);
+      });
   });
 
   win.loadFile(path.join(__dirname, 'index.html'));
