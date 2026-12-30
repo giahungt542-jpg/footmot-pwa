@@ -83,13 +83,12 @@ function bundle(name, round = 1) {
 
 test('Electron preload exposes only the three data IPC methods', async () => {
   const calls = [];
-  let exposedName = null;
-  let exposedApi = null;
+  const exposed = new Map();
   const electron = {
     contextBridge: {
       exposeInMainWorld(name, api) {
-        exposedName = name;
-        exposedApi = api;
+        assert.equal(exposed.has(name), false, 'bridge names must be unique');
+        exposed.set(name, api);
       }
     },
     ipcRenderer: {
@@ -108,7 +107,8 @@ test('Electron preload exposes only the three data IPC methods', async () => {
     Object
   }, { filename: 'preload.js' });
 
-  assert.equal(exposedName, 'footmot');
+  assert.deepEqual([...exposed.keys()].sort(), ['footmot', 'footmotAuth']);
+  const exposedApi = exposed.get('footmot');
   assert.deepEqual(Object.keys(exposedApi).sort(), ['loadData', 'resetData', 'saveData']);
   const sample = bundle('renderer');
   await exposedApi.loadData();
@@ -241,9 +241,9 @@ test('reset-data uses the same validated atomic persistence path', t => {
 test('renderer preload API round-trips through main IPC into the atomic bundle', async t => {
   const root = makeTempRoot(t);
   const { handlers } = makeMainHarness(root);
-  let api;
+  const exposed = new Map();
   const electron = {
-    contextBridge: { exposeInMainWorld: (_name, value) => { api = value; } },
+    contextBridge: { exposeInMainWorld: (name, value) => { exposed.set(name, value); } },
     ipcRenderer: {
       invoke: async (channel, ...args) => {
         const handler = handlers.get(channel);
@@ -257,6 +257,8 @@ test('renderer preload API round-trips through main IPC into the atomic bundle',
     return electron;
   }}, { filename: 'preload.js' });
 
+  const api = exposed.get('footmot');
+  assert.ok(api, 'data bridge must be exposed');
   const first = bundle('renderer-to-main', 6);
   assert.equal((await api.saveData(first)).ok, true);
   assert.deepEqual(normalize(await api.loadData()), first);
