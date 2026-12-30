@@ -102,7 +102,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'openSandbox',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
     'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
-    'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole',
+    'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole', 'autoRankAndSave',
     'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
     'fmReveal', 'fmRejudge', 'fmYouth'
   ];
