@@ -54,7 +54,8 @@
    const findings=[];
    if(standing)findings.push({kind:'standing',text:league+' · hạng '+standing.rank+' · '+standing.played+' trận · '+standing.win+' thắng, '+standing.draw+' hòa, '+standing.loss+' thua.',evidence:{rank:standing.rank,played:standing.played,win:standing.win,draw:standing.draw,loss:standing.loss}});
    else findings.push({kind:'data_gap',text:'Không tìm thấy vị trí trên bảng xếp hạng của giải '+(league||'chưa xác định')+'.',evidence:{league}});
-   if(standing&&gd!==null)findings.push({kind:gd>=0?'positive_goal_difference':'negative_goal_difference',text:'Hiệu số bàn thắng bại: '+(gd>0?'+':'')+gd+' ('+gf+' ghi, '+ga+' thủng lưới).',evidence:{goalsFor:gf,goalsAgainst:ga,goalDifference:gd}});\n   else if(standing)findings.push({kind:'data_gap',text:'Thiếu số bàn thắng hoặc bàn thua hợp lệ; không tính hiệu số.',evidence:{goalsFor:gf,goalsAgainst:ga}});
+   if(standing&&gd!==null)findings.push({kind:gd>=0?'positive_goal_difference':'negative_goal_difference',text:'Hiệu số bàn thắng bại: '+(gd>0?'+':'')+gd+' ('+gf+' ghi, '+ga+' thủng lưới).',evidence:{goalsFor:gf,goalsAgainst:ga,goalDifference:gd}});
+   else if(standing)findings.push({kind:'data_gap',text:'Thiếu số bàn thắng hoặc bàn thua hợp lệ; không tính hiệu số.',evidence:{goalsFor:gf,goalsAgainst:ga}});
    if(avgOvr!==null)findings.push({kind:'squad',text:'OVR trung bình của '+squadOvr.length+' cầu thủ thuộc CLB: '+round(avgOvr)+'.',evidence:{sampleSize:squadOvr.length,averageOvr:round(avgOvr)}});
    if(standing&&arr(standing.form).length)findings.push({kind:'form',text:'5 kết quả gần nhất theo bảng: '+standing.form.join(' · ')+'.',evidence:{form:standing.form}});
    return {name:club.name,league,size:club.size,listedPlayers:roster.length,averageOvr:round(avgOvr),powerRating:num(club.powerRating),tactic:club.tactic||null,standing:standing?{...standing,goalDifference:gd}:null,topRated,topScorers,findings};
