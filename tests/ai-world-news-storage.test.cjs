@@ -59,4 +59,7 @@ test('Newsroom UI keeps unsaved form contents visible when save or delete fails'
  assert.doesNotMatch(ui,/CSS\.escape/);
  assert.match(ui,/field=>field\.dataset\.newsTitle===id/);
  assert.match(ui,/field=>field\.dataset\.newsBody===id/);
+ assert.match(ui,/\.ao-news-field\{[^}]*box-sizing:border-box/);
+ assert.match(ui,/\.ao-news-body\{min-height:110px;resize:vertical/);
+ assert.match(ui,/class="ao-news-field ao-news-body"/);
 });
