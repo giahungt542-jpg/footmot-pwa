@@ -4859,8 +4859,24 @@ async function advancePhase() {
   const target = curPhase === 1 ? 7 : curPhase === 2 ? 24 : 38;
 
   if (rows.every(r => Number(r.played||0) >= target)) {
+    const hadPhaseMap = Object.prototype.hasOwnProperty.call(SEASON, 'phaseByLeague');
+    const previousPhaseMap = cloneFootmotValue(SEASON.phaseByLeague);
     SEASON.phaseByLeague[league] = curPhase + 1;
-    await saveData(); renderSeason();
+    try {
+      await saveData({ strict:true });
+    } catch (error) {
+      if (hadPhaseMap) SEASON.phaseByLeague = previousPhaseMap;
+      else delete SEASON.phaseByLeague;
+      let rollbackError = null;
+      try { await saveData({ strict:true }); }
+      catch (saveError) { rollbackError = saveError; console.error('Phase marker rollback persistence:', saveError); }
+      return alert(
+        'Không thể lưu mốc chuyển giai đoạn. Trạng thái trong ứng dụng đã được hoàn tác.' +
+        (rollbackError ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu') : '\nBản lưu trước đó đã được khôi phục.') +
+        '\n' + (error?.message || 'Lỗi không xác định.')
+      );
+    }
+    renderSeason();
     return alert(`GĐ${curPhase} đã đạt mốc ${target} trận trước đó. Chuyển sang GĐ${curPhase + 1}.`);
   }
 
@@ -4949,7 +4965,7 @@ async function advancePhase() {
   SEASON.phaseByLeague[league] = curPhase + 1;
   (SEASON.phaseSnap || (SEASON.phaseSnap = {}))[`${league}|${curPhase}`] = JSON.parse(JSON.stringify(SEASON.standings[league]));
 
-  await saveData(); renderSeason();
+  await saveData({ strict:true }); renderSeason();
   const extra = crisisLog.length ? `\nSự kiện đặc biệt: ${crisisLog.join(' | ')}` : '';
   alert(`Đã mô phỏng GĐ${curPhase}! Có ${newHistory.length} trận giữa đội thật.${extra}`);
   } catch (error) {
@@ -4962,10 +4978,18 @@ async function advancePhase() {
         if (saved.tacticHad) saved.club.tactic = saved.tacticValue;
         else delete saved.club.tactic;
       });
-      await saveData();
+      let rollbackError = null;
+      try { await saveData({ strict:true }); }
+      catch (saveError) { rollbackError = saveError; console.error('Phase rollback persistence:', saveError); }
       renderSeason();
+      alert(
+        'Mô phỏng giai đoạn bị hủy. Dữ liệu trong ứng dụng đã được hoàn tác.' +
+        (rollbackError ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu') : '\\nBản lưu trước thao tác đã được khôi phục.') +
+        '\\n' + (error?.message || 'Lỗi không xác định.')
+      );
+    } else {
+      alert('Không thể bắt đầu mô phỏng: ' + (error?.message || 'Lỗi không xác định.'));
     }
-    alert('Mô phỏng giai đoạn bị hủy và dữ liệu đã được khôi phục.\\n' + (error?.message || 'Lỗi không xác định.'));
   } finally {
     phaseAdvanceBusy = false;
   }
@@ -7512,7 +7536,7 @@ async function simulateBracketMatch(round, idx) {
     if (!syncBracket(br, key)) {
       throw new Error(br.integrityWarning || 'Không thể đồng bộ nhánh đấu an toàn.');
     }
-    await saveData();
+    await saveData({ strict:true });
   } catch (error) {
     restoreBracketTransaction(key, transaction);
     let rollbackSaveError = null;
