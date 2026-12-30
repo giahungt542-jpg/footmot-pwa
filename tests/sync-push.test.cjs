@@ -1,0 +1,98 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+const start = source.indexOf('  async function push(remote, reason) {');
+const end = source.indexOf('  function differ(a, b) {', start);
+assert.ok(start >= 0 && end > start, 'production push function markers must exist');
+const pushSource = source.slice(start, end).trim();
+
+function harness(overrides = {}) {
+  const state = {
+    data: { players: [{ id: 'local' }], clubs: [{ id: 'club' }], season: { round: 1 } },
+    activeEditor: false,
+    backupCalls: [],
+    rpcCalls: [],
+    metaCalls: [],
+    fetchCalls: 0
+  };
+  const clone = value => JSON.parse(JSON.stringify(value));
+  const canon = value => Array.isArray(value) ? '[' + value.map(x => canon(x) ?? 'null').join() + ']'
+    : value && typeof value === 'object' ? '{' + Object.keys(value).sort().filter(k => value[k] !== undefined).map(k => JSON.stringify(k) + ':' + canon(value[k])).join() + '}'
+    : JSON.stringify(value);
+  const hashOf = value => {
+    const text = canon(clone(value)); let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return text.length + ':' + (hash >>> 0);
+  };
+  const deps = {
+    snap: () => clone(state.data),
+    hashOf,
+    valid: value => Array.isArray(value?.players) && value.players.length > 0 && Array.isArray(value?.clubs),
+    hasActiveEditor: () => state.activeEditor,
+    saveOnDevice: async (payload, reason) => { state.backupCalls.push({ payload: clone(payload), reason }); if (overrides.afterBackup) await overrides.afterBackup(state); },
+    db: { rpc: async (name, args) => { state.rpcCalls.push({ name, args: clone(args) }); return overrides.rpc ? overrides.rpc(state, name, args) : { data: 'revision-2', error: null }; } },
+    DEV: 'dien-thoai',
+    fetchCloud: async () => { state.fetchCalls++; return overrides.fetchCloud ? overrides.fetchCloud(state) : { updated_at: 'revision-2', payload: clone(state.data) }; },
+    setMeta: (revision, hash) => state.metaCalls.push({ revision, hash })
+  };
+  const factory = new Function(...Object.keys(deps), `let again = false; ${pushSource}; return { push, getAgain: () => again };`);
+  return { ...factory(...Object.values(deps)), state, hashOf };
+}
+
+test('push uses the expected cloud revision and confirms the committed payload', async () => {
+  const h = harness();
+  await h.push({ updated_at: 'revision-1', payload: { players: [{ id: 'remote' }], clubs: [], season: {} } }, 'tu-dong');
+  assert.equal(h.state.backupCalls.length, 1);
+  assert.equal(h.state.rpcCalls.length, 1);
+  assert.equal(h.state.rpcCalls[0].name, 'footmot_save');
+  assert.equal(h.state.rpcCalls[0].args.p_expected, 'revision-1');
+  assert.equal(h.state.rpcCalls[0].args.p_device, 'dien-thoai');
+  assert.deepEqual(h.state.metaCalls, [{ revision: 'revision-2', hash: h.hashOf(h.state.data) }]);
+  assert.equal(h.getAgain(), false);
+});
+
+test('push does not send a stale snapshot if local data changes during backup', async () => {
+  const h = harness({ afterBackup: async state => { state.data.players[0].id = 'edited-during-backup'; } });
+  await assert.rejects(h.push({ updated_at: 'revision-1', payload: { players: [{ id: 'remote' }], clubs: [], season: {} } }, 'tu-dong'), /vừa thay đổi/);
+  assert.equal(h.state.rpcCalls.length, 0);
+  assert.equal(h.state.metaCalls.length, 0);
+});
+
+test('null compare-and-swap revision is treated as a conflict, not success', async () => {
+  const h = harness({ rpc: async () => ({ data: null, error: null }) });
+  await h.push({ updated_at: 'revision-1', payload: { players: [{ id: 'remote' }], clubs: [], season: {} } }, 'tu-dong');
+  assert.equal(h.getAgain(), true);
+  assert.equal(h.state.fetchCalls, 0);
+  assert.equal(h.state.metaCalls.length, 0);
+});
+
+test('cloud confirmation mismatch never advances local sync metadata', async () => {
+  const h = harness({ fetchCloud: async () => ({ updated_at: 'revision-3', payload: { players: [{ id: 'other' }], clubs: [], season: {} } }) });
+  await h.push({ updated_at: 'revision-1', payload: { players: [{ id: 'remote' }], clubs: [], season: {} } }, 'tu-dong');
+  assert.equal(h.getAgain(), true);
+  assert.equal(h.state.metaCalls.length, 0);
+});
+
+test('push refuses invalid local data and active editors before cloud writes', async () => {
+  const empty = harness();
+  empty.state.data.players = [];
+  await assert.rejects(empty.push(null, 'tu-dong'), /trống/);
+  assert.equal(empty.state.rpcCalls.length, 0);
+
+  const editing = harness();
+  editing.state.activeEditor = true;
+  await assert.rejects(editing.push(null, 'tu-dong'), /trình chỉnh sửa/);
+  assert.equal(editing.state.rpcCalls.length, 0);
+});
+
+test('first cloud write uses a null expected revision and still confirms success', async () => {
+  const h = harness();
+  await h.push(null, 'tu-dong');
+  assert.equal(h.state.backupCalls.length, 0);
+  assert.equal(h.state.rpcCalls[0].args.p_expected, null);
+  assert.equal(h.state.metaCalls.length, 1);
+});
