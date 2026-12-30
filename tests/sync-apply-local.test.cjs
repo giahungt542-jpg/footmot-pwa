@@ -237,3 +237,88 @@ test('local edit while apply waits in the persistence queue aborts before cloud 
   assert.equal(h.state.PLAYERS[0].name, 'Edited while queued');
   assert.equal(writes.length, 0, 'cloud payload must not be written');
 });
+
+
+test('remote apply waits for an already-running async mutation before taking the UI lock', async () => {
+  const gate = deferred();
+  const h = harness();
+  const target = { mutate: async () => { await gate.promise; } };
+  h.trackMutation(target, 'mutate');
+  const workflow = target.mutate();
+  const expectedHash = h.hashOf({
+    players: h.state.PLAYERS, clubs: h.state.CLUBS, season: h.state.SEASON
+  });
+  const applying = h.applyLocal(
+    { players: [{ id: 'cloud' }], clubs: [], season: {} },
+    expectedHash
+  );
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.activeMutationCount(), 1);
+  assert.equal(h.isLocked(), false, 'the UI stays usable while the earlier workflow finishes');
+  gate.resolve();
+  await workflow;
+  await applying;
+  assert.equal(h.state.PLAYERS[0].id, 'cloud');
+  assert.equal(h.isLocked(), false);
+});
+
+test('a completed in-flight mutation invalidates the old snapshot before remote apply', async () => {
+  const gate = deferred();
+  const writes = [];
+  const h = harness({ pc: true, write: async data => {
+    writes.push(JSON.parse(JSON.stringify(data)));
+    h.state.stored = JSON.parse(JSON.stringify(data));
+    return { ok: true };
+  }});
+  const expectedHash = h.hashOf({
+    players: h.state.PLAYERS, clubs: h.state.CLUBS, season: h.state.SEASON
+  });
+  const target = { mutate: async () => {
+    h.state.PLAYERS[0].name = 'Changed by pending workflow';
+    await gate.promise;
+  }};
+  h.trackMutation(target, 'mutate');
+  const workflow = target.mutate();
+  const applying = h.applyLocal(
+    { players: [{ id: 'cloud' }], clubs: [], season: {} },
+    expectedHash
+  );
+  await new Promise(resolve => setImmediate(resolve));
+  gate.resolve();
+  await workflow;
+  await assert.rejects(applying, /đã thay đổi trong lúc chờ thao tác hiện tại/);
+  assert.equal(h.state.PLAYERS[0].name, 'Changed by pending workflow');
+  assert.equal(writes.length, 0, 'remote payload must not be written after the old snapshot changes');
+  assert.equal(h.isLocked(), false);
+});
+
+test('remote apply locks UI events and rejects new tracked mutation workflows until commit finishes', async () => {
+  const ipc = deferred();
+  const h = harness({ pc: true, write: async data => {
+    await ipc.promise;
+    h.state.stored = JSON.parse(JSON.stringify(data));
+    return { ok: true };
+  }});
+  const pending = h.applyLocal({ players: [{ id: 'cloud' }], clubs: [], season: {} });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.isLocked(), true);
+  assert.equal(h.doc.body.children[0].inert, true, 'the existing app root is inert during commit');
+
+  const click = h.doc.dispatch('click');
+  const input = h.doc.dispatch('input');
+  assert.equal(click.defaultPrevented, true);
+  assert.equal(click.immediateStopped, true);
+  assert.equal(input.defaultPrevented, true);
+
+  let invoked = false;
+  const target = { mutate: async () => { invoked = true; } };
+  h.trackMutation(target, 'mutate');
+  assert.equal(await target.mutate(), false);
+  assert.equal(invoked, false, 'a programmatic tracked mutation is rejected while locked');
+
+  ipc.resolve();
+  await pending;
+  assert.equal(h.isLocked(), false);
+  assert.equal(h.doc.body.children[0].inert, false, 'the app root is restored after commit');
+  assert.equal(h.doc.dispatch('click').defaultPrevented, false, 'event handlers are restored after commit');
+});
