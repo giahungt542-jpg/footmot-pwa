@@ -608,10 +608,21 @@ function createRestoreHarness(options = {}) {
     const applyLocal = async (data, expectedHash) => state.applied.push({ data: clone(data), expectedHash });
     const location = { reload: () => { state.reloads += 1; } };
     const alert = message => state.alerts.push(message);
-    const db = { from() { throw new Error('unexpected cloud-backup lookup'); } };
+    const cloudFilters = [];
+    const db = {
+      from(table) {
+        assert.equal(table, 'footmot_backups');
+        const query = {
+          select() { return query; },
+          eq(column, value) { cloudFilters.push([column, value]); return query; },
+          async single() { return { data: { payload: clone(options.cloudPayload) }, error: null }; }
+        };
+        return query;
+      }
+    };
     ${restoreSource}
     return {
-      restore, state, snap, hashOf,
+      restore, state, snap, hashOf, cloudFilters,
       get busy() { return busy; }
     };
   `);
@@ -663,4 +674,22 @@ test('restore applies only after both pre-restore backups complete and passes th
   assert.equal(h.state.reloads, 1, 'the app reloads only after a successful restore');
   assert.equal(h.busy, false);
   assert.deepEqual(h.state.alerts, []);
+});
+
+
+test('cloud restore lookup is explicitly scoped to the signed-in owner', async () => {
+  const payload = {
+    players: [{ id: 'cloud-backup' }],
+    clubs: [{ id: 'cloud-club' }],
+    season: { round: 4 }
+  };
+  const h = createRestoreHarness({ cloudPayload: payload });
+  await h.restore({ x: { id: 'backup-id' }, where: '☁️' });
+
+  assert.deepEqual(h.cloudFilters, [
+    ['id', 'backup-id'],
+    ['owner_id', 'test-user']
+  ], 'cloud backup payload must be fetched using both its id and authenticated owner');
+  assert.equal(h.state.applied.length, 1);
+  assert.deepEqual(h.state.applied[0].data, payload);
 });
