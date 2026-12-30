@@ -18,7 +18,7 @@ const queueLocalWrite = task => {
   return next;
 };`;
 const applySource = extractFunction(source, 'async function applyLocal(d, expectedLocalHash = null) {', '  const hasActiveEditor');
-const earlyGateSource = extractFunction(source, '// ---- application-wide edit barrier for remote apply/restore ----', '  function lockRemoteApplyUi()');
+const earlyGateSource = extractFunction(source, '// ---- application-wide edit barrier for remote apply/restore ----', '\n\n  try {\n    await new Promise((ok, fail) => {');
 const gateSource = extractFunction(source, '  const hasActiveEditor = () =>', '\n  async function pull(remote)');
 
 function deferred() {
