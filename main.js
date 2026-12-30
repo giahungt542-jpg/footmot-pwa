@@ -99,7 +99,7 @@ function createWindow() {
         return true;
       })()
     ` : '0';
-    win.webContents.executeJavaScript(syncSource + '\\n' + smokeSource)
+    win.webContents.executeJavaScript(syncSource + '\n' + smokeSource)
       .then(result => {
         if (!smokeMode) return;
         if (result !== true) throw new Error('Electron runtime smoke did not complete');
