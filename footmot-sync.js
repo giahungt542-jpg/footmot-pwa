@@ -539,7 +539,12 @@
     if (user) later();
   };
 
+  // Supabase PKCE stores one pending verifier per auth client. Prevent a
+  // second click from starting another flow and overwriting the first verifier.
+  let loginBusy = false;
   async function login() {
+    if (loginBusy) return;
+    loginBusy = true;
     try {
       if (!isPC) return await db.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.origin + location.pathname } });
       const { data, error } = await db.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: 'http://127.0.0.1:54321/callback', skipBrowserRedirect: true } });
@@ -549,6 +554,7 @@
       const r = await db.auth.exchangeCodeForSession(code);
       if (r.error) throw r.error;
     } catch (e) { alert('Đăng nhập lỗi: ' + e.message); status('🔑 Đăng nhập GitHub'); }
+    finally { loginBusy = false; }
   }
   pill.onclick = async () => {
     if (!user) return login();
