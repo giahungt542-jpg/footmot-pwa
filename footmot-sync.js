@@ -473,7 +473,7 @@
     busy = true;
     try {
       let data = x.payload;
-      if (where === '☁️') { const r = await db.from('footmot_backups').select('payload').eq('id', x.id).single(); if (r.error) throw r.error; data = r.data.payload; }
+      if (where === '☁️') { const r = await db.from('footmot_backups').select('payload').eq('id', x.id).eq('owner_id', user.id).single(); if (r.error) throw r.error; data = r.data.payload; }
       if (!valid(data)) throw new Error('Bản sao không hợp lệ');
       const now = snap(), nowHash = hashOf(now);
       await saveOnDevice(now, 'truoc-khoi-phuc'); await saveOnCloud(now, 'truoc-khoi-phuc');
