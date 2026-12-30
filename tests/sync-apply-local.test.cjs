@@ -5,6 +5,18 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+
+test('cloud and restore payload validation rejects a missing or malformed season object', () => {
+  const declaration = source.match(/const valid = d => [^;]+;/)?.[0];
+  assert.ok(declaration, 'production payload validator must exist');
+  const valid = vm.runInNewContext(declaration + '\\nvalid');
+  const base = { players: [{ id: 'p1' }], clubs: [], season: { round: 1 } };
+  assert.equal(valid(base), true);
+  assert.equal(valid({ ...base, season: undefined }), false, 'missing season must not be merged with an old local season');
+  assert.equal(valid({ ...base, season: null }), false, 'null season must be rejected');
+  assert.equal(valid({ ...base, season: [] }), false, 'array is not a valid season object');
+  assert.equal(valid({ ...base, season: 'round 1' }), false, 'string is not a valid season object');
+});
 function extractFunction(source, signature, nextMarker) {
   const start = source.indexOf(signature);
   const end = source.indexOf(nextMarker, start);
