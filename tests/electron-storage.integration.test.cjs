@@ -225,10 +225,10 @@ test('packaged Electron first-run backup is stored outside read-only app.asar', 
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'bundle.json'), JSON.stringify(bundle('existing-user-data', 4)));
 
-  const backupFunction = mainSource.match(/function backupOnce\\(\\) \\{[\\s\\S]*?\\n\\}/);
+  const backupFunction = mainSource.match(/function backupOnce\(\) \{[\s\S]*?\n\}/);
   assert.ok(backupFunction, 'main process must define the one-time backup helper');
   const warnings = [];
-  vm.runInNewContext(backupFunction[0] + '\\nbackupOnce();', {
+  vm.runInNewContext(backupFunction[0] + '\nbackupOnce();', {
     DATA_DIR: dataDir,
     __dirname: installDir,
     path,
@@ -249,7 +249,7 @@ test('one-time backup failure is logged without escaping the startup helper', t 
   const root = makeTempRoot(t);
   const dataDir = path.join(root, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
-  const backupFunction = mainSource.match(/function backupOnce\\(\\) \\{[\\s\\S]*?\\n\\}/);
+  const backupFunction = mainSource.match(/function backupOnce\(\) \{[\s\S]*?\n\}/);
   assert.ok(backupFunction);
   const warnings = [];
   const fsProxy = new Proxy(fs, {
@@ -260,7 +260,7 @@ test('one-time backup failure is logged without escaping the startup helper', t 
     }
   });
 
-  assert.doesNotThrow(() => vm.runInNewContext(backupFunction[0] + '\\nbackupOnce();', {
+  vm.runInNewContext(backupFunction[0] + '\nbackupOnce();', {
     DATA_DIR: dataDir,
     __dirname: root,
     path,
