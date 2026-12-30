@@ -1,6 +1,23 @@
 // FOOTMOT PWA cache - v3 registers and caches the installable app shell.
 const C='footmot-v3';
-const SHELL=['./','index.html','footmot-data.json','manifest.webmanifest','icon-192.png','icon-512.png'];
+const SHELL=[
+  './',
+  'index.html',
+  'footmot-data.json',
+  'manifest.webmanifest',
+  'icon-192.png',
+  'icon-512.png',
+  'ai/ai-operations-core.js',
+  'ai/ai-world-events.js',
+  'ai/ai-world-news.js',
+  'ai/ai-assistant-context.js',
+  'ai/ai-analytics-engine.js',
+  'ai/ai-scout-tactical-analyst.js',
+  'ai/ai-match-integrity.js',
+  'ai/ai-operations-tasks.js',
+  'ai/ai-operations-ui.js',
+  'footmot-sync.js'
+];
 
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
