@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#070b10" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="icon" type="image/png" href="./icon-192.png" />
+<link rel="apple-touch-icon" href="./icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="FOOTMOT" />
 <title>FOOTMOT — Dữ liệu cầu thủ & CLB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
@@ -9410,5 +9416,17 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-operations-tasks.js"></script>
 <script src="ai/ai-operations-ui.js"></script>
 <script src="footmot-sync.js"></script>
+
+<script>
+// Register the PWA service worker on secure web origins; Electron's file://
+// renderer keeps using its dedicated desktop storage bridge.
+if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(error => {
+      console.warn('FOOTMOT service worker registration failed:', error);
+    });
+  }, { once: true });
+}
+</script>
 </body>
 </html>
