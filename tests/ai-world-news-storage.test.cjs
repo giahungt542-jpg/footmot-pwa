@@ -48,3 +48,12 @@ test('Newsroom storage verifies writes by reading the exact payload back',()=>{
  assert.equal(result.ok,false);
  assert.match(result.error,/Kiểm tra sau lưu/);
 });
+
+test('Newsroom UI keeps unsaved form contents visible when save or delete fails',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ const save=ui.slice(ui.indexOf("host.querySelectorAll('[data-news-save]')"),ui.indexOf("host.querySelectorAll('[data-news-delete]')"));
+ const remove=ui.slice(ui.indexOf("host.querySelectorAll('[data-news-delete]')"),ui.indexOf("document.getElementById('ao-refresh')"));
+ assert.match(save,/if\(!result\.ok\)\{window\.alert\([\s\S]*?\);return;\}/);
+ assert.match(remove,/if\(!result\.ok\)\{window\.alert\([\s\S]*?\);return;\}/);
+});
