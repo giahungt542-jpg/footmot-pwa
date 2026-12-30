@@ -432,7 +432,7 @@
         else await push(remote, 'xung-dot');
       }
       if (!again) status('✅ Đã đồng bộ');
-    } catch (e) { console.error('sync:', e); status('⚠️ Lỗi đồng bộ, chưa ghi đè gì. Bấm để thử lại'); pill.title = e.message; }
+    } catch (e) { console.error('sync:', e); status('⚠️ Lỗi đồng bộ. Hãy kiểm tra trạng thái cloud trước khi thử lại'); pill.title = e.message; }
     finally { busy = false; if (again) { again = false; setTimeout(sync, 500); } }
   }
 
