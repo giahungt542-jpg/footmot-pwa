@@ -582,6 +582,7 @@ function createRestoreHarness(options = {}) {
   );
   const factory = new Function('options', `
     let busy = false;
+    const user = { id: 'test-user' };
     const clone = value => JSON.parse(JSON.stringify(value));
     const state = {
       live: clone(options.current || {
