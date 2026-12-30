@@ -72,3 +72,20 @@ test('strict browser save commits a serialized bundle when localStorage succeeds
   const bundle = JSON.parse(calls.local[0].value);
   assert.equal(bundle.season.seasonId, '2035/36');
 });
+
+
+test('every application saveData call site explicitly requests strict durability', () => {
+  const calls = /(?<![\\w.$])saveData\\s*\\(/g;
+  let match;
+  let callCount = 0;
+  while ((match = calls.exec(html))) {
+    const prefix = html.slice(Math.max(0, match.index - 80), match.index);
+    if (/\\bfunction\\s*$/.test(prefix)) continue; // Skip the saveData function declaration.
+
+    const args = html.slice(calls.lastIndex, calls.lastIndex + 120).match(/^\\s*\\{([^}]*)\\}/);
+    assert.ok(args, 'application saveData calls must pass an options object');
+    assert.match(args[1], /\\bstrict\\s*:\\s*true\\b/, 'application writes must use strict persistence');
+    callCount++;
+  }
+  assert.ok(callCount >= 20, 'the guard must cover the app-level persistence call sites');
+});
