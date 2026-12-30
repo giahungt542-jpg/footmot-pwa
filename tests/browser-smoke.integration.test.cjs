@@ -150,6 +150,11 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(after.player.id, after.stored.id);
   assert.equal(after.player.name, createdName);
 
+  // Return to the player directory before locating the newly-created card.
+  // The app starts on its home view, so player cards are not mounted yet.
+  await page.locator('button[onclick="switchView(\'players\')"]').click();
+  await page.locator('[data-pid]').filter({ hasText: createdName }).waitFor({ state: 'visible' });
+
   // Exercise the real player detail -> edit modal -> save flow as well.
   await page.locator('[data-pid]').filter({ hasText: createdName }).first().click();
   await page.locator('#overlay').waitFor({ state: 'visible' });
