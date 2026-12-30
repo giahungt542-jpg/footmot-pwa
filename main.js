@@ -216,8 +216,17 @@ ipcMain.handle('github-login', (e, url) => new Promise((resolve, reject) => {
 
 // Sao lưu thư mục data một lần trước khi đồng bộ
 function backupOnce() {
-  const dest = path.join(__dirname, 'data-backup-truoc-dong-bo');
-  if (fs.existsSync(DATA_DIR) && !fs.existsSync(dest)) fs.cpSync(DATA_DIR, dest, { recursive: true });
+  // Keep the one-time backup beside the writable data directory. In packaged
+  // Electron builds, __dirname points inside app.asar and is read-only.
+  const dest = path.join(path.dirname(DATA_DIR), 'data-backup-truoc-dong-bo');
+  try {
+    if (fs.existsSync(DATA_DIR) && !fs.existsSync(dest)) {
+      fs.cpSync(DATA_DIR, dest, { recursive: true, errorOnExist: true });
+    }
+  } catch (error) {
+    // A backup failure must never prevent the desktop app from opening.
+    console.warn('FOOTMOT one-time data backup failed:', error);
+  }
 }
 
 app.whenReady().then(() => { backupOnce(); createWindow(); });
