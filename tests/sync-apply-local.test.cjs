@@ -806,18 +806,31 @@ test('device backup readback rejects a record belonging to a different owner or 
   assert.ok(start >= 0 && end > start, 'production device backup function must exist');
   const fnSource = source.slice(start, end).trim();
   const stored = new Map();
+  let corruptField = 'uid';
   const user = { id: 'owner-1' };
   const hashOf = value => JSON.stringify(value);
   const tx = async (_mode, operation) => {
     const store = {
-      put(row) { stored.set(row.id, { ...structuredClone(row), uid: 'other-owner' }); return { result: row.id }; },
+      put(row) {
+        const copy = structuredClone(row);
+        if (corruptField === 'uid') copy.uid = 'other-owner';
+        if (corruptField === 'reason') copy.reason = 'unexpected-reason';
+        stored.set(row.id, copy);
+        return { result: row.id };
+      },
       get(id) { return { result: stored.get(id) }; }
     };
     return operation(store).result;
   };
   const saveOnDevice = new Function('user', 'DEV', 'tx', 'hashOf', fnSource + '; return saveOnDevice;')(user, 'test-device', tx, hashOf);
+  const data = { players: [{ id: 'p1' }], clubs: [], season: {} };
   await assert.rejects(
-    saveOnDevice({ players: [{ id: 'p1' }], clubs: [], season: {} }, 'before-sync', 'backup-owner-mismatch'),
+    saveOnDevice(data, 'before-sync', 'backup-owner-mismatch'),
+    /không khớp dữ liệu cần lưu/
+  );
+  corruptField = 'reason';
+  await assert.rejects(
+    saveOnDevice(data, 'before-sync', 'backup-reason-mismatch'),
     /không khớp dữ liệu cần lưu/
   );
 });
