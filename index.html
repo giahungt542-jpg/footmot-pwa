@@ -7095,7 +7095,8 @@ function enforceRedCardDiscipline(events) {
     }
 
     const minute = Number(e.minute);
-    const dismissal = e.playerId ? firstOff.get(e.playerId) : null;
+    const actorId = e.playerId || e.scorerId;
+    const dismissal = actorId ? firstOff.get(actorId) : null;
     // Giữ thẻ vàng thứ hai là một sự kiện riêng; thẻ đỏ liên kết với nó
     // vẫn là mốc bắt đầu treo giò và các hành động cùng phút bị loại.
     if (dismissal && minute >= dismissal.minute && !secondYellowEvents.has(e)) continue;
