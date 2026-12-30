@@ -461,10 +461,27 @@ test('invalid data is rejected without overwriting a valid Electron bundle', t =
   const previous = bundle('safe');
   assert.equal(handlers.get('save-data')({}, previous).ok, true);
 
-  const invalid = handlers.get('save-data')({}, { players: [], clubs: 'not-an-array' });
-  assert.equal(invalid.ok, false);
-  assert.match(invalid.error, /không hợp lệ/i);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'data', 'bundle.json'), 'utf8')), previous);
+  const invalidBundles = [
+    { players: [], clubs: 'not-an-array' },
+    { ...previous, season: 'not-an-object' },
+    { ...previous, season: [] },
+    { ...previous, season: 7 },
+    []
+  ];
+  for (const invalidBundle of invalidBundles) {
+    const invalid = handlers.get('save-data')({}, invalidBundle);
+    assert.equal(invalid.ok, false, 'malformed bundles must be rejected');
+    assert.match(invalid.error, /không hợp lệ/i);
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(path.join(root, 'data', 'bundle.json'), 'utf8')),
+      previous,
+      'a rejected bundle must not overwrite the previous durable copy'
+    );
+  }
+
+  // Older three-file installs may not have a season yet; null is migrated
+  // to DEFAULT_SEASON by the renderer, so preserve that compatibility.
+  assert.equal(handlers.get('save-data')({}, { ...previous, season: null }).ok, true);
 });
 
 test('reset-data uses the same validated atomic persistence path', t => {
