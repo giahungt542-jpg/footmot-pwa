@@ -1630,29 +1630,33 @@ async function saveData(options = {}){
     console.error('saveData IPC:', e);
   }
 }
+async function rollbackMutationSnapshot(snapshot, restore, label, cause) {
+  try { restore(snapshot); }
+  catch (restoreError) {
+    console.error(label + ' in-memory rollback failed:', restoreError);
+  }
+  let rollbackError = null;
+  try { await saveData({ strict:true }); }
+  catch (saveError) {
+    rollbackError = saveError;
+    console.error(label + ' durable rollback failed:', saveError);
+  }
+  alert(
+    label + ': thao tác chưa được xác nhận lưu thành công và trạng thái trước đó đã được khôi phục trong ứng dụng.' +
+    (rollbackError
+      ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục. Hãy giữ nguyên ứng dụng và xuất/sao lưu dữ liệu trước khi thử lại: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+      : '\nBản lưu trước thao tác đã được khôi phục.') +
+    '\n' + (cause?.message || cause || 'Lỗi không xác định.')
+  );
+  return false;
+}
+
 async function persistMutationOrRollback(snapshot, restore, label) {
   try {
     await saveData({ strict:true });
     return true;
   } catch (error) {
-    try { restore(snapshot); }
-    catch (restoreError) {
-      console.error(label + ' in-memory rollback failed:', restoreError);
-    }
-    let rollbackError = null;
-    try { await saveData({ strict:true }); }
-    catch (saveError) {
-      rollbackError = saveError;
-      console.error(label + ' durable rollback failed:', saveError);
-    }
-    alert(
-      label + ': thao tác chưa được xác nhận lưu thành công và trạng thái trước đó đã được khôi phục trong ứng dụng.' +
-      (rollbackError
-        ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục. Hãy giữ nguyên ứng dụng và xuất/sao lưu dữ liệu trước khi thử lại: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
-        : '\nBản lưu trước thao tác đã được khôi phục.') +
-      '\n' + (error?.message || 'Lỗi không xác định.')
-    );
-    return false;
+    return rollbackMutationSnapshot(snapshot, restore, label, error);
   }
 }
 
@@ -8505,11 +8509,12 @@ async function mkConfirmProposal(id) {
   if (!mkWindowOpen()) return alert('Kỳ chuyển nhượng đã khóa vì mùa giải đã bắt đầu.');
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
   const p = PLAYERS.find(x => x.id === q.playerId);
+  let rollbackSnapshot = null;
   try {
     const err = mkValidateDeal(p, q.to, Number(q.fee));
     if (err) return alert(err);
     if (!await askConfirm(`Xác nhận ${p.name}: ${q.from} → ${q.to}, phí €${q.fee}M?`)) return;
-    const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
+    rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
     mkMove(p, q.to, Number(q.fee), 'ai-approved');
     q.status = 'accepted';
     if (!await persistMutationOrRollback(
@@ -8518,7 +8523,15 @@ async function mkConfirmProposal(id) {
       'Không thể lưu thương vụ đã xác nhận'
     )) return;
     uvOpen('window');
-  } catch (err) { alert(err.message || 'Không thể hoàn tất thương vụ.'); }
+  } catch (err) {
+    if (rollbackSnapshot) await rollbackMutationSnapshot(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      'Không thể hoàn tất thương vụ đã xác nhận',
+      err
+    );
+    else alert(err.message || 'Không thể hoàn tất thương vụ.');
+  }
 }
 async function mkRejectProposal(id) {
   const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id);
@@ -8551,7 +8564,14 @@ async function mkManual() {
       'Không thể lưu giao dịch chuyển nhượng'
     )) return;
     uvOpen('window');
-  } catch (err) { alert(err.message || 'Không thể hoàn tất thương vụ.'); }
+  } catch (err) {
+    await rollbackMutationSnapshot(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      'Không thể hoàn tất giao dịch chuyển nhượng',
+      err
+    );
+  }
 }
 function mkHtml(card, e) {
   const m = mkEnsureMarket();
