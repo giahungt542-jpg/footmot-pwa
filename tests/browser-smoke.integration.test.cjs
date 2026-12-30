@@ -270,8 +270,9 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   }, phaseSetup);
   assert.deepEqual(phaseResult.played, Array(phaseSetup.rows).fill(7));
   assert.ok(phaseResult.newHistory > 0, 'the actual match simulator should create real-club match history');
+  assert.equal(phaseResult.phase, 2, 'a completed first phase should advance the league to phase two');
   assert.equal(phaseResult.phaseSnapshot, true);
-  assert.equal(phaseResult.savedPhase, 1, 'the strict save should persist the current phase marker');
+  assert.equal(phaseResult.savedPhase, 2, 'the strict save should persist the next phase marker');
   assert.deepEqual(phaseResult.savedPlayed, Array(phaseSetup.rows).fill(7));
 
   await page.locator('[role="dialog"] button[data-v="1"]').click();
