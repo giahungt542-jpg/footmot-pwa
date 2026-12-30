@@ -299,3 +299,13 @@ The current application frequently mutates shared objects in place before callin
 - Added static regression tests that keep the diagnostic SQL read-only and verify it continues to inspect the RPC definition, table constraints, RLS state/policies, and effective ACLs.
 - Added static ordering checks for the proposed RPC: authenticated owner check, owner-scoped row lock, expected-revision comparison, post-lock revision timestamp, backup insertion, then data update.
 - Important: `proposed-footmot-save-timestamp-fix.sql` remains a review-only proposal. No production Supabase schema, RPC, policy, grant, or user data was modified by this work. The diagnostics must be run against the live project by an authorized owner before any database change is considered.
+
+
+## Sync push failure-path regression coverage (30 December 2026)
+
+- Added regression coverage proving that a failed pre-push device backup prevents the compare-and-swap RPC from running.
+- Added coverage proving that an RPC error never advances local sync metadata.
+- Added coverage for an unavailable post-commit cloud readback: the request may already have committed remotely, but the local device is not marked synchronized until the returned revision and payload can be confirmed.
+- Together with the pull/apply tests, the suite covers backup-before-apply ordering, device/cloud backup failures, local edits during backup, stale snapshot rejection, atomic local apply/rollback, compare-and-swap conflicts, and confirmation mismatches.
+- Validation on commit `63bcb3f6ca3432154418a7854bc629fffb334874`: both GitHub Actions push run `52776706486` and pull-request run `52776719688` completed successfully. Each run passed all 173 Node tests (0 failures, 0 skipped), the real Chromium PWA smoke test, the real Electron preload/IPC smoke test, and syntax checks for all 9 inline application scripts.
+- Scope remains limited to automated/offline validation. The tests do not replace a real GitHub OAuth sign-in, a live Supabase authorization-code/token exchange, concurrent edits across two real user devices, or restore/upgrade QA on the user's own Windows installation.
