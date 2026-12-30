@@ -1785,32 +1785,40 @@ function initFilters(){
   } 
 }
 
+window.__footmotDataReady = false;
+window.__footmotDataError = null;
 async function init(){
-  await loadData();
-  migrateData();
-  await reconcileBracketState();
-  await saveData({ strict:true });
-  initFilters();
-  updateStrips();
+  try {
+    await loadData();
+    migrateData();
+    await reconcileBracketState();
+    await saveData({ strict:true });
+    initFilters();
+    updateStrips();
 
-  $('#searchInput').addEventListener('input', e=>{ state.q = e.target.value.trim(); render(); });
-  $('#f-club').addEventListener('change', e=>{ state.club = e.target.value; renderPlayers(); });
-  $('#f-pos').addEventListener('change', e=>{ state.pos = e.target.value; renderPlayers(); });
-  $('#f-status').addEventListener('change', e=>{ state.status = e.target.value; renderPlayers(); });
-  $('#f-sort').addEventListener('change', e=>{ state.sort = e.target.value; renderPlayers(); });
-  $('#f-clubsort').addEventListener('change', e=>{ state.clubSort = e.target.value; renderClubs(); });
-  $('#f-league-select').addEventListener('change', e=>{ state.league = e.target.value; renderSeason(); });
-$$('#bracket-tabs .tab').forEach(t => t.addEventListener('click', () => { state.bracket = t.dataset.bracket; renderBracket(); }));
-  $$('.tab[data-view]').forEach(t=>t.addEventListener('click', ()=>switchView(t.dataset.view)));
+    $('#searchInput').addEventListener('input', e=>{ state.q = e.target.value.trim(); render(); });
+    $('#f-club').addEventListener('change', e=>{ state.club = e.target.value; renderPlayers(); });
+    $('#f-pos').addEventListener('change', e=>{ state.pos = e.target.value; renderPlayers(); });
+    $('#f-status').addEventListener('change', e=>{ state.status = e.target.value; renderPlayers(); });
+    $('#f-sort').addEventListener('change', e=>{ state.sort = e.target.value; renderPlayers(); });
+    $('#f-clubsort').addEventListener('change', e=>{ state.clubSort = e.target.value; renderClubs(); });
+    $('#f-league-select').addEventListener('change', e=>{ state.league = e.target.value; renderSeason(); });
+    $('#bracket-tabs .tab').forEach(t => t.addEventListener('click', () => { state.bracket = t.dataset.bracket; renderBracket(); }));
+    $('.tab[data-view]').forEach(t=>t.addEventListener('click', ()=>switchView(t.dataset.view)));
 
-  document.addEventListener('click', e=>{
-    const pc = e.target.closest('[data-pid]');
-    if(pc){ openPlayer(pc.dataset.pid); return; }
-    const cc = e.target.closest('[data-club]');
-    if(cc){ openClub(cc.dataset.club); return; }
-  });
+    document.addEventListener('click', e=>{
+      const pc = e.target.closest('[data-pid]');
+      if(pc){ openPlayer(pc.dataset.pid); return; }
+      const cc = e.target.closest('[data-club]');
+      if(cc){ openClub(cc.dataset.club); return; }
+    });
 
-  render();
+    render();
+    window.__footmotDataReady = true;
+  } catch (error) {
+    window.__footmotDataError = String(error?.message || error || 'Không rõ lỗi khởi tạo');
+    throw error;
+  }
 }
 
 function updateStrips(){
