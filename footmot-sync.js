@@ -68,7 +68,7 @@
 
   // Global async entry points that can mutate PLAYERS, CLUBS, or SEASON.
   [
-    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
+    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
     'closeSandbox', 'openSandbox', 'simulateBracketMatch', 'uvPickBallon',
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
@@ -82,7 +82,7 @@
   [
     'updateSeasonField', 'addMatchRating', 'removeMatchRating',
     'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
-    'saveClub', 'saveStandings', 'setLeg',
+    'setLeg',
     'mkGenerateProposals', 'autoRankCurrentLeague'
   ].forEach(name => trackSynchronousMutation(window, name));
 
