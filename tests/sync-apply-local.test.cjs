@@ -962,7 +962,7 @@ function createPullHarness(options = {}) {
     snap, hashOf, meta, saveOnDevice, saveOnCloud,
     hasActiveEditor, applyLocal, setMeta, hash, location, status
   );
-  return { ...instance, state, mineHash };
+  return { pull: instance.pull, get again() { return instance.again; }, state, mineHash };
 }
 
 test('pull backs up local data before applying cloud and advances metadata only after apply', async () => {
