@@ -205,17 +205,35 @@ ipcMain.handle('github-login', async (e, url) => {
       clearTimeout(timeout);
       if (authServer === server) authServer = null;
       if (cancelPendingAuth === cancel) cancelPendingAuth = null;
+
       closePromise = new Promise(resolveClose => {
-        if (server.listening) {
-          server.close(() => resolveClose());
-        } else {
-          const closeWhenListening = () => {
-            server.removeListener('listening', closeWhenListening);
-            server.close(() => resolveClose());
-          };
-          server.once('listening', closeWhenListening);
-          server.once('close', resolveClose);
-        }
+        let closeRequested = false;
+        let closed = false;
+        const finishClose = () => {
+          if (closed) return;
+          closed = true;
+          server.removeListener('listening', closeWhenListening);
+          server.removeListener('close', finishClose);
+          server.removeListener('error', finishClose);
+          resolveClose();
+        };
+        const closeWhenListening = () => {
+          if (closeRequested || closed) return;
+          closeRequested = true;
+          try {
+            server.close(finishClose);
+          } catch (error) {
+            // A server that failed before binding has nothing left to close.
+            finishClose();
+          }
+        };
+
+        // Observe terminal events before requesting close to avoid missing a
+        // fast close/error while the listener is transitioning to "listening".
+        server.once('close', finishClose);
+        server.once('error', finishClose);
+        if (server.listening) closeWhenListening();
+        else server.once('listening', closeWhenListening);
       });
       return closePromise;
     };
