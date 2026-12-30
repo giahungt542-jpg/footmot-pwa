@@ -418,10 +418,10 @@
   }
 
   async function sync(manual) {
-    if (!user || busy) { again = again || busy; return; }
-    // Scheduled sync must not open a second decision dialog while history/restore
-    // or another user-facing prompt is already active.
+    // A pending dialog already owns the user's attention. Check this before
+    // the busy/retry branch so timer ticks cannot queue a stale second sync.
     if (asking) return;
+    if (!user || busy) { again = again || busy; return; }
     if (manual === true) paused = false;
     if (paused) return status('⏸️ Chưa đồng bộ, bấm để chọn');
     if (!navigator.onLine) return status('📴 Ngoại tuyến, sẽ đồng bộ sau');
