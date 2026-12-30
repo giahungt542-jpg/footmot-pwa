@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v3 registers and caches the installable app shell.
-const C='footmot-v3';
+// FOOTMOT PWA cache - v4 precaches the complete local application shell.
+const C='footmot-v4';
 const SHELL=[
   './',
   'index.html',
@@ -7,6 +7,7 @@ const SHELL=[
   'manifest.webmanifest',
   'icon-192.png',
   'icon-512.png',
+  'footmot-sync.js',
   'ai/ai-operations-core.js',
   'ai/ai-world-events.js',
   'ai/ai-world-news.js',
@@ -15,8 +16,7 @@ const SHELL=[
   'ai/ai-scout-tactical-analyst.js',
   'ai/ai-match-integrity.js',
   'ai/ai-operations-tasks.js',
-  'ai/ai-operations-ui.js',
-  'footmot-sync.js'
+  'ai/ai-operations-ui.js'
 ];
 
 self.addEventListener('install',event=>{
@@ -41,17 +41,25 @@ self.addEventListener('fetch',event=>{
   if(url.origin!==self.location.origin) return;
 
   event.respondWith((async()=>{
+    let response;
     try{
-      const response=await fetch(request);
-      if(response.ok){
-        const cache=await caches.open(C);
-        await cache.put(request,response.clone());
-      }
-      return response;
+      response=await fetch(request);
     }catch(error){
       const cached=await caches.match(request,{ignoreSearch:true});
       if(cached) return cached;
       throw error;
     }
+
+    // A cache quota or storage error must never turn a successful network
+    // response into a failed application request.
+    if(response.ok){
+      try{
+        const cache=await caches.open(C);
+        await cache.put(request,response.clone());
+      }catch(cacheError){
+        console.warn('FOOTMOT offline cache update failed:',cacheError);
+      }
+    }
+    return response;
   })());
 });
