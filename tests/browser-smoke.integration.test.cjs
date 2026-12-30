@@ -215,3 +215,75 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.deepEqual(pageErrors, [], 'the real app page should not throw uncaught JavaScript errors');
   await context.close();
 });
+
+
+test('PWA manifest and service worker install the shell for offline use', {
+  skip: chromium ? false : 'Playwright is installed in CI only'
+}, async t => {
+  const server = createStaticServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const address = server.address();
+  const origin = 'http://127.0.0.1:' + address.port;
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    return route.continue();
+  });
+
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() =>
+    Boolean(document.querySelector('link[rel="manifest"]')) &&
+    'serviceWorker' in navigator
+  , undefined, { timeout: 15000 });
+  await page.waitForFunction(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return Boolean(registration?.active && navigator.serviceWorker.controller);
+  }, undefined, { timeout: 20000 });
+
+  const installed = await page.evaluate(async () => {
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    const manifestResponse = await fetch(manifestLink.href);
+    const manifest = await manifestResponse.json();
+    const registration = await navigator.serviceWorker.getRegistration();
+    const cache = await caches.open('footmot-v3');
+    const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
+    return {
+      manifestName: manifest.name,
+      manifestStartUrl: manifest.start_url,
+      themeColor: document.querySelector('meta[name="theme-color"]')?.content,
+      scriptUrl: registration?.active?.scriptURL,
+      controlled: Boolean(navigator.serviceWorker.controller),
+      cachedPaths
+    };
+  });
+  assert.equal(installed.manifestName, 'FOOTMOT');
+  assert.equal(installed.manifestStartUrl, './');
+  assert.equal(installed.themeColor, '#070b10');
+  assert.ok(installed.scriptUrl.endsWith('/sw.js'));
+  assert.equal(installed.controlled, true);
+  for (const asset of ['index.html', 'manifest.webmanifest', 'footmot-data.json', 'icon-192.png', 'icon-512.png']) {
+    assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');
+  }
+
+  await context.setOffline(true);
+  const offline = await page.evaluate(async () => {
+    const response = await fetch('./index.html');
+    const html = await response.text();
+    return { ok: response.ok, hasFootmotTitle: html.includes('<title>FOOTMOT') };
+  });
+  assert.deepEqual(offline, { ok: true, hasFootmotTitle: true });
+  await context.setOffline(false);
+  assert.deepEqual(pageErrors, []);
+  await context.close();
+});
