@@ -195,12 +195,16 @@ test('failed incoming Electron write leaves live data untouched and reports fail
   const h = harness({ pc: true, write: async () => ({ ok: false }) });
   await assert.rejects(h.applyLocal({ players: [{ id: 'cloud' }], clubs: [], season: {} }), /Không ghi được vào thư mục data/);
   assert.equal(h.state.PLAYERS[0].id, 'local');
+  assert.equal(h.isLocked(), false, 'failed Electron write must release the edit gate');
+  assert.equal(h.doc.body.children[0].inert, false, 'failed Electron write must restore the app UI');
 });
 
 test('localStorage failure rejects web apply without swapping live references', async () => {
   const h = harness({ storageWrite: () => { throw new Error('quota exceeded'); } });
   await assert.rejects(h.applyLocal({ players: [{ id: 'cloud' }], clubs: [], season: {} }), /quota exceeded/);
   assert.equal(h.state.PLAYERS[0].id, 'local');
+  assert.equal(h.isLocked(), false, 'failed browser write must release the edit gate');
+  assert.equal(h.doc.body.children[0].inert, false, 'failed browser write must restore the app UI');
 });
 
 test('local saves queued behind apply run after the apply decision', async () => {
@@ -351,4 +355,39 @@ test('sync startup tracks every asynchronous app mutation entry point', () => {
     assert.equal(h.window[name].__footmotSyncTracked, true, name + ' should be tracked');
   }
   assert.equal(h.historyView.onclick.__footmotSyncTracked, true, 'private history editor handler should be tracked');
+});
+
+
+test('an in-flight mutation can finish its queued local save without deadlocking remote apply', async () => {
+  const localSaveGate = deferred();
+  const h = harness({ pc: true, write: async data => {
+    h.state.stored = JSON.parse(JSON.stringify(data));
+    return { ok: true };
+  }});
+  const target = {
+    mutate: async () => {
+      await h.queueLocalWrite(async () => {
+        await localSaveGate.promise;
+        h.state.stored = {
+          players: [{ id: 'local-save-completed' }],
+          clubs: [{ id: 'club-local' }],
+          season: { round: 2 }
+        };
+      });
+    }
+  };
+  h.trackMutation(target, 'mutate');
+  const mutation = target.mutate();
+  const applying = h.applyLocal({ players: [{ id: 'cloud' }], clubs: [], season: {} });
+
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.activeMutationCount(), 1);
+  assert.equal(h.isLocked(), false, 'remote apply must wait outside the write queue');
+
+  localSaveGate.resolve();
+  await mutation;
+  await applying;
+
+  assert.equal(h.state.PLAYERS[0].id, 'cloud');
+  assert.equal(h.isLocked(), false);
 });
