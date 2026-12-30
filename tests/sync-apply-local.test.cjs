@@ -515,3 +515,60 @@ test('production sync instrumentation matches the actual async and sync app func
       name + ' must use the synchronous mutation tracker');
   }
 });
+
+
+test('sync decision dialogs are exclusive and a second prompt safely cancels', async () => {
+  const askSource = extractFunction(
+    source,
+    '  function ask(text, choices) {',
+    '  // ---- bản sao trên thiết bị (IndexedDB) ----'
+  );
+  function makeNode() {
+    return {
+      children: [], style: {}, parentNode: null, textContent: '',
+      appendChild(child) {
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
+      remove() {
+        if (!this.parentNode) return;
+        const siblings = this.parentNode.children;
+        const index = siblings.indexOf(this);
+        if (index >= 0) siblings.splice(index, 1);
+        this.parentNode = null;
+      }
+    };
+  }
+  const body = makeNode();
+  const listeners = new Map();
+  const document = { body, createElement: () => makeNode() };
+  const add = (type, handler) => {
+    if (!listeners.has(type)) listeners.set(type, []);
+    listeners.get(type).push(handler);
+  };
+  const remove = (type, handler) => {
+    listeners.set(type, (listeners.get(type) || []).filter(item => item !== handler));
+  };
+  const createHarness = new Function('document', 'addEventListener', 'removeEventListener', `
+    let asking = false;
+    ${askSource}
+    return { ask, get asking() { return asking; } };
+  `);
+  const h = createHarness(document, add, remove);
+
+  const first = h.ask('first prompt', [['Continue', 'continue']]);
+  assert.equal(h.asking, true);
+  assert.equal(body.children.length, 1, 'the first prompt should be visible');
+
+  assert.equal(await h.ask('second prompt', [['Continue', 'second']]), null,
+    'a second concurrent prompt must cancel without opening another dialog');
+  assert.equal(body.children.length, 1, 'only one dialog may exist at a time');
+  assert.equal(body.children[0].children[0].textContent, 'first prompt');
+
+  body.children[0].children[0].children[0].onclick();
+  assert.equal(await first, 'continue');
+  assert.equal(h.asking, false, 'closing the first prompt releases the dialog lock');
+  assert.equal(body.children.length, 0, 'the resolved prompt is removed');
+  assert.equal((listeners.get('keydown') || []).length, 0, 'the keyboard listener is cleaned up');
+});
