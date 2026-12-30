@@ -190,6 +190,8 @@
       // Close that late connection so it cannot keep another tab's upgrade blocked.
       if (settled) { r.result.close(); return; }
       settled = true;
+      // Release the connection when another tab needs to upgrade the database.
+      r.result.onversionchange = () => r.result.close();
       ok(r.result);
     };
     r.onerror = () => {
