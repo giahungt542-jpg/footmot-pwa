@@ -101,14 +101,13 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'openSandbox',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
-    'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic', 'uvPickBallon',
-    'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
+    'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
+    'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole',
+    'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
     'fmReveal', 'fmRejudge', 'fmYouth'
   ];
   const syncMutationNames = [
-    'updateSeasonField', 'addMatchRating', 'removeMatchRating',
-    'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
-    'setLeg', 'autoRankCurrentLeague'
+    'refreshClub', 'setLeg', 'autoRankCurrentLeague'
   ];
   const windowObject = {
     footmot: { saveData: write || (async data => { state.stored = clone(data); return { ok: true }; }) }
@@ -386,14 +385,13 @@ test('sync startup tracks asynchronous and synchronous app mutation entry points
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'openSandbox',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
-    'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic', 'uvPickBallon',
-    'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
+    'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
+    'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole',
+    'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
     'fmReveal', 'fmRejudge', 'fmYouth'
   ];
   const syncNames = [
-    'updateSeasonField', 'addMatchRating', 'removeMatchRating',
-    'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
-    'setLeg', 'autoRankCurrentLeague'
+    'refreshClub', 'setLeg', 'autoRankCurrentLeague'
   ];
   for (const name of asyncNames.concat(syncNames)) {
     assert.equal(h.window[name].__footmotSyncTracked, true, name + ' should be tracked');
