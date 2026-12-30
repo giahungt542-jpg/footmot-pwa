@@ -260,13 +260,41 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   const phaseResult = await page.evaluate(({ league, beforeHistory }) => {
     const rows = SEASON.standings[league];
     const saved = JSON.parse(localStorage.getItem('footmot_v5_bundle') || 'null');
+    const allMatches = SEASON.matchHistory.filter(match => match.competition === league);
+    const newMatches = allMatches.slice(beforeHistory);
+    const audits = newMatches.map(match => window.FOOTMOTMatchIntegrity.auditMatch(match));
+    const issueCodes = new Set(audits.flatMap(report => report.issues.map(issue => issue.code)));
+    const primaryCards = match => (match.events || [])
+      .filter(event => event && (event.type === 'yellow' || (event.type === 'red' && !event.of)))
+      .sort((a, b) => Number(a.minute) - Number(b.minute));
+    const cardSpacingValid = newMatches.every(match => {
+      const cards = primaryCards(match);
+      return cards.every((event, index) =>
+        index === 0 || Number(event.minute) - Number(cards[index - 1].minute) >= 2
+      );
+    });
+    const cardBalanceValid = newMatches.every(match => {
+      const cards = primaryCards(match);
+      const homeCards = cards.filter(event => event.team === match.home || event.team === 'home').length;
+      const awayCards = cards.filter(event => event.team === match.away || event.team === 'away').length;
+      return Math.abs(homeCards - awayCards) <= 2;
+    });
     return {
       phase: SEASON.phaseByLeague[league],
       played: rows.map(row => Number(row.played || 0)),
       newHistory: SEASON.matchHistory.filter(match => match.competition === league).length - beforeHistory,
       phaseSnapshot: Array.isArray(SEASON.phaseSnap[`${league}|1`]),
       savedPhase: saved?.season?.phaseByLeague?.[league],
-      savedPlayed: saved?.season?.standings?.[league]?.map(row => Number(row.played || 0))
+      savedPlayed: saved?.season?.standings?.[league]?.map(row => Number(row.played || 0)),
+      matchEngineAuditValid: audits.length > 0 && audits.every(report => report.valid),
+      cardSpacingValid,
+      cardBalanceValid,
+      noPostDismissalActions: ![
+        'EVENT_AFTER_RED_CARD',
+        'ASSIST_AFTER_RED_CARD',
+        'SECOND_YELLOW_SEQUENCE_INVALID',
+        'DUPLICATE_RED_CARD'
+      ].some(code => issueCodes.has(code))
     };
   }, phaseSetup);
   assert.deepEqual(phaseResult.played, Array(phaseSetup.rows).fill(7));
@@ -275,6 +303,10 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(phaseResult.phaseSnapshot, true);
   assert.equal(phaseResult.savedPhase, 2, 'the strict save should persist the next phase marker');
   assert.deepEqual(phaseResult.savedPlayed, Array(phaseSetup.rows).fill(7));
+  assert.equal(phaseResult.matchEngineAuditValid, true, 'generated match scores and event logs should agree');
+  assert.equal(phaseResult.cardSpacingValid, true, 'independent card incidents should not be consecutive-minute events');
+  assert.equal(phaseResult.cardBalanceValid, true, 'card incidents should not be heavily concentrated on one team');
+  assert.equal(phaseResult.noPostDismissalActions, true, 'dismissed players must not receive later goal or assist credit');
 
   // Close the phase-one success dialog before opening phase two; the app
   // intentionally allows only one active confirmation/result dialog at a time.
