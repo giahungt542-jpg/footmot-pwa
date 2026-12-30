@@ -9,7 +9,7 @@ const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'footm
 test('cloud and restore payload validation rejects a missing or malformed season object', () => {
   const declaration = source.match(/const valid = d => [^;]+;/)?.[0];
   assert.ok(declaration, 'production payload validator must exist');
-  const valid = vm.runInNewContext(declaration + '\\nvalid');
+  const valid = vm.runInNewContext(declaration + '\nvalid');
   const base = { players: [{ id: 'p1' }], clubs: [], season: { round: 1 } };
   assert.equal(valid(base), true);
   assert.equal(valid({ ...base, season: undefined }), false, 'missing season must not be merged with an old local season');
