@@ -1,0 +1,163 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const Audit = require('../ai/ai-operations-core.js');
+const Analytics = require('../ai/ai-analytics-engine.js');
+const ScoutTactics = require('../ai/ai-scout-tactical-analyst.js');
+const MatchIntegrity = require('../ai/ai-match-integrity.js');
+const WorldEvents = require('../ai/ai-world-events.js');
+const Newsroom = require('../ai/ai-world-news.js');
+
+test('data audit reports malformed identity and numeric fields without throwing', () => {
+  const report = Audit.audit({
+    players: [
+      null,
+      { id: ' ', name: '', ovr: null, matches: '', goals: -1, assists: 0 }
+    ],
+    clubs: [null, { name: 7 }, { name: 'North FC' }, { name: ' north fc ' }],
+    season: { matchHistory: [null, { id: 'same' }, { id: 'same' }] }
+  });
+
+  const codes = new Set(report.issues.map(issue => issue.code));
+  assert.ok(codes.has('PLAYER_IDENTITY_MISSING'));
+  assert.ok(codes.has('PLAYER_OVR_INVALID'));
+  assert.ok(codes.has('PLAYER_STATS_INVALID'));
+  assert.ok(codes.has('CLUB_IDENTITY_MISSING'));
+  assert.ok(codes.has('DUPLICATE_CLUB_NAME'));
+  assert.ok(codes.has('DUPLICATE_MATCH_ID'));
+});
+
+test('analytics preserves missing values instead of treating them as zero', () => {
+  const engine = Analytics.create({
+    players: [
+      { id: 'unknown', name: 'Unknown Player', club: 'North FC', age: null, ovr: null },
+      { id: 'known', name: 'Known Player', club: 'North FC', age: 21, ovr: 80 }
+    ],
+    clubs: [{ name: 'North FC', domesticLeague: 'League One' }],
+    season: {
+      playerSeasonStats: {
+        unknown: { matches: null, goals: null, assists: null, minutes: null, ratings: [null, '', 7, 8], injured: null },
+        known: { matches: 3, goals: 2, assists: 1, minutes: 270, ratings: [7, 8, 9], injured: 0 }
+      },
+      standings: {
+        'League One': [{ club: 'North FC', rank: 1, played: 3, win: 2, draw: 1, loss: 0, gf: null, ga: 1, form: ['W', 'D', 'W'] }]
+      }
+    }
+  });
+
+  const unknown = engine.playerReport('unknown');
+  assert.equal(unknown.age, null);
+  assert.equal(unknown.ovr, null);
+  assert.equal(unknown.averageRating, 7.5);
+  assert.equal(unknown.ratingSampleSize, 2);
+  assert.equal(unknown.goals, null);
+  assert.equal(unknown.assists, null);
+  assert.equal(unknown.goalContributionsPer90, null);
+  assert.equal(unknown.injuryCount, null);
+
+  assert.deepEqual(engine.playerRanking('goals').map(player => player.id), ['known']);
+  const club = engine.clubReport('North FC');
+  assert.equal(club.standing.goalDifference, null);
+  assert.equal(club.topScorers.length, 1);
+  assert.equal(club.topScorers[0].id, 'known');
+  assert.ok(club.findings.some(item => item.kind === 'data_gap' && item.text.includes('không tính hiệu số')));
+});
+
+test('scout excludes null rating samples and tactical averages exclude matches without scores', () => {
+  const engine = ScoutTactics.create({
+    players: [
+      { id: 'valid', name: 'Valid Prospect', club: 'North FC', age: 21, ovr: 70, position: 'CM' },
+      { id: 'unknown-age', name: 'Unknown Age', club: 'North FC', age: null, ovr: null, position: 'CM' },
+      { id: 'no-samples', name: 'No Samples', club: 'North FC', age: 20, ovr: 75, position: 'CM' }
+    ],
+    clubs: [{ name: 'North FC', tactic: 'press' }],
+    season: {
+      playerSeasonStats: {
+        valid: { ratings: [null, '', 7, 8], matches: 2, goals: 1, assists: 0 },
+        'unknown-age': { ratings: [8, 8, 8, 8, 8], matches: 5 },
+        'no-samples': { ratings: [null, ''], matches: 0 }
+      },
+      matchHistory: [
+        { id: 'm1', home: 'North FC', away: 'South FC', scoreHome: 2, scoreAway: 1, tactics: { home: 'press' } },
+        { id: 'm2', home: 'North FC', away: 'East FC', scoreHome: null, scoreAway: 0, tactics: { home: 'press' } },
+        { id: 'm3', home: 'West FC', away: 'North FC', scoreHome: 0, scoreAway: 0, tactics: { away: 'press' } }
+      ]
+    }
+  });
+
+  const prospects = engine.scout({ maxAge: 23, minRating: 7, minMatches: 2 });
+  assert.deepEqual(prospects.map(player => player.id), ['valid']);
+  assert.equal(prospects[0].averageRating, 7.5);
+  assert.equal(prospects[0].ratingSampleSize, 2);
+
+  const tactic = engine.clubTactics('North FC').tactics[0];
+  assert.equal(tactic.matches, 3);
+  assert.equal(tactic.resultMatches, 2);
+  assert.equal(tactic.scoredMatches, 2);
+  assert.equal(tactic.wins, 1);
+  assert.equal(tactic.draws, 1);
+  assert.equal(tactic.pointsPerMatch, 2);
+  assert.equal(tactic.goalsFor, 2);
+  assert.equal(tactic.goalsAgainst, 1);
+  assert.equal(tactic.goalDifference, 1);
+});
+
+test('match integrity handles null events and treats explicit null scores/minutes as missing', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: null,
+    scoreAway: 0,
+    events: [
+      null,
+      { type: 'goal', team: 'North FC', minute: null }
+    ]
+  });
+
+  const codes = new Set(report.issues.map(issue => issue.code));
+  assert.ok(codes.has('SCORE_INVALID'));
+  assert.ok(codes.has('EVENT_MINUTE_INVALID'));
+  assert.ok(codes.has('EVENT_TEAM_INVALID'));
+  assert.equal(report.valid, false);
+});
+
+test('world events ignore incomplete scores and safely identify hat-trick scorers', () => {
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [
+        { id: 'incomplete', home: 'North FC', away: 'South FC', scoreHome: null, scoreAway: 2 },
+        {
+          id: 'complete', home: 'North FC', away: 'South FC', scoreHome: 5, scoreAway: 0,
+          events: [
+            { type: 'goal', team: 'North FC', scorerId: '__proto__', scorer: 'A. Player' },
+            { type: 'goal', team: 'North FC', scorerId: '__proto__', scorer: 'A. Player' },
+            { type: 'goal', team: 'North FC', scorerId: '__proto__', scorer: 'A. Player' }
+          ]
+        }
+      ]
+    }
+  });
+
+  assert.ok(events.every(event => event.matchId === 'complete'));
+  const hatTrick = events.find(event => event.type === 'hat_trick');
+  assert.ok(hatTrick);
+  assert.equal(hatTrick.playerId, '__proto__');
+  assert.equal(hatTrick.goals, 3);
+});
+
+test('high-scoring newsroom draft uses a factual rather than inferred headline', () => {
+  const [draft] = Newsroom.generate([{
+    id: 'match:test:high-scoring',
+    type: 'high_scoring',
+    home: 'North FC',
+    away: 'South FC',
+    summary: 'Có 5 bàn thắng được ghi.',
+    matchId: 'test',
+    competition: 'League One'
+  }]);
+
+  assert.match(draft.headline, /Trận đấu nhiều bàn thắng/);
+  assert.doesNotMatch(draft.headline, /rượt đuổi/);
+});
