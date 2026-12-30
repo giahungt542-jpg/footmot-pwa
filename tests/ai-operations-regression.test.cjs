@@ -197,3 +197,42 @@ test('newsroom skips malformed collections and safely drafts a hat-trick with mi
   assert.equal(draft.headline, 'B. Player lập hat-trick');
   assert.match(draft.body, /ít nhất ba bàn/);
 });
+
+
+test('AI World suppresses all duplicate match IDs instead of creating ambiguous event links', () => {
+  const duplicate = {
+    id: 'same-match-id', home: 'North FC', away: 'South FC',
+    scoreHome: 3, scoreAway: 0, competition: 'League One',
+    events: [
+      { type: 'goal', scorerId: 'player-1', scorer: 'A. Player', team: 'North FC' },
+      { type: 'goal', scorerId: 'player-1', scorer: 'A. Player', team: 'North FC' },
+      { type: 'goal', scorerId: 'player-1', scorer: 'A. Player', team: 'North FC' },
+      { type: 'red', team: 'South FC' }
+    ]
+  };
+  const unique = {
+    id: 'unique-match-id', home: 'East FC', away: 'West FC',
+    scoreHome: 1, scoreAway: 0, competition: 'League Two', events: []
+  };
+  const events = WorldEvents.detect({
+    season: { matchHistory: [duplicate, { ...duplicate, scoreHome: 0, scoreAway: 4 }, unique] }
+  });
+  assert.ok(events.length > 0);
+  assert.ok(events.every(event => event.matchId === 'unique-match-id'));
+  assert.equal(new Set(events.map(event => event.id)).size, events.length);
+});
+
+test('AI World rejects malformed match identities and non-numeric score types', () => {
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [
+        { id: 123, home: 'North FC', away: 'South FC', scoreHome: 1, scoreAway: 0 },
+        { id: {}, home: 'North FC', away: 'South FC', scoreHome: 1, scoreAway: 0 },
+        { id: 'boolean-score', home: 'North FC', away: 'South FC', scoreHome: true, scoreAway: 0 },
+        { id: 'object-score', home: 'North FC', away: 'South FC', scoreHome: {}, scoreAway: 0 },
+        { id: 'same-teams', home: 'North FC', away: 'North FC', scoreHome: 1, scoreAway: 0 }
+      ]
+    }
+  });
+  assert.deepEqual(events, []);
+});
