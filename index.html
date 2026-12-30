@@ -7286,8 +7286,16 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   let yellows = 0;
   for (let p = Math.random(), L = Math.exp(-meanY); p > L && yellows < 9; p *= Math.random()) yellows++;
   const addCard = (side, p, type, minute, of) => events.push({ minute, team: side, type, player: p.name, playerId: p.id, ...(of ? { of: true } : {}) });
-  const pickSide = () => { const side = Math.random() < 0.5 ? 'home' : 'away'; return [side, side === 'home' ? homePlayers : awayPlayers]; };
   const yellowCounts = { home: 0, away: 0 };
+  const pickSide = () => {
+    let side = FOOTMOTMatchEventEngine.chooseCardSide(yellowCounts.home, yellowCounts.away);
+    let pool = side === 'home' ? homePlayers : awayPlayers;
+    if (!pool.length) {
+      side = side === 'home' ? 'away' : 'home';
+      pool = side === 'home' ? homePlayers : awayPlayers;
+    }
+    return [side, pool];
+  };
   for (let n = 0; n < yellows; n++) {
     let side = FOOTMOTMatchEventEngine.chooseCardSide(yellowCounts.home, yellowCounts.away);
     let pool = side === 'home' ? homePlayers : awayPlayers;
@@ -7309,6 +7317,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     if (first) {
       const p = { id: first.playerId, name: first.player }, minute = first.minute + 10 + Math.floor(Math.random() * (81 - first.minute));
       addCard(first.team, p, 'yellow', minute); // thẻ đỏ được tạo ở bước "2 thẻ vàng" bên dưới
+      yellowCounts[first.team]++;
     }
   }
   // thẻ đỏ trực tiếp
