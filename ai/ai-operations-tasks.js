@@ -38,14 +38,25 @@
   if(!isRecord(parsed))return {ok:false,error:'Cấu trúc bộ nhớ tác vụ không hợp lệ; dữ liệu gốc được giữ nguyên.',store:Object.create(null)};
   const store=Object.create(null);
   for(const [id,t] of Object.entries(parsed)){
-   if(!id.startsWith('task:')||!isRecord(t)||t.id!==id||!VALID.has(t.status))continue;
-   if(typeof t.type!=='string'||typeof t.title!=='string'||typeof t.sourceEventId!=='string')continue;
+   if(!id.startsWith('task:')||!isRecord(t)||t.id!==id||!VALID.has(t.status)||
+      typeof t.type!=='string'||typeof t.title!=='string'||typeof t.sourceEventId!=='string'){
+    return {ok:false,error:'Có bản ghi tác vụ không hợp lệ; dữ liệu gốc được giữ nguyên để tránh mất dữ liệu.',store:Object.create(null)};
+   }
    store[id]={...t};
   }
   return {ok:true,store};
  }
  function read(){return load().store;}
  function tasksArray(store){return Object.values(store);}
+ function persist(store){
+  const serialized=JSON.stringify(store);
+  try{
+   localStorage.setItem(KEY,serialized);
+   const verified=localStorage.getItem(KEY);
+   if(verified!==serialized)return {ok:false,error:'Không xác minh được dữ liệu tác vụ sau khi ghi; hãy kiểm tra bộ nhớ thiết bị.'};
+   return {ok:true};
+  }catch(e){return {ok:false,error:String(e&&e.message||e)};}
+ }
  function sync(events){
   const loaded=load();
   if(!loaded.ok)return {ok:false,error:loaded.error,tasks:[]};
@@ -58,8 +69,8 @@
    }
   }
   if(!changed)return {ok:true,tasks:tasksArray(store),unchanged:true};
-  try{localStorage.setItem(KEY,JSON.stringify(store));return {ok:true,tasks:tasksArray(store)};}
-  catch(e){return {ok:false,error:String(e&&e.message||e),tasks:tasksArray(store)};}
+  const saved=persist(store);
+  return saved.ok?{ok:true,tasks:tasksArray(store)}:{ok:false,error:saved.error,tasks:tasksArray(store)};
  }
  function setStatus(id,status){
   if(typeof id!=='string'||!id.startsWith('task:'))return {ok:false,error:'Mã tác vụ không hợp lệ.'};
@@ -77,10 +88,8 @@
   if(status==='REJECTED')updated.rejectedAt=updated.updatedAt;
   if(status==='IGNORED')updated.ignoredAt=updated.updatedAt;
   store[id]=updated;
-  try{
-   localStorage.setItem(KEY,JSON.stringify(store));
-   return {ok:true,task:updated};
-  }catch(e){return {ok:false,error:String(e&&e.message||e)};}
+  const saved=persist(store);
+  return saved.ok?{ok:true,task:updated}:{ok:false,error:saved.error};
  }
  const api=Object.freeze({build,sync,setStatus,read,readResult:()=>{const result=load();return {ok:result.ok,error:result.error,tasks:tasksArray(result.store)};},canTransition});
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
