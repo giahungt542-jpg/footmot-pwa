@@ -5482,6 +5482,16 @@ function openSeasonSummaryModal() {
   $('#seasonSummaryModal').classList.add('show');
 }
 
+function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
+  return {
+    seasonId,
+    leagues: {},
+    brackets: cloneFootmotValue(brackets || {}),
+    matchHistory: cloneFootmotValue(Array.isArray(matchHistory) ? matchHistory : []),
+    ghostHistory: cloneFootmotValue(Array.isArray(ghostHistory) ? ghostHistory : [])
+  };
+}
+
 function getNextSeasonId(id) {
   const m = String(id || '2033/34').match(/^(\d{4})\/(\d{2})$/);
   if (!m) return '2034/35';
@@ -5514,11 +5524,12 @@ async function confirmCloseSeason() {
   try {
   updateMarketValues(oldId, c1Current);
   const leagues = Object.keys(SEASON.standings || {});
-  const archived = {
-    seasonId: oldId,
-    leagues: {},
-    brackets: JSON.parse(JSON.stringify(SEASON.brackets || {}))
-  };
+  const archived = createSeasonArchive(
+    oldId,
+    SEASON.brackets,
+    SEASON.matchHistory,
+    SEASON.ghostHistory
+  );
 
   // 1. Cộng stats VĐQG vào sự nghiệp
   Object.entries(SEASON.playerSeasonStats || {}).forEach(([pid, st]) => {
