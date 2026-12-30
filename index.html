@@ -7393,6 +7393,7 @@ function addCareer(pid, field, n) {
 // Cộng bù 1 lần các trận cúp đã đá trước khi có tính năng này
 function backfillCupCareer() {
   if (SEASON.cupCareerDone) return false;
+  if (Object.values(SEASON.brackets || {}).some(br => br?.integrityWarning)) return false;
   Object.values(SEASON.cupStats || {}).forEach(comp => Object.entries(comp).forEach(([pid, st]) =>
     ['matches', 'goals', 'assists'].forEach(f => addCareer(pid, f, Number(st[f] || 0)))));
   SEASON.cupCareerDone = true;
