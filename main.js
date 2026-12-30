@@ -167,7 +167,18 @@ ipcMain.handle('reset-data', (e, data) => {
 // Đăng nhập GitHub bằng trình duyệt, nhận mã trả về qua cổng nội bộ 54321
 let authServer = null;
 ipcMain.handle('github-login', (e, url) => new Promise((resolve, reject) => {
-  if (!String(url).startsWith('https://scqyszutvugmdxaphrlc.supabase.co/')) return reject(new Error('URL không hợp lệ'));
+  let authUrl;
+  try { authUrl = new URL(String(url)); } catch { return reject(new Error('URL không hợp lệ')); }
+  if (
+    authUrl.protocol !== 'https:' ||
+    authUrl.hostname !== 'scqyszutvugmdxaphrlc.supabase.co' ||
+    authUrl.port ||
+    authUrl.username ||
+    authUrl.password ||
+    authUrl.pathname !== '/auth/v1/authorize' ||
+    authUrl.searchParams.get('provider') !== 'github' ||
+    authUrl.searchParams.get('redirect_to') !== 'http://127.0.0.1:54321/callback'
+  ) return reject(new Error('URL không hợp lệ'));
   if (authServer) authServer.close();
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1:54321');
