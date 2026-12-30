@@ -18,6 +18,7 @@ const queueLocalWrite = task => {
   return next;
 };`;
 const applySource = extractFunction(source, 'async function applyLocal(d, expectedLocalHash = null) {', '  const hasActiveEditor');
+const earlyGateSource = extractFunction(source, '// ---- application-wide edit barrier for remote apply/restore ----', '  function lockRemoteApplyUi()');
 const gateSource = extractFunction(source, '  const hasActiveEditor = () =>', '\n  async function pull(remote)');
 
 function deferred() {
@@ -115,7 +116,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
   };
   vm.createContext(context);
   vm.runInContext(
-    queueSource + '\n' + applySource + '\n' + gateSource +
+    queueSource + '\n' + applySource + '\n' + earlyGateSource + '\n' + gateSource +
     '\nglobalThis.__queueLocalWriteForTest = queueLocalWrite;' +
     '\nglobalThis.__trackMutationForTest = trackMutationWorkflow;' +
     '\nglobalThis.__activeMutationCountForTest = () => activeMutationWorkflows;' +
