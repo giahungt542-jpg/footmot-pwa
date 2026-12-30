@@ -18,7 +18,9 @@ jobs:
           node --check main.js
           node --check footmot-sync.js
           for file in ai/*.js; do node --check "$file"; done
-      - name: Install Chromium smoke-test runtime
+      - name: Install desktop runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Install Chromium and Electron smoke-test runtimes
         run: |
           npm install --no-save --no-package-lock playwright@1.66.0 electron@35.7.5
           npx playwright install --with-deps chromium
