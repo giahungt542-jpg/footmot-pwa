@@ -5614,13 +5614,13 @@ async function confirmCloseSeason() {
       const compShort = comp === 'Champions League' ? 'C1' : (comp === 'Global Club WC' ? 'GWC' : comp);
       const cupSeason = comp === 'Global Club WC' ? koSeason : oldId;
       if (topScorer && topScorer.g > 0) {
-        addPlayerTrophy(p, `Vua phá lưới ${compShort} ${cupSeason}`);
+        addPlayerTrophy(topScorer.p, `Vua phá lưới ${compShort} ${cupSeason}`);
       }
       if (topAssist && topAssist.a > 0) {
-        addPlayerTrophy(p, `Vua kiến tạo ${compShort} ${cupSeason}`);
+        addPlayerTrophy(topAssist.p, `Vua kiến tạo ${compShort} ${cupSeason}`);
       }
       if (topRating) {
-        addPlayerTrophy(p, `Rating TB cao nhất ${compShort} ${cupSeason}`);
+        addPlayerTrophy(topRating.p, `Rating TB cao nhất ${compShort} ${cupSeason}`);
       }
     });
   }
