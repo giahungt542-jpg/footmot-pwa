@@ -7327,7 +7327,10 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   // thẻ đỏ trực tiếp
   if (Math.random() < (isFinal ? 0.035 : 0.08)) {
     const [side, pool] = pickSide();
-    if (pool.length) addCard(side, pickCardPlayer(pool, true), 'red', 1 + Math.floor(Math.random() * 90));
+    const fresh = pool.filter(player => !events.some(event =>
+      (event.type === 'yellow' || event.type === 'red') && event.playerId === player.id
+    ));
+    if (fresh.length) addCard(side, pickCardPlayer(fresh, true), 'red', 1 + Math.floor(Math.random() * 90));
   }
 
   ['home', 'away'].forEach(side => {
