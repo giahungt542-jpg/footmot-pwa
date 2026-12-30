@@ -240,6 +240,15 @@ ipcMain.handle('github-login', async (e, url) => {
 
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
+      // The OAuth receiver is intentionally IPv4-loopback only. Validate the
+      // peer and Host header as well, so proxy-style or non-loopback requests
+      // cannot consume the one-time authorization callback.
+      const peer = req.socket?.remoteAddress;
+      const host = String(req.headers?.host || '').toLowerCase();
+      if (peer !== '127.0.0.1' || host !== '127.0.0.1:54321') {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        return res.end('Forbidden');
+      }
       const u = new URL(req.url, 'http://127.0.0.1:54321');
       if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); return res.end(); }
       if (u.pathname !== '/callback') { res.writeHead(404); return res.end(); }
