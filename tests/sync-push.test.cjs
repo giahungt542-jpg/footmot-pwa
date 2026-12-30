@@ -112,14 +112,14 @@ test('sync startup waits for completed application initialization instead of a n
 });
 
 
-test('sync does not start a second workflow while another decision dialog is open', async () => {
+test('sync ignores timer ticks while another decision dialog is open, including during an active sync', async () => {
   const start = source.indexOf('  async function sync(manual) {');
   const end = source.indexOf('  async function history() {', start);
   assert.ok(start >= 0 && end > start, 'production sync function markers must exist');
   const syncSource = source.slice(start, end).trim();
-  const createHarness = new Function('dialogOpen', `
+  const createHarness = new Function('dialogOpen', 'alreadyBusy', `
     let user = { id: 'test-user' };
-    let busy = false, again = false, paused = false, asking = dialogOpen;
+    let busy = alreadyBusy, again = false, paused = false, asking = dialogOpen;
     const statuses = [];
     const status = value => statuses.push(value);
     const navigator = { onLine: true };
@@ -132,9 +132,11 @@ test('sync does not start a second workflow while another decision dialog is ope
       get statuses() { return statuses; }
     };
   `);
-  const h = createHarness(true);
-  await h.run();
-  assert.equal(h.busy, false, 'sync must not acquire its busy lock while another dialog is open');
-  assert.equal(h.again, false, 'a skipped timer must not leave a stale retry flag');
-  assert.deepEqual(h.statuses, [], 'sync must not start network work or show a second prompt');
+  for (const alreadyBusy of [false, true]) {
+    const h = createHarness(true, alreadyBusy);
+    await h.run();
+    assert.equal(h.busy, alreadyBusy, 'a dialog must not change the existing sync busy state');
+    assert.equal(h.again, false, 'a dialog must not queue a stale retry even during an active sync');
+    assert.deepEqual(h.statuses, [], 'sync must not start network work or show a second prompt');
+  }
 });
