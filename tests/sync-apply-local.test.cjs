@@ -934,7 +934,7 @@ function createPullHarness(options = {}) {
   const snap = () => clone(state.live);
   const hashOf = value => JSON.stringify(value);
   const mineHash = hashOf(snap());
-  const meta = () => options.meta || { hash: mineHash, rev: 'revision-1' };
+  const meta = () => options.meta ?? null;
   const saveOnDevice = async (data, reason) => {
     state.events.push('device-backup');
     if (options.deviceBackup) await options.deviceBackup(state, data, reason);
