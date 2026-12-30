@@ -868,7 +868,9 @@ test('IndexedDB backup transactions reject on abort and error instead of reporti
     vm.runInContext(txSource + '\nglobalThis.__txForTest = tx;', context);
 
     const pending = context.__txForTest('readwrite', store => store.put({ id: 'backup-id' }));
-    await Promise.resolve();
+    // Let the vm context's async continuation resume after awaiting its IDB promise.
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(transaction, 'IndexedDB transaction must be created');
     assert.equal(typeof transaction[eventName], 'function', eventName + ' handler must be installed');
     transaction[eventName]();
     await assert.rejects(pending, /synthetic IndexedDB failure/);
