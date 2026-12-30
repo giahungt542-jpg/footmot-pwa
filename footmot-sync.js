@@ -209,7 +209,10 @@
   async function saveOnDevice(data, reason, id) {
     const row = { id: id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, uid: user.id, created_at: new Date().toISOString(), device: DEV, reason, players: data.players.length, payload: data };
     await tx('readwrite', s => s.put(row));
-    if (!(await tx('readonly', s => s.get(row.id)))) throw new Error('Không ghi được bản sao trên thiết bị');
+    const saved = await tx('readonly', s => s.get(row.id));
+    if (!saved || saved.id !== row.id || saved.uid !== user.id || saved.reason !== reason || hashOf(saved.payload) !== hashOf(data)) {
+      throw new Error('Bản sao trên thiết bị không khớp dữ liệu cần lưu; hãy kiểm tra bộ nhớ trước khi tiếp tục.');
+    }
   }
   async function saveOnCloud(data, reason) {
     const { data: r, error } = await db.from('footmot_backups').insert({ owner_id: user.id, device: DEV, reason, players: data.players.length, payload: data }).select('id');
