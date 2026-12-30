@@ -4176,6 +4176,7 @@ async function saveBracketTeam(){
     renderBracket();
     return alert(warning || 'Không thể đổi đội vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
   }
+  if (!inSandbox()) awardC1();
   if (!await persistMutationOrRollback(
     rollbackSnapshot,
     snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
@@ -4206,6 +4207,7 @@ async function clearBracketTeam(round, idx, side){
     renderBracket();
     return alert(warning || 'Không thể xóa đội vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
   }
+  if (!inSandbox()) awardC1();
   if (!await persistMutationOrRollback(
     rollbackSnapshot,
     snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
@@ -4234,6 +4236,7 @@ async function pickBracketWinner(round, idx, side){
     renderBracket();
     return alert(warning || 'Không thể đổi đội thắng vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
   }
+  if (!inSandbox()) awardC1();
   if (!await persistMutationOrRollback(
     rollbackSnapshot,
     snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
@@ -7839,6 +7842,7 @@ async function simulateBracketMatch(round, idx) {
 
   const [h, a] = leg ? [node.teamB, node.teamA] : [node.teamA, node.teamB];
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
+  const fullSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   const transaction = captureBracketTransaction(key, br);
   let detail;
   try {
@@ -7889,9 +7893,12 @@ async function simulateBracketMatch(round, idx) {
     if (!syncBracket(br, key)) {
       throw new Error(br.integrityWarning || 'Không thể đồng bộ nhánh đấu an toàn.');
     }
+    if (!inSandbox()) awardC1();
     await saveData({ strict:true });
   } catch (error) {
-    restoreBracketTransaction(key, transaction);
+    PLAYERS = fullSnapshot.players;
+    CLUBS = fullSnapshot.clubs;
+    SEASON = fullSnapshot.season;
     let rollbackSaveError = null;
     try { await saveData({ strict:true }); }
     catch (saveError) { rollbackSaveError = saveError; console.error('Bracket rollback persistence:', saveError); }
