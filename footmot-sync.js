@@ -484,11 +484,21 @@
     finally { busy = false; if (again) { again = false; setTimeout(sync, 500); } }
   }
 
+  const validBackupEntry = x => !!x && typeof x.id === 'string' && x.id.length > 0 &&
+    typeof x.created_at === 'string' && Number.isFinite(Date.parse(x.created_at)) &&
+    typeof x.device === 'string' && typeof x.reason === 'string' &&
+    Number.isInteger(x.players) && x.players >= 0;
+
   async function history() {
     let cloud = [], note = '';
     const { data, error } = await db.from('footmot_backups').select('id,created_at,device,reason,players').eq('owner_id', user.id).order('created_at', { ascending: false }).limit(20);
-    if (error) note = '\n(Không tải được danh sách trên cloud)'; else cloud = data;
-    const local = (await tx('readonly', s => s.getAll())).filter(x => x.uid === user.id).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 20);
+    if (error) note = '\n(Không tải được danh sách trên cloud)';
+    else {
+      cloud = Array.isArray(data) ? data.filter(validBackupEntry) : [];
+      if (!Array.isArray(data) || cloud.length !== data.length) note = '\n(Một số bản sao có thông tin không hợp lệ đã được ẩn)';
+    }
+    const rows = await tx('readonly', s => s.getAll());
+    const local = (Array.isArray(rows) ? rows : []).filter(x => x.uid === user.id && validBackupEntry(x)).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 20);
     const label = (x, where) => [`${where} · ${new Date(x.created_at).toLocaleString('vi-VN')} · ${x.players} cầu thủ · ${x.device} · ${WHY[x.reason] || x.reason}`, { x, where }];
     const pick = await ask('Bản sao lưu (mới nhất trước)' + note, [...cloud.map(x => label(x, '☁️')), ...local.map(x => label(x, '💾'))]);
     if (pick) await restore(pick);
