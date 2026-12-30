@@ -5332,9 +5332,9 @@ async function confirmCloseSeason() {
     alert(
       'Không thể chốt mùa giải. Dữ liệu cầu thủ, CLB và mùa giải đã được hoàn tác trong ứng dụng.' +
       (rollbackError
-        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục. Hãy giữ nguyên ứng dụng và sao lưu dữ liệu đang hiển thị trước khi thử lại: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
-        : '\\nBản lưu trước khi chốt mùa đã được khôi phục.') +
-      '\\n' + (error?.message || 'Lỗi không xác định.')
+        ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục. Hãy giữ nguyên ứng dụng và sao lưu dữ liệu đang hiển thị trước khi thử lại: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\nBản lưu trước khi chốt mùa đã được khôi phục.') +
+      '\n' + (error?.message || 'Lỗi không xác định.')
     );
     return;
   }
