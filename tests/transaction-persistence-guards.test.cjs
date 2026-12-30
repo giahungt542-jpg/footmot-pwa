@@ -70,6 +70,16 @@ test('player, club and standings edits use durable persistence with rollback', (
   assert.doesNotMatch(syncSource, /'saveClub', 'saveStandings', 'setLeg'/);
 });
 
+test('club tactical changes wait for durable persistence and restore on failure', () => {
+  const fn = section('async function setTactic(name, el)', '\nfunction tacticDesc');
+  assert.ok(fn.includes('const rollbackSnapshot = cloneFootmotValue(CLUBS)'));
+  assert.ok(fn.includes('await persistMutationOrRollback'));
+  assert.ok(fn.includes('Không thể lưu chiến thuật CLB'));
+  assert.doesNotMatch(fn, /\bsaveData\(\s*\);/);
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /'pickBracketWinner', 'setTactic'/);
+});
+
 test('bracket participant and winner edits persist with full match-effect rollback', () => {
   const bracket = section('async function saveBracketTeam()', '\n/* ============================================================\n   SEASON SIMULATION ENGINE');
   for (const name of ['saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner']) {
