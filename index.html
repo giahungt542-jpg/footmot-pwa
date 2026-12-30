@@ -2091,15 +2091,20 @@ function calcRatingAvg(ratings) {
   return (sum / ratings.length).toFixed(2);
 }
 
-function updateSeasonField(pid, field, val) {
+async function updateSeasonField(pid, field, val) {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const s = ensureSeasonPlayerStats(pid);
   if (!s) return;
   s[field] = Math.max(0, Number(val) || 0);
-  saveData();
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu thống kê mùa giải của cầu thủ'
+  )) { openPlayer(pid); return; }
   openPlayer(pid);
 }
 
-function addMatchRating(pid) {
+async function addMatchRating(pid) {
   const inp = document.getElementById('rating-new-input');
   if (!inp) return;
   let v = Number(inp.value);
@@ -2108,17 +2113,28 @@ function addMatchRating(pid) {
     return;
   }
   v = Math.round(v * 100) / 100;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const s = ensureSeasonPlayerStats(pid);
+  if (!s) return;
   s.ratings.push(v);
-  saveData();
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu rating trận đấu'
+  )) { openPlayer(pid); return; }
   openPlayer(pid);
 }
 
-function removeMatchRating(pid, idx) {
+async function removeMatchRating(pid, idx) {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const s = ensureSeasonPlayerStats(pid);
-  if (!s) return;
-  s.ratings.splice(idx, 1);
-  saveData();
+  if (!s || !Number.isInteger(Number(idx)) || Number(idx) < 0 || Number(idx) >= s.ratings.length) return;
+  s.ratings.splice(Number(idx), 1);
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể xóa rating trận đấu'
+  )) { openPlayer(pid); return; }
   openPlayer(pid);
   const modal = document.getElementById('allRatingsModal');
   if (modal && modal.classList.contains('show')) {
@@ -2608,16 +2624,22 @@ function fillPositions(pos) {
 // Lưu rồi vẽ lại trang CLB, giữ nguyên chỗ đang cuộn
 function refreshClub(club) {
   const y = document.querySelector('#overlay').scrollTop;
-  saveData();
   openClub(club, y);
 }
 
-function setMainPos(id, pos) {
+async function setMainPos(id, pos) {
   const p = PLAYERS.find(x => x.id === id);
   if (!p) return;
+  const club = p.club;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   p.position = [pos, ...posList(p.position).filter(x => x !== pos)].join('/');
   delete p.slot;
-  refreshClub(p.club);
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu vị trí cầu thủ'
+  )) { refreshClub(club); return; }
+  refreshClub(club);
 }
 
 const MIRROR = { LB: 'RB', RB: 'LB', LWB: 'RWB', RWB: 'LWB', LM: 'RM', RM: 'LM', LW: 'RW', RW: 'LW' };
@@ -2629,28 +2651,42 @@ function posChips(p) {
   return `<b style="font-size:13px;color:var(--text)">${main}</b>${MIRROR[main] ? chip(MIRROR[main], '⇄', 'font-size:11px') : ''}${rest.map(x => chip(x, x, 'font-size:10px;opacity:.75')).join('')}`;
 }
 
-function dropPlayer(ev, group) {
+async function dropPlayer(ev, group) {
   ev.preventDefault();
   const p = PLAYERS.find(x => x.id === ev.dataTransfer.getData('text'));
   if (!p || posGroup(p.position) === group) return;
+  const club = p.club;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   const list = posList(p.position);
   const main = list.find(x => posGroup(x) === group) || { GK: 'GK', DEF: 'CB', MID: 'CM', FWD: 'ST' }[group];
   p.position = [main, ...list.filter(x => x !== main)].join('/');
   delete p.slot;
-  refreshClub(p.club);
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu vị trí cầu thủ'
+  )) { refreshClub(club); return; }
+  refreshClub(club);
 }
 
 // Thả lên thẻ cùng hàng thì đổi chỗ trái/phải cho nhau
-function swapPlayers(ev, targetId) {
+async function swapPlayers(ev, targetId) {
   const a = PLAYERS.find(x => x.id === ev.dataTransfer.getData('text')), b = PLAYERS.find(x => x.id === targetId);
   if (!a || !b || a === b || a.club !== b.club || posGroup(a.position) !== posGroup(b.position)) return; // khác hàng: để hàng xử lý
   ev.preventDefault();
   ev.stopPropagation();
+  const club = a.club;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   const cards = [...ev.currentTarget.parentNode.children].map(el => PLAYERS.find(x => x.id === el.dataset.pid));
   const i = cards.indexOf(a), k = cards.indexOf(b);
   [cards[i], cards[k]] = [cards[k], cards[i]];
   cards.forEach((p, n) => p.slot = n);
-  refreshClub(a.club);
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu thứ tự cầu thủ'
+  )) { refreshClub(club); return; }
+  refreshClub(club);
 }
 
 // Mùa 2035/36 thì nhập được tối đa đến tháng 6/2036
@@ -5766,15 +5802,21 @@ case 'freekick':
 // Vua tốc độ có 2 vai trò; chưa chọn thì suy ra từ vị trí
 function roleOf(p) { return p?.traitRole || (/^(GK|CB|LB|RB|CDM)/.test(p?.position || '') ? 'def' : 'atk'); }
 function traitKeyFor(name, p) { return name === 'Vua tốc độ' && roleOf(p) === 'def' ? 'speed_def' : TRAITS[name]?.key; }
-function setTraitRole(playerId, role, clubName) {
+async function setTraitRole(playerId, role, clubName) {
   const p = PLAYERS.find(x => x.id === playerId);
   if (!p) return;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   p.traitRole = role;
-  saveData();
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu vai trò đặc tính cầu thủ'
+  )) { openTraitModal('Vua tốc độ', clubName, '', playerId); return; }
   openTraitModal('Vua tốc độ', clubName, '', playerId);
   // vẽ lại logo ở trang đang mở phía sau
-  const key = traitKeyFor('Vua tốc độ', p);
-  document.querySelectorAll(`[data-speed="${p.id}"]`).forEach(el => el.innerHTML = traitIconSvg(key));
+  const updated = PLAYERS.find(x => x.id === playerId);
+  const key = traitKeyFor('Vua tốc độ', updated);
+  document.querySelectorAll(`[data-speed="${playerId}"]`).forEach(el => el.innerHTML = traitIconSvg(key));
 }
 
 function traitDiamondHtml(traitName, sizeClass, player) {
