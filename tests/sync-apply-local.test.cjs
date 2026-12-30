@@ -861,7 +861,7 @@ test('IndexedDB backup transactions reject on abort and error instead of reporti
       })
     };
     vm.createContext(context);
-    vm.runInContext(txSource + '\\nglobalThis.__txForTest = tx;', context);
+    vm.runInContext(txSource + '\nglobalThis.__txForTest = tx;', context);
 
     const pending = context.__txForTest('readwrite', store => store.put({ id: 'backup-id' }));
     await Promise.resolve();
