@@ -100,8 +100,25 @@
       s.onload = ok; s.onerror = fail; document.head.appendChild(s);
     });
   } catch (e) { status('⚠️ Không có mạng, mở lại app để đồng bộ'); window.__footmotSync = false; return; }
-  // chờ app nạp xong dữ liệu
-  while (!PLAYERS.length) await new Promise(r => setTimeout(r, 200));
+  // Wait for the application loader, not for a non-empty player array:
+  // a valid local save may intentionally contain zero players. Never wait forever
+  // when initialization fails or the renderer cannot finish loading.
+  const readyDeadline = Date.now() + 30000;
+  while (!window.__footmotDataReady && !window.__footmotDataError && Date.now() < readyDeadline) {
+    await new Promise(r => setTimeout(r, 200));
+  }
+  if (!window.__footmotDataReady) {
+    status('⚠️ App chưa nạp xong dữ liệu; đồng bộ đã tạm dừng');
+    pill.title = window.__footmotDataError || 'Hết thời gian chờ khởi tạo dữ liệu';
+    window.__footmotSync = false;
+    return;
+  }
+  if (!PLAYERS.length) {
+    status('⚠️ Chưa có cầu thủ; đồng bộ tạm dừng để bảo vệ dữ liệu cloud');
+    pill.title = 'Bản dữ liệu trên máy không có cầu thủ. Hãy kiểm tra dữ liệu trước khi đồng bộ.';
+    window.__footmotSync = false;
+    return;
+  }
   await new Promise(r => setTimeout(r, 1500));
 
   const db = window.supabase.createClient(URL_, KEY, { auth: { flowType: 'pkce', detectSessionInUrl: !isPC } });
