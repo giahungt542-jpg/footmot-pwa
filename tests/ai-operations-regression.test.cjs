@@ -399,3 +399,15 @@ test('match integrity accepts legacy penalty results without a kick-by-kick log'
   assert.equal(report.valid, true);
   assert.equal(report.issueCount, 0);
 });
+
+test('match integrity reports malformed null events without throwing', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 0,
+    scoreAway: 0,
+    events: [null]
+  });
+  assert.equal(report.valid, false);
+  assert.ok(report.issues.some(issue => issue.code === 'EVENT_TEAM_INVALID'));
+});
