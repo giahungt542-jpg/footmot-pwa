@@ -6000,7 +6000,7 @@ function updateChangeSeasonPreview() {
   }
 }
 
-function applyChangeSeason() {
+async function applyChangeSeason() {
   if (blockedInSandbox()) return;
   if (!SEASON) return;
   const oldY = parseSeasonStartYear(SEASON.seasonId);
@@ -6031,12 +6031,35 @@ function applyChangeSeason() {
     }
   }
 
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    season: cloneFootmotValue(SEASON)
+  };
   PLAYERS.forEach(p => {
     p.age = Math.max(15, Number(p.age || 0) + delta);
   });
   SEASON.seasonId = newId;
 
-  saveData();
+  try {
+    await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = rollbackSnapshot.players;
+    SEASON = rollbackSnapshot.season;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Season date change rollback persistence:', saveError); }
+    try { initFilters(); render(); renderSeason(); }
+    catch (renderError) { console.error('Season date change rollback render:', renderError); }
+    alert(
+      'Không thể đổi mùa giải. Tuổi cầu thủ và mùa giải đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước thao tác đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
+
   closeModal('changeSeasonModal');
   initFilters();
   render();
@@ -6044,24 +6067,46 @@ function applyChangeSeason() {
   alert(`Đã đổi mùa sang ${newId} (tuổi cầu thủ ${delta > 0 ? '+' : ''}${delta}).`);
 }
 
-function confirmDeleteAndChangeSeason() {
+async function confirmDeleteAndChangeSeason() {
   if (blockedInSandbox()) return;
   if (!pendingSeasonChange || !SEASON) return;
   const { newId, delta, underAgeIds } = pendingSeasonChange;
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    season: cloneFootmotValue(SEASON)
+  };
   const idSet = new Set(underAgeIds);
 
   PLAYERS = PLAYERS.filter(p => !idSet.has(p.id));
   if (SEASON.playerSeasonStats) {
     underAgeIds.forEach(pid => { delete SEASON.playerSeasonStats[pid]; });
   }
-
   PLAYERS.forEach(p => {
     p.age = Math.max(15, Number(p.age || 0) + delta);
   });
   SEASON.seasonId = newId;
 
+  try {
+    await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = rollbackSnapshot.players;
+    SEASON = rollbackSnapshot.season;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Under-age player removal rollback persistence:', saveError); }
+    try { initFilters(); render(); renderSeason(); }
+    catch (renderError) { console.error('Under-age player removal rollback render:', renderError); }
+    alert(
+      'Không thể áp dụng thay đổi mùa giải. Danh sách cầu thủ và dữ liệu mùa đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước thao tác đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
+
   pendingSeasonChange = null;
-  saveData();
   closeModal('ageWarningModal');
   closeModal('changeSeasonModal');
   initFilters();
