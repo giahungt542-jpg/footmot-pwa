@@ -268,3 +268,12 @@ The current application frequently mutates shared objects in place before callin
 - The UI now exposes “Đánh dấu hoàn tất” only for approved tasks. The action only closes the advisory review record and never executes a football-data mutation.
 - Task IDs must be non-empty strings from supported world-event types. Stored records are schema-filtered, keyed in a null-prototype in-memory dictionary and accessed using own-property checks to avoid inherited-key confusion.
 - Repeated event sync remains idempotent and preserves the user's saved status/timestamps. Failed localStorage writes return an error instead of a success result.
+
+## Newsroom draft persistence and editing
+
+- `ai/ai-world-news-storage.js` stores Newsroom drafts separately from the season payload under the device-local key `footmot_ai_news_drafts_v1`.
+- On render, newly detected event drafts are added only when their stable draft ID is not already present. Existing user edits are not replaced by regenerated source text.
+- Users can edit a headline/body, save the edit, reopen the app and recover the saved draft, or explicitly delete a draft. Saved edits are marked `EDITED`; generated entries remain `DRAFT`.
+- Storage reads validate the version, collection, draft fields, timestamps, maximum count and unique IDs. Malformed or unreadable storage is reported and never silently reset or overwritten. Storage quota/write errors are surfaced to the UI.
+- This storage is local to the current browser/Electron profile. It is not synced to Supabase or other devices, and drafts are not published externally. Export/backup and cross-device recovery remain future work.
+- Regression tests cover first-time seeding, idempotent generation, edit persistence across reload, corruption/duplicate rejection, storage failures and explicit deletion.
