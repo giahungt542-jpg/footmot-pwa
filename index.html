@@ -4253,12 +4253,22 @@ function getTactic(name) {
 }
 
 // Chỉ lưu tên chiến thuật, hiệu ứng tính lại mỗi trận nên đổi là thay hoàn toàn
-function setTactic(name, el) {
+async function setTactic(name, el) {
   const c = CLUBS.find(x => x.name === name);
   if (!c || !TACTICS[el.value]) return;
+  const rollbackSnapshot = cloneFootmotValue(CLUBS);
   c.tactic = el.value;
+  if (!await persistMutationOrRollback(
+    { clubs: rollbackSnapshot },
+    snapshot => { CLUBS = snapshot.clubs; },
+    'Không thể lưu chiến thuật CLB'
+  )) {
+    initFilters();
+    render();
+    renderSeason();
+    return;
+  }
   el.nextElementSibling.innerHTML = tacticDesc(el.value);
-  saveData();
 }
 
 function tacticDesc(key) {
