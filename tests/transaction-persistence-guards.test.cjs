@@ -428,3 +428,31 @@ test('season rollover snapshots all affected data and strictly persists commit a
   assert.match(fn, /Season close rollback persistence/);
   assert.doesNotMatch(fn, /\bsaveData\(\s*\);/);
 });
+
+
+test('individual career trophy grants are idempotent across legacy and repeated season awards', () => {
+  const source = section('function addPlayerTrophy(player, trophy) {', '\nfunction addClubHonour');
+  const context = {};
+  vm.runInNewContext(source + '\nthis.addPlayerTrophy = addPlayerTrophy;', context);
+
+  const trophy = 'Vua phá lưới Premier League 2036/37';
+  const player = {
+    id: 'p1',
+    trophies: [trophy, 'MVP Premier League 2035/36']
+  };
+
+  assert.equal(context.addPlayerTrophy(player, trophy), false);
+  assert.equal(player.trophies.filter(item => item === trophy).length, 1);
+  assert.equal(context.addPlayerTrophy(player, 'MVP Premier League 2036/37'), true);
+  assert.equal(context.addPlayerTrophy(player, 'MVP Premier League 2036/37'), false);
+  assert.deepEqual(player.trophies, [
+    trophy,
+    'MVP Premier League 2035/36',
+    'MVP Premier League 2036/37'
+  ]);
+
+  const legacyPlayer = { id: 'p2', trophies: null };
+  assert.equal(context.addPlayerTrophy(legacyPlayer, 'Vua kiến tạo C1 2036/37'), true);
+  assert.deepEqual(legacyPlayer.trophies, ['Vua kiến tạo C1 2036/37']);
+  assert.equal(context.addPlayerTrophy(null, trophy), false);
+});
