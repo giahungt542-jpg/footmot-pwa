@@ -4896,7 +4896,10 @@ const effA = Math.max(60, Math.min(capA, baseA + (aGoal * 0.2) + (aWin * 0.35) +
   const events = [];
 const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   if (!pool.length) return;
-  const scorer = pickSpread(() => pickScorerWeighted(pool, 'goal', oppHasPress, oppHasTackle), events);
+  const scorer = FOOTMOTMatchEventEngine.chooseGoalScorer(
+    pool, events, club,
+    candidates => pickSpread(() => pickScorerWeighted(candidates, 'goal', oppHasPress, oppHasTackle), events)
+  );
   const assistPool = pool.filter(p => p.id !== scorer.id);
   const assister = Math.random() < 0.7 && assistPool.length
     ? pickSpread(() => pickScorerWeighted(assistPool, 'assist', oppHasPress, oppHasTackle), events)
@@ -4913,14 +4916,17 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   // Tổng thẻ theo giải, gồm cả khoảng 0,1 thẻ đỏ trực tiếp/trận
   // quanh mức trung bình của giải (1-7 thẻ), mỗi đội xấp xỉ một nửa
   const cardCount = Math.max(1, Math.min(7, Math.round((CARD_RATE[league] || 3.8) - 0.05 + (Math.random() + Math.random() + Math.random() - 1.5) * 2.6)));
-  const firstSide = Math.random() < 0.5;
   const directRed = Math.random() < 0.08;
+  const cardSideCounts = { home: 0, away: 0 };
   for (let i = 0; i < cardCount; i++) {
-    const isHome = (i % 2 === 0) === firstSide ? Math.random() < 0.85 : Math.random() < 0.15;
+    const isRed = directRed && i === 0;
+    const side = isRed
+      ? (Math.random() < 0.5 ? 'home' : 'away')
+      : FOOTMOTMatchEventEngine.chooseCardSide(cardSideCounts.home, cardSideCounts.away);
+    const isHome = side === 'home';
     const club = isHome ? homeClub : awayClub;
     const all = isHome ? homePlayers : awayPlayers;
-    if (!all.length || events.some(e => e.type === 'red' && e.team === club && directRed && i === 0)) continue;
-    const isRed = directRed && i === 0;
+    if (!all.length) continue;
     const booked = id => events.some(e => (e.type === 'yellow' || e.type === 'red') && e.playerId === id);
     const fresh = all.filter(p => !booked(p.id));
     const pool = fresh.length && Math.random() > 0.005 ? fresh : all.filter(p => !events.some(e => e.type === 'red' && e.playerId === p.id));
@@ -4929,7 +4935,8 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     const second = !isRed && booked(p.id);
     const card = { team: club, type: isRed ? 'red' : 'yellow', minute: Math.floor(Math.random()*90)+1, player: p.name, playerId: p.id };
     events.push(card);
-    if (second) events.push({ ...card, type: 'red' });
+    cardSideCounts[side]++;
+    if (second) events.push({ ...card, type: 'red', of: card });
   }
 
   const ratings = {};
@@ -4944,6 +4951,7 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
 
   spaceGoals(events, homeClub);
   addStoppage(events, rollStoppage());
+  FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
   events.sort((a, b) => a.minute - b.minute);
 
   return {
@@ -7189,7 +7197,9 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   pool = pool.filter(p => !events.some(e => e.playerId === p.id && (e.type === 'red' || e.type === 'injury') && e.minute <= minute));
   if (!pool.length) return;
 
-  const scorer = forcedScorer || pickScorerWeighted(pool, 'goal', oppHasPress);
+  const scorer = forcedScorer || FOOTMOTMatchEventEngine.chooseGoalScorer(
+    pool, events, team, candidates => pickScorerWeighted(candidates, 'goal', oppHasPress)
+  );
   if (!scorer) return;
 
   const assister = forcedAssister !== undefined
@@ -7266,10 +7276,20 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   for (let p = Math.random(), L = Math.exp(-meanY); p > L && yellows < 9; p *= Math.random()) yellows++;
   const addCard = (side, p, type, minute, of) => events.push({ minute, team: side, type, player: p.name, playerId: p.id, ...(of ? { of: true } : {}) });
   const pickSide = () => { const side = Math.random() < 0.5 ? 'home' : 'away'; return [side, side === 'home' ? homePlayers : awayPlayers]; };
+  const yellowCounts = { home: 0, away: 0 };
   for (let n = 0; n < yellows; n++) {
-    const [side, pool] = pickSide();
-    const fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
-    if (fresh.length) addCard(side, pickCardPlayer(fresh, false), 'yellow', 1 + Math.floor(Math.random() * 90));
+    let side = FOOTMOTMatchEventEngine.chooseCardSide(yellowCounts.home, yellowCounts.away);
+    let pool = side === 'home' ? homePlayers : awayPlayers;
+    let fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
+    if (!fresh.length) {
+      side = side === 'home' ? 'away' : 'home';
+      pool = side === 'home' ? homePlayers : awayPlayers;
+      fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
+    }
+    if (fresh.length) {
+      addCard(side, pickCardPlayer(fresh, false), 'yellow', 1 + Math.floor(Math.random() * 90));
+      yellowCounts[side]++;
+    }
   }
   // thẻ vàng thứ hai
   if (Math.random() < (isFinal ? 0.03 : 0.07)) {
@@ -7365,6 +7385,8 @@ for (const p of traitCandidates) {
   addFouls(events, { home: homePlayers, away: awayPlayers });
   spreadMinutes(events);
   spaceGoals(events, 'home');
+  events = enforceRedCardDiscipline(events);
+  FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
   events = enforceRedCardDiscipline(events);
 
   // Red-card state is applied once. addDrama no longer has a separate red-card
@@ -9505,6 +9527,7 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-analytics-engine.js"></script>
 <script src="ai/ai-scout-tactical-analyst.js"></script>
 <script src="ai/ai-match-integrity.js"></script>
+<script src="ai/ai-match-event-engine.js"></script>
 <script src="ai/ai-operations-tasks.js"></script>
 <script src="ai/ai-operations-ui.js"></script>
 <script src="footmot-sync.js"></script>
