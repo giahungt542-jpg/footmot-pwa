@@ -726,7 +726,7 @@ test('blocked IndexedDB backup opens fail safely and close a late connection', a
     }
   };
   vm.createContext(context);
-  vm.runInContext(openSource + '\\nglobalThis.__idbForTest = idb;', context);
+  vm.runInContext(openSource + '\nglobalThis.__idbForTest = idb;', context);
 
   const pending = context.__idbForTest;
   request.onblocked();
