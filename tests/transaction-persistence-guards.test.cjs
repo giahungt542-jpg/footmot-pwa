@@ -97,6 +97,17 @@ test('bracket participant and winner edits persist with full match-effect rollba
   assert.match(syncSource, /'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner'/);
 });
 
+test('transfer handlers restore snapshots when match processing throws before persistence', () => {
+  const transfers = section('async function mkConfirmProposal(id)', '\nfunction mkHtml(');
+  assert.ok(transfers.includes('let rollbackSnapshot = null'));
+  assert.ok(transfers.includes('await rollbackMutationSnapshot'));
+  assert.ok(transfers.includes('Không thể hoàn tất thương vụ đã xác nhận'));
+  assert.ok(transfers.includes('Không thể hoàn tất giao dịch chuyển nhượng'));
+  const helper = section('async function rollbackMutationSnapshot(', '\nasync function persistMutationOrRollback');
+  assert.ok(helper.includes('await saveData({ strict:true })'));
+  assert.ok(helper.includes('durable rollback failed'));
+});
+
 test('transfer proposal generation, approval, rejection and manual deals roll back on save failure', () => {
   const transfers = section('async function mkGenerateProposals()', '\nfunction mkHtml(');
   for (const name of ['mkGenerateProposals', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual']) {
