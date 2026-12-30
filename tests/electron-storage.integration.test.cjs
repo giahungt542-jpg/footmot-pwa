@@ -216,6 +216,51 @@ test('Electron GitHub OAuth callback resolves the authorization code over loopba
   }
 });
 
+
+test('a second Electron GitHub OAuth attempt cancels and cleans up the previous callback listener', async t => {
+  const root = makeTempRoot(t);
+  let openCount = 0;
+  const { handlers } = makeMainHarness(root, () => false, () => { openCount += 1; });
+  const login = handlers.get('github-login');
+  const allowedUrl = 'https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback';
+  const first = login({}, allowedUrl);
+  const firstRejected = assert.rejects(first, /Phiên đăng nhập trước đã được thay thế/);
+  const second = login({}, allowedUrl);
+  let completed = false;
+  try {
+    await firstRejected;
+    await new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => reject(new Error('Replacement OAuth listener did not open')), 3000);
+      const poll = () => {
+        if (openCount >= 2) { clearTimeout(deadline); resolve(); }
+        else setTimeout(poll, 10);
+      };
+      poll();
+    });
+    const code = await new Promise((resolve, reject) => {
+      const request = http.get('http://127.0.0.1:54321/callback?code=replacement-code', res => {
+        res.resume();
+        res.on('end', () => resolve('callback-received'));
+      });
+      request.on('error', reject);
+    });
+    assert.equal(code, 'callback-received');
+    assert.equal(await second, 'replacement-code');
+    completed = true;
+  } finally {
+    if (!completed) {
+      await new Promise(resolve => {
+        const request = http.get('http://127.0.0.1:54321/callback?error_description=test-cleanup', res => {
+          res.resume();
+          res.on('end', resolve);
+        });
+        request.on('error', resolve);
+      });
+      await second.catch(() => undefined);
+    }
+  }
+});
+
 test('packaged Electron first-run backup is stored outside read-only app.asar', t => {
   const root = makeTempRoot(t);
   const installDir = path.join(root, 'resources', 'app.asar');
