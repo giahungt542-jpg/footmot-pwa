@@ -5,12 +5,12 @@
 (function(root){
  'use strict';
  const arr=v=>Array.isArray(v)?v:[];
- function detect(snapshot){
+ function hasScore(v){return v!==null&&v!==undefined&&!(typeof v==='string'&&!v.trim())&&Number.isInteger(Number(v))&&Number(v)>=0;}\n function detect(snapshot){
   const season=snapshot&&snapshot.season&&typeof snapshot.season==='object'?snapshot.season:{};
   const matches=arr(season.matchHistory);
   const out=[];
   for(const m of matches){
-   if(!m||!m.id||!m.home||!m.away||!Number.isFinite(Number(m.scoreHome))||!Number.isFinite(Number(m.scoreAway))) continue;
+   if(!m||typeof m!=='object'||!m.id||!m.home||!m.away||!hasScore(m.scoreHome)||!hasScore(m.scoreAway)) continue;
    const home=Number(m.scoreHome),away=Number(m.scoreAway);
    const winner=home===away?'draw':home>away?m.home:m.away;
    const base={matchId:String(m.id),competition:String(m.competition||'Chưa rõ giải'),round:String(m.round||''),home:String(m.home),away:String(m.away),scoreHome:home,scoreAway:away};
