@@ -54,6 +54,24 @@ test('malformed match history and standings are reported', () => {
   assert.equal(report.summary.status, 'review-required');
 });
 
+test('malformed match records and missing match IDs are reported', () => {
+  const snapshot = validSnapshot();
+  snapshot.season.matchHistory = [null, { id: '   ', home: 'A', away: 'B' }, { matchId: 'm-2' }];
+  const report = audit(snapshot);
+  const codes = report.issues.map(x => x.code);
+  assert.ok(codes.includes('MATCH_RECORD_INVALID'));
+  assert.ok(codes.includes('MATCH_ID_MISSING'));
+  assert.equal(report.summary.status, 'review-required');
+});
+
+test('duplicate match IDs are normalized before comparison', () => {
+  const snapshot = validSnapshot();
+  snapshot.season.matchHistory = [{ id: ' match-1 ' }, { id: 'match-1' }];
+  const report = audit(snapshot);
+  const duplicate = report.issues.find(x => x.code === 'DUPLICATE_MATCH_ID');
+  assert.equal(duplicate?.count, 1);
+});
+
 test('duplicate identities and invalid player ratings remain visible', () => {
   const snapshot = validSnapshot();
   snapshot.players.push({ id: 'p1', name: 'Duplicate', ovr: 120 });
