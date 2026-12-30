@@ -215,7 +215,7 @@ function knockoutHarness(season, players) {
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function cupDetailContribution(detail) {', '\nfunction readAvailability'),
     section('function readAvailability(pid) {', '\n// Stage injury/suspension'),
-    section('function applyKnockoutAvailability(detail, direction = \\'forward\\') {', '\nfunction bracketNodeDetails'),
+    section("function applyKnockoutAvailability(detail, direction = 'forward') {", '\nfunction bracketNodeDetails'),
     section('function bracketNodeDetails(node) {', '\nfunction clearBracketNodeResult'),
     section('function clearBracketNodeResult(node) {', '\nfunction captureBracketTransaction'),
     section('function captureBracketTransaction(competition, br) {', '\nfunction restoreBracketTransaction'),
