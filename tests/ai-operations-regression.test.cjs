@@ -315,7 +315,7 @@ test('match integrity catches score/event mismatches, duplicate event IDs and in
   const report = MatchIntegrity.auditMatch({
     home: 'North FC',
     away: 'South FC',
-    scoreHome: 2,
+    scoreHome: 3,
     scoreAway: 0,
     winner: 'East FC',
     events: [
