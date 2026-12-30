@@ -30,6 +30,22 @@ test('knockout match commit and rollback both require durable confirmation', () 
   assert.doesNotMatch(fn, /await saveData\(\s*\)/);
 });
 
+test('destructive defaults and standings resets strictly persist and restore their pre-reset snapshot', () => {
+  const defaults = section('async function resetDefaultData() {', '\n/* ============================================================\n   HELPERS');
+  assert.match(defaults, /players:\\s*cloneFootmotValue\\(PLAYERS\\)/);
+  assert.match(defaults, /clubs:\\s*cloneFootmotValue\\(CLUBS\\)/);
+  assert.match(defaults, /season:\\s*cloneFootmotValue\\(SEASON\\)/);
+  assert.match(defaults, /await saveData\\(\\{\\s*strict:\\s*true\\s*\\}\\)/);
+  assert.match(defaults, /Default data reset rollback persistence/);
+  assert.doesNotMatch(defaults, /window\\.footmot\\.resetData/);
+
+  const standings = section('async function resetStandingsZero()', '\n/* ============================================================\n   SEASON SUMMARY');
+  assert.match(standings, /cloneFootmotValue\\(SEASON\\)/);
+  assert.match(standings, /await saveData\\(\\{\\s*strict:\\s*true\\s*\\}\\)/);
+  assert.match(standings, /Standings reset rollback persistence/);
+  assert.doesNotMatch(standings, /\\bsaveData\\(\\s*\\);/);
+});
+
 test('season rollover snapshots all affected data and strictly persists commit and rollback', () => {
   const fn = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
   assert.match(fn, /closeSeasonBusy/);
