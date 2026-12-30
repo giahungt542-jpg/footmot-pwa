@@ -13,7 +13,7 @@
   }),
   red_card:e=>({headline:'Thẻ đỏ trở thành điểm nhấn ở trận '+e.home+' – '+e.away,body:e.summary}),
   hat_trick:e=>({headline:e.summary.split(' ghi ')[0]+' lập hat-trick',body:e.summary+' Tình huống được ghi nhận trong dữ liệu trận đấu.'}),
-  high_scoring:e=>({headline:'Màn rượt đuổi bàn thắng giữa '+e.home+' và '+e.away,body:e.summary})
+  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary})
  };
  function generate(events){
   return (Array.isArray(events)?events:[]).filter(e=>e&&e.id&&templates[e.type]).map(e=>{
