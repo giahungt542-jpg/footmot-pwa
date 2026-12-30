@@ -138,6 +138,10 @@ test('standings auto-rank and award/history mutations require confirmed storage 
   const reveal = section('window.fmReveal=async function(options = {})', '\nuvBallonHtml=function');
   assert.ok(reveal.includes('await persistMutationOrRollback'));
   assert.match(reveal, /rollbackMutationSnapshot\(rollbackSnapshot,\s*restore,/);
+  const rejudge = section('window.fmRejudge=async function()', '\nuvBallonHtml=function');
+  const rejudgeSnapshot = rejudge.indexOf('const rollbackSnapshot =');
+  assert.ok(rejudgeSnapshot >= 0 && rejudgeSnapshot < rejudge.indexOf('delete b.frozen;'));
+  assert.ok(rejudge.includes('await fmReveal({ rollbackSnapshot });'));
 
   const guess = section('uvPickBallon=async function(id)', '\nwindow.fmReveal=');
   assert.ok(guess.includes('await persistMutationOrRollback'));
