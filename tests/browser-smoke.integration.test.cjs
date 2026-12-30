@@ -262,15 +262,18 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      scriptUrl: registration?.active?.scriptURL,
+      workerState: registration?.active?.state || null,
       controlled: Boolean(navigator.serviceWorker.controller),
+      registeredScriptServed: (await fetch('./sw.js')).ok &&
+        (await (await fetch('./sw.js')).text()).includes("const C='footmot-v3'"),
       cachedPaths
     };
   });
   assert.equal(installed.manifestName, 'FOOTMOT');
   assert.equal(installed.manifestStartUrl, './');
   assert.equal(installed.themeColor, '#070b10');
-  assert.ok(installed.scriptUrl.endsWith('/sw.js'));
+  assert.equal(installed.workerState, 'activated');
+  assert.equal(installed.registeredScriptServed, true);
   assert.equal(installed.controlled, true);
   for (const asset of ['index.html', 'manifest.webmanifest', 'footmot-data.json', 'icon-192.png', 'icon-512.png']) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');
