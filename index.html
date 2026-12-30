@@ -3243,9 +3243,10 @@ async function deleteClub(name){
   const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   CLUBS = CLUBS.filter(x=>x.name!==name);
   PLAYERS = PLAYERS.filter(p=>p.club!==name);
-  if (SEASON?.standings) {
+  if (SEASON?.standings && typeof SEASON.standings === 'object') {
     Object.keys(SEASON.standings).forEach(league => {
-      SEASON.standings[league] = (SEASON.standings[league] || []).filter(row => row.club !== name);
+      const rows = SEASON.standings[league];
+      if (Array.isArray(rows)) SEASON.standings[league] = rows.filter(row => row?.club !== name);
     });
   }
   if (SEASON?.teamPowerMods) delete SEASON.teamPowerMods[name];
