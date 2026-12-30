@@ -45,8 +45,28 @@
     target[key] = tracked;
   }
 
+  // Synchronous mutation handlers retain their original return behavior but
+  // are still denied when a remote commit owns the UI barrier.
+  function trackSynchronousMutation(target, key) {
+    if (!target || typeof target[key] !== 'function' || target[key].__footmotSyncTracked) return;
+    const original = target[key];
+    const tracked = function (...args) {
+      if (remoteApplyLocked) {
+        status('🔒 Đang bảo vệ dữ liệu đồng bộ. Thao tác chỉnh sửa tạm khóa.');
+        return false;
+      }
+      activeMutationWorkflows += 1;
+      try {
+        return original.apply(this, args);
+      } finally {
+        activeMutationWorkflows = Math.max(0, activeMutationWorkflows - 1);
+      }
+    };
+    Object.defineProperty(tracked, '__footmotSyncTracked', { value: true });
+    target[key] = tracked;
+  }
+
   // Global async entry points that can mutate PLAYERS, CLUBS, or SEASON.
-  // Synchronous mutation handlers are covered by the document-level UI lock.
   [
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
@@ -54,6 +74,17 @@
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual'
   ].forEach(name => trackMutationWorkflow(window, name));
   ['fmReveal', 'fmRejudge', 'fmYouth'].forEach(name => trackMutationWorkflow(window, name));
+
+  // Current synchronous user mutation entry points. The document-level
+  // capture barrier remains the primary guard for their normal UI events;
+  // wrapping also rejects direct programmatic calls during remote commit.
+  [
+    'updateSeasonField', 'addMatchRating', 'removeMatchRating',
+    'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
+    'saveClub', 'saveStandings', 'applyChangeSeason',
+    'confirmDeleteAndChangeSeason', 'openSandbox', 'setLeg',
+    'mkGenerateProposals', 'autoRankCurrentLeague'
+  ].forEach(name => trackSynchronousMutation(window, name));
 
   // This private async delegated handler is declared inside an IIFE and is
   // not reachable by name, so wrap its DOM property handler explicitly.
