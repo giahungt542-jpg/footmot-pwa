@@ -363,6 +363,6 @@ test('season rollover snapshots both match-history collections before clearing t
   assert.ok(archiveAt >= 0, 'rollover must build an archive');
   assert.ok(archiveAt < clearLeagueHistoryAt, 'league history must be archived before reset');
   assert.ok(archiveAt < clearGhostHistoryAt, 'ghost history must be archived before reset');
-  assert.match(rollover, /SEASON\.matchHistory\s*\)/);
+  assert.match(rollover, /SEASON\.matchHistory\s*,/);
   assert.match(rollover, /SEASON\.ghostHistory\s*\)/);
 });
