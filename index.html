@@ -5163,7 +5163,11 @@ function getNextSeasonId(id) {
   return `${y1}/${String(y2).slice(-2)}`;
 }
 
+let closeSeasonBusy = false;
 async function confirmCloseSeason() {
+  if (closeSeasonBusy) return;
+  closeSeasonBusy = true;
+  try {
   if (blockedInSandbox()) return;
   if(!SEASON) return;
   if (!leaguesFinished()) return alert('Cần đá xong cả 5 giải VĐQG rồi mới chốt mùa.');
@@ -5173,6 +5177,14 @@ async function confirmCloseSeason() {
   const koSeason = SEASON.koSeason || oldId; // mùa của giải knock-out đang nằm trên nhánh đấu
   const c1Current = getC1Season() === koSeason;
   if (SEASON.koSeason && !SEASON.brackets[C1].final.winner && !await askConfirm('C1 mùa ' + koSeason + ' chưa đá xong. Chốt mùa là bỏ luôn giải này, tiếp tục?')) return;
+
+  // Checkpoint every data domain changed by season rollover.
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
+  try {
   updateMarketValues(oldId, c1Current);
   const leagues = Object.keys(SEASON.standings || {});
   const archived = {
@@ -5301,14 +5313,41 @@ async function confirmCloseSeason() {
   // 7. Tăng tuổi cầu thủ +1
   PLAYERS.forEach(p => { p.age = Number(p.age || 0) + 1; });
 
-  saveData();
+  await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = rollbackSnapshot.players;
+    CLUBS = rollbackSnapshot.clubs;
+    SEASON = rollbackSnapshot.season;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Season close rollback persistence:', saveError); }
+    try {
+      initFilters();
+      render();
+      renderSeason();
+      renderBracket();
+    } catch (renderError) {
+      console.error('Season close rollback render:', renderError);
+    }
+    alert(
+      'Không thể chốt mùa giải. Dữ liệu cầu thủ, CLB và mùa giải đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục. Hãy giữ nguyên ứng dụng và sao lưu dữ liệu đang hiển thị trước khi thử lại: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước khi chốt mùa đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
+
   closeModal('seasonSummaryModal');
   initFilters();
   render();
   renderSeason();
   state.bracket = C1;
   renderBracket();
-  alert(`Đã chốt mùa ${oldId}. VĐQG sang mùa ${nextId}, tuổi cầu thủ +1.\n\n${nextBrackets.report}`);
+  alert(`Đã chốt mùa ${oldId}. VĐQG sang mùa ${nextId}, tuổi cầu thủ +1.\n\n${nextBrackets.report}`);  } finally {
+    closeSeasonBusy = false;
+  }
 }
 /* ============================================================
    TRAITS SYSTEM — DATA & SVG ICONS
