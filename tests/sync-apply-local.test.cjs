@@ -578,7 +578,7 @@ function createRestoreHarness(options = {}) {
   const restoreSource = extractFunction(
     source,
     '  async function restore({ x, where }) {',
-    '\\n\\n  let wait = 0;'
+    '  let wait = 0;'
   );
   const factory = new Function('options', `
     let busy = false;
