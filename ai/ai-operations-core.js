@@ -23,11 +23,29 @@
   }
 
   function audit(snapshot) {
-    const data = snapshot && typeof snapshot === 'object' ? snapshot : {};
+    const snapshotValid = !!snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot);
+    const data = snapshotValid ? snapshot : {};
+    const playersValid = Array.isArray(data.players);
+    const clubsValid = Array.isArray(data.clubs);
+    const seasonValid = !!data.season && typeof data.season === 'object' && !Array.isArray(data.season);
     const players = asArray(data.players);
     const clubs = asArray(data.clubs);
-    const season = data.season && typeof data.season === 'object' ? data.season : {};
+    const season = seasonValid ? data.season : {};
     const issues = [];
+
+    // Missing or malformed root collections must never be reported as a clean audit.
+    if (!snapshotValid) issues.push({ severity: 'critical', code: 'SNAPSHOT_INVALID', count: 1 });
+    if (!playersValid) issues.push({ severity: 'critical', code: 'PLAYER_COLLECTION_INVALID', count: 1 });
+    else if (!players.length) issues.push({ severity: 'critical', code: 'PLAYER_COLLECTION_EMPTY', count: 1 });
+    if (!clubsValid) issues.push({ severity: 'critical', code: 'CLUB_COLLECTION_INVALID', count: 1 });
+    else if (!clubs.length) issues.push({ severity: 'high', code: 'CLUB_COLLECTION_EMPTY', count: 1 });
+    if (!seasonValid) issues.push({ severity: 'critical', code: 'SEASON_INVALID', count: 1 });
+    else {
+      if (!Array.isArray(season.matchHistory)) issues.push({ severity: 'high', code: 'MATCH_HISTORY_INVALID', count: 1 });
+      if (!season.standings || typeof season.standings !== 'object' || Array.isArray(season.standings)) {
+        issues.push({ severity: 'high', code: 'STANDINGS_INVALID', count: 1 });
+      }
+    }
 
     const duplicatePlayerIds = duplicateValues(players, p => p && p.id);
     const duplicateClubNames = duplicateValues(clubs, c => c && typeof c.name === 'string' ? c.name.trim().toLowerCase() : null);
