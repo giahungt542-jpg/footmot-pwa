@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
-    "dist:win": "electron-builder --win nsis --x64 --publish never"
+    "dist:win": "node scripts/create-win-icon.cjs && electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
     "electron": "35.7.5",
@@ -40,7 +40,8 @@
           ]
         }
       ],
-      "artifactName": "FOOTMOT-${version}-Setup-${arch}.${ext}"
+      "artifactName": "FOOTMOT-${version}-Setup-${arch}.${ext}",
+      "icon": "icon.ico"
     },
     "nsis": {
       "oneClick": false,
