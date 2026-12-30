@@ -389,7 +389,12 @@ test('match integrity accepts legacy penalty results without a kick-by-kick log'
     aet: true,
     pens: { home: 3, away: 4 },
     winner: 'South FC',
-    events: []
+    events: [
+      { id: 'legacy-home-1', type: 'goal', team: 'North FC', minute: 15 },
+      { id: 'legacy-home-2', type: 'goal', team: 'North FC', minute: 70 },
+      { id: 'legacy-away-1', type: 'goal', team: 'South FC', minute: 28 },
+      { id: 'legacy-away-2', type: 'goal', team: 'South FC', minute: 81 }
+    ]
   });
   assert.equal(report.valid, true);
   assert.equal(report.issueCount, 0);
