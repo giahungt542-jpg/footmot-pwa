@@ -107,31 +107,48 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(before.hasNodeRequire, false);
   assert.equal(before.saved.players.length, before.players);
 
-  const marker = ' [chromium-persistence-check]';
-  const originalName = await page.evaluate(async suffix => {
-    const original = PLAYERS[0].name;
-    PLAYERS[0].name = original + suffix;
-    await saveData({ strict: true });
-    return original;
-  }, marker);
+  const createdName = 'Chromium UI Test Player';
+  const countBefore = before.players;
+  await page.locator('button[onclick="openPlayerModal()"]').click();
+  await page.locator('#playerModal').waitFor({ state: 'visible' });
+  await page.locator('#pm-name').fill(createdName);
+  const club = await page.locator('#pm-club').inputValue();
+  assert.ok(club, 'the player form should have a selected club');
+  await page.locator('#pm-pos').selectOption('CM');
+  await page.locator('#pm-nat').fill('Brazil');
+  await page.locator('#playerModal button[onclick="savePlayer()"]').click();
 
-  const persisted = await page.evaluate(() => {
+  await page.waitForFunction(name => {
+    const stored = JSON.parse(localStorage.getItem('footmot_v5_bundle') || 'null');
+    return typeof PLAYERS !== 'undefined' &&
+      PLAYERS.some(player => player.name === name) &&
+      stored?.players?.some(player => player.name === name);
+  }, createdName, { timeout: 20000 });
+
+  const persisted = await page.evaluate(name => {
     const data = JSON.parse(localStorage.getItem('footmot_v5_bundle'));
-    return data.players[0].name;
-  });
-  assert.equal(persisted, originalName + marker);
+    const player = data.players.find(item => item.name === name);
+    return { player, count: data.players.length };
+  }, createdName);
+  assert.ok(persisted.player, 'the real player-save flow should write the new player');
+  assert.equal(persisted.player.club, club);
+  assert.equal(persisted.player.position.split('/')[0], 'CM');
+  assert.equal(persisted.player.nationality, 'Brazil');
+  assert.equal(persisted.count, countBefore + 1);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(expected => {
-    return typeof PLAYERS !== 'undefined' && PLAYERS[0]?.name === expected;
-  }, originalName + marker, { timeout: 20000 });
+  await page.waitForFunction(name => {
+    return typeof PLAYERS !== 'undefined' && PLAYERS.some(player => player.name === name);
+  }, createdName, { timeout: 20000 });
 
-  const after = await page.evaluate(() => ({
-    playerName: PLAYERS[0].name,
-    storedName: JSON.parse(localStorage.getItem('footmot_v5_bundle')).players[0].name
-  }));
-  assert.equal(after.playerName, originalName + marker);
-  assert.equal(after.storedName, originalName + marker);
+  const after = await page.evaluate(name => ({
+    player: PLAYERS.find(item => item.name === name),
+    stored: JSON.parse(localStorage.getItem('footmot_v5_bundle')).players.find(item => item.name === name)
+  }), createdName);
+  assert.ok(after.player);
+  assert.ok(after.stored);
+  assert.equal(after.player.id, after.stored.id);
+  assert.equal(after.player.name, createdName);
   assert.deepEqual(pageErrors, [], 'the real app page should not throw uncaught JavaScript errors');
   await context.close();
 });
