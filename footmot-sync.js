@@ -101,9 +101,14 @@
   // Commit a cloud/backup snapshot without racing ordinary local saves.
   // If the live in-memory payload changes while the durable write is pending,
   // restore that newer local payload to storage and abort the remote apply.
-  async function applyLocal(d) {
+  async function applyLocal(d, expectedLocalHash = null) {
     return queueLocalWrite(async () => {
       const old = snap(), oldHash = hashOf(old);
+      // The caller's pre-backup snapshot must still be current when this
+      // queued commit actually begins. This closes the queue-wait race.
+      if (expectedLocalHash && oldHash !== expectedLocalHash) {
+        throw new Error('Dữ liệu trên máy đã thay đổi trong lúc chờ đồng bộ. Đã hủy nhận bản cloud để bảo vệ thay đổi mới.');
+      }
       const write = async data => {
         if (isPC) {
           const r = await window.footmot.saveData(data);
@@ -166,7 +171,7 @@
         return;
       }
 
-      await applyLocal(JSON.parse(JSON.stringify(remote.payload)));
+      await applyLocal(JSON.parse(JSON.stringify(remote.payload)), mineHash);
       setMeta(remote.updated_at, hash());
       location.reload();
     } else setMeta(remote.updated_at, hash());
@@ -277,7 +282,7 @@
       }
 
       // giữ nguyên mốc đồng bộ: nếu máy kia vừa sửa, lần đồng bộ sau sẽ hỏi chứ không tự ghi đè
-      await applyLocal(JSON.parse(JSON.stringify(data)));
+      await applyLocal(JSON.parse(JSON.stringify(data)), nowHash);
       location.reload();
     } catch (e) { alert('Không khôi phục được, dữ liệu giữ nguyên: ' + e.message); }
     finally { busy = false; }
