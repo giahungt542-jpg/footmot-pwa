@@ -572,3 +572,95 @@ test('sync decision dialogs are exclusive and a second prompt safely cancels', a
   assert.equal(body.children.length, 0, 'the resolved prompt is removed');
   assert.equal((listeners.get('keydown') || []).length, 0, 'the keyboard listener is cleaned up');
 });
+
+
+function createRestoreHarness(options = {}) {
+  const restoreSource = extractFunction(
+    source,
+    '  async function restore({ x, where }) {',
+    '\\n\\n  let wait = 0;'
+  );
+  const factory = new Function('options', `
+    let busy = false;
+    const clone = value => JSON.parse(JSON.stringify(value));
+    const state = {
+      live: clone(options.current || {
+        players: [{ id: 'local', name: 'Local' }],
+        clubs: [{ id: 'local-club' }],
+        season: { round: 2 }
+      }),
+      deviceBackups: [],
+      cloudBackups: [],
+      applied: [],
+      alerts: [],
+      reloads: 0
+    };
+    const ask = async () => options.confirm !== false;
+    const snap = () => clone(state.live);
+    const hashOf = value => JSON.stringify(value);
+    const valid = value => Array.isArray(value?.players) && value.players.length > 0 && Array.isArray(value?.clubs);
+    const saveOnDevice = async (data, reason) => state.deviceBackups.push({ data: clone(data), reason });
+    const saveOnCloud = async (data, reason) => {
+      state.cloudBackups.push({ data: clone(data), reason });
+      if (options.cloudGate) await options.cloudGate;
+    };
+    const hasActiveEditor = () => Boolean(options.editorOpen);
+    const applyLocal = async (data, expectedHash) => state.applied.push({ data: clone(data), expectedHash });
+    const location = { reload: () => { state.reloads += 1; } };
+    const alert = message => state.alerts.push(message);
+    const db = { from() { throw new Error('unexpected cloud-backup lookup'); } };
+    ${restoreSource}
+    return {
+      restore, state, snap, hashOf,
+      get busy() { return busy; }
+    };
+  `);
+  return factory(options);
+}
+
+test('restore aborts when local data changes while the pre-restore cloud backup is pending', async () => {
+  const gate = deferred();
+  const h = createRestoreHarness({ cloudGate: gate.promise });
+  const backup = {
+    players: [{ id: 'backup' }],
+    clubs: [{ id: 'backup-club' }],
+    season: { round: 1 }
+  };
+  const pending = h.restore({ x: { payload: backup }, where: '💾' });
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(h.busy, true);
+  assert.equal(h.state.deviceBackups.length, 1);
+  assert.equal(h.state.cloudBackups.length, 1);
+  h.state.live.players[0].name = 'Edited during restore preparation';
+  gate.resolve();
+  await pending;
+
+  assert.equal(h.state.live.players[0].name, 'Edited during restore preparation',
+    'the in-memory edit must remain untouched');
+  assert.equal(h.state.applied.length, 0, 'the backup must not be applied after the local snapshot changes');
+  assert.equal(h.state.reloads, 0, 'the app must not reload after aborting restore');
+  assert.equal(h.busy, false, 'restore must release the busy flag after abort');
+  assert.match(h.state.alerts[0], /đã chỉnh sửa dữ liệu trong lúc chuẩn bị khôi phục/);
+});
+
+test('restore applies only after both pre-restore backups complete and passes the captured local hash', async () => {
+  const h = createRestoreHarness();
+  const backup = {
+    players: [{ id: 'backup' }],
+    clubs: [{ id: 'backup-club' }],
+    season: { round: 1 }
+  };
+  const originalHash = h.hashOf(h.snap());
+  await h.restore({ x: { payload: backup }, where: '💾' });
+
+  assert.equal(h.state.deviceBackups.length, 1);
+  assert.equal(h.state.cloudBackups.length, 1);
+  assert.equal(h.state.applied.length, 1);
+  assert.deepEqual(h.state.applied[0].data, backup);
+  assert.equal(h.state.applied[0].expectedHash, originalHash,
+    'applyLocal must revalidate against the snapshot captured before backup writes');
+  assert.equal(h.state.reloads, 1, 'the app reloads only after a successful restore');
+  assert.equal(h.busy, false);
+  assert.deepEqual(h.state.alerts, []);
+});
