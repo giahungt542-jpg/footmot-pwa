@@ -608,10 +608,10 @@ function createRestoreHarness(options = {}) {
     const applyLocal = async (data, expectedHash) => state.applied.push({ data: clone(data), expectedHash });
     const location = { reload: () => { state.reloads += 1; } };
     const alert = message => state.alerts.push(message);
-    const cloudFilters = [];
+    const cloudFilters = [], cloudTables = [];
     const db = {
       from(table) {
-        assert.equal(table, 'footmot_backups');
+        cloudTables.push(table);
         const query = {
           select() { return query; },
           eq(column, value) { cloudFilters.push([column, value]); return query; },
@@ -622,7 +622,7 @@ function createRestoreHarness(options = {}) {
     };
     ${restoreSource}
     return {
-      restore, state, snap, hashOf, cloudFilters,
+      restore, state, snap, hashOf, cloudFilters, cloudTables,
       get busy() { return busy; }
     };
   `);
@@ -686,6 +686,7 @@ test('cloud restore lookup is explicitly scoped to the signed-in owner', async (
   const h = createRestoreHarness({ cloudPayload: payload });
   await h.restore({ x: { id: 'backup-id' }, where: '☁️' });
 
+  assert.deepEqual(h.cloudTables, ['footmot_backups']);
   assert.deepEqual(h.cloudFilters, [
     ['id', 'backup-id'],
     ['owner_id', 'test-user']
