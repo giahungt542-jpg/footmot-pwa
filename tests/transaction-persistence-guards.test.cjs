@@ -248,6 +248,9 @@ test('C1 award corrections remove pre-existing and legacy-tracked honours', () =
     ['alpha-scorer', scorerTrophy]
   ]]);
   const legacy = makeHarness('Beta', { key: legacyKey, season, players: [], club: null });
+  legacy.SEASON.cupStats['Champions League'] = {
+    'beta-scorer': { matches: 3, goals: 5, assists: 2, ratings: [9, 9] }
+  };
   assert.equal(legacy.runAwardC1(), true);
   assert.equal(legacy.CLUBS.find(club => club.name === 'Alpha').league['Champions League'].includes(season), false);
   assert.equal(legacy.PLAYERS.find(player => player.id === 'alpha-captain').trophies.includes(championTrophy), false);
