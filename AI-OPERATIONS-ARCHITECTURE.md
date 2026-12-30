@@ -280,6 +280,6 @@ The current application frequently mutates shared objects in place before callin
 
 ## Desktop one-time backup regression coverage (30 December 2026)
 
-- Added a regression test that executes the actual production `backupOnce()` function in an isolated VM against a temporary filesystem.
-- The test verifies that the backup is created beside the writable data directory (including the packaged `userData/data` layout) and that a pre-existing backup is never overwritten by later startup attempts.
-- The test does not simulate OS power loss, disk-full conditions, permission changes, or restore-from-backup UX; those remain separate release checks.
+- The production `backupOnce()` helper copies into a temporary sibling directory and renames the completed copy into place. A failed/partial copy is cleaned up and does not publish a destination that would block a later retry.
+- Regression tests execute the actual production helper in an isolated VM against a temporary filesystem. They verify backup placement beside writable data, preservation of an existing backup, cleanup after an injected mid-copy failure, and successful retry on the next invocation.
+- The failure is logged without preventing app startup. Tests do not simulate OS power loss, abrupt process termination at every filesystem boundary, simultaneous first-run instances, disk-full conditions, permission changes, or restore-from-backup UX; these remain separate release checks.
