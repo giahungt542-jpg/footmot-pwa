@@ -70,6 +70,23 @@ test('player, club and standings edits use durable persistence with rollback', (
   assert.doesNotMatch(syncSource, /'saveClub', 'saveStandings', 'setLeg'/);
 });
 
+test('transfer proposal generation, approval, rejection and manual deals roll back on save failure', () => {
+  const transfers = section('async function mkGenerateProposals()', '\nfunction mkHtml(');
+  for (const name of ['mkGenerateProposals', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual']) {
+    const start = transfers.indexOf('async function ' + name + '(');
+    assert.ok(start >= 0, name + ' must remain asynchronous');
+    const candidates = [transfers.indexOf('\nasync function ', start + 1), transfers.indexOf('\nfunction ', start + 1)].filter(x => x > start);
+    const end = candidates.length ? Math.min(...candidates) : transfers.length;
+    const fn = transfers.slice(start, end);
+    assert.ok(fn.includes('persistMutationOrRollback'), name + ' must use rollback persistence');
+    assert.ok(fn.includes('await persistMutationOrRollback'), name + ' must await persistence confirmation');
+    assert.doesNotMatch(fn, /\bsaveData\(\s*\)/, name + ' must not use non-strict persistence');
+  }
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /'confirmDeleteAndChangeSeason', 'mkGenerateProposals'/);
+  assert.doesNotMatch(syncSource, /'mkGenerateProposals', 'autoRankCurrentLeague'/);
+});
+
 test('data export refuses to create a file when latest state cannot be saved', () => {
   const fn = section('async function exportData() {', '\nfunction cupHeaderHtml');
   assert.ok(fn.includes('await saveData({ strict:true });'));
