@@ -855,6 +855,20 @@ test('backup history hides malformed metadata before rendering labels', () => {
     { ...good, players: '24' },
     { ...good, players: -1 }
   ]) assert.equal(validBackupEntry(bad), false);
+
+  const ownedDeclaration = source.match(/const validOwnedBackupEntry = x => [\\s\\S]*?validBackupEntry\\(x\\);/)?.[0];
+  assert.ok(ownedDeclaration, 'production owner-scoped local backup predicate must exist');
+  const validOwnedBackupEntry = vm.runInNewContext(
+    declaration + ';' + ownedDeclaration + '; validOwnedBackupEntry',
+    { user: { id: 'owner-1' } }
+  );
+  assert.equal(validOwnedBackupEntry({ ...good, uid: 'owner-1' }), true);
+  for (const malformed of [
+    null,
+    undefined,
+    { ...good, uid: 'another-owner' },
+    { ...good, uid: null }
+  ]) assert.equal(validOwnedBackupEntry(malformed), false);
 });
 
 test('IndexedDB backup transactions reject on abort and error instead of reporting success', async () => {
