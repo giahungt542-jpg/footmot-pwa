@@ -212,6 +212,69 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.ok(operationsState.headings.some(text => text.includes('Data Audit')));
   assert.ok(operationsState.headings.some(text => text.includes('Match Integrity')));
   assert.equal(operationsState.coreSnapshot, coreBeforeOperations, 'opening Operations Center must not mutate players, clubs or season data');
+  // Exercise one real league phase in the isolated Chromium profile. This
+  // covers the production match engine, standings, match-history ledger and
+  // strict local persistence together, without touching any user data.
+  const phaseSetup = await page.evaluate(() => {
+    const league = Object.keys(SEASON.standings || {})[0];
+    if (!league || !Array.isArray(SEASON.standings[league]) || !SEASON.standings[league].length) {
+      throw new Error('The seed season must contain at least one populated league');
+    }
+    state.league = league;
+    const rows = SEASON.standings[league];
+    rows.forEach(row => {
+      row.played = 0;
+      row.win = 0;
+      row.draw = 0;
+      row.loss = 0;
+      row.gf = 0;
+      row.ga = 0;
+      row.form = [];
+    });
+    SEASON.phaseByLeague ||= {};
+    SEASON.phaseByLeague[league] = 1;
+    SEASON.phaseSnap ||= {};
+    delete SEASON.phaseSnap[`${league}|1`];
+    if (SEASON.sched) delete SEASON.sched[league];
+    return {
+      league,
+      rows: rows.length,
+      beforeHistory: SEASON.matchHistory.filter(match => match.competition === league).length
+    };
+  });
+
+  await page.evaluate(() => {
+    window.__phaseSmokePromise = window.advancePhase();
+  });
+  const confirmDialog = page.locator('[role="dialog"]');
+  await confirmDialog.waitFor({ state: 'visible', timeout: 10000 });
+  assert.match(await confirmDialog.innerText(), /Mô phỏng Giai đoạn 1/);
+  await confirmDialog.locator('button[data-v="1"]').click();
+
+  await page.waitForFunction(() =>
+    document.querySelector('[role="dialog"]')?.textContent?.includes('Đã mô phỏng GĐ1!')
+  , undefined, { timeout: 45000 });
+  await page.evaluate(() => window.__phaseSmokePromise);
+
+  const phaseResult = await page.evaluate(({ league, beforeHistory }) => {
+    const rows = SEASON.standings[league];
+    const saved = JSON.parse(localStorage.getItem('footmot_v5_bundle') || 'null');
+    return {
+      phase: SEASON.phaseByLeague[league],
+      played: rows.map(row => Number(row.played || 0)),
+      newHistory: SEASON.matchHistory.filter(match => match.competition === league).length - beforeHistory,
+      phaseSnapshot: Array.isArray(SEASON.phaseSnap[`${league}|1`]),
+      savedPhase: saved?.season?.phaseByLeague?.[league],
+      savedPlayed: saved?.season?.standings?.[league]?.map(row => Number(row.played || 0))
+    };
+  }, phaseSetup);
+  assert.deepEqual(phaseResult.played, Array(phaseSetup.rows).fill(7));
+  assert.ok(phaseResult.newHistory > 0, 'the actual match simulator should create real-club match history');
+  assert.equal(phaseResult.phaseSnapshot, true);
+  assert.equal(phaseResult.savedPhase, 1, 'the strict save should persist the current phase marker');
+  assert.deepEqual(phaseResult.savedPlayed, Array(phaseSetup.rows).fill(7));
+
+  await page.locator('[role="dialog"] button[data-v="1"]').click();
   assert.deepEqual(pageErrors, [], 'the real app page should not throw uncaught JavaScript errors');
   await context.close();
 });
