@@ -6034,12 +6034,12 @@ async function applyChangeSeason() {
     players: cloneFootmotValue(PLAYERS),
     season: cloneFootmotValue(SEASON)
   };
+  try {
   PLAYERS.forEach(p => {
     p.age = Math.max(15, Number(p.age || 0) + delta);
   });
   SEASON.seasonId = newId;
 
-  try {
     await saveData({ strict:true });
   } catch (error) {
     PLAYERS = rollbackSnapshot.players;
@@ -6074,6 +6074,7 @@ async function confirmDeleteAndChangeSeason() {
     players: cloneFootmotValue(PLAYERS),
     season: cloneFootmotValue(SEASON)
   };
+  try {
   const idSet = new Set(underAgeIds);
 
   PLAYERS = PLAYERS.filter(p => !idSet.has(p.id));
@@ -6085,7 +6086,6 @@ async function confirmDeleteAndChangeSeason() {
   });
   SEASON.seasonId = newId;
 
-  try {
     await saveData({ strict:true });
   } catch (error) {
     PLAYERS = rollbackSnapshot.players;
