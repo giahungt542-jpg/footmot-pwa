@@ -27,24 +27,29 @@
   }
   return out;
  }
- function read(){
-  try{
-   const raw=localStorage.getItem(KEY);
-   if(raw==null||raw==='')return Object.create(null);
-   const parsed=JSON.parse(raw);
-   if(!isRecord(parsed))return Object.create(null);
-   const store=Object.create(null);
-   for(const [id,t] of Object.entries(parsed)){
-    if(!id.startsWith('task:')||!isRecord(t)||t.id!==id||!VALID.has(t.status))continue;
-    if(typeof t.type!=='string'||typeof t.title!=='string'||typeof t.sourceEventId!=='string')continue;
-    store[id]={...t};
-   }
-   return store;
-  }catch(_){return Object.create(null);}
+ function load(){
+  let raw;
+  try{raw=localStorage.getItem(KEY);}
+  catch(error){return {ok:false,error:'Không đọc được bộ nhớ tác vụ: '+String(error&&error.message||error),store:Object.create(null)};}
+  if(raw==null)return {ok:true,store:Object.create(null)};
+  let parsed;
+  try{parsed=JSON.parse(raw);}
+  catch(_){return {ok:false,error:'Dữ liệu tác vụ bị lỗi định dạng; không ghi đè để tránh mất dữ liệu.',store:Object.create(null)};}
+  if(!isRecord(parsed))return {ok:false,error:'Cấu trúc bộ nhớ tác vụ không hợp lệ; dữ liệu gốc được giữ nguyên.',store:Object.create(null)};
+  const store=Object.create(null);
+  for(const [id,t] of Object.entries(parsed)){
+   if(!id.startsWith('task:')||!isRecord(t)||t.id!==id||!VALID.has(t.status))continue;
+   if(typeof t.type!=='string'||typeof t.title!=='string'||typeof t.sourceEventId!=='string')continue;
+   store[id]={...t};
+  }
+  return {ok:true,store};
  }
+ function read(){return load().store;}
  function tasksArray(store){return Object.values(store);}
  function sync(events){
-  const store=read(),now=new Date().toISOString();
+  const loaded=load();
+  if(!loaded.ok)return {ok:false,error:loaded.error,tasks:[]};
+  const store=loaded.store,now=new Date().toISOString();
   for(const t of build(events)){
    if(!Object.prototype.hasOwnProperty.call(store,t.id)){
     store[t.id]={...t,status:'NEW',createdAt:now,updatedAt:now};
@@ -56,7 +61,9 @@
  function setStatus(id,status){
   if(typeof id!=='string'||!id.startsWith('task:'))return {ok:false,error:'Mã tác vụ không hợp lệ.'};
   if(!VALID.has(status))return {ok:false,error:'Trạng thái không hợp lệ.'};
-  const store=read();
+  const loaded=load();
+  if(!loaded.ok)return {ok:false,error:loaded.error};
+  const store=loaded.store;
   if(!Object.prototype.hasOwnProperty.call(store,id))return {ok:false,error:'Không tìm thấy tác vụ.'};
   const current=store[id].status;
   if(current===status)return {ok:true,task:store[id],unchanged:true};
@@ -72,7 +79,7 @@
    return {ok:true,task:updated};
   }catch(e){return {ok:false,error:String(e&&e.message||e)};}
  }
- const api=Object.freeze({build,sync,setStatus,read,canTransition});
+ const api=Object.freeze({build,sync,setStatus,read,readResult:()=>{const result=load();return {ok:result.ok,error:result.error,tasks:tasksArray(result.store)};},canTransition});
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.FOOTMOTTasks=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
