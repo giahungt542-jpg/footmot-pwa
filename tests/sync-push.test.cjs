@@ -101,3 +101,12 @@ test('sync failure status does not falsely claim cloud was untouched after an un
   assert.match(source, /Lỗi đồng bộ\. Hãy kiểm tra trạng thái cloud trước khi thử lại/);
   assert.doesNotMatch(source, /Lỗi đồng bộ, chưa ghi đè gì/);
 });
+
+
+test('sync startup waits for completed application initialization instead of a non-empty player list', () => {
+  assert.match(source, /window\.__footmotDataReady/);
+  assert.match(source, /window\.__footmotDataError/);
+  assert.match(source, /readyDeadline = Date\.now\(\) \+ 30000/);
+  assert.doesNotMatch(source, /while \(!PLAYERS\.length\)/);
+  assert.match(source, /Chưa có cầu thủ; đồng bộ tạm dừng để bảo vệ dữ liệu cloud/);
+});
