@@ -841,7 +841,7 @@ test('device backup readback rejects a record belonging to a different owner or 
 
 
 test('backup history hides malformed metadata before rendering labels', () => {
-  const declaration = source.match(/const validBackupEntry = x => [\\s\\S]*?x\\.players >= 0;/)?.[0];
+  const declaration = source.match(/const validBackupEntry = x => [\s\S]*?x\.players >= 0;/)?.[0];
   assert.ok(declaration, 'production backup metadata validator must exist');
   const validBackupEntry = vm.runInNewContext(declaration + '\\nvalidBackupEntry');
   const good = { id: 'backup-1', created_at: '2026-12-30T12:00:00.000Z', device: 'dien-thoai', reason: 'tu-dong', players: 24 };
