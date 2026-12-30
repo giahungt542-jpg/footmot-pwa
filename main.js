@@ -332,13 +332,30 @@ function backupOnce() {
   // Keep the one-time backup beside the writable data directory. In packaged
   // Electron builds, __dirname points inside app.asar and is read-only.
   const dest = path.join(path.dirname(DATA_DIR), 'data-backup-truoc-dong-bo');
+  let stagingRoot = null;
   try {
-    if (fs.existsSync(DATA_DIR) && !fs.existsSync(dest)) {
-      fs.cpSync(DATA_DIR, dest, { recursive: true, errorOnExist: true });
-    }
+    if (!fs.existsSync(DATA_DIR) || fs.existsSync(dest)) return;
+
+    // Copy into a private sibling directory first. Publish the backup only
+    // after the complete copy succeeds, so a failed copy cannot leave a
+    // partial destination that blocks a retry on the next app launch.
+    stagingRoot = fs.mkdtempSync(path.join(path.dirname(dest), '.footmot-data-backup-'));
+    const stagedBackup = path.join(stagingRoot, 'backup');
+    fs.cpSync(DATA_DIR, stagedBackup, { recursive: true, errorOnExist: true });
+
+    // Re-check before publishing in case another app instance completed it.
+    if (!fs.existsSync(dest)) fs.renameSync(stagedBackup, dest);
   } catch (error) {
     // A backup failure must never prevent the desktop app from opening.
     console.warn('FOOTMOT one-time data backup failed:', error);
+  } finally {
+    if (stagingRoot) {
+      try {
+        fs.rmSync(stagingRoot, { recursive: true, force: true });
+      } catch (error) {
+        console.warn('FOOTMOT temporary backup cleanup failed:', error);
+      }
+    }
   }
 }
 
