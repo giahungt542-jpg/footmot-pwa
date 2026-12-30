@@ -13,6 +13,7 @@
   typeof d.headline==='string'&&d.headline.length>0&&d.headline.length<=MAX_TEXT&&
   typeof d.body==='string'&&d.body.length>0&&d.body.length<=MAX_TEXT&&
   typeof d.competition==='string'&&d.competition.length<=MAX_TEXT&&
+  (d.round===undefined||(typeof d.round==='string'&&d.round.length<=MAX_TEXT))&&
   (d.matchId===null||(typeof d.matchId==='string'&&d.matchId.length<=MAX_TEXT))&&
   (d.priority==='high'||d.priority==='normal')&&
   (d.status==='DRAFT'||d.status==='EDITED')&&typeof d.updatedAt==='string'&&Number.isFinite(Date.parse(d.updatedAt));
@@ -36,7 +37,7 @@
    const ids=new Set(),removed=new Set();
    for(const id of removedIds){if(removed.has(id))return {ok:false,corrupt:true,error:'Phát hiện ID xoá trùng; dữ liệu gốc được giữ nguyên.',drafts:[],removedIds:[]};removed.add(id);}
    for(const draft of data.drafts){if(ids.has(draft.id)||removed.has(draft.id))return {ok:false,corrupt:true,error:'ID bản nháp bị trùng hoặc xung đột với danh sách đã xoá; dữ liệu gốc được giữ nguyên.',drafts:[],removedIds:[]};ids.add(draft.id);}
-   return {ok:true,exists:true,drafts:data.drafts.map(d=>({...d})),removedIds:Array.from(removed)};
+   return {ok:true,exists:true,drafts:data.drafts.map(d=>({...d,round:typeof d.round==='string'?d.round:''})),removedIds:Array.from(removed)};
   }
   function write(drafts,removedIds){
    if(!store)return {ok:false,error:'Bộ nhớ cục bộ không khả dụng.'};
@@ -55,7 +56,7 @@
    for(const item of Array.isArray(generated)?generated:[]){
     if(!record(item)||typeof item.id!=='string'||ids.has(item.id)||removed.has(item.id))continue;
     const d={id:item.id,sourceEventId:clean(item.sourceEventId),type:clean(item.type),
-     headline:clean(item.headline),body:clean(item.body),competition:clean(item.competition),
+     headline:clean(item.headline),body:clean(item.body),competition:clean(item.competition),round:clean(item.round),
      matchId:typeof item.matchId==='string'?item.matchId:null,priority:item.priority==='high'?'high':'normal',
      status:'DRAFT',updatedAt:new Date().toISOString()};
     if(validDraft(d)){drafts.unshift(d);ids.add(d.id);}
