@@ -84,13 +84,13 @@
    if(!newsStorage)return;
    const id=button.dataset.newsSave,title=host.querySelector('[data-news-title="'+CSS.escape(id)+'"]'),body=host.querySelector('[data-news-body="'+CSS.escape(id)+'"]');
    const result=newsStorage.save(id,title?.value,body?.value);
-   if(!result.ok)window.alert('Không lưu được bản nháp: '+(result.error||'Lỗi không xác định'));
+   if(!result.ok){window.alert('Không lưu được bản nháp: '+(result.error||'Lỗi không xác định'));return;}
    render();
   });
   host.querySelectorAll('[data-news-delete]').forEach(button=>button.onclick=()=>{
    if(!newsStorage||!window.confirm('Xoá bản nháp này khỏi thiết bị?'))return;
    const result=newsStorage.remove(button.dataset.newsDelete);
-   if(!result.ok)window.alert('Không xoá được bản nháp: '+(result.error||'Lỗi không xác định'));
+   if(!result.ok){window.alert('Không xoá được bản nháp: '+(result.error||'Lỗi không xác định'));return;}
    render();
   });
   document.getElementById('ao-refresh').onclick=render;
