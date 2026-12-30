@@ -73,7 +73,8 @@
     'closeSandbox', 'openSandbox', 'simulateBracketMatch', 'uvPickBallon',
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'mkGenerateProposals',
-    'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic'
+    'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
+    'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole'
   ].forEach(name => trackMutationWorkflow(window, name));
   ['fmReveal', 'fmRejudge', 'fmYouth'].forEach(name => trackMutationWorkflow(window, name));
 
