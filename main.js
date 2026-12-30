@@ -199,6 +199,7 @@ ipcMain.handle('github-login', async (e, url) => {
     });
 
     let settled = false;
+    let listenFailed = false;
     let closePromise = null;
     const cleanup = () => {
       if (closePromise) return closePromise;
@@ -207,14 +208,13 @@ ipcMain.handle('github-login', async (e, url) => {
       if (cancelPendingAuth === cancel) cancelPendingAuth = null;
 
       closePromise = new Promise(resolveClose => {
-        let closeRequested = false;
         let closed = false;
+        let closeRequested = false;
         const finishClose = () => {
           if (closed) return;
           closed = true;
           server.removeListener('listening', closeWhenListening);
           server.removeListener('close', finishClose);
-          server.removeListener('error', finishClose);
           resolveClose();
         };
         const closeWhenListening = () => {
@@ -222,18 +222,20 @@ ipcMain.handle('github-login', async (e, url) => {
           closeRequested = true;
           try {
             server.close(finishClose);
-          } catch (error) {
-            // A server that failed before binding has nothing left to close.
+          } catch (_) {
+            // A listener that failed before binding has no active socket.
             finishClose();
           }
         };
 
-        // Observe terminal events before requesting close to avoid missing a
-        // fast close/error while the listener is transitioning to "listening".
         server.once('close', finishClose);
-        server.once('error', finishClose);
-        if (server.listening) closeWhenListening();
-        else server.once('listening', closeWhenListening);
+        if (listenFailed) {
+          finishClose();
+        } else if (server.listening) {
+          closeWhenListening();
+        } else {
+          server.once('listening', closeWhenListening);
+        }
       });
       return closePromise;
     };
@@ -241,13 +243,17 @@ ipcMain.handle('github-login', async (e, url) => {
       if (settled) return closePromise || Promise.resolve();
       settled = true;
       const closing = cleanup();
-      if (error) reject(error);
-      else resolve(code);
-      return closing;
+      return closing.then(() => {
+        if (error) reject(error);
+        else resolve(code);
+      });
     };
     const cancel = error => finish(error);
     const timeout = setTimeout(() => finish(new Error('Quá thời gian đăng nhập')), 180000);
-    server.on('error', err => finish(err));
+    server.on('error', err => {
+      listenFailed = true;
+      finish(err);
+    });
     authServer = server;
     cancelPendingAuth = cancel;
     server.listen(54321, '127.0.0.1', () => {
