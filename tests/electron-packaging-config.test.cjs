@@ -13,7 +13,7 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
   assert.equal(pkg.main, 'main.js');
   assert.equal(pkg.devDependencies.electron, '35.7.5');
   assert.equal(pkg.devDependencies['electron-builder'], '26.0.12');
-  assert.equal(pkg.scripts['dist:win'], 'electron-builder --win nsis --x64');
+  assert.equal(pkg.scripts['dist:win'], 'electron-builder --win nsis --x64 --publish never');
   assert.equal(pkg.build.appId, 'vn.footmot.desktop');
   assert.equal(pkg.build.productName, 'FOOTMOT');
   assert.equal(pkg.build.asar, true);
