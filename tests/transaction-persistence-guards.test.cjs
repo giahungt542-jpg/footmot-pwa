@@ -188,7 +188,7 @@ test('club tactical changes wait for durable persistence and restore on failure'
 });
 
 test('bracket rendering is read-only and reconciliation persists inside startup transaction', () => {
-  const render = section('function renderBracket(){', '\n// Tổng tỉ số');
+  const render = section('function renderBracket(){', '\nasync function saveBracketTeam(');
   assert.doesNotMatch(render, /saveData\(|syncBracket\(|backfillCupCareer\(|backfillHonours\(|awardC1\(/);
 
   const reconcile = section('async function reconcileBracketState()', '\nfunction renderBracket(){');
