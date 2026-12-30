@@ -8561,9 +8561,9 @@ function mkMove(p, to, fee, source) {
   return deal;
 }
 async function mkGenerateProposals() {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const m = mkEnsureMarket();
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
-  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const existing = new Set(m.proposals.filter(x => x.status === 'pending').map(x => x.playerId));
   const proposals = [];
   const clubs = mkClubs();
@@ -9129,12 +9129,33 @@ function open(){
 view.oninput=e=>{if(e.target.id==='hsP')career()};
 view.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.uv)uvOpen(d.uv);
-  if(d.save){const o={id:edit||'lg'+Date.now()};view.querySelectorAll('[data-f]').forEach(x=>o[x.dataset.f]=x.value.trim());
+  if(d.save){
+    const o={id:edit||'lg'+Date.now()};
+    view.querySelectorAll('[data-f]').forEach(x=>o[x.dataset.f]=x.value.trim());
     if(!o.name){view.querySelector('[data-f=name]').focus();return}
     if(o.ovr)o.ovr=Math.min(95,Math.max(1,parseInt(o.ovr)||1));
-    SEASON.myLegends=edit?legends().map(x=>x.id===edit?o:x):[...legends(),o];edit=null;await saveData();mine()}
+    const rollbackSnapshot = cloneFootmotValue(SEASON);
+    SEASON.myLegends=edit?legends().map(x=>x.id===edit?o:x):[...legends(),o];
+    if (!await persistMutationOrRollback(
+      { season: rollbackSnapshot },
+      snapshot => { SEASON = snapshot.season; },
+      'Không thể lưu huyền thoại'
+    )) { mine(); return; }
+    edit=null;
+    mine();
+  }
   if(d.edit){edit=d.edit;mine();$i('hsM').scrollIntoView()}
-  if(d.del&&await askConfirm('Xoá huyền thoại này?')){SEASON.myLegends=legends().filter(x=>x.id!==d.del);edit=null;await saveData();mine()}
+  if(d.del&&await askConfirm('Xoá huyền thoại này?')){
+    const rollbackSnapshot = cloneFootmotValue(SEASON);
+    SEASON.myLegends=legends().filter(x=>x.id!==d.del);
+    if (!await persistMutationOrRollback(
+      { season: rollbackSnapshot },
+      snapshot => { SEASON = snapshot.season; },
+      'Không thể xóa huyền thoại'
+    )) { mine(); return; }
+    edit=null;
+    mine();
+  }
   if(d.r)(d.t==='c'?openClub:openPlayer)(d.r);
 };
 const tab=document.createElement('button');tab.className='tab';tab.dataset.view='his';tab.textContent='Lịch sử';
@@ -9175,7 +9196,20 @@ function kopa(){
 }
 const decide=(list,key)=>list.length>1&&hash(key)%10>=7?1:0;
 function give(p,title){PLAYERS.forEach(x=>{if(x.trophies?.includes(title))x.trophies=x.trophies.filter(t=>t!==title)});p.trophies=[...(p.trophies||[]),title]}
-uvPickBallon=async function(id){const b=SEASON.ballon;if(b.pick)return;b.guess=id;await saveData();uvOpen('ballon')};
+uvPickBallon=async function(id){
+  const b=SEASON.ballon;
+  if(!b || b.pick)return;
+  const exists = uvNominees().some(x => x.id === id);
+  if (!exists) return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  b.guess=id;
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu dự đoán Quả bóng vàng'
+  )) return;
+  uvOpen('ballon');
+};
 window.fmReveal=async function(options = {}){
   const rollbackSnapshot = options.rollbackSnapshot || {
     players: cloneFootmotValue(PLAYERS),
