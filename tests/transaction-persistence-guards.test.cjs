@@ -70,6 +70,23 @@ test('player, club and standings edits use durable persistence with rollback', (
   assert.doesNotMatch(syncSource, /'saveClub', 'saveStandings', 'setLeg'/);
 });
 
+test('bracket participant and winner edits persist with full match-effect rollback', () => {
+  const bracket = section('async function saveBracketTeam()', '\n/* ============================================================\n   SEASON SIMULATION ENGINE');
+  for (const name of ['saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner']) {
+    const start = bracket.indexOf('async function ' + name + '(');
+    assert.ok(start >= 0, name + ' must be asynchronous');
+    const candidates = [bracket.indexOf('\nasync function ', start + 1), bracket.indexOf('\nfunction ', start + 1)].filter(x => x > start);
+    const end = candidates.length ? Math.min(...candidates) : bracket.length;
+    const fn = bracket.slice(start, end);
+    assert.ok(fn.includes('players: cloneFootmotValue(PLAYERS)'));
+    assert.ok(fn.includes('season: cloneFootmotValue(SEASON)'));
+    assert.ok(fn.includes('await persistMutationOrRollback'));
+    assert.doesNotMatch(fn, /\bsaveData\(\s*\);/);
+  }
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner'/);
+});
+
 test('transfer proposal generation, approval, rejection and manual deals roll back on save failure', () => {
   const transfers = section('async function mkGenerateProposals()', '\nfunction mkHtml(');
   for (const name of ['mkGenerateProposals', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual']) {
