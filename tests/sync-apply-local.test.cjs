@@ -834,3 +834,39 @@ test('device backup readback rejects a record belonging to a different owner or 
     /không khớp dữ liệu cần lưu/
   );
 });
+
+
+test('IndexedDB backup transactions reject on abort and error instead of reporting success', async () => {
+  const start = source.indexOf('  const tx = async (mode, fn) =>');
+  const end = source.indexOf('  async function saveOnDevice', start);
+  assert.ok(start >= 0 && end > start, 'production IndexedDB transaction helper must exist');
+  const txSource = source.slice(start, end).trim();
+
+  for (const eventName of ['onabort', 'onerror']) {
+    let transaction;
+    const context = {
+      idb: Promise.resolve({
+        transaction(storeName, mode) {
+          assert.equal(storeName, 'b');
+          assert.equal(mode, 'readwrite');
+          transaction = {
+            error: new Error('synthetic IndexedDB failure'),
+            objectStore(name) {
+              assert.equal(name, 'b');
+              return { put() { return { result: 'backup-id' }; } };
+            }
+          };
+          return transaction;
+        }
+      })
+    };
+    vm.createContext(context);
+    vm.runInContext(txSource + '\\nglobalThis.__txForTest = tx;', context);
+
+    const pending = context.__txForTest('readwrite', store => store.put({ id: 'backup-id' }));
+    await Promise.resolve();
+    assert.equal(typeof transaction[eventName], 'function', eventName + ' handler must be installed');
+    transaction[eventName]();
+    await assert.rejects(pending, /synthetic IndexedDB failure/);
+  }
+});
