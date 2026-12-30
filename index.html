@@ -1572,7 +1572,7 @@ async function loadData(){
           };
         });
         migrateData();
-        if (!d.season) await saveData();
+        if (!d.season) await saveData({ strict:true });
         return;
       }
     }
@@ -1604,30 +1604,41 @@ async function loadData(){
   CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
   SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
   migrateData();
-  await saveData();
+  await saveData({ strict:true });
 }
 
 async function saveData(options = {}){
   const strict = options?.strict === true;
   const payload = { players: PLAYERS, clubs: CLUBS, season: SEASON };
+  const hasDesktopStore = Boolean(window.footmot && typeof window.footmot.saveData === 'function');
+  let localError = null;
   try {
     localStorage.setItem(LS_BUNDLE, JSON.stringify(payload));
-  } catch(e) {
-    if (strict) throw new Error('Không thể lưu dữ liệu vào bộ nhớ trình duyệt: ' + (e?.message || e));
-    console.error('saveData localStorage:', e);
+  } catch(error) {
+    localError = error;
+    console.error('saveData localStorage:', error);
   }
-  try {
-    if (window.footmot && typeof window.footmot.saveData === 'function') {
-      const r = await window.footmot.saveData(payload);
-      if (!r || r.ok !== true) {
-        const error = new Error('Không thể lưu dữ liệu vào thư mục data: ' + (r?.error || 'không có xác nhận thành công'));
-        if (strict) throw error;
-        console.error('saveData failed:', error.message);
+
+  if (hasDesktopStore) {
+    // Electron's userData bundle is authoritative. A full/blocked browser
+    // cache must not prevent the actual desktop save from being attempted.
+    try {
+      const result = await window.footmot.saveData(payload);
+      if (!result || result.ok !== true) {
+        throw new Error('Không thể lưu dữ liệu vào thư mục data: ' + (result?.error || 'không có xác nhận thành công'));
       }
+    } catch(error) {
+      if (strict) throw error;
+      console.error('saveData IPC:', error);
     }
-  } catch(e) {
-    if (strict) throw e;
-    console.error('saveData IPC:', e);
+    // In desktop mode a confirmed userData write is the durable commit.
+    if (strict) return;
+    return;
+  }
+
+  // In browser mode localStorage is the only durable source of truth.
+  if (strict && localError) {
+    throw new Error('Không thể lưu dữ liệu vào bộ nhớ trình duyệt: ' + (localError?.message || localError));
   }
 }
 async function rollbackMutationSnapshot(snapshot, restore, label, cause) {
@@ -1771,7 +1782,7 @@ function initFilters(){
 async function init(){
   await loadData();
   migrateData();
-  await saveData();
+  await saveData({ strict:true });
   initFilters();
   updateStrips();
 
@@ -3982,8 +3993,8 @@ async function exportData() {
   } catch (error) {
     return alert('Không thể lưu bản dữ liệu mới nhất nên chưa tạo file xuất. ' + (error?.message || 'Lỗi không xác định.'));
   }
-  const text = localStorage.getItem(LS_BUNDLE);
-  if (!text) return alert('Chưa đọc được dữ liệu đã lưu.');
+  const text = JSON.stringify({ players: PLAYERS, clubs: CLUBS, season: SEASON }, null, 2);
+  if (!text) return alert('Chưa đọc được dữ liệu đang mở.');
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const link = Object.assign(document.createElement('a'), { href: url, download: 'footmot-data.json' });
   document.body.appendChild(link);
