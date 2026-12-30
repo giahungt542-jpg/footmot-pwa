@@ -84,6 +84,7 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
   const tasks = createTaskHarness();
   const taskResult = tasks.sync(events);
   assert.equal(taskResult.ok, true);
+  assert.ok(taskResult.tasks.every(task => task.matchId === 'integration-match-01' && task.competition === 'League One'));
   assert.deepEqual(
     Array.from(taskResult.tasks, task => task.sourceEventId).sort(),
     events.filter(event => event.type === 'red_card' || event.type === 'hat_trick')
