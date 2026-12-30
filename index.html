@@ -7843,7 +7843,6 @@ async function simulateBracketMatch(round, idx) {
   const [h, a] = leg ? [node.teamB, node.teamA] : [node.teamA, node.teamB];
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
   const fullSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
-  const transaction = captureBracketTransaction(key, br);
   let detail;
   try {
     ensureCupStatLedger(key, br);
