@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
 const http = require('node:http');
 const { pathToFileURL } = require('node:url');
@@ -77,7 +78,10 @@ function makeMainHarness(root, shouldFailRename = () => false, onOpenExternal = 
     clearTimeout
   };
   vm.runInNewContext(mainSource, context, { filename: 'main.js' });
-  return { handlers, warnings };
+  const trustedEvent = {
+    senderFrame: { url: pathToFileURL(path.join(root, 'index.html')).href }
+  };
+  return { handlers, warnings, trustedEvent };
 }
 
 function makeTempRoot(t) {
@@ -142,7 +146,7 @@ test('Electron preload exposes only the three data IPC methods', async () => {
 test('Electron GitHub OAuth IPC rejects non-allowlisted authorization URLs', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'footmot-oauth-'));
   try {
-    const { handlers } = makeMainHarness(root);
+    const { handlers, trustedEvent } = makeMainHarness(root);
     const login = handlers.get('github-login');
     const invalid = [
       'not a URL',
@@ -154,7 +158,7 @@ test('Electron GitHub OAuth IPC rejects non-allowlisted authorization URLs', asy
       'https://user@scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback'
     ];
     for (const url of invalid) {
-      await assert.rejects(login({}, url), /URL không hợp lệ/);
+      await assert.rejects(login(trustedEvent, url), /URL không hợp lệ/);
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -166,12 +170,12 @@ test('Electron GitHub OAuth callback resolves the authorization code over loopba
   let openedResolve;
   const opened = new Promise(resolve => { openedResolve = resolve; });
   let openedUrl = null;
-  const { handlers } = makeMainHarness(root, () => false, url => {
+  const { handlers, trustedEvent } = makeMainHarness(root, () => false, url => {
     openedUrl = url;
     openedResolve(url);
   });
   const allowedUrl = 'https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback';
-  const loginPromise = handlers.get('github-login')({}, allowedUrl);
+  const loginPromise = handlers.get('github-login')(trustedEvent, allowedUrl);
   // Attach a rejection observer immediately; the test also awaits the original promise below.
   loginPromise.catch(() => undefined);
 
@@ -227,12 +231,12 @@ test('Electron GitHub OAuth callback resolves the authorization code over loopba
 test('a second Electron GitHub OAuth attempt cancels and cleans up the previous callback listener', async t => {
   const root = makeTempRoot(t);
   let openCount = 0;
-  const { handlers } = makeMainHarness(root, () => false, () => { openCount += 1; });
+  const { handlers, trustedEvent } = makeMainHarness(root, () => false, () => { openCount += 1; });
   const login = handlers.get('github-login');
   const allowedUrl = 'https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback';
-  const first = login({}, allowedUrl);
+  const first = login(trustedEvent, allowedUrl);
   const firstRejected = assert.rejects(first, /Phiên đăng nhập trước đã được thay thế/);
-  const second = login({}, allowedUrl);
+  const second = login(trustedEvent, allowedUrl);
   let completed = false;
   try {
     await firstRejected;
@@ -325,12 +329,12 @@ test('one-time backup failure is logged without escaping the startup helper', t 
 test('packaged Electron stores writable data under the OS userData directory', t => {
   const root = makeTempRoot(t);
   const userDataPath = path.join(root, 'user-profile');
-  const { handlers } = makeMainHarness(root, () => false, () => undefined, {
+  const { handlers, trustedEvent } = makeMainHarness(root, () => false, () => undefined, {
     isPackaged: true,
     userDataPath
   });
   const data = bundle('packaged-install', 5);
-  assert.equal(handlers.get('save-data')({}, data).ok, true);
+  assert.equal(handlers.get('save-data')(trustedEvent, data).ok, true);
   assert.deepEqual(
     JSON.parse(fs.readFileSync(path.join(userDataPath, 'data', 'bundle.json'), 'utf8')),
     data
@@ -338,12 +342,24 @@ test('packaged Electron stores writable data under the OS userData directory', t
   assert.equal(fs.existsSync(path.join(root, 'data')), false, 'packaged app must not write inside its installation folder');
 });
 
-test('Electron save-data writes a complete atomic bundle and keeps legacy mirrors', t => {
+test('Electron data IPC rejects untrusted renderer frames', t => {
   const root = makeTempRoot(t);
   const { handlers } = makeMainHarness(root);
+  const untrustedEvent = { senderFrame: { url: 'https://attacker.example/index.html' } };
+
+  assert.throws(() => handlers.get('load-data')(untrustedEvent), /không đáng tin cậy/i);
+  const result = handlers.get('save-data')(untrustedEvent, bundle('blocked'));
+  assert.equal(result.ok, false);
+  assert.match(result.error, /không đáng tin cậy/i);
+  assert.equal(fs.existsSync(path.join(root, 'data')), false, 'untrusted IPC must not create or alter the data directory');
+});
+
+test('Electron save-data writes a complete atomic bundle and keeps legacy mirrors', t => {
+  const root = makeTempRoot(t);
+  const { handlers, trustedEvent } = makeMainHarness(root);
   const data = bundle('first', 3);
 
-  const result = handlers.get('save-data')({}, data);
+  const result = handlers.get('save-data')(trustedEvent, data);
   assert.equal(result.ok, true);
 
   const dataDir = path.join(root, 'data');
@@ -356,20 +372,20 @@ test('Electron save-data writes a complete atomic bundle and keeps legacy mirror
 
 test('Electron load-data prefers the bundle over stale legacy mirrors', t => {
   const root = makeTempRoot(t);
-  const { handlers } = makeMainHarness(root);
+  const { handlers, trustedEvent } = makeMainHarness(root);
   const dataDir = path.join(root, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'bundle.json'), JSON.stringify(bundle('bundle', 8)));
   fs.writeFileSync(path.join(dataDir, 'players.json'), JSON.stringify([{ id: 'stale' }]));
   fs.writeFileSync(path.join(dataDir, 'clubs.json'), JSON.stringify([{ name: 'Old FC' }]));
 
-  const loaded = handlers.get('load-data')({});
+  const loaded = handlers.get('load-data')(trustedEvent);
   assert.deepEqual(normalize(loaded), bundle('bundle', 8));
 });
 
 test('Electron migrates the legacy three-file layout into a single bundle', t => {
   const root = makeTempRoot(t);
-  const { handlers } = makeMainHarness(root);
+  const { handlers, trustedEvent } = makeMainHarness(root);
   const dataDir = path.join(root, 'data');
   const legacy = bundle('legacy', 4);
   fs.mkdirSync(dataDir, { recursive: true });
@@ -377,32 +393,32 @@ test('Electron migrates the legacy three-file layout into a single bundle', t =>
   fs.writeFileSync(path.join(dataDir, 'clubs.json'), JSON.stringify(legacy.clubs));
   fs.writeFileSync(path.join(dataDir, 'season.json'), JSON.stringify(legacy.season));
 
-  assert.deepEqual(normalize(handlers.get('load-data')({})), legacy);
+  assert.deepEqual(normalize(handlers.get('load-data')(trustedEvent)), legacy);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'bundle.json'), 'utf8')), legacy);
 });
 
 test('corrupt bundle fails closed instead of falling back to valid legacy files', t => {
   const root = makeTempRoot(t);
-  const { handlers } = makeMainHarness(root);
+  const { handlers, trustedEvent } = makeMainHarness(root);
   const dataDir = path.join(root, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'bundle.json'), '{broken json');
   fs.writeFileSync(path.join(dataDir, 'players.json'), JSON.stringify(bundle('legacy').players));
   fs.writeFileSync(path.join(dataDir, 'clubs.json'), JSON.stringify(bundle('legacy').clubs));
 
-  assert.throws(() => handlers.get('load-data')({}), /JSON|position|property/i);
+  assert.throws(() => handlers.get('load-data')(trustedEvent), /JSON|position|property/i);
 });
 
 test('failed atomic bundle rename preserves the previous bundle and removes temp file', t => {
   const root = makeTempRoot(t);
   let failBundleRename = false;
-  const { handlers } = makeMainHarness(root, (_from, to) => failBundleRename && path.basename(to) === 'bundle.json');
+  const { handlers, trustedEvent } = makeMainHarness(root, (_from, to) => failBundleRename && path.basename(to) === 'bundle.json');
   const previous = bundle('previous', 2);
   const attempted = bundle('must-not-commit', 9);
 
-  assert.equal(handlers.get('save-data')({}, previous).ok, true);
+  assert.equal(handlers.get('save-data')(trustedEvent, previous).ok, true);
   failBundleRename = true;
-  const result = handlers.get('save-data')({}, attempted);
+  const result = handlers.get('save-data')(trustedEvent, attempted);
   assert.equal(result.ok, false);
   assert.match(result.error, /injected atomic rename failure/);
 
@@ -414,13 +430,13 @@ test('failed atomic bundle rename preserves the previous bundle and removes temp
 test('legacy mirror failure does not invalidate an already committed bundle', t => {
   const root = makeTempRoot(t);
   let failPlayerMirror = false;
-  const { handlers, warnings } = makeMainHarness(root, (_from, to) => failPlayerMirror && path.basename(to) === 'players.json');
+  const { handlers, warnings, trustedEvent } = makeMainHarness(root, (_from, to) => failPlayerMirror && path.basename(to) === 'players.json');
   const previous = bundle('previous');
   const next = bundle('bundle-committed');
 
-  assert.equal(handlers.get('save-data')({}, previous).ok, true);
+  assert.equal(handlers.get('save-data')(trustedEvent, previous).ok, true);
   failPlayerMirror = true;
-  const result = handlers.get('save-data')({}, next);
+  const result = handlers.get('save-data')(trustedEvent, next);
   assert.equal(result.ok, true);
 
   const dataDir = path.join(root, 'data');
@@ -431,11 +447,11 @@ test('legacy mirror failure does not invalidate an already committed bundle', t 
 
 test('invalid data is rejected without overwriting a valid Electron bundle', t => {
   const root = makeTempRoot(t);
-  const { handlers } = makeMainHarness(root);
+  const { handlers, trustedEvent } = makeMainHarness(root);
   const previous = bundle('safe');
-  assert.equal(handlers.get('save-data')({}, previous).ok, true);
+  assert.equal(handlers.get('save-data')(trustedEvent, previous).ok, true);
 
-  const invalid = handlers.get('save-data')({}, { players: [], clubs: 'not-an-array' });
+  const invalid = handlers.get('save-data')(trustedEvent, { players: [], clubs: 'not-an-array' });
   assert.equal(invalid.ok, false);
   assert.match(invalid.error, /không hợp lệ/i);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'data', 'bundle.json'), 'utf8')), previous);
@@ -443,17 +459,17 @@ test('invalid data is rejected without overwriting a valid Electron bundle', t =
 
 test('reset-data uses the same validated atomic persistence path', t => {
   const root = makeTempRoot(t);
-  const { handlers } = makeMainHarness(root);
+  const { handlers, trustedEvent } = makeMainHarness(root);
   const reset = bundle('reset', 12);
 
-  assert.equal(handlers.get('reset-data')({}, reset).ok, true);
+  assert.equal(handlers.get('reset-data')(trustedEvent, reset).ok, true);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'data', 'bundle.json'), 'utf8')), reset);
 });
 
 
 test('renderer preload API round-trips through main IPC into the atomic bundle', async t => {
   const root = makeTempRoot(t);
-  const { handlers } = makeMainHarness(root);
+  const { handlers, trustedEvent } = makeMainHarness(root);
   const exposed = new Map();
   const electron = {
     contextBridge: { exposeInMainWorld: (name, value) => { exposed.set(name, value); } },
@@ -461,7 +477,7 @@ test('renderer preload API round-trips through main IPC into the atomic bundle',
       invoke: async (channel, ...args) => {
         const handler = handlers.get(channel);
         assert.equal(typeof handler, 'function', 'main process must register ' + channel);
-        return handler({}, ...args);
+        return handler(trustedEvent, ...args);
       }
     }
   };
@@ -536,6 +552,9 @@ test('Electron BrowserWindow points to the checked-in preload with isolation ena
   assert.equal(capture.options.webPreferences.preload, path.join(root, 'preload.js'));
   assert.equal(fs.existsSync(capture.options.webPreferences.preload), true);
   assert.equal(capture.loadedFile, path.join(root, 'index.html'));
+  assert.equal(typeof capture.openWindowHandler, 'function');
+  assert.deepEqual(capture.openWindowHandler({ url: 'javascript:alert(1)' }), { action: 'deny' });
+  assert.equal(typeof capture.listeners['will-navigate'], 'function');
 });
 
 
