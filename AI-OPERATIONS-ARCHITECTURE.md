@@ -33,22 +33,22 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The Task Center validates the local task-store shape, keeps records in a null-prototype in-memory dictionary, rejects inherited/fabricated task IDs and invalid state transitions, and reports localStorage write failures without claiming success. Malformed task rows are filtered from the advisory store.
 - Current task storage is device-local. It is not yet synchronized across devices or backed by a server-side queue.
 - The event detector and newsroom are rule-based, not an LLM. `ai/ai-world-news.js` turns supported event records into deterministic Vietnamese news drafts with stable IDs. Drafts are displayed locally in Operations Center; there is no external publishing step, model-backed writing or scheduled generation yet.
-- News drafts are generated from stored match results, red-card records, hat-tricks and high-scoring matches. They do not infer motives, tactical causes or other facts absent from the source event.
+- News drafts are generated from saved league match history and active knockout-bracket details (quarter-final, semi-final, final, and each saved leg), including match results, red cards, hat-tricks and high-scoring matches. Bracket competition and leg/round labels are carried into the event. Duplicate match IDs across league and bracket sources are suppressed rather than linked to an arbitrary record. The extractor does not infer motives, tactical causes or other facts absent from the source event.
 
 ## Validation performed
 
-- Current snapshot was inspected: 220 players, 28 clubs and 139 saved match-history records.
-- Event extraction produced 139 match-result events, 11 red-card events, 6 hat-trick events and 20 high-scoring events.
-- Event IDs were unique and stable across repeated runs.
+- Current snapshot was inspected: 220 players, 28 clubs and 139 saved league match-history records; all 139 match IDs were unique and all records passed the implemented field-presence checks. It contained 0 saved knockout detail objects in the three active bracket competitions.
+- Event extraction from that snapshot produced 139 match-result events, 11 red-card events, 6 hat-trick events and 20 high-scoring events. The new knockout extraction path is covered separately by a synthetic two-leg quarter-final fixture; it preserves the competition, leg, match ID and source-event linkage.
+- Event IDs were unique and stable across repeated runs. If a match ID is duplicated between any source records, all ambiguous copies are omitted.
 - Task generation was idempotent across repeated sync calls (17 tasks in the current snapshot); changing one task status persisted separately.
 - The source snapshot remained unchanged during event and task tests.
-- These are module-level tests. A full browser end-to-end test and cross-device sync test have not yet been performed.
+- Integration tests now also verify that two-leg knockout details produce separate, correctly linked AI World events, Newsroom drafts and Task Center tasks, and that a duplicate ID shared between league and knockout history is suppressed. These are module-level pipeline tests; a full browser end-to-end test, live-device cup workflow and cross-device sync test have not yet been performed.
 
 
 ## AI World Newsroom foundation
 
 - `ai/ai-world-news.js` converts supported event records into concise Vietnamese draft headlines and summaries.
-- Each draft retains its source event ID and match ID so it can be traced back to saved data.
+- Each draft retains its source event ID, match ID, competition and the supplied round context so it can be traced back to league or knockout match details.
 - The generator is deterministic and does not publish content, call an LLM, or alter football data.
 - Newsroom drafts are rendered in the Operations Center as drafts, not as published news.
 
