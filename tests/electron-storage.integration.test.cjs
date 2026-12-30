@@ -125,6 +125,29 @@ test('Electron preload exposes only the three data IPC methods', async () => {
   assert.equal(Object.hasOwn(exposedApi, 'ipcRenderer'), false);
 });
 
+
+test('Electron GitHub OAuth IPC rejects non-allowlisted authorization URLs', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'footmot-oauth-'));
+  try {
+    const { handlers } = makeMainHarness(root);
+    const login = handlers.get('github-login');
+    const invalid = [
+      'not a URL',
+      'http://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback',
+      'https://scqyszutvugmdxaphrlc.supabase.co.evil.test/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback',
+      'https://scqyszutvugmdxaphrlc.supabase.co/other?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback',
+      'https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=google&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback',
+      'https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=https%3A%2F%2Fevil.test%2Fcallback',
+      'https://user@scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback'
+    ];
+    for (const url of invalid) {
+      await assert.rejects(login({}, url), /URL không hợp lệ/);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('Electron save-data writes a complete atomic bundle and keeps legacy mirrors', t => {
   const root = makeTempRoot(t);
   const { handlers } = makeMainHarness(root);
