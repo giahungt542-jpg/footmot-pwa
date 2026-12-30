@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
+const http = require('node:http');
 
 const mainSource = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 const preloadSource = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
@@ -13,7 +14,7 @@ function normalize(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function makeMainHarness(root, shouldFailRename = () => false) {
+function makeMainHarness(root, shouldFailRename = () => false, onOpenExternal = () => undefined) {
   const handlers = new Map();
   const warnings = [];
   const electron = {
@@ -30,7 +31,7 @@ function makeMainHarness(root, shouldFailRename = () => false) {
         handlers.set(channel, handler);
       }
     },
-    shell: { openExternal: () => undefined }
+    shell: { openExternal: url => onOpenExternal(url) }
   };
 
   const fsProxy = new Proxy(fs, {
@@ -145,6 +146,57 @@ test('Electron GitHub OAuth IPC rejects non-allowlisted authorization URLs', asy
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Electron GitHub OAuth callback resolves the authorization code over loopback HTTP', async t => {
+  const root = makeTempRoot(t);
+  let openedResolve;
+  const opened = new Promise(resolve => { openedResolve = resolve; });
+  let openedUrl = null;
+  const { handlers } = makeMainHarness(root, () => false, url => {
+    openedUrl = url;
+    openedResolve(url);
+  });
+  const allowedUrl = 'https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback';
+  const loginPromise = handlers.get('github-login')({}, allowedUrl);
+  // Attach a rejection observer immediately; the test also awaits the original promise below.
+  loginPromise.catch(() => undefined);
+
+  let completed = false;
+  try {
+    const launchedUrl = await Promise.race([
+      opened,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('OAuth browser launch was not requested')), 3000))
+    ]);
+    assert.equal(launchedUrl, allowedUrl);
+    assert.equal(openedUrl, allowedUrl);
+
+    const response = await new Promise((resolve, reject) => {
+      const request = http.get('http://127.0.0.1:54321/callback?code=isolated-test-code', res => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => { body += chunk; });
+        res.on('end', () => resolve({ statusCode: res.statusCode, body }));
+      });
+      request.on('error', reject);
+    });
+    assert.equal(response.statusCode, 200);
+    assert.match(response.body, /quay lại app FOOTMOT/);
+    assert.equal(await loginPromise, 'isolated-test-code');
+    completed = true;
+  } finally {
+    if (!completed) {
+      // Close the test listener even when an assertion or request fails.
+      await new Promise(resolve => {
+        const request = http.get('http://127.0.0.1:54321/callback?error_description=test-cleanup', res => {
+          res.resume();
+          res.on('end', resolve);
+        });
+        request.on('error', resolve);
+      });
+      await loginPromise.catch(() => undefined);
+    }
   }
 });
 
