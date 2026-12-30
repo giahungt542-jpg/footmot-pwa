@@ -1803,8 +1803,8 @@ async function init(){
     $('#f-sort').addEventListener('change', e=>{ state.sort = e.target.value; renderPlayers(); });
     $('#f-clubsort').addEventListener('change', e=>{ state.clubSort = e.target.value; renderClubs(); });
     $('#f-league-select').addEventListener('change', e=>{ state.league = e.target.value; renderSeason(); });
-    $('#bracket-tabs .tab').forEach(t => t.addEventListener('click', () => { state.bracket = t.dataset.bracket; renderBracket(); }));
-    $('.tab[data-view]').forEach(t=>t.addEventListener('click', ()=>switchView(t.dataset.view)));
+    $$('#bracket-tabs .tab').forEach(t => t.addEventListener('click', () => { state.bracket = t.dataset.bracket; renderBracket(); }));
+    $$('.tab[data-view]').forEach(t=>t.addEventListener('click', ()=>switchView(t.dataset.view)));
 
     document.addEventListener('click', e=>{
       const pc = e.target.closest('[data-pid]');
