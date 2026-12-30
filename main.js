@@ -182,17 +182,36 @@ ipcMain.handle('github-login', (e, url) => new Promise((resolve, reject) => {
   if (authServer) authServer.close();
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1:54321');
+    if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); return res.end(); }
     if (u.pathname !== '/callback') { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end('<h2>Xong. Bạn quay lại app FOOTMOT nhé.</h2>');
-    clearTimeout(timeout); server.close(); authServer = null;
+    clearTimeout(timeout);
+    server.close();
+    if (authServer === server) authServer = null;
     const code = u.searchParams.get('code');
     code ? resolve(code) : reject(new Error(u.searchParams.get('error_description') || 'Không nhận được mã'));
   });
-  const timeout = setTimeout(() => { server.close(); authServer = null; reject(new Error('Quá thời gian đăng nhập')); }, 180000);
-  server.on('error', reject);
-  server.listen(54321, '127.0.0.1', () => shell.openExternal(url));
+  const cleanup = () => {
+    clearTimeout(timeout);
+    if (authServer === server) authServer = null;
+    if (server.listening) server.close();
+  };
+  const timeout = setTimeout(() => {
+    cleanup();
+    reject(new Error('Quá thời gian đăng nhập'));
+  }, 180000);
+  server.on('error', err => {
+    cleanup();
+    reject(err);
+  });
   authServer = server;
+  server.listen(54321, '127.0.0.1', () => {
+    Promise.resolve(shell.openExternal(url)).catch(err => {
+      cleanup();
+      reject(err);
+    });
+  });
 }));
 
 // Sao lưu thư mục data một lần trước khi đồng bộ
