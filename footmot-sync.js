@@ -210,7 +210,7 @@
     const row = { id: id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, uid: user.id, created_at: new Date().toISOString(), device: DEV, reason, players: data.players.length, payload: data };
     await tx('readwrite', s => s.put(row));
     const saved = await tx('readonly', s => s.get(row.id));
-    if (!saved || saved.id !== row.id || saved.uid !== user.id || saved.reason !== reason || hashOf(saved.payload) !== hashOf(data)) {
+    if (!saved || saved.id !== row.id || saved.uid !== user.id || saved.device !== DEV || saved.reason !== reason || saved.players !== data.players.length || hashOf(saved.payload) !== hashOf(data)) {
       throw new Error('Bản sao trên thiết bị không khớp dữ liệu cần lưu; hãy kiểm tra bộ nhớ trước khi tiếp tục.');
     }
   }
