@@ -1630,6 +1630,32 @@ async function saveData(options = {}){
     console.error('saveData IPC:', e);
   }
 }
+async function persistMutationOrRollback(snapshot, restore, label) {
+  try {
+    await saveData({ strict:true });
+    return true;
+  } catch (error) {
+    try { restore(snapshot); }
+    catch (restoreError) {
+      console.error(label + ' in-memory rollback failed:', restoreError);
+    }
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) {
+      rollbackError = saveError;
+      console.error(label + ' durable rollback failed:', saveError);
+    }
+    alert(
+      label + ': thao tác chưa được xác nhận lưu thành công và trạng thái trước đó đã được khôi phục trong ứng dụng.' +
+      (rollbackError
+        ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục. Hãy giữ nguyên ứng dụng và xuất/sao lưu dữ liệu trước khi thử lại: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\nBản lưu trước thao tác đã được khôi phục.') +
+      '\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return false;
+  }
+}
+
 async function resetDefaultData() {
   if (blockedInSandbox()) return;
   if (!await askConfirm('Khôi phục lại toàn bộ 15 CLB (kèm lore) và 165 cầu thủ gốc? Mọi thay đổi tự thêm sẽ mất.')) return;
@@ -3043,6 +3069,7 @@ async function savePlayer(){
     if(!await askConfirm(`Bạn có chắc muốn tạo cầu thủ "${name}" với trait "${trait}"?\nHiệu ứng: ${info ? info.desc : ''}`)) return;
   }
 
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   if(id){
     const p = PLAYERS.find(x=>x.id===id);
     if(p){
@@ -3053,7 +3080,11 @@ async function savePlayer(){
     PLAYERS.push({id:newId, name, club, position:pos, nationality:nat, flag, ovr, age, valueNum:val, valueLabel:vlabel, status, trait, matches, goals, assists, trophies, bio, transfers: readTransfers()});
   }
 
-  saveData();
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu thay đổi cầu thủ'
+  )) return;
   closeModal('playerModal');
   initFilters();
   render();
@@ -3065,8 +3096,13 @@ async function deletePlayer(id){
   const p = PLAYERS.find(x=>x.id===id);
   if(!p) return;
   if(!await askConfirm(`Xóa cầu thủ ${p.name} (${p.club})?`)) return;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   PLAYERS = PLAYERS.filter(x=>x.id!==id);
-  saveData();
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể xóa cầu thủ'
+  )) return;
   closeOverlay();
   initFilters();
   render();
@@ -3107,7 +3143,7 @@ function openClubModal(name){
   $('#clubModal').classList.add('show');
 }
 
-function saveClub(){
+async function saveClub(){
   const name = $('#cm-name').value.trim();
   const value = Math.max(0.1, Number($('#cm-value').value) || 1.0);
   const size = Math.max(11, Number($('#cm-size').value) || 23);
@@ -3120,6 +3156,7 @@ function saveClub(){
     return;
   }
   const original = $('#cm-original').value;
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   if(original){
     const c = CLUBS.find(x=>x.name===original);
     if(c){
@@ -3182,7 +3219,11 @@ function saveClub(){
     if (original && original !== name) delete SEASON.teamPowerMods[original];
     SEASON.teamPowerMods[name] = powerMod;
   } 
- saveData();
+ if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu thay đổi CLB'
+  )) return;
   closeModal('clubModal');
   initFilters();
   render();
@@ -3195,9 +3236,14 @@ async function deleteClub(name){
   if(!c) return;
   const count = PLAYERS.filter(p=>p.club===name).length;
   if(!await askConfirm(`Xóa CLB "${name}" và ${count} cầu thủ thuộc CLB này?`)) return;
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   CLUBS = CLUBS.filter(x=>x.name!==name);
   PLAYERS = PLAYERS.filter(p=>p.club!==name);
-  saveData();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể xóa CLB'
+  )) return;
   closeOverlay();
   initFilters();
   render();
@@ -3612,8 +3658,9 @@ function syncGdInput(el){
   const gdEl = row.querySelector('.sr-gd');
   if(gdEl) gdEl.value = gf - ga;
 }
-function saveStandings(){
+async function saveStandings(){
   if(!SEASON) return;
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   const newId = $('#sm-season-id').value.trim();
   if(newId) SEASON.seasonId = newId;
   if(!SEASON.standings) SEASON.standings = {};
@@ -3651,7 +3698,11 @@ function saveStandings(){
   });
 
   SEASON.standings[state.league] = arr;
-  saveData();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu bảng xếp hạng'
+  )) return;
   closeModal('standingsModal');
   renderSeason();
 }
