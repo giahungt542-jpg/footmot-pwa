@@ -7069,48 +7069,7 @@ function spreadMinutes(events) {
 }
 
 function enforceRedCardDiscipline(events) {
-  events.sort((a, b) => a.minute - b.minute);
-  const firstOff = new Map();
-  const secondYellowEvents = new Set(
-    events.filter(e => e.type === 'red' && e.of).map(e => e.of)
-  );
-
-  // Xác định thời điểm cầu thủ rời sân trước khi lọc sự kiện; nhờ đó
-  // sự kiện cùng phút không phụ thuộc thứ tự được push vào mảng.
-  events.forEach(e => {
-    if ((e.type !== 'red' && e.type !== 'injury') || !e.playerId) return;
-    const minute = Number(e.minute);
-    const old = firstOff.get(e.playerId);
-    if (!old || minute < old.minute || (minute === old.minute && e.type === 'red' && old.type !== 'red')) {
-      firstOff.set(e.playerId, { minute, type: e.type, event: e });
-    }
-  });
-
-  const cleaned = [];
-  for (const e of events) {
-    if (e.type === 'red' || e.type === 'injury') {
-      const dismissal = firstOff.get(e.playerId);
-      if (dismissal?.event === e) cleaned.push(e);
-      continue;
-    }
-
-    const minute = Number(e.minute);
-    const actorId = e.playerId || e.scorerId;
-    const dismissal = actorId ? firstOff.get(actorId) : null;
-    // Giữ thẻ vàng thứ hai là một sự kiện riêng; thẻ đỏ liên kết với nó
-    // vẫn là mốc bắt đầu treo giò và các hành động cùng phút bị loại.
-    if (dismissal && minute >= dismissal.minute && !secondYellowEvents.has(e)) continue;
-
-    if (e.type === 'goal' && e.assistId) {
-      const assistOff = firstOff.get(e.assistId);
-      if (assistOff && minute >= assistOff.minute) {
-        e.assist = null;
-        e.assistId = null;
-      }
-    }
-    cleaned.push(e);
-  }
-  return cleaned;
+  return FOOTMOTMatchEventEngine.enforceRedCardDiscipline(events);
 }
 // Đội hình knock-out: CLB, hoặc ĐTQG (theo quốc tịch); thiếu người thì bù cầu thủ dự phòng
 function getSquad(name) {
