@@ -14,11 +14,16 @@ function normalize(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function makeMainHarness(root, shouldFailRename = () => false, onOpenExternal = () => undefined) {
+function makeMainHarness(root, shouldFailRename = () => false, onOpenExternal = () => undefined, options = {}) {
   const handlers = new Map();
   const warnings = [];
   const electron = {
     app: {
+      isPackaged: options.isPackaged === true,
+      getPath: name => {
+        assert.equal(name, 'userData');
+        return options.userDataPath || path.join(root, 'mock-user-data');
+      },
       whenReady: () => ({ then: () => undefined }),
       on: () => undefined,
       quit: () => undefined
@@ -209,6 +214,22 @@ test('Electron GitHub OAuth callback resolves the authorization code over loopba
       await loginPromise.catch(() => undefined);
     }
   }
+});
+
+test('packaged Electron stores writable data under the OS userData directory', t => {
+  const root = makeTempRoot(t);
+  const userDataPath = path.join(root, 'user-profile');
+  const { handlers } = makeMainHarness(root, () => false, () => undefined, {
+    isPackaged: true,
+    userDataPath
+  });
+  const data = bundle('packaged-install', 5);
+  assert.equal(handlers.get('save-data')({}, data).ok, true);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(userDataPath, 'data', 'bundle.json'), 'utf8')),
+    data
+  );
+  assert.equal(fs.existsSync(path.join(root, 'data')), false, 'packaged app must not write inside its installation folder');
 });
 
 test('Electron save-data writes a complete atomic bundle and keeps legacy mirrors', t => {
