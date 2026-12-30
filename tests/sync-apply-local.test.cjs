@@ -425,3 +425,25 @@ test('an in-flight mutation can finish its queued local save without deadlocking
   assert.equal(h.state.PLAYERS[0].id, 'cloud');
   assert.equal(h.isLocked(), false);
 });
+
+
+test('an editor already open prevents remote apply before any durable write', async () => {
+  const writes = [];
+  const h = harness({
+    pc: true,
+    editor: () => true,
+    write: async data => {
+      writes.push(JSON.parse(JSON.stringify(data)));
+      h.state.stored = JSON.parse(JSON.stringify(data));
+      return { ok: true };
+    }
+  });
+  await assert.rejects(
+    h.applyLocal({ players: [{ id: 'cloud' }], clubs: [], season: {} }),
+    /Đang mở trình chỉnh sửa/
+  );
+  assert.equal(writes.length, 0, 'no cloud snapshot may be written while an editor is already open');
+  assert.equal(h.state.PLAYERS[0].id, 'local');
+  assert.equal(h.isLocked(), false, 'the refused apply must not leave the UI locked');
+  assert.equal(h.doc.body.children[0].inert, false);
+});
