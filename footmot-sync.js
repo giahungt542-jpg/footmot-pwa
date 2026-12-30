@@ -181,7 +181,28 @@
   }
 
   // ---- bản sao trên thiết bị (IndexedDB) ----
-  const idb = new Promise((ok, fail) => { const r = indexedDB.open('footmot_backups', 1); r.onupgradeneeded = () => r.result.createObjectStore('b', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
+  const idb = new Promise((ok, fail) => {
+    const r = indexedDB.open('footmot_backups', 1);
+    let settled = false;
+    r.onupgradeneeded = () => r.result.createObjectStore('b', { keyPath: 'id' });
+    r.onsuccess = () => {
+      // A request can succeed after onblocked has already rejected the open.
+      // Close that late connection so it cannot keep another tab's upgrade blocked.
+      if (settled) { r.result.close(); return; }
+      settled = true;
+      ok(r.result);
+    };
+    r.onerror = () => {
+      if (settled) return;
+      settled = true;
+      fail(r.error || new Error('Không mở được kho bản sao trên thiết bị'));
+    };
+    r.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      fail(new Error('Kho bản sao đang bị khóa bởi cửa sổ FOOTMOT khác. Hãy đóng cửa sổ cũ rồi thử lại.'));
+    };
+  });
   const tx = async (mode, fn) => { const d = await idb; return new Promise((ok, fail) => { const t = d.transaction('b', mode), r = fn(t.objectStore('b')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => fail(t.error || new Error('Không ghi được bản sao trên thiết bị')); }); };
   async function saveOnDevice(data, reason, id) {
     const row = { id: id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, uid: user.id, created_at: new Date().toISOString(), device: DEV, reason, players: data.players.length, payload: data };
