@@ -201,3 +201,126 @@ test('legacy cup bracket records seed the ledger without applying their statisti
   assert.equal(players[0].matches, 1);
   assert.equal(players[0].goals, 1);
 });
+
+
+function knockoutHarness(season, players) {
+  const context = {
+    SEASON: season,
+    PLAYERS: players,
+    inSandbox: () => false,
+    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
+  };
+  const code = [
+    section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
+    section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
+    section('function cupDetailContribution(detail) {', '\nfunction readAvailability'),
+    section('function readAvailability(pid) {', '\n// Stage injury/suspension'),
+    section('function applyKnockoutAvailability(detail, direction = \\'forward\\') {', '\nfunction bracketNodeDetails'),
+    section('function bracketNodeDetails(node) {', '\nfunction clearBracketNodeResult'),
+    section('function clearBracketNodeResult(node) {', '\nfunction captureBracketTransaction'),
+    section('function captureBracketTransaction(competition, br) {', '\nfunction restoreBracketTransaction'),
+    section('function restoreBracketTransaction(competition, snapshot) {', '\nfunction discardBracketNodeEffects'),
+    section('function discardBracketNodeEffects(competition, node) {', '\nlet bracketSimulationBusy')
+  ].join('\n');
+  vm.runInNewContext(code, context);
+  return context;
+}
+
+function availabilityChange(playerId, before, after, existedBefore) {
+  return {
+    playerId,
+    existedBefore,
+    before,
+    after
+  };
+}
+
+test('two-leg cup rollback reverses availability and player contributions in reverse order', () => {
+  const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
+  const season = { brackets: {}, playerSeasonStats: {} };
+  const ctx = knockoutHarness(season, players);
+  const beforeAbsent = { injured: 0, suspended: 0, hasInjured: false, hasSuspended: false };
+  const afterFirst = { injured: 2, suspended: 0, hasInjured: true, hasSuspended: true };
+  const afterSecond = { injured: 1, suspended: 1, hasInjured: true, hasSuspended: true };
+  const firstLeg = {
+    id: 'two-leg-first',
+    ratings: { p1: 8 },
+    events: [{ type: 'goal', scorerId: 'p1' }],
+    availabilityJournal: {
+      version: 1,
+      changes: [availabilityChange('p1', beforeAbsent, afterFirst, false)]
+    }
+  };
+  const secondLeg = {
+    id: 'two-leg-second',
+    ratings: { p1: 7 },
+    events: [{ type: 'yellow', playerId: 'p1' }],
+    availabilityJournal: {
+      version: 1,
+      changes: [availabilityChange('p1', afterFirst, afterSecond, true)]
+    }
+  };
+  const node = { teamA: 'Alpha', teamB: 'Beta', winner: 'Alpha', detail: secondLeg, legs: [firstLeg, secondLeg] };
+  const bracket = { qf: [node], sf: [], final: { teamA: null, teamB: null, winner: null } };
+  season.brackets.Cup = bracket;
+
+  assert.equal(ctx.applyKnockoutAvailability(firstLeg, 'forward'), true);
+  assert.equal(ctx.updateCupStats('Cup', firstLeg, 1), true);
+  assert.equal(ctx.applyKnockoutAvailability(secondLeg, 'forward'), true);
+  assert.equal(ctx.updateCupStats('Cup', secondLeg, 1), true);
+  assert.equal(season.playerSeasonStats.p1.injured, 1);
+  assert.equal(season.playerSeasonStats.p1.suspended, 1);
+  assert.equal(players[0].matches, 2);
+  assert.equal(players[0].goals, 1);
+
+  ctx.discardBracketNodeEffects('Cup', node);
+
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'p1'), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(season.cupStats.Cup)), {});
+  assert.deepEqual(JSON.parse(JSON.stringify(season.cupStatLedger.Cup)), {});
+  assert.equal(players[0].matches, 0);
+  assert.equal(players[0].goals, 0);
+  assert.equal(node.winner, null);
+  assert.equal(Object.prototype.hasOwnProperty.call(node, 'detail'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(node, 'legs'), false);
+});
+
+test('failed two-leg cup rollback can restore the complete pre-transaction snapshot', () => {
+  const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
+  const season = { brackets: {}, playerSeasonStats: {} };
+  const ctx = knockoutHarness(season, players);
+  const beforeAbsent = { injured: 0, suspended: 0, hasInjured: false, hasSuspended: false };
+  const afterFirst = { injured: 2, suspended: 0, hasInjured: true, hasSuspended: true };
+  const afterSecond = { injured: 1, suspended: 1, hasInjured: true, hasSuspended: true };
+  const firstLeg = {
+    id: 'rollback-first',
+    ratings: { p1: 8 },
+    events: [{ type: 'goal', scorerId: 'p1' }],
+    availabilityJournal: {
+      version: 1,
+      changes: [availabilityChange('p1', beforeAbsent, afterFirst, false)]
+    }
+  };
+  const secondLeg = {
+    id: 'rollback-second-without-ledger',
+    ratings: { p1: 7 },
+    events: [],
+    availabilityJournal: {
+      version: 1,
+      changes: [availabilityChange('p1', afterFirst, afterSecond, true)]
+    }
+  };
+  const node = { teamA: 'Alpha', teamB: 'Beta', winner: 'Alpha', detail: secondLeg, legs: [firstLeg, secondLeg] };
+  const bracket = { qf: [node], sf: [], final: { teamA: null, teamB: null, winner: null } };
+  season.brackets.Cup = bracket;
+
+  assert.equal(ctx.applyKnockoutAvailability(firstLeg, 'forward'), true);
+  assert.equal(ctx.updateCupStats('Cup', firstLeg, 1), true);
+  assert.equal(ctx.applyKnockoutAvailability(secondLeg, 'forward'), true);
+  const snapshot = ctx.captureBracketTransaction('Cup', bracket);
+  const before = JSON.stringify({ season, players });
+
+  assert.throws(() => ctx.discardBracketNodeEffects('Cup', node), /Không tìm thấy bản ghi đóng góp thống kê/);
+  ctx.restoreBracketTransaction('Cup', snapshot);
+  assert.equal(JSON.stringify({ season, players }), before);
+});
