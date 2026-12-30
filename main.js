@@ -16,7 +16,11 @@ function ensureDataDir() {
 }
 
 function validDataBundle(data) {
-  return Boolean(data && Array.isArray(data.players) && Array.isArray(data.clubs));
+  return Boolean(
+    data && typeof data === 'object' && !Array.isArray(data) &&
+    Array.isArray(data.players) && Array.isArray(data.clubs) &&
+    (data.season == null || (typeof data.season === 'object' && !Array.isArray(data.season)))
+  );
 }
 
 function isTrustedRenderer(event) {
