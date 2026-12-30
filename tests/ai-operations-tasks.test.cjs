@@ -13,6 +13,7 @@ function createHarness(initialRaw = null) {
   let raw = initialRaw;
   let failWrites = false;
   let failReads = false;
+  let silentWrites = false;
   const calls = { reads: 0, writes: 0 };
   const storage = {
     getItem(key) {
@@ -25,7 +26,7 @@ function createHarness(initialRaw = null) {
       assert.equal(key, KEY);
       calls.writes += 1;
       if (failWrites) throw new Error('storage quota exceeded');
-      raw = value;
+      if (!silentWrites) raw = value;
     }
   };
   const context = vm.createContext({ localStorage: storage });
@@ -35,7 +36,8 @@ function createHarness(initialRaw = null) {
     calls,
     get raw() { return raw; },
     set failWrites(value) { failWrites = value; },
-    set failReads(value) { failReads = value; }
+    set failReads(value) { failReads = value; },
+    set silentWrites(value) { silentWrites = value; }
   };
 }
 
@@ -124,7 +126,7 @@ test('rejected and ignored tasks are terminal; invalid task IDs and statuses are
   assert.equal(h.api.setStatus('task:' + redCard.id, 'NOT_A_STATUS').ok, false);
 });
 
-test('corrupt or malformed task storage is filtered without trusting inherited properties', () => {
+test('corrupt task records are rejected without trusting inherited properties or overwriting data', () => {
   const corrupt = JSON.stringify({
     'task:valid': { id: 'task:valid', type: 'review_discipline', title: 'Valid', sourceEventId: 'event', status: 'NEW' },
     'task:wrong-key': { id: 'task:other', type: 'review_discipline', title: 'Mismatch', sourceEventId: 'event', status: 'NEW' },
@@ -134,7 +136,11 @@ test('corrupt or malformed task storage is filtered without trusting inherited p
   const h = createHarness(corrupt);
   const rows = h.api.read();
   assert.equal(Object.getPrototypeOf(rows), null);
-  assert.deepEqual(Object.keys(rows), ['task:valid']);
+  assert.deepEqual(Object.keys(rows), []);
+  const result = h.api.sync([redCard]);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /bản ghi tác vụ không hợp lệ/);
+  assert.equal(h.raw, corrupt, 'invalid nested records must remain untouched');
   assert.equal(h.api.setStatus('constructor', 'APPROVED').ok, false);
 
   for (const malformed of ['{bad json', '[]', 'null', '42', '"string"']) {
@@ -181,4 +187,22 @@ test('task sync and status changes report storage failures without claiming succ
   assert.equal(failedUpdate.ok, false);
   assert.match(failedUpdate.error, /quota exceeded/);
   assert.equal(h.api.read()[id].status, 'NEW', 'failed persistence must leave the durable status unchanged');
+});
+
+test('task sync and status changes verify readback after silent storage writes', () => {
+  const h = createHarness();
+  h.silentWrites = true;
+  const result = h.api.sync([redCard]);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Không xác minh được dữ liệu tác vụ sau khi ghi/);
+  assert.equal(h.raw, null, 'silent write failure must not be reported as persisted');
+
+  h.silentWrites = false;
+  h.api.sync([redCard]);
+  const id = 'task:' + redCard.id;
+  h.silentWrites = true;
+  const changed = h.api.setStatus(id, 'APPROVED');
+  assert.equal(changed.ok, false);
+  assert.match(changed.error, /Không xác minh được dữ liệu tác vụ sau khi ghi/);
+  assert.equal(h.api.read()[id].status, 'NEW');
 });
