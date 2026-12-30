@@ -75,3 +75,26 @@ test('Newsroom UI keeps unsaved form contents visible when save or delete fails'
  assert.match(ui,/\.ao-news-body\{min-height:110px;resize:vertical/);
  assert.match(ui,/class="ao-news-field ao-news-body"/);
 });
+
+test('Newsroom deleted drafts stay deleted when the same event is generated again',()=>{
+ const db=memory(),api=Storage.create(db);
+ api.syncGenerated([event]);
+ const removed=api.remove(event.id);
+ assert.equal(removed.ok,true);
+ assert.deepEqual(removed.removedIds,[event.id]);
+ const refreshed=Storage.create(db).syncGenerated([event]);
+ assert.equal(refreshed.ok,true);
+ assert.equal(refreshed.drafts.length,0);
+ assert.deepEqual(refreshed.removedIds,[event.id]);
+ assert.equal(JSON.parse(db.raw()).version,2);
+});
+
+test('Newsroom upgrades valid version 1 stores when a new draft is added',()=>{
+ const legacy={version:1,drafts:[{...event,updatedAt:new Date().toISOString()}]};
+ const db=memory(JSON.stringify(legacy)),api=Storage.create(db);
+ const result=api.syncGenerated([{...event,id:'news:event-2',sourceEventId:'event-2'}]);
+ assert.equal(result.ok,true);
+ assert.equal(result.drafts.length,2);
+ assert.equal(JSON.parse(db.raw()).version,2);
+ assert.deepEqual(JSON.parse(db.raw()).removedIds,[]);
+});
