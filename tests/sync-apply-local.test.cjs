@@ -909,3 +909,130 @@ test('IndexedDB backup transactions reject on abort and error instead of reporti
     await assert.rejects(pending, /synthetic IndexedDB failure/);
   }
 });
+
+
+const pullSource = extractFunction(
+  source,
+  '  async function pull(remote) {',
+  '  async function push(remote, reason) {'
+);
+
+function createPullHarness(options = {}) {
+  const state = {
+    live: {
+      players: [{ id: 'local' }],
+      clubs: [{ id: 'local-club' }],
+      season: { round: 2 }
+    },
+    events: [],
+    applied: [],
+    metadata: [],
+    reloads: 0,
+    again: false
+  };
+  const clone = value => JSON.parse(JSON.stringify(value));
+  const snap = () => clone(state.live);
+  const hashOf = value => JSON.stringify(value);
+  const mineHash = hashOf(snap());
+  const meta = () => options.meta || { hash: mineHash, rev: 'revision-1' };
+  const saveOnDevice = async (data, reason) => {
+    state.events.push('device-backup');
+    if (options.deviceBackup) await options.deviceBackup(state, data, reason);
+  };
+  const saveOnCloud = async (data, reason) => {
+    state.events.push('cloud-backup');
+    if (options.cloudBackup) await options.cloudBackup(state, data, reason);
+  };
+  const hasActiveEditor = () => Boolean(options.editorOpen);
+  const applyLocal = async (data, expectedHash) => {
+    state.events.push('apply');
+    state.applied.push({ data: clone(data), expectedHash });
+  };
+  const setMeta = (revision, hash) => state.metadata.push({ revision, hash });
+  const hash = () => hashOf(snap());
+  const location = { reload: () => { state.reloads += 1; } };
+  const status = value => state.events.push('status:' + value);
+  const factory = new Function(
+    'snap', 'hashOf', 'meta', 'saveOnDevice', 'saveOnCloud',
+    'hasActiveEditor', 'applyLocal', 'setMeta', 'hash', 'location',
+    'status', `let again = false; ${pullSource}; return { pull, get again() { return again; } };`
+  );
+  const instance = factory(
+    snap, hashOf, meta, saveOnDevice, saveOnCloud,
+    hasActiveEditor, applyLocal, setMeta, hash, location, status
+  );
+  return { ...instance, state, mineHash };
+}
+
+test('pull backs up local data before applying cloud and advances metadata only after apply', async () => {
+  const h = createPullHarness();
+  const remote = {
+    updated_at: 'revision-2',
+    payload: {
+      players: [{ id: 'cloud' }],
+      clubs: [{ id: 'cloud-club' }],
+      season: { round: 9 }
+    }
+  };
+
+  await h.pull(remote);
+
+  assert.deepEqual(h.state.events.slice(0, 3), ['device-backup', 'cloud-backup', 'apply']);
+  assert.equal(h.state.applied.length, 1);
+  assert.equal(h.state.applied[0].expectedHash, h.mineHash);
+  assert.deepEqual(h.state.metadata, [{
+    revision: 'revision-2',
+    hash: JSON.stringify(h.state.live)
+  }]);
+  assert.equal(h.state.reloads, 1);
+});
+
+test('pull refuses to apply cloud when either pre-pull backup fails', async () => {
+  for (const failedBackup of ['device', 'cloud']) {
+    const h = createPullHarness({
+      deviceBackup: async () => {
+        if (failedBackup === 'device') throw new Error('device backup failed');
+      },
+      cloudBackup: async () => {
+        if (failedBackup === 'cloud') throw new Error('cloud backup failed');
+      }
+    });
+    const remote = {
+      updated_at: 'revision-2',
+      payload: {
+        players: [{ id: 'cloud' }],
+        clubs: [],
+        season: { round: 9 }
+      }
+    };
+
+    await assert.rejects(h.pull(remote), /backup failed/);
+    assert.equal(h.state.applied.length, 0, failedBackup + ' backup failure must block cloud apply');
+    assert.equal(h.state.metadata.length, 0, 'failed backup must not advance sync metadata');
+    assert.equal(h.state.reloads, 0, 'failed backup must not reload the app');
+  }
+});
+
+test('pull aborts if local data changes while backups are being written', async () => {
+  const h = createPullHarness({
+    cloudBackup: async state => {
+      state.live.players[0].name = 'new local edit';
+    }
+  });
+  const remote = {
+    updated_at: 'revision-2',
+    payload: {
+      players: [{ id: 'cloud' }],
+      clubs: [],
+      season: { round: 9 }
+    }
+  };
+
+  await h.pull(remote);
+
+  assert.equal(h.state.live.players[0].name, 'new local edit');
+  assert.equal(h.state.applied.length, 0);
+  assert.equal(h.state.metadata.length, 0);
+  assert.equal(h.state.reloads, 0);
+  assert.equal(h.again, true, 'the next sync must re-evaluate the new local revision');
+});
