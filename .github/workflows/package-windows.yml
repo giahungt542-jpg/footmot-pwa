@@ -70,7 +70,7 @@ jobs:
           if ($stored.players[0].id -ne 'electron-runtime-reset' -or $stored.season.round -ne 8) { throw 'Installed app persisted unexpected smoke-test data' }
           Write-Host 'FOOTMOT_WINDOWS_INSTALL_RUNTIME_SMOKE_OK'
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: FOOTMOT-Windows-x64-Installer
           path: dist/*.exe
