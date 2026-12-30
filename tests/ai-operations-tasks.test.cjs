@@ -41,7 +41,7 @@ function createHarness(initialRaw = null) {
   };
 }
 
-const redCard = { id: 'match:m1:red-cards', type: 'red_card', summary: 'Một thẻ đỏ được ghi nhận.' };
+const redCard = { id: 'match:m1:red-cards', type: 'red_card', summary: 'Một thẻ đỏ được ghi nhận.', matchId: 'm1', competition: 'League One', round: 'Tứ kết · Lượt đi' };
 const hatTrick = { id: 'match:m2:hat-trick:p1', type: 'hat_trick', summary: 'Cầu thủ A ghi 3 bàn.' };
 
 test('task builder accepts only supported events with stable string IDs', () => {
@@ -59,6 +59,9 @@ test('task builder accepts only supported events with stable string IDs', () => 
   assert.equal(tasks.length, 3);
   assert.equal(tasks[0].id, 'task:' + redCard.id);
   assert.equal(tasks[0].type, 'review_discipline');
+  assert.equal(tasks[0].matchId, 'm1');
+  assert.equal(tasks[0].competition, 'League One');
+  assert.equal(tasks[0].round, 'Tứ kết · Lượt đi');
   assert.equal(tasks[1].type, 'review_player_performance');
   assert.equal(tasks[2].id, 'task:__proto__');
 });
@@ -221,11 +224,12 @@ test('Task Center backfills match provenance without changing the saved user dec
     }
   };
   const h = createHarness(JSON.stringify(prior));
-  const result = h.api.sync([{ ...redCard, matchId: 'match-123', competition: 'League One' }]);
+  const result = h.api.sync([{ ...redCard, matchId: 'match-123', competition: 'League One', round: 'Tứ kết · Lượt đi' }]);
   assert.equal(result.ok, true);
   const task = result.tasks.find(item => item.id === taskId);
   assert.equal(task.matchId, 'match-123');
   assert.equal(task.competition, 'League One');
+  assert.equal(task.round, 'Tứ kết · Lượt đi');
   assert.equal(task.status, 'APPROVED');
   assert.equal(task.createdAt, '2026-01-01T00:00:00.000Z');
   assert.equal(task.updatedAt, '2026-01-02T00:00:00.000Z');
@@ -237,7 +241,7 @@ test('Task Center rejects malformed match provenance without overwriting storage
   const raw = JSON.stringify({
     [taskId]: {
       id: taskId, type: 'review_discipline', title: 'Rà soát',
-      sourceEventId: redCard.id, status: 'NEW', matchId: { id: 'bad' }
+      sourceEventId: redCard.id, status: 'NEW', matchId: { id: 'bad' }, round: 'Lượt đi'
     }
   });
   const h = createHarness(raw);
@@ -245,4 +249,21 @@ test('Task Center rejects malformed match provenance without overwriting storage
   assert.equal(result.ok, false);
   assert.match(result.error, /bản ghi tác vụ không hợp lệ/);
   assert.equal(h.raw, raw);
+});
+
+test('Task Center backfills only missing round labels on legacy tasks', () => {
+  const taskId = 'task:' + redCard.id;
+  const prior = {
+    [taskId]: {
+      id: taskId, type: 'review_discipline', title: 'Rà soát',
+      sourceEventId: redCard.id, status: 'APPROVED',
+      matchId: 'm1', competition: 'League One'
+    }
+  };
+  const h = createHarness(JSON.stringify(prior));
+  const result = h.api.sync([redCard]);
+  assert.equal(result.ok, true);
+  const task = result.tasks.find(item => item.id === taskId);
+  assert.equal(task.round, 'Tứ kết · Lượt đi');
+  assert.equal(task.status, 'APPROVED');
 });
