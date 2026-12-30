@@ -49,7 +49,8 @@
    const rosterStats=roster.map(p=>playerReport(p.id));
    const topRated=rosterStats.filter(p=>p.averageRating!==null).sort((a,b)=>b.averageRating-a.averageRating).slice(0,3);
    const topScorers=rosterStats.filter(p=>p.goals!==null).sort((a,b)=>b.goals-a.goals).slice(0,3);
-   const gf=standing?num(standing.gf):null,ga=standing?num(standing.ga):null;\n   const gd=standing&&gf!==null&&ga!==null?gf-ga:null;
+   const gf=standing?num(standing.gf):null,ga=standing?num(standing.ga):null;
+   const gd=standing&&gf!==null&&ga!==null?gf-ga:null;
    const findings=[];
    if(standing)findings.push({kind:'standing',text:league+' · hạng '+standing.rank+' · '+standing.played+' trận · '+standing.win+' thắng, '+standing.draw+' hòa, '+standing.loss+' thua.',evidence:{rank:standing.rank,played:standing.played,win:standing.win,draw:standing.draw,loss:standing.loss}});
    else findings.push({kind:'data_gap',text:'Không tìm thấy vị trí trên bảng xếp hạng của giải '+(league||'chưa xác định')+'.',evidence:{league}});
