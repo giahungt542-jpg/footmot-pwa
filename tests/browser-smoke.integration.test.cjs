@@ -275,6 +275,42 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(phaseResult.savedPhase, 2, 'the strict save should persist the next phase marker');
   assert.deepEqual(phaseResult.savedPlayed, Array(phaseSetup.rows).fill(7));
 
+  // Continue the same isolated league through the second real phase, proving
+  // the 7 -> 24 match boundary and durable next-phase transition.
+  const phaseTwoSetup = await page.evaluate(({ league }) => ({
+    league,
+    beforeHistory: SEASON.matchHistory.filter(match => match.competition === league).length
+  }), phaseSetup);
+  await page.evaluate(() => {
+    window.__phaseTwoSmokePromise = window.advancePhase();
+  });
+  await confirmDialog.waitFor({ state: 'visible', timeout: 10000 });
+  assert.match(await confirmDialog.innerText(), /Mô phỏng Giai đoạn 2/);
+  await confirmDialog.locator('button[data-v="1"]').click();
+  await page.waitForFunction(() =>
+    document.querySelector('[role="dialog"]')?.textContent?.includes('Đã mô phỏng GĐ2!')
+  , undefined, { timeout: 60000 });
+  await page.evaluate(() => window.__phaseTwoSmokePromise);
+
+  const phaseTwoResult = await page.evaluate(({ league, beforeHistory }) => {
+    const rows = SEASON.standings[league];
+    const saved = JSON.parse(localStorage.getItem('footmot_v5_bundle') || 'null');
+    return {
+      phase: SEASON.phaseByLeague[league],
+      played: rows.map(row => Number(row.played || 0)),
+      newHistory: SEASON.matchHistory.filter(match => match.competition === league).length - beforeHistory,
+      phaseSnapshot: Array.isArray(SEASON.phaseSnap[`${league}|2`]),
+      savedPhase: saved?.season?.phaseByLeague?.[league],
+      savedPlayed: saved?.season?.standings?.[league]?.map(row => Number(row.played || 0))
+    };
+  }, phaseTwoSetup);
+  assert.deepEqual(phaseTwoResult.played, Array(phaseSetup.rows).fill(24));
+  assert.ok(phaseTwoResult.newHistory > 0, 'phase two should add real-club match history');
+  assert.equal(phaseTwoResult.phase, 3, 'the second phase should advance the league to phase three');
+  assert.equal(phaseTwoResult.phaseSnapshot, true);
+  assert.equal(phaseTwoResult.savedPhase, 3, 'the strict save should persist the phase-three marker');
+  assert.deepEqual(phaseTwoResult.savedPlayed, Array(phaseSetup.rows).fill(24));
+
   await page.locator('[role="dialog"] button[data-v="1"]').click();
   assert.deepEqual(pageErrors, [], 'the real app page should not throw uncaught JavaScript errors');
   await context.close();
