@@ -167,14 +167,14 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - This prevents the specific stale-snapshot window before the RPC call. It cannot cancel a local edit that begins after the RPC has already been sent; the subsequent local-save sync and database compare-and-swap still need integration testing for that interleaving.
 
 
-## Final-apply window: still requires a serialized edit gate
+## Final-apply window: serialized edit gate implemented; integration validation remains open
 
-- A further read-only review found that the pull/restore guards re-check the payload immediately before `applyLocal`, but `applyLocal` itself awaits the Electron persistence IPC before replacing the in-memory `PLAYERS/CLUBS/SEASON` references. A user interaction could theoretically mutate the old in-memory state during that await.
-- The same general concern applies to any workflow that yields between validating a snapshot and committing it. Hash checks around backup preparation alone do not establish an atomic UI-level transaction.
-- Do not attempt to fix this with another isolated hash check. A robust fix should introduce a shared application edit/commit gate (or an explicit maintenance lock honored by every data-mutating UI action), then serialize pull/restore and local saves through that gate. The gate must be released in `finally`, surface a clear busy state, and preserve/queue edits rather than discard them.
-- This gate has not been implemented. It requires auditing all mutation entry points in `index.html` and the Electron save path, followed by tests that deliberately trigger edits during delayed persistence. Until then, pull/restore protection is partial, not complete.
-
-
+- The original race was that `applyLocal()` awaited Electron persistence while ordinary user actions could still mutate the old in-memory objects. Hash checks alone did not close that whole interval.
+- A shared edit barrier has since been implemented in `footmot-sync.js`. Known asynchronous mutation workflows are tracked from the start of the sync script, before Supabase library loading or other startup waits.
+- Before a remote apply, the barrier lets already-started mutation workflows finish while the UI remains usable. It does not wait while holding the local-write queue, avoiding deadlock with workflows that await `saveData()`.
+- If the local snapshot differs from the pre-backup revision after those workflows finish, the remote apply aborts before writing. Once workflows are idle and no editor/overlay is active, the app installs a visible busy overlay, makes existing body children inert, blocks user input events, and rejects newly invoked tracked mutation entry points.
+- The barrier is held across the serialized durable write and in-memory commit, and is always released in `finally`. A final payload/editor check remains as defense against unexpected programmatic changes.
+- This is a meaningful application-level safeguard, not a substitute for live integration testing. Browser/Electron UI behavior, accessibility/inert behavior across supported devices, and mutations introduced by future code must still be tested.
 
 ## Mutation-entry-point inventory for the sync edit gate
 
@@ -210,3 +210,16 @@ Implementation is deferred until each write path can be classified as (1) user m
 - Added seven Node regression tests that execute the actual extracted production `applyLocal()` and queue implementation in an isolated VM: successful web apply; edit during delayed Electron IPC; editor opened during delayed IPC; failed Electron write; browser storage quota failure; a normal persistence task queued after apply; and a local edit made while apply is itself waiting in the queue.
 - GitHub Actions run 54 (commit `37d208784b3fd24d4658601bc0d7d9604d4c7a93`) completed successfully. Standalone JavaScript syntax checks, all seven regression tests, and inline `index.html` script syntax checks passed.
 - The regression suite verifies the focused persistence/apply behavior, not full browser UI event coverage, multi-device Supabase races, network loss, or real Electron filesystem/power-loss behavior. The app-wide edit gate described above remains an open requirement.
+
+
+## Application-wide remote-apply edit barrier
+
+- `trackMutationWorkflow()` is installed immediately after the sync status control is created, before loading the Supabase JS library and before waiting for application data. This matters because the page is interactive while those startup waits occur.
+- The tracked entry points are the current asynchronous data-mutating functions: default reset; player save/delete; club delete; league-phase advance/reset; season close; sandbox close; knockout simulation; Ballon d'Or selection/reveal/rejudge; transfer proposal accept/reject/manual transfer; youth-player creation; and the private asynchronous Hall-of-Fame editor handler.
+- A source audit of the current page's asynchronous function declarations and timer registrations found no additional asynchronous data-mutating UI entry point outside this tracked set. Synchronous event-driven mutations remain behind the document-level event barrier. Re-run this audit whenever new mutation handlers are introduced.
+- `beginRemoteApplyGate()` waits for active tracked workflows before taking the lock, while still allowing their confirmation dialogs to be used. After the workflows drain, it revalidates the expected local snapshot and active-editor state before locking.
+- The lock displays a clear status overlay, marks existing body children inert, blocks click/pointer/touch/keyboard/input/change/submit/drag events at capture phase, and rejects direct calls to tracked mutation functions. It restores prior inert, scroll, and aria-busy state when released.
+- `applyLocal()` acquires the UI gate before joining `localWriteQueue`. It must not wait for active workflows from inside that queue: an active workflow may itself be awaiting `saveData()`, which would otherwise deadlock behind the current queue item. The expected hash is checked again after earlier queued saves have settled.
+- Added 11 Node regression tests that execute the actual extracted production queue, gate, tracking, and `applyLocal()` code in an isolated VM. Coverage includes successful web apply; delayed Electron IPC with local edits; editor activation during IPC; Electron and localStorage write failures; normal save queueing; a local edit while remote apply waits in the queue; draining an in-flight async workflow; aborting after that workflow changes the local snapshot; blocking UI events and new tracked mutations during commit; and verifying that all listed mutation entry points are wrapped.
+- GitHub Actions run 74 (commit `6c7e9d201bc3b44113c8f54ac06d875df9ed1cf1`) completed successfully. JavaScript syntax checks, all 11 regression tests, and inline `index.html` script checks passed.
+- The VM tests do not prove behavior in a real browser/Electron renderer, on touch devices, during OS-level process termination, or across simultaneous Supabase clients. The local apply barrier is now implemented, but those integration scenarios remain required before release readiness.
