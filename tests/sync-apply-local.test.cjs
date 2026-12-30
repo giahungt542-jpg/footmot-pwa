@@ -765,3 +765,53 @@ test('IndexedDB backup connection closes when another tab requests a version cha
   connection.onversionchange();
   assert.equal(closed, true, 'the old connection must release the database for upgrades');
 });
+
+
+test('device backup readback verifies owner, reason, identity, and payload integrity', async () => {
+  const start = source.indexOf('  async function saveOnDevice(data, reason, id) {');
+  const end = source.indexOf('  async function saveOnCloud(data, reason)', start);
+  assert.ok(start >= 0 && end > start, 'production device backup function must exist');
+  const fnSource = source.slice(start, end).trim();
+  const stored = new Map();
+  const user = { id: 'owner-1' };
+  const hashOf = value => JSON.stringify(value);
+  const tx = async (mode, operation) => {
+    const store = {
+      put(row) { stored.set(row.id, structuredClone(row)); return { result: row.id }; },
+      get(id) { return { result: stored.get(id) }; }
+    };
+    return operation(store).result;
+  };
+  const saveOnDevice = new Function('user', 'DEV', 'tx', 'hashOf', fnSource + '; return saveOnDevice;')(user, 'test-device', tx, hashOf);
+  const data = { players: [{ id: 'p1' }], clubs: [], season: { round: 1 } };
+  await assert.doesNotReject(saveOnDevice(data, 'before-sync', 'backup-1'));
+  assert.equal(stored.get('backup-1').uid, 'owner-1');
+
+  stored.set('backup-1', { ...stored.get('backup-1'), payload: { ...data, players: [] } });
+  await assert.rejects(
+    saveOnDevice(data, 'before-sync', 'backup-1'),
+    /không khớp dữ liệu cần lưu/
+  );
+});
+
+test('device backup readback rejects a record belonging to a different owner or reason', async () => {
+  const start = source.indexOf('  async function saveOnDevice(data, reason, id) {');
+  const end = source.indexOf('  async function saveOnCloud(data, reason)', start);
+  assert.ok(start >= 0 && end > start, 'production device backup function must exist');
+  const fnSource = source.slice(start, end).trim();
+  const stored = new Map();
+  const user = { id: 'owner-1' };
+  const hashOf = value => JSON.stringify(value);
+  const tx = async (_mode, operation) => {
+    const store = {
+      put(row) { stored.set(row.id, { ...structuredClone(row), uid: 'other-owner' }); return { result: row.id }; },
+      get(id) { return { result: stored.get(id) }; }
+    };
+    return operation(store).result;
+  };
+  const saveOnDevice = new Function('user', 'DEV', 'tx', 'hashOf', fnSource + '; return saveOnDevice;')(user, 'test-device', tx, hashOf);
+  await assert.rejects(
+    saveOnDevice({ players: [{ id: 'p1' }], clubs: [], season: {} }, 'before-sync', 'backup-owner-mismatch'),
+    /không khớp dữ liệu cần lưu/
+  );
+});
