@@ -98,6 +98,28 @@ test('player season statistics, ratings, positions and trait roles require durab
   assert.match(syncSource, /'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole'/);
 });
 
+test('bracket leg selection is serialized behind the sync barrier and strictly saved', () => {
+  const fn = section('async function setLeg(round, idx, v)', '\n// Dựng từng quả luân lưu');
+  assert.ok(fn.includes('await persistMutationOrRollback'));
+  assert.ok(fn.includes('const rollbackSnapshot = cloneFootmotValue(SEASON)'));
+  assert.doesNotMatch(fn, /\bsaveData\(\s*\);/);
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setLeg'/);
+  assert.doesNotMatch(syncSource, /'refreshClub', 'setLeg'/);
+});
+
+test('transfer market proposal cleanup is included in the rollback checkpoint', () => {
+  const fn = section('async function mkGenerateProposals()', '\nasync function mkConfirmProposal');
+  assert.ok(fn.indexOf('cloneFootmotValue(SEASON)') < fn.indexOf('mkEnsureMarket()'));
+  assert.ok(fn.includes('await persistMutationOrRollback'));
+});
+
+test('direct player edit cannot persist a changed club before transfer approval', () => {
+  const fn = section('const mkSaveOriginal = savePlayer;', '\nconst mkAdvanceOriginal');
+  assert.ok(fn.indexOf("if (blocked) $('#pm-club').value = existing.club;") < fn.indexOf('await mkSaveOriginal.apply'));
+  assert.doesNotMatch(fn, /await saveData\(\)/);
+});
+
 test('standings auto-rank and award/history mutations require confirmed storage writes', () => {
   const rank = section('async function autoRankAndSave()', '\nconst LEAGUE_SIZE');
   assert.ok(rank.includes('await persistMutationOrRollback'));
