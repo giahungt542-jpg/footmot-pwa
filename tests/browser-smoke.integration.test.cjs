@@ -287,6 +287,13 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       savedPhase: saved?.season?.phaseByLeague?.[league],
       savedPlayed: saved?.season?.standings?.[league]?.map(row => Number(row.played || 0)),
       matchEngineAuditValid: audits.length > 0 && audits.every(report => report.valid),
+      auditIssueDetails: audits.flatMap((report, index) => report.valid ? [] : [{
+        matchId: newMatches[index]?.id,
+        home: newMatches[index]?.home,
+        away: newMatches[index]?.away,
+        score: [newMatches[index]?.scoreHome, newMatches[index]?.scoreAway],
+        issues: report.issues
+      }]),
       cardSpacingValid,
       cardBalanceValid,
       noPostDismissalActions: ![
@@ -303,7 +310,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(phaseResult.phaseSnapshot, true);
   assert.equal(phaseResult.savedPhase, 2, 'the strict save should persist the next phase marker');
   assert.deepEqual(phaseResult.savedPlayed, Array(phaseSetup.rows).fill(7));
-  assert.equal(phaseResult.matchEngineAuditValid, true, 'generated match scores and event logs should agree');
+  assert.equal(phaseResult.matchEngineAuditValid, true, 'generated match scores and event logs should agree: ' + JSON.stringify(phaseResult.auditIssueDetails));
   assert.equal(phaseResult.cardSpacingValid, true, 'independent card incidents should not be consecutive-minute events');
   assert.equal(phaseResult.cardBalanceValid, true, 'card incidents should not be heavily concentrated on one team');
   assert.equal(phaseResult.noPostDismissalActions, true, 'dismissed players must not receive later goal or assist credit');
