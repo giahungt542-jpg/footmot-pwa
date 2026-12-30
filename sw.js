@@ -15,6 +15,7 @@ const SHELL=[
   'ai/ai-analytics-engine.js',
   'ai/ai-scout-tactical-analyst.js',
   'ai/ai-match-integrity.js',
+  'ai/ai-match-event-engine.js',
   'ai/ai-operations-tasks.js',
   'ai/ai-operations-ui.js'
 ];
