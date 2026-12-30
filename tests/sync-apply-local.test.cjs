@@ -641,7 +641,7 @@ test('restore aborts when local data changes while the pre-restore cloud backup 
   assert.equal(h.state.applied.length, 0, 'the backup must not be applied after the local snapshot changes');
   assert.equal(h.state.reloads, 0, 'the app must not reload after aborting restore');
   assert.equal(h.busy, false, 'restore must release the busy flag after abort');
-  assert.match(h.state.alerts[0], /đã chỉnh sửa dữ liệu trong lúc chuẩn bị khôi phục/);
+  assert.match(h.state.alerts[0], /Bạn vừa chỉnh sửa dữ liệu trong lúc chuẩn bị khôi phục/);
 });
 
 test('restore applies only after both pre-restore backups complete and passes the captured local hash', async () => {
