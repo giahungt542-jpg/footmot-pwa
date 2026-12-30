@@ -1,0 +1,45 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+
+test('Electron packaging manifest defines a pinned desktop runtime and Windows installer', () => {
+  assert.equal(pkg.name, 'footmot');
+  assert.equal(pkg.main, 'main.js');
+  assert.equal(pkg.devDependencies.electron, '35.7.5');
+  assert.equal(pkg.devDependencies['electron-builder'], '26.0.12');
+  assert.equal(pkg.scripts['dist:win'], 'electron-builder --win nsis --x64');
+  assert.equal(pkg.build.appId, 'vn.footmot.desktop');
+  assert.equal(pkg.build.productName, 'FOOTMOT');
+  assert.equal(pkg.build.asar, true);
+  assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
+  assert.equal(pkg.build.nsis.oneClick, false);
+});
+
+test('Electron package allowlist includes every required local runtime asset', () => {
+  const required = [
+    'main.js',
+    'preload.js',
+    'index.html',
+    'footmot-sync.js',
+    'footmot-data.json',
+    'manifest.webmanifest',
+    'icon-192.png',
+    'icon-512.png'
+  ];
+  for (const file of required) {
+    assert.ok(pkg.build.files.includes(file), `Missing packaged runtime file: ${file}`);
+    assert.ok(fs.existsSync(path.join(root, file)), `Runtime file does not exist: ${file}`);
+  }
+  assert.ok(pkg.build.files.includes('ai/**/*'));
+  for (const file of fs.readdirSync(path.join(root, 'ai'))) {
+    if (file.endsWith('.js')) assert.ok(fs.statSync(path.join(root, 'ai', file)).isFile());
+  }
+  assert.ok(!pkg.build.files.includes('tests/**/*'));
+  assert.ok(!pkg.build.files.includes('supabase/**/*'));
+});
