@@ -4933,7 +4933,12 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     if (!pool.length) continue;
     const p = pickSpread(() => pickCardPlayer(pool, isRed), events);
     const second = !isRed && booked(p.id);
-    const card = { team: club, type: isRed ? 'red' : 'yellow', minute: Math.floor(Math.random()*90)+1, player: p.name, playerId: p.id };
+    const previousYellow = second
+      ? events.filter(e => e.type === 'yellow' && e.playerId === p.id).sort((a, b) => a.minute - b.minute).at(-1)
+      : null;
+    const randomMinute = Math.floor(Math.random()*90)+1;
+    const minute = previousYellow ? Math.max(randomMinute, Number(previousYellow.minute) + 5) : randomMinute;
+    const card = { team: club, type: isRed ? 'red' : 'yellow', minute, player: p.name, playerId: p.id };
     events.push(card);
     cardSideCounts[side]++;
     if (second) events.push({ ...card, type: 'red', of: card });
