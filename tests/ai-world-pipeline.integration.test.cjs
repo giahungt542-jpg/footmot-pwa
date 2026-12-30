@@ -172,3 +172,11 @@ test('AI World suppresses a duplicate match ID shared by league and knockout his
   });
   assert.deepEqual(events, []);
 });
+
+
+test('Operations Center shows source match, competition and round on World, Task and Newsroom rows', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'ai', 'ai-operations-ui.js'), 'utf8');
+  assert.match(ui, /Trận: \$\{esc\(e\.matchId\)\} · \$\{esc\(e\.competition\)\}/);
+  assert.match(ui, /t\.round\?' · '\+esc\(t\.round\)/);
+  assert.match(ui, /n\.round\?' · '\+esc\(n\.round\)/);
+});
