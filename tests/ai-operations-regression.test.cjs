@@ -309,3 +309,72 @@ test('AI World ignores malformed knockout bracket containers and match details',
   });
   assert.deepEqual(events, []);
 });
+
+
+test('match integrity catches score/event mismatches, duplicate event IDs and invalid knockout winners', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 2,
+    scoreAway: 0,
+    winner: 'East FC',
+    events: [
+      { id: 'goal-1', type: 'goal', team: 'North FC', minute: 12 },
+      { id: 'goal-1', type: 'goal', team: 'North FC', minute: 31 }
+    ]
+  });
+  const codes = new Set(report.issues.map(issue => issue.code));
+  assert.ok(codes.has('HOME_GOAL_MISMATCH'));
+  assert.ok(codes.has('DUPLICATE_EVENT_ID'));
+  assert.ok(codes.has('WINNER_INVALID'));
+  assert.equal(report.valid, false);
+});
+
+test('match integrity rejects events after dismissal and penalty logs that disagree with the score', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 0,
+    scoreAway: 0,
+    aet: true,
+    pens: { home: 2, away: 1 },
+    kicks: [
+      { side: 0, goal: true },
+      { side: 1, goal: true },
+      { side: 0, goal: false }
+    ],
+    winner: 'North FC',
+    events: [
+      { id: 'red-1', type: 'red', team: 'South FC', playerId: 'p1', minute: 40 },
+      { id: 'goal-after-red', type: 'goal', team: 'South FC', scorerId: 'p1', minute: 55 }
+    ]
+  });
+  const codes = new Set(report.issues.map(issue => issue.code));
+  assert.ok(codes.has('EVENT_AFTER_RED_CARD'));
+  assert.ok(codes.has('PENALTY_KICK_LOG_MISMATCH'));
+  assert.equal(report.valid, false);
+});
+
+test('match integrity accepts a consistent extra-time penalty decision', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 1,
+    scoreAway: 1,
+    aet: true,
+    pens: { home: 4, away: 3 },
+    kicks: [
+      { side: 0, goal: true }, { side: 1, goal: true },
+      { side: 0, goal: true }, { side: 1, goal: true },
+      { side: 0, goal: true }, { side: 1, goal: true },
+      { side: 0, goal: true }, { side: 1, goal: false }
+    ],
+    winner: 'North FC',
+    events: [
+      { id: 'home-goal', type: 'goal', team: 'North FC', minute: 20 },
+      { id: 'away-goal', type: 'goal', team: 'South FC', minute: 75 }
+    ]
+  });
+  assert.equal(report.valid, true);
+  assert.equal(report.issueCount, 0);
+});
