@@ -493,7 +493,7 @@ test('production sync instrumentation matches the actual async and sync app func
     'removeMatchRating', 'setLeg', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole',
     'autoRankAndSave', 'fmReveal', 'fmRejudge', 'fmYouth'
   ];
-  const appLines = appSource.split('\\n');
+  const appLines = appSource.split(String.fromCharCode(10));
   for (const name of asyncNames) {
     const declaredAsync = name.startsWith('fm')
       ? appLines.some(line => line.trim().startsWith('window.' + name + '=async function'))
