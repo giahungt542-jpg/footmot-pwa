@@ -155,6 +155,26 @@ test('standings auto-rank and award/history mutations require confirmed storage 
   assert.doesNotMatch(youth, /await saveData\(\)/);
 });
 
+test('startup bracket reconciliation is transactional and rendering is read-only', () => {
+  const init = section('async function init(){', '\nfunction updateStrips(){');
+  assert.ok(init.indexOf('await reconcileBracketState();') >= 0);
+  assert.ok(init.indexOf('await reconcileBracketState();') < init.indexOf('initFilters();'));
+
+  const reconcile = section('async function reconcileBracketState()', '\nfunction renderBracket(){');
+  assert.ok(reconcile.includes('syncBracket(bracket, key)'));
+  assert.ok(reconcile.includes('return await persistMutationOrRollback'));
+  assert.ok(reconcile.includes('await rollbackMutationSnapshot'));
+
+  const render = section('function renderBracket(){', '\nasync function saveBracketTeam(');
+  assert.doesNotMatch(render, /syncBracket\(|backfillCupCareer\(|backfillHonours\(|awardC1\(|saveData\(/);
+});
+
+test('C1 awards are withheld while bracket reconciliation reports an integrity warning', () => {
+  const award = section('function awardC1()', '\n// Bù danh hiệu CLB');
+  assert.ok(award.includes('if (!SEASON?.brackets?.[C1] || SEASON.brackets[C1].integrityWarning) return false;'));
+});
+
+
 test('club tactical changes wait for durable persistence and restore on failure', () => {
   const fn = section('async function setTactic(name, el)', '\nfunction tacticDesc');
   assert.ok(fn.includes('const rollbackSnapshot = cloneFootmotValue(CLUBS)'));
