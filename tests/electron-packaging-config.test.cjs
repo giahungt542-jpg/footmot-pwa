@@ -28,9 +28,10 @@ test('Windows NSIS install mode uses a bounded per-user shell path copy', () => 
   const installer = fs.readFileSync(path.join(root, pkg.build.nsis.include), 'utf8');
   const safePath = fs.readFileSync(path.join(root, 'build', 'safePerUserInstallMode.nsh'), 'utf8');
   assert.match(installer, /!macro customInstallMode[\\s\\S]*safePerUserInstallMode\\.nsh/);
-  assert.match(safePath, /KERNEL32::lstrcpynW/);
-  assert.doesNotMatch(safePath, /System::Store|\\*\\$2\\(&w/);
-  assert.match(safePath, /StdUtils\\.GetParameter/);
+  assert.ok(safePath.includes('KERNEL32::lstrcpynW'));
+  assert.ok(!safePath.includes('System::Store'));
+  assert.ok(!safePath.includes('&w${NSIS_MAX_STRLEN}'));
+  assert.ok(safePath.includes('StdUtils.GetParameter'));
 });
 
 test('Windows icon generator uses the existing 512x512 PWA icon', () => {
