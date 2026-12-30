@@ -60,7 +60,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
   };
   vm.createContext(context);
   vm.runInContext(queueSource + '\n' + applySource + '\nglobalThis.__queueLocalWriteForTest = queueLocalWrite;', context);
-  return { state, applyLocal: context.applyLocal, queueLocalWrite: context.__queueLocalWriteForTest, context };
+  return { state, applyLocal: context.applyLocal, queueLocalWrite: context.__queueLocalWriteForTest, hashOf, context };
 }
 
 test('successful web apply commits bundle and swaps all live references', async () => {
@@ -138,4 +138,35 @@ test('local saves queued behind apply run after the apply decision', async () =>
   await queued;
   assert.equal(h.state.PLAYERS[0].id, 'cloud');
   assert.equal(h.state.stored.players[0].id, 'later-save');
+});
+
+
+test('local edit while apply waits in the persistence queue aborts before cloud write', async () => {
+  const gate = deferred();
+  const writes = [];
+  const h = harness({ pc: true, write: async data => {
+    writes.push(JSON.parse(JSON.stringify(data)));
+    h.state.stored = JSON.parse(JSON.stringify(data));
+    return { ok: true };
+  }});
+  const expectedHash = h.hashOf({
+    players: h.state.PLAYERS,
+    clubs: h.state.CLUBS,
+    season: h.state.SEASON
+  });
+  const blocker = h.queueLocalWrite(() => gate.promise);
+  const applying = h.applyLocal(
+    { players: [{ id: 'cloud' }], clubs: [], season: {} },
+    expectedHash
+  );
+
+  // This mutation happens after pull's pre-queue hash check but before
+  // applyLocal's queued callback starts.
+  h.state.PLAYERS[0].name = 'Edited while queued';
+  gate.resolve();
+  await blocker;
+
+  await assert.rejects(applying, /thay đổi trong lúc chờ đồng bộ/);
+  assert.equal(h.state.PLAYERS[0].name, 'Edited while queued');
+  assert.equal(writes.length, 0, 'cloud payload must not be written');
 });
