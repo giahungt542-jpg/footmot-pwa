@@ -98,6 +98,6 @@ test('first cloud write uses a null expected revision and still confirms success
 });
 
 test('sync failure status does not falsely claim cloud was untouched after an uncertain commit', () => {
-  assert.match(source, /Lỗi đồng bộ\\. Hãy kiểm tra trạng thái cloud trước khi thử lại/);
+  assert.match(source, /Lỗi đồng bộ\. Hãy kiểm tra trạng thái cloud trước khi thử lại/);
   assert.doesNotMatch(source, /Lỗi đồng bộ, chưa ghi đè gì/);
 });
