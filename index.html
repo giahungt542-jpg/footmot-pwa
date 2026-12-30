@@ -8408,7 +8408,7 @@ function updateClubPowerPreview(){
   const el = $('#cm-power-preview');
   if (el) el.innerHTML = `TPR dự kiến: <b class="${ti.cls}" style="color:var(--accent)">${tpr.toFixed(1)}</b> (${ti.label}) · Tỉ lệ thắng TB: <b style="color:var(--accent)">${wr.toFixed(1)}%</b>`;
 }
-init();
+init().catch(error => console.error('FOOTMOT initialization failed:', error));
 
 /* ===== VŨ TRỤ: trao giải, phát triển OVR, chuyển nhượng giữa mùa, kỷ lục ===== */
 const uvAvg = s => { const a = (s?.ratings || []).map(x => Number(x?.r ?? x)).filter(x => x > 0); return { n: a.length, avg: a.length ? a.reduce((t, x) => t + x, 0) / a.length : 0 }; };
