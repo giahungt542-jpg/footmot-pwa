@@ -1561,11 +1561,20 @@ let SEASON = null;
 const state = { view:'home', q:'', club:'all', pos:'all', status:'all', sort:'ovr', clubSort:'value', league:'Premier League', bracket:'Champions League' };
 
 const LS_BUNDLE = 'footmot_v5_bundle';
+function isFootmotBundleShapeValid(data) {
+  return Boolean(
+    data && typeof data === 'object' && !Array.isArray(data) &&
+    Array.isArray(data.players) && Array.isArray(data.clubs) &&
+    (data.season == null || (typeof data.season === 'object' && !Array.isArray(data.season)))
+  );
+}
+
 async function loadData(){
   try {
     if (window.footmot && typeof window.footmot.loadData === 'function') {
       const d = await window.footmot.loadData();
-      if (d && Array.isArray(d.players) && Array.isArray(d.clubs)) {
+      if (d != null) {
+        if (!isFootmotBundleShapeValid(d)) throw new Error('Bundle desktop có cấu trúc không hợp lệ');
         PLAYERS = d.players;
         CLUBS   = d.clubs;
         SEASON  = d.season ? d.season : JSON.parse(JSON.stringify(DEFAULT_SEASON));
@@ -1592,19 +1601,25 @@ async function loadData(){
     }
   }
 
-  try {
-    const raw = localStorage.getItem(LS_BUNDLE);
-    if (raw) {
-      const d = JSON.parse(raw);
-      if (d && Array.isArray(d.players) && Array.isArray(d.clubs)) {
-        PLAYERS = d.players;
-        CLUBS   = d.clubs;
-        SEASON  = d.season || JSON.parse(JSON.stringify(DEFAULT_SEASON));
-        migrateData();
-        return;
-      }
+  const raw = localStorage.getItem(LS_BUNDLE);
+  if (raw !== null) {
+    let d;
+    try {
+      d = JSON.parse(raw);
+    } catch(e) {
+      alert('Dữ liệu FOOTMOT trong bộ nhớ trình duyệt bị lỗi định dạng. Ứng dụng đã dừng nạp và giữ nguyên bản dữ liệu gốc để tránh ghi đè.');
+      throw new Error('Không thể đọc bundle trình duyệt: ' + (e?.message || e));
     }
-  } catch(e) {}
+    if (!isFootmotBundleShapeValid(d)) {
+      alert('Dữ liệu FOOTMOT trong bộ nhớ trình duyệt không đúng cấu trúc. Ứng dụng đã dừng nạp và giữ nguyên bản dữ liệu gốc để tránh ghi đè.');
+      throw new Error('Bundle trình duyệt không hợp lệ');
+    }
+    PLAYERS = d.players;
+    CLUBS   = d.clubs;
+    SEASON  = d.season || JSON.parse(JSON.stringify(DEFAULT_SEASON));
+    migrateData();
+    return;
+  }
 
   PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
   CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
