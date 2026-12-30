@@ -194,6 +194,8 @@ test('bracket rendering is read-only and reconciliation persists inside startup 
   const reconcile = section('async function reconcileBracketState()', '\nfunction renderBracket(){');
   assert.ok(reconcile.includes('syncBracket(bracket, key)'));
   assert.ok(reconcile.includes('backfillCupCareer()'));
+  const careerBackfill = section('function backfillCupCareer()', '\n// Giải mô phỏng được lưu cùng dữ liệu');
+  assert.ok(careerBackfill.includes('if (Object.values(SEASON.brackets || {}).some(br => br?.integrityWarning)) return false;'));
   assert.ok(reconcile.includes('backfillHonours()'));
   assert.ok(reconcile.includes('awardC1()'));
   assert.ok(reconcile.includes('await persistMutationOrRollback'));
