@@ -11,6 +11,56 @@
   const status = t => pill.textContent = t;
   status('☁️ Đang tải…');
 
+  // ---- application-wide edit barrier for remote apply/restore ----
+  let activeMutationWorkflows = 0;
+  let remoteApplyLocked = false;
+  const REMOTE_APPLY_BLOCKED_EVENTS = [
+    'click', 'dblclick', 'auxclick', 'pointerdown', 'pointerup', 'pointercancel',
+    'mousedown', 'mouseup', 'touchstart', 'touchend', 'touchmove',
+    'keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'change',
+    'submit', 'reset', 'dragstart', 'drag', 'dragover', 'drop', 'contextmenu'
+  ];
+
+  function trackMutationWorkflow(target, key) {
+    if (!target || typeof target[key] !== 'function' || target[key].__footmotSyncTracked) return;
+    const original = target[key];
+    const tracked = function (...args) {
+      if (remoteApplyLocked) {
+        status('🔒 Đang bảo vệ dữ liệu đồng bộ. Thao tác chỉnh sửa tạm khóa.');
+        return Promise.resolve(false);
+      }
+      activeMutationWorkflows += 1;
+      let result;
+      try {
+        result = original.apply(this, args);
+      } catch (error) {
+        activeMutationWorkflows = Math.max(0, activeMutationWorkflows - 1);
+        throw error;
+      }
+      return Promise.resolve(result).finally(() => {
+        activeMutationWorkflows = Math.max(0, activeMutationWorkflows - 1);
+      });
+    };
+    Object.defineProperty(tracked, '__footmotSyncTracked', { value: true });
+    target[key] = tracked;
+  }
+
+  // Global async entry points that can mutate PLAYERS, CLUBS, or SEASON.
+  // Synchronous mutation handlers are covered by the document-level UI lock.
+  [
+    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
+    'closeSandbox', 'simulateBracketMatch', 'uvPickBallon',
+    'mkConfirmProposal', 'mkRejectProposal', 'mkManual'
+  ].forEach(name => trackMutationWorkflow(window, name));
+  ['fmReveal', 'fmRejudge', 'fmYouth'].forEach(name => trackMutationWorkflow(window, name));
+
+  // This private async delegated handler is declared inside an IIFE and is
+  // not reachable by name, so wrap its DOM property handler explicitly.
+  const historyView = document.getElementById('view-his');
+  if (historyView?.onclick) trackMutationWorkflow(historyView, 'onclick');
+
+
   try {
     await new Promise((ok, fail) => {
       const s = document.createElement('script');
@@ -155,55 +205,6 @@
   const hasActiveEditor = () =>
     document.activeElement?.matches('input,textarea,select') ||
     (typeof overlayStack !== 'undefined' && overlayStack.length > 0);
-
-  // ---- application-wide edit barrier for remote apply/restore ----
-  let activeMutationWorkflows = 0;
-  let remoteApplyLocked = false;
-  const REMOTE_APPLY_BLOCKED_EVENTS = [
-    'click', 'dblclick', 'auxclick', 'pointerdown', 'pointerup', 'pointercancel',
-    'mousedown', 'mouseup', 'touchstart', 'touchend', 'touchmove',
-    'keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'change',
-    'submit', 'reset', 'dragstart', 'drag', 'dragover', 'drop', 'contextmenu'
-  ];
-
-  function trackMutationWorkflow(target, key) {
-    if (!target || typeof target[key] !== 'function' || target[key].__footmotSyncTracked) return;
-    const original = target[key];
-    const tracked = function (...args) {
-      if (remoteApplyLocked) {
-        status('🔒 Đang bảo vệ dữ liệu đồng bộ. Thao tác chỉnh sửa tạm khóa.');
-        return Promise.resolve(false);
-      }
-      activeMutationWorkflows += 1;
-      let result;
-      try {
-        result = original.apply(this, args);
-      } catch (error) {
-        activeMutationWorkflows = Math.max(0, activeMutationWorkflows - 1);
-        throw error;
-      }
-      return Promise.resolve(result).finally(() => {
-        activeMutationWorkflows = Math.max(0, activeMutationWorkflows - 1);
-      });
-    };
-    Object.defineProperty(tracked, '__footmotSyncTracked', { value: true });
-    target[key] = tracked;
-  }
-
-  // Global async entry points that can mutate PLAYERS, CLUBS, or SEASON.
-  // Synchronous mutation handlers are covered by the document-level UI lock.
-  [
-    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
-    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
-    'closeSandbox', 'simulateBracketMatch', 'uvPickBallon',
-    'mkConfirmProposal', 'mkRejectProposal', 'mkManual'
-  ].forEach(name => trackMutationWorkflow(window, name));
-  ['fmReveal', 'fmRejudge', 'fmYouth'].forEach(name => trackMutationWorkflow(window, name));
-
-  // This private async delegated handler is declared inside an IIFE and is
-  // not reachable by name, so wrap its DOM property handler explicitly.
-  const historyView = document.getElementById('view-his');
-  if (historyView?.onclick) trackMutationWorkflow(historyView, 'onclick');
 
   function lockRemoteApplyUi() {
     if (remoteApplyLocked) throw new Error('Một thao tác đồng bộ khác đang khóa giao diện.');
