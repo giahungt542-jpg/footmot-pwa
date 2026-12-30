@@ -29,6 +29,18 @@ test('Newsroom storage refuses malformed, duplicate, or oversized stores without
   assert.equal(result.ok,false);assert.equal(db.raw(),raw);
  }
 });
+test('Newsroom storage rejects malformed metadata fields without overwriting the original store',()=>{
+ for(const patch of [
+  {sourceEventId:''},{type:''},{competition:42},{matchId:42},{priority:'urgent'},{id:' '}
+ ]){
+  const malformed={...event,...patch,updatedAt:new Date().toISOString()};
+  const raw=JSON.stringify({version:1,drafts:[malformed]});
+  const db=memory(raw),result=Storage.create(db).syncGenerated([event]);
+  assert.equal(result.ok,false);
+  assert.equal(db.raw(),raw);
+ }
+});
+
 test('Newsroom storage reports read and quota failures without claiming a save',()=>{
  const db=memory(null,true),api=Storage.create(db);api.syncGenerated([event]);
  assert.equal(api.save(event.id,'Edited','Body').ok,false);
