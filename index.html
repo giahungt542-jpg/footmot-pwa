@@ -7504,6 +7504,7 @@ for (const p of traitCandidates) {
   });
 
   addStoppage(events, stoppage);
+  FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
   events.sort((a, b) => a.minute - b.minute);
 
   return {
