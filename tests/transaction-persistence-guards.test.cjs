@@ -467,3 +467,17 @@ test('cup individual awards use the selected player record', () => {
   assert.equal(closeSeason.includes('addPlayerTrophy(p, `Vua kiến tạo ${compShort}'), false);
   assert.equal(closeSeason.includes('addPlayerTrophy(p, `Rating TB cao nhất ${compShort}'), false);
 });
+
+
+test('stale transfer proposals are rejected before charging or moving a player', () => {
+  const fn = section('async function mkConfirmProposal(id)', '\nfunction mkHtml(');
+  const staleGuard = fn.indexOf('if (!p || p.club !== q.from)');
+  const snapshot = fn.indexOf('const staleSnapshot = cloneFootmotValue(SEASON);', staleGuard);
+  const staleStatus = fn.indexOf("q.status = 'stale';", staleGuard);
+  const persist = fn.indexOf('await persistMutationOrRollback(', staleStatus);
+  const move = fn.indexOf('mkMove(p, q.to', staleGuard);
+  assert.ok(staleGuard >= 0, 'must compare the player current club with proposal origin');
+  assert.ok(snapshot > staleGuard && snapshot < staleStatus, 'rollback snapshot must precede stale status mutation');
+  assert.ok(staleStatus < persist && persist < move, 'stale proposal must be persisted and returned before any move');
+  assert.ok(fn.includes('đã hết hiệu lực'), 'user must be told why the proposal cannot be accepted');
+});
