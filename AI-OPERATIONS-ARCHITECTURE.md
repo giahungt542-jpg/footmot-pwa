@@ -48,7 +48,7 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 ## AI World Newsroom foundation
 
 - `ai/ai-world-news.js` converts supported event records into concise Vietnamese draft headlines and summaries.
-- Each draft retains its source event ID, match ID, competition and the supplied round context so it can be traced back to league or knockout match details.
+- Each draft retains its source event ID, match ID, competition and the supplied round/leg context so it can be traced back to league or knockout match details. The local schema accepts older rows that predate the round field and treats the missing label as empty.
 - The generator is deterministic and does not publish content, call an LLM, or alter football data.
 - Newsroom drafts are rendered in the Operations Center as drafts, not as published news.
 
