@@ -260,7 +260,7 @@ test('one-time backup failure is logged without escaping the startup helper', t 
     }
   });
 
-  vm.runInNewContext(backupFunction[0] + '\nbackupOnce();', {
+  assert.doesNotThrow(() => vm.runInNewContext(backupFunction[0] + '\nbackupOnce();', {
     DATA_DIR: dataDir,
     __dirname: root,
     path,
