@@ -63,3 +63,39 @@ from pg_policies
 where schemaname = 'public'
   and tablename in ('footmot_data', 'footmot_backups')
 order by tablename, policyname;
+
+-- 5) Effective ACL entries for the RPC and the two tables.
+-- This includes explicit PUBLIC grants and makes missing grants visible.
+select
+  p.oid::regprocedure::text as function_signature,
+  case when a.grantee = 0 then 'PUBLIC' else grantee.rolname end as grantee,
+  grantor.rolname as grantor,
+  a.privilege_type,
+  a.is_grantable
+from pg_proc p
+cross join lateral aclexplode(
+  coalesce(p.proacl, acldefault('f', p.proowner))
+) as a
+left join pg_roles grantee on grantee.oid = a.grantee
+left join pg_roles grantor on grantor.oid = a.grantor
+where p.proname = 'footmot_save'
+order by function_signature, grantee, a.privilege_type;
+
+select
+  n.nspname as schema_name,
+  c.relname as table_name,
+  case when a.grantee = 0 then 'PUBLIC' else grantee.rolname end as grantee,
+  grantor.rolname as grantor,
+  a.privilege_type,
+  a.is_grantable
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+cross join lateral aclexplode(
+  coalesce(c.relacl, acldefault('r', c.relowner))
+) as a
+left join pg_roles grantee on grantee.oid = a.grantee
+left join pg_roles grantor on grantor.oid = a.grantor
+where n.nspname = 'public'
+  and c.relname in ('footmot_data', 'footmot_backups')
+  and c.relkind in ('r', 'p')
+order by c.relname, grantee, a.privilege_type;
