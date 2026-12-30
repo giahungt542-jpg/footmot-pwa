@@ -74,6 +74,30 @@ test('player, club and standings edits use durable persistence with rollback', (
   assert.doesNotMatch(syncSource, /'saveClub', 'saveStandings', 'setLeg'/);
 });
 
+test('player season statistics, ratings, positions and trait roles require durable save', () => {
+  const stats = section('async function updateSeasonField(pid, field, val)', '\nfunction ratingColorClass');
+  for (const name of ['updateSeasonField', 'addMatchRating', 'removeMatchRating']) {
+    const start = stats.indexOf('async function ' + name + '(');
+    assert.ok(start >= 0);
+    const candidates = [stats.indexOf('\nasync function ', start + 1), stats.indexOf('\nfunction ', start + 1)].filter(x => x > start);
+    const end = candidates.length ? Math.min(...candidates) : stats.length;
+    const fn = stats.slice(start, end);
+    assert.ok(fn.includes('await persistMutationOrRollback'));
+    assert.doesNotMatch(fn, /\bsaveData\(\s*\);/);
+  }
+  const positions = section('async function setMainPos(id, pos)', '\nconst MIRROR');
+  const drag = section('async function dropPlayer(ev, group)', '\n// Mùa 2035/36');
+  const trait = section('async function setTraitRole(playerId, role, clubName)', '\nfunction traitDiamondHtml');
+  for (const [name, fn] of [['main position', positions], ['drag/drop ordering', drag], ['trait role', trait]]) {
+    assert.ok(fn.includes('await persistMutationOrRollback'), name + ' must save transactionally');
+    assert.doesNotMatch(fn, /\bsaveData\(\s*\);/, name + ' must not silently save');
+  }
+  assert.ok(drag.includes('async function swapPlayers'));
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /'updateSeasonField', 'addMatchRating', 'removeMatchRating'/);
+  assert.match(syncSource, /'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole'/);
+});
+
 test('club tactical changes wait for durable persistence and restore on failure', () => {
   const fn = section('async function setTactic(name, el)', '\nfunction tacticDesc');
   assert.ok(fn.includes('const rollbackSnapshot = cloneFootmotValue(CLUBS)'));
