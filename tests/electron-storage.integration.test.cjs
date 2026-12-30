@@ -552,9 +552,12 @@ test('Electron BrowserWindow points to the checked-in preload with isolation ena
   assert.equal(capture.options.webPreferences.preload, path.join(root, 'preload.js'));
   assert.equal(fs.existsSync(capture.options.webPreferences.preload), true);
   assert.equal(capture.loadedFile, path.join(root, 'index.html'));
-  assert.equal(typeof capture.openWindowHandler, 'function');
-  assert.deepEqual(capture.openWindowHandler({ url: 'javascript:alert(1)' }), { action: 'deny' });
-  assert.equal(typeof capture.listeners['will-navigate'], 'function');
+  assert.deepEqual(capture.windowOpenHandler({ url: 'javascript:alert(1)' }), { action: 'deny' });
+  let unsafeNavigationPrevented = false;
+  capture.webContentsEvents['will-navigate']({
+    preventDefault() { unsafeNavigationPrevented = true; }
+  }, 'javascript:alert(1)');
+  assert.equal(unsafeNavigationPrevented, true);
 });
 
 
