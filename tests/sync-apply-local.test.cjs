@@ -947,6 +947,7 @@ function createPullHarness(options = {}) {
   const applyLocal = async (data, expectedHash) => {
     state.events.push('apply');
     state.applied.push({ data: clone(data), expectedHash });
+    state.live = clone(data);
   };
   const setMeta = (revision, hash) => state.metadata.push({ revision, hash });
   const hash = () => hashOf(snap());
