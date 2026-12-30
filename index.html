@@ -7312,7 +7312,11 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   }
   // thẻ vàng thứ hai
   if (Math.random() < (isFinal ? 0.03 : 0.07)) {
-    const booked = events.filter(e => e.type === 'yellow' && e.minute <= 75);
+    const booked = events.filter(e => {
+      if (e.type !== 'yellow' || e.minute > 75) return false;
+      const other = e.team === 'home' ? 'away' : 'home';
+      return yellowCounts[e.team] <= yellowCounts[other] + 1;
+    });
     const first = booked[Math.floor(Math.random() * booked.length)];
     if (first) {
       const p = { id: first.playerId, name: first.player }, minute = first.minute + 10 + Math.floor(Math.random() * (81 - first.minute));
