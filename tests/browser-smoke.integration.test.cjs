@@ -1,0 +1,137 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+
+let chromium = null;
+try {
+  ({ chromium } = require('playwright'));
+} catch (_) {
+  // Local runs without the optional browser dependency skip this integration
+  // test; CI installs Playwright and Chromium before invoking the suite.
+}
+
+const ROOT = path.resolve(__dirname, '..');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
+};
+
+function createStaticServer() {
+  return http.createServer((req, res) => {
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+    } catch (_) {
+      res.writeHead(400).end('Bad request');
+      return;
+    }
+    const relative = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    const file = path.resolve(ROOT, relative);
+    const rel = path.relative(ROOT, file);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      res.writeHead(403).end('Forbidden');
+      return;
+    }
+    fs.stat(file, (statError, stat) => {
+      if (statError || !stat.isFile()) {
+        res.writeHead(404).end('Not found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+        'Cache-Control': 'no-store'
+      });
+      fs.createReadStream(file).pipe(res);
+    });
+  });
+}
+
+test('Chromium boots the real PWA and persists renderer data across reload', {
+  skip: chromium ? false : 'Playwright is installed in CI only'
+}, async t => {
+  const server = createStaticServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const address = server.address();
+  const origin = 'http://127.0.0.1:' + address.port;
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+
+  // Keep the smoke test deterministic and offline: serve only checked-in app
+  // assets and deliberately block CDNs/auth endpoints.
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    return route.continue();
+  });
+
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => {
+    try {
+      return typeof PLAYERS !== 'undefined' &&
+        Array.isArray(PLAYERS) && PLAYERS.length > 0 &&
+        Array.isArray(CLUBS) && CLUBS.length > 0 &&
+        localStorage.getItem('footmot_v5_bundle') !== null;
+    } catch (_) { return false; }
+  }, { timeout: 20000 });
+
+  const before = await page.evaluate(() => ({
+    title: document.title,
+    players: PLAYERS.length,
+    clubs: CLUBS.length,
+    hasElectronBridge: Boolean(window.footmot),
+    hasNodeRequire: typeof window.require !== 'undefined',
+    saved: JSON.parse(localStorage.getItem('footmot_v5_bundle'))
+  }));
+  assert.ok(before.title.includes('FOOTMOT'));
+  assert.ok(before.players > 0);
+  assert.ok(before.clubs > 0);
+  assert.equal(before.hasElectronBridge, false);
+  assert.equal(before.hasNodeRequire, false);
+  assert.equal(before.saved.players.length, before.players);
+
+  const marker = ' [chromium-persistence-check]';
+  const originalName = await page.evaluate(async suffix => {
+    const original = PLAYERS[0].name;
+    PLAYERS[0].name = original + suffix;
+    await saveData({ strict: true });
+    return original;
+  }, marker);
+
+  const persisted = await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem('footmot_v5_bundle'));
+    return data.players[0].name;
+  });
+  assert.equal(persisted, originalName + marker);
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(expected => {
+    return typeof PLAYERS !== 'undefined' && PLAYERS[0]?.name === expected;
+  }, { timeout: 20000 }, originalName + marker);
+
+  const after = await page.evaluate(() => ({
+    playerName: PLAYERS[0].name,
+    storedName: JSON.parse(localStorage.getItem('footmot_v5_bundle')).players[0].name
+  }));
+  assert.equal(after.playerName, originalName + marker);
+  assert.equal(after.storedName, originalName + marker);
+  assert.deepEqual(pageErrors, [], 'the real app page should not throw uncaught JavaScript errors');
+  await context.close();
+});
