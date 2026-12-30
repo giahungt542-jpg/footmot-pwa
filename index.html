@@ -1634,20 +1634,46 @@ async function resetDefaultData() {
   if (blockedInSandbox()) return;
   if (!await askConfirm('Khôi phục lại toàn bộ 15 CLB (kèm lore) và 165 cầu thủ gốc? Mọi thay đổi tự thêm sẽ mất.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Toàn bộ dữ liệu bạn tự thêm sẽ mất.')) return;
-  overlayStack = [];
+
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
   PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
   CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
   SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
   migrateData();
+
   try {
-    if (window.footmot && typeof window.footmot.resetData === 'function') {
-      await window.footmot.resetData({ players: PLAYERS, clubs: CLUBS, season: SEASON });
-    }
-  } catch (e) { console.error('resetData IPC:', e); }
+    // Use the common strict persistence path on web and Electron. The old
+    // reset-only IPC path did not persist browser localStorage and ignored
+    // an Electron { ok:false } response.
+    await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = rollbackSnapshot.players;
+    CLUBS = rollbackSnapshot.clubs;
+    SEASON = rollbackSnapshot.season;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Default data reset rollback persistence:', saveError); }
+    try { initFilters(); render(); }
+    catch (renderError) { console.error('Default data reset rollback render:', renderError); }
+    alert(
+      'Không thể khôi phục dữ liệu gốc. Dữ liệu trước thao tác đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\nBản lưu trước thao tác đã được khôi phục.') +
+      '\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
+
+  overlayStack = [];
   initFilters();
   render();
   closeOverlay();
-  alert('Đã khôi phục dữ liệu gốc v5 và ghi đè file JSON!');
+  alert('Đã khôi phục dữ liệu gốc v5 và lưu thành công!');
 }
 
 /* ============================================================
