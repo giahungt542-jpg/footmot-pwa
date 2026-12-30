@@ -104,10 +104,18 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
     'fmReveal', 'fmRejudge', 'fmYouth'
   ];
+  const syncMutationNames = [
+    'updateSeasonField', 'addMatchRating', 'removeMatchRating',
+    'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
+    'saveClub', 'saveStandings', 'applyChangeSeason',
+    'confirmDeleteAndChangeSeason', 'openSandbox', 'setLeg',
+    'mkGenerateProposals', 'autoRankCurrentLeague'
+  ];
   const windowObject = {
     footmot: { saveData: write || (async data => { state.stored = clone(data); return { ok: true }; }) }
   };
   mutationNames.forEach(name => { windowObject[name] = async () => true; });
+  syncMutationNames.forEach(name => { windowObject[name] = () => 'sync-return'; });
   const context = {
     get PLAYERS() { return state.PLAYERS; },
     set PLAYERS(v) { state.PLAYERS = v; },
@@ -132,6 +140,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     queueSource + '\n' + applySource + '\n' + earlyGateSource + '\n' + gateSource +
     '\nglobalThis.__queueLocalWriteForTest = queueLocalWrite;' +
     '\nglobalThis.__trackMutationForTest = trackMutationWorkflow;' +
+    '\nglobalThis.__trackSyncMutationForTest = trackSynchronousMutation;' +
     '\nglobalThis.__activeMutationCountForTest = () => activeMutationWorkflows;' +
     '\nglobalThis.__remoteApplyLockedForTest = () => remoteApplyLocked;',
     context
@@ -139,6 +148,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
   return {
     state, applyLocal: context.applyLocal, queueLocalWrite: context.__queueLocalWriteForTest,
     trackMutation: context.__trackMutationForTest,
+    trackSyncMutation: context.__trackSyncMutationForTest,
     activeMutationCount: context.__activeMutationCountForTest,
     isLocked: context.__remoteApplyLockedForTest,
     hashOf, doc, window: windowObject, historyView: doc.historyView, context
@@ -342,19 +352,43 @@ test('remote apply locks UI events and rejects new tracked mutation workflows un
 });
 
 
-test('sync startup tracks every asynchronous app mutation entry point', () => {
+test('sync startup tracks asynchronous and synchronous app mutation entry points', () => {
   const h = harness();
-  const names = [
+  const asyncNames = [
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
     'closeSandbox', 'simulateBracketMatch', 'uvPickBallon',
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
     'fmReveal', 'fmRejudge', 'fmYouth'
   ];
-  for (const name of names) {
+  const syncNames = [
+    'updateSeasonField', 'addMatchRating', 'removeMatchRating',
+    'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
+    'saveClub', 'saveStandings', 'applyChangeSeason',
+    'confirmDeleteAndChangeSeason', 'openSandbox', 'setLeg',
+    'mkGenerateProposals', 'autoRankCurrentLeague'
+  ];
+  for (const name of asyncNames.concat(syncNames)) {
     assert.equal(h.window[name].__footmotSyncTracked, true, name + ' should be tracked');
   }
   assert.equal(h.historyView.onclick.__footmotSyncTracked, true, 'private history editor handler should be tracked');
+});
+
+test('synchronous mutation wrappers preserve return values and reject calls during the lock', async () => {
+  const gate = deferred();
+  const h = harness({ pc: true, write: async data => {
+    await gate.promise;
+    h.state.stored = JSON.parse(JSON.stringify(data));
+    return { ok: true };
+  }});
+  assert.equal(h.window.saveClub(), 'sync-return', 'sync wrappers preserve normal return values');
+  const pending = h.applyLocal({ players: [{ id: 'cloud' }], clubs: [], season: {} });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.isLocked(), true);
+  assert.equal(h.window.saveClub(), false, 'sync mutation is rejected while the gate is active');
+  gate.resolve();
+  await pending;
+  assert.equal(h.window.saveClub(), 'sync-return', 'sync wrapper resumes after the gate releases');
 });
 
 
