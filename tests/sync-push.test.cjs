@@ -110,3 +110,31 @@ test('sync startup waits for completed application initialization instead of a n
   assert.doesNotMatch(source, /while \(!PLAYERS\.length\)/);
   assert.match(source, /Chưa có cầu thủ; đồng bộ tạm dừng để bảo vệ dữ liệu cloud/);
 });
+
+
+test('sync does not start a second workflow while another decision dialog is open', async () => {
+  const start = source.indexOf('  async function sync(manual) {');
+  const end = source.indexOf('  async function history() {', start);
+  assert.ok(start >= 0 && end > start, 'production sync function markers must exist');
+  const syncSource = source.slice(start, end).trim();
+  const createHarness = new Function('dialogOpen', `
+    let user = { id: 'test-user' };
+    let busy = false, again = false, paused = false, asking = dialogOpen;
+    const statuses = [];
+    const status = value => statuses.push(value);
+    const navigator = { onLine: true };
+    const db = { from() { throw new Error('sync must not reach Supabase while a dialog is open'); } };
+    ${syncSource}
+    return {
+      run: () => sync(),
+      get busy() { return busy; },
+      get again() { return again; },
+      get statuses() { return statuses; }
+    };
+  `);
+  const h = createHarness(true);
+  await h.run();
+  assert.equal(h.busy, false, 'sync must not acquire its busy lock while another dialog is open');
+  assert.equal(h.again, false, 'a skipped timer must not leave a stale retry flag');
+  assert.deepEqual(h.statuses, [], 'sync must not start network work or show a second prompt');
+});
