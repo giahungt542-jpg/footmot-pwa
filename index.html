@@ -5014,11 +5014,49 @@ function applyDetailToStandings(rowH, rowA, detail) {
   }
 }
 
+function ensureAppliedMatchStatIds() {
+  if (!SEASON || typeof SEASON !== 'object' || Array.isArray(SEASON)) {
+    throw new Error('Không có mùa giải hợp lệ để ghi nhận thống kê trận.');
+  }
+
+  if (!Object.prototype.hasOwnProperty.call(SEASON, 'appliedMatchStatIds')) {
+    const ledger = Object.create(null);
+    (Array.isArray(SEASON.matchHistory) ? SEASON.matchHistory : []).forEach(match => {
+      const id = typeof match?.id === 'string' ? match.id.trim() : '';
+      if (id) ledger[id] = true;
+    });
+    SEASON.appliedMatchStatIds = ledger;
+    return ledger;
+  }
+
+  const saved = SEASON.appliedMatchStatIds;
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+    throw new Error('Sổ ghi nhận thống kê trận không hợp lệ; từ chối cộng thống kê.');
+  }
+  const ledger = Object.create(null);
+  Object.entries(saved).forEach(([id, applied]) => {
+    if (!id.trim() || applied !== true) {
+      throw new Error('Sổ ghi nhận thống kê trận bị lỗi; từ chối cộng thống kê.');
+    }
+    ledger[id] = true;
+  });
+  SEASON.appliedMatchStatIds = ledger;
+  return ledger;
+}
+
 function applyDetailToPlayerStats(detail, ...rest) {
+  const matchId = typeof detail?.id === 'string' ? detail.id.trim() : '';
+  if (!matchId) throw new Error('Trận đấu chưa có ID ổn định; từ chối cập nhật thống kê cầu thủ.');
+
+  const ledger = ensureAppliedMatchStatIds();
+  if (Object.prototype.hasOwnProperty.call(ledger, matchId)) return false;
+
   const real = id => !String(id || '').startsWith('gen-');
-  return applyRealStats({ ...detail,
+  applyRealStats({ ...detail,
     events: (detail.events || []).map(e => ({ ...e, assistId: real(e.assistId) ? e.assistId : null })).filter(e => real(e.scorerId || e.playerId)),
     ratings: Object.fromEntries(Object.entries(detail.ratings || {}).filter(([id]) => real(id))) }, ...rest);
+  ledger[matchId] = true;
+  return true;
 }
 
 function applyRealStats(detail) {
@@ -5345,6 +5383,7 @@ async function resetStandingsZero() {
   SEASON.phaseByLeague = {};
   Object.keys(SEASON.standings || {}).forEach(lg => SEASON.phaseByLeague[lg] = 1);
   SEASON.matchHistory = [];
+  SEASON.appliedMatchStatIds = {};
   SEASON.ghostHistory = [];
   SEASON.phaseSnap = {};
   SEASON.playerSeasonStats = {};
@@ -5581,6 +5620,7 @@ async function confirmCloseSeason() {
   const nextId = getNextSeasonId(oldId);
   SEASON.seasonId = nextId;
   SEASON.matchHistory = [];
+  SEASON.appliedMatchStatIds = {};
   SEASON.ghostHistory = [];
   SEASON.phaseSnap = {};
   SEASON.playerSeasonStats = {};
