@@ -7166,8 +7166,10 @@ function inSandbox() { return Boolean(SEASON?.sandboxReal); }
 
 function syncSandboxBar() { document.querySelector('#sandbox-bar')?.remove(); }
 
-function openSandbox() {
+async function openSandbox() {
   if (inSandbox()) return;
+  if (!SEASON || !SEASON.brackets) return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const real = {};
   SANDBOX_FIELDS.forEach(f => { if (SEASON[f] !== undefined) real[f] = JSON.parse(JSON.stringify(SEASON[f])); });
   SEASON.sandboxReal = real;
@@ -7178,19 +7180,52 @@ function openSandbox() {
   });
   SEASON.cupStats = {};
   SEASON.cupStatLedger = {};
-  saveData();
+  try {
+    await saveData({ strict:true });
+  } catch (error) {
+    SEASON = rollbackSnapshot;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Sandbox open rollback persistence:', saveError); }
+    renderBracket();
+    alert(
+      'Không thể mở giải mô phỏng. Trạng thái trước đó đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước đó đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
   renderBracket();
 }
 
 async function closeSandbox() {
   if (!inSandbox()) return;
   if (!await askConfirm('Đóng giải mô phỏng? Toàn bộ trận trong giải này sẽ bị xoá.')) return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const real = SEASON.sandboxReal;
   SANDBOX_FIELDS.forEach(f => { if (f in real) SEASON[f] = real[f]; else delete SEASON[f]; });
   delete SEASON.sandboxReal;
+  try {
+    await saveData({ strict:true });
+  } catch (error) {
+    SEASON = rollbackSnapshot;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Sandbox close rollback persistence:', saveError); }
+    renderBracket();
+    alert(
+      'Không thể đóng giải mô phỏng an toàn. Dữ liệu mô phỏng vẫn được giữ trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu mô phỏng đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
   closeModal('matchDetailModal');
   syncSandboxBar();
-  saveData();
   renderBracket();
 }
 
