@@ -67,6 +67,7 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
     events.map(event => event.id).sort()
   );
   assert.ok(drafts.every(draft => draft.status === 'DRAFT' && draft.headline && draft.body));
+  assert.ok(drafts.every(draft => draft.round === 'Vòng 8'));
 
   const db = memoryStorage();
   const newsroom = NewsStorage.create(db);
@@ -84,7 +85,7 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
   const tasks = createTaskHarness();
   const taskResult = tasks.sync(events);
   assert.equal(taskResult.ok, true);
-  assert.ok(taskResult.tasks.every(task => task.matchId === 'integration-match-01' && task.competition === 'League One'));
+  assert.ok(taskResult.tasks.every(task => task.matchId === 'integration-match-01' && task.competition === 'League One' && task.round === 'Vòng 8'));
   assert.deepEqual(
     Array.from(taskResult.tasks, task => task.sourceEventId).sort(),
     events.filter(event => event.type === 'red_card' || event.type === 'hat_trick')
@@ -137,13 +138,14 @@ test('AI World includes saved knockout legs with competition and leg-specific pr
   const drafts = Newsroom.generate(events);
   assert.equal(drafts.length, events.length);
   assert.ok(drafts.every(draft => draft.matchId && draft.competition === 'Champions League'));
+  assert.ok(drafts.every(draft => draft.round === 'Tứ kết · Lượt đi' || draft.round === 'Tứ kết · Lượt về'));
   assert.ok(drafts.some(draft => draft.matchId === firstLeg.id && draft.type === 'hat_trick'));
 
   const tasks = createTaskHarness();
   const result = tasks.sync(events);
   assert.equal(result.ok, true);
   assert.equal(result.tasks.length, 2);
-  assert.ok(result.tasks.every(task => task.matchId === firstLeg.id && task.competition === 'Champions League'));
+  assert.ok(result.tasks.every(task => task.matchId === firstLeg.id && task.competition === 'Champions League' && task.round === 'Tứ kết · Lượt đi'));
 });
 
 test('AI World suppresses a duplicate match ID shared by league and knockout history', () => {
