@@ -18,12 +18,64 @@ const queueLocalWrite = task => {
   return next;
 };`;
 const applySource = extractFunction(source, 'async function applyLocal(d, expectedLocalHash = null) {', '  const hasActiveEditor');
+const gateSource = extractFunction(source, '  const hasActiveEditor = () =>', '\n  async function pull(remote)');
 
 function deferred() {
   let resolve, reject;
   const promise = new Promise((a, b) => { resolve = a; reject = b; });
   return { promise, resolve, reject };
 }
+function fakeDocument() {
+  const listeners = new Map();
+  function node() {
+    return {
+      id: '', inert: false, style: { overflow: '', cssText: '' }, attrs: {},
+      children: [], parentNode: null,
+      setAttribute(key, value) { this.attrs[key] = String(value); },
+      getAttribute(key) { return Object.prototype.hasOwnProperty.call(this.attrs, key) ? this.attrs[key] : null; },
+      hasAttribute(key) { return Object.prototype.hasOwnProperty.call(this.attrs, key); },
+      removeAttribute(key) { delete this.attrs[key]; },
+      appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+      remove() {
+        if (!this.parentNode) return;
+        const list = this.parentNode.children, at = list.indexOf(this);
+        if (at >= 0) list.splice(at, 1);
+        this.parentNode = null;
+      }
+    };
+  }
+  const body = node();
+  body.appendChild(node());
+  const document = {
+    body, activeElement: { matches: () => false },
+    createElement: () => node(), getElementById: () => null,
+    addEventListener(type, handler) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(handler);
+    },
+    removeEventListener(type, handler) {
+      listeners.set(type, (listeners.get(type) || []).filter(fn => fn !== handler));
+    }
+  };
+  return {
+    document, body,
+    dispatch(type) {
+      const event = {
+        type, cancelable: true, defaultPrevented: false,
+        propagationStopped: false, immediateStopped: false,
+        preventDefault() { this.defaultPrevented = true; },
+        stopPropagation() { this.propagationStopped = true; },
+        stopImmediatePropagation() { this.immediateStopped = true; }
+      };
+      for (const handler of listeners.get(type) || []) {
+        handler(event);
+        if (event.immediateStopped) break;
+      }
+      return event;
+    }
+  };
+}
+
 function harness({ pc = false, write, storageWrite, editor = () => false } = {}) {
   const state = {
     PLAYERS: [{ id: 'local', name: 'Local' }],
@@ -41,8 +93,8 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     for (let i = 0; i < c.length; i++) h = Math.imul(h ^ c.charCodeAt(i), 16777619);
     return c.length + ':' + (h >>> 0);
   };
+  const doc = fakeDocument();
   const context = {
-    ...state,
     get PLAYERS() { return state.PLAYERS; },
     set PLAYERS(v) { state.PLAYERS = v; },
     get CLUBS() { return state.CLUBS; },
@@ -51,18 +103,33 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     set SEASON(v) { state.SEASON = v; },
     snap: () => clone(payload()),
     hashOf,
-    hasActiveEditor: editor,
+    hasActiveEditor: () => editor(),
+    status: () => {},
     isPC: pc,
     LS_BUNDLE: 'bundle',
     window: { footmot: { saveData: write || (async data => { state.stored = clone(data); return { ok: true }; }) } },
     localStorage: { setItem: storageWrite || ((key, value) => { state.stored = JSON.parse(value); }) },
+    document: doc.document,
+    setTimeout,
     console
   };
   vm.createContext(context);
-  vm.runInContext(queueSource + '\n' + applySource + '\nglobalThis.__queueLocalWriteForTest = queueLocalWrite;', context);
-  return { state, applyLocal: context.applyLocal, queueLocalWrite: context.__queueLocalWriteForTest, hashOf, context };
+  vm.runInContext(
+    queueSource + '\n' + applySource + '\n' + gateSource +
+    '\nglobalThis.__queueLocalWriteForTest = queueLocalWrite;' +
+    '\nglobalThis.__trackMutationForTest = trackMutationWorkflow;' +
+    '\nglobalThis.__activeMutationCountForTest = () => activeMutationWorkflows;' +
+    '\nglobalThis.__remoteApplyLockedForTest = () => remoteApplyLocked;',
+    context
+  );
+  return {
+    state, applyLocal: context.applyLocal, queueLocalWrite: context.__queueLocalWriteForTest,
+    trackMutation: context.__trackMutationForTest,
+    activeMutationCount: context.__activeMutationCountForTest,
+    isLocked: context.__remoteApplyLockedForTest,
+    hashOf, doc, context
+  };
 }
-
 test('successful web apply commits bundle and swaps all live references', async () => {
   const h = harness();
   const incoming = { players: [{ id: 'cloud' }], clubs: [{ id: 'c' }], season: { round: 8 } };
