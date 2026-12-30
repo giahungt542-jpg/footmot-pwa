@@ -25,7 +25,7 @@ function deferred() {
   const promise = new Promise((a, b) => { resolve = a; reject = b; });
   return { promise, resolve, reject };
 }
-function fakeDocument() {
+function fakeDocument(editor = () => false) {
   const listeners = new Map();
   function node() {
     return {
@@ -47,7 +47,7 @@ function fakeDocument() {
   const body = node();
   body.appendChild(node());
   const document = {
-    body, activeElement: { matches: () => false },
+    body, activeElement: { matches: () => editor() },
     createElement: () => node(), getElementById: () => null,
     addEventListener(type, handler) {
       if (!listeners.has(type)) listeners.set(type, []);
@@ -93,7 +93,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
     for (let i = 0; i < c.length; i++) h = Math.imul(h ^ c.charCodeAt(i), 16777619);
     return c.length + ':' + (h >>> 0);
   };
-  const doc = fakeDocument();
+  const doc = fakeDocument(editor);
   const context = {
     get PLAYERS() { return state.PLAYERS; },
     set PLAYERS(v) { state.PLAYERS = v; },
