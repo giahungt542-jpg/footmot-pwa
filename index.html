@@ -8771,6 +8771,18 @@ async function mkConfirmProposal(id) {
   if (!mkWindowOpen()) return alert('Kỳ chuyển nhượng đã khóa vì mùa giải đã bắt đầu.');
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
   const p = PLAYERS.find(x => x.id === q.playerId);
+  if (!p || p.club !== q.from) {
+    q.status = 'stale';
+    const staleSnapshot = cloneFootmotValue(SEASON);
+    if (!await persistMutationOrRollback(
+      { season: staleSnapshot },
+      snapshot => { SEASON = snapshot.season; },
+      'Không thể lưu đề xuất chuyển nhượng đã hết hiệu lực'
+    )) return;
+    alert('Đề xuất đã hết hiệu lực vì cầu thủ không còn ở CLB ban đầu. Hãy tạo đề xuất mới.');
+    uvOpen('window');
+    return;
+  }
   let rollbackSnapshot = null;
   try {
     const err = mkValidateDeal(p, q.to, Number(q.fee));
