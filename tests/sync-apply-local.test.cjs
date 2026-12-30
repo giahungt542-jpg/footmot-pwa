@@ -388,10 +388,10 @@ test('sync startup tracks asynchronous and synchronous app mutation entry points
     'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
     'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole',
     'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
-    'fmReveal', 'fmRejudge', 'fmYouth'
+    'setLeg', 'fmReveal', 'fmRejudge', 'fmYouth'
   ];
   const syncNames = [
-    'refreshClub', 'setLeg', 'autoRankCurrentLeague'
+    'refreshClub', 'autoRankCurrentLeague'
   ];
   for (const name of asyncNames.concat(syncNames)) {
     assert.equal(h.window[name].__footmotSyncTracked, true, name + ' should be tracked');
@@ -471,4 +471,42 @@ test('an editor already open prevents remote apply before any durable write', as
   assert.equal(h.state.PLAYERS[0].id, 'local');
   assert.equal(h.isLocked(), false, 'the refused apply must not leave the UI locked');
   assert.equal(h.doc.body.children[0].inert, false);
+});
+
+
+test('production sync instrumentation matches the actual async and sync app function types', () => {
+  const appSource = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  const asyncStart = source.indexOf('// Global async entry points');
+  const asyncEnd = source.indexOf('// Current synchronous user mutation entry points', asyncStart);
+  const syncEnd = source.indexOf('// This private async delegated handler', asyncEnd);
+  assert.ok(asyncStart >= 0 && asyncEnd > asyncStart && syncEnd > asyncEnd,
+    'production instrumentation sections must exist');
+  const asyncInstrumentation = source.slice(asyncStart, asyncEnd);
+  const syncInstrumentation = source.slice(asyncEnd, syncEnd);
+
+  const asyncNames = [
+    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason', 'closeSandbox', 'openSandbox',
+    'simulateBracketMatch', 'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
+    'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'mkGenerateProposals', 'saveBracketTeam',
+    'clearBracketTeam', 'pickBracketWinner', 'setTactic', 'updateSeasonField', 'addMatchRating',
+    'removeMatchRating', 'setLeg', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole',
+    'autoRankAndSave', 'fmReveal', 'fmRejudge', 'fmYouth'
+  ];
+  for (const name of asyncNames) {
+    const declaration = name.startsWith('fm')
+      ? new RegExp('window\\\\.' + name + '\\\\s*=\\\\s*async\\\\s+function\\\\s*\\\\(')
+      : new RegExp('async\\\\s+function\\\\s+' + name + '\\\\s*\\\\(');
+    assert.match(appSource, declaration, name + ' must be declared async in the app');
+    assert.ok(asyncInstrumentation.includes("'" + name + "'"),
+      name + ' must use the async mutation tracker');
+  }
+
+  for (const name of ['refreshClub', 'autoRankCurrentLeague']) {
+    assert.match(appSource, new RegExp('(?:^|\\\\n)function\\\\s+' + name + '\\\\s*\\\\('),
+      name + ' must remain synchronous in the app');
+    assert.doesNotMatch(appSource, new RegExp('async\\\\s+function\\\\s+' + name + '\\\\s*\\\\('));
+    assert.ok(syncInstrumentation.includes("'" + name + "'"),
+      name + ' must use the synchronous mutation tracker');
+  }
 });
