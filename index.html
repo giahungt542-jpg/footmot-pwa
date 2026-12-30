@@ -3921,6 +3921,14 @@ function cupLeadersHtml(comp) {
 }
 
 // Danh hiệu CLB (lịch sử giải đấu); trả về true nếu vừa thêm mới
+function addPlayerTrophy(player, trophy) {
+  if (!player || typeof trophy !== 'string' || !trophy.trim()) return false;
+  if (!Array.isArray(player.trophies)) player.trophies = [];
+  if (player.trophies.includes(trophy)) return false;
+  player.trophies.push(trophy);
+  return true;
+}
+
 function addClubHonour(clubName, comp, season) {
   const c = CLUBS.find(x => x.name === clubName);
   if (!c) return false;
@@ -5558,10 +5566,10 @@ async function confirmCloseSeason() {
         if (!p.trophies.includes(`Vô địch ${lg} ${oldId}`)) p.trophies.push(`Vô địch ${lg} ${oldId}`);
       });
     }
-    if (info.topScorer) { const p = info.topScorer.player; if (!Array.isArray(p.trophies)) p.trophies = []; p.trophies.push(`Vua phá lưới ${lg} ${oldId}`); }
-    if (info.topAssist) { const p = info.topAssist.player; if (!Array.isArray(p.trophies)) p.trophies = []; p.trophies.push(`Vua kiến tạo ${lg} ${oldId}`); }
-    if (info.topRating) { const p = info.topRating.player; if (!Array.isArray(p.trophies)) p.trophies = []; p.trophies.push(`Rating TB cao nhất ${lg} ${oldId}`); }
-    if (info.mvp) { const p = info.mvp.player; if (!Array.isArray(p.trophies)) p.trophies = []; p.trophies.push(`MVP ${lg} ${oldId}`); }
+    if (info.topScorer) addPlayerTrophy(info.topScorer.player, `Vua phá lưới ${lg} ${oldId}`);
+    if (info.topAssist) addPlayerTrophy(info.topAssist.player, `Vua kiến tạo ${lg} ${oldId}`);
+    if (info.topRating) addPlayerTrophy(info.topRating.player, `Rating TB cao nhất ${lg} ${oldId}`);
+    if (info.mvp) addPlayerTrophy(info.mvp.player, `MVP ${lg} ${oldId}`);
   });
 
   // 3. Danh hiệu C1/GWC/WC từ bracket cũ
@@ -5606,16 +5614,13 @@ async function confirmCloseSeason() {
       const compShort = comp === 'Champions League' ? 'C1' : (comp === 'Global Club WC' ? 'GWC' : comp);
       const cupSeason = comp === 'Global Club WC' ? koSeason : oldId;
       if (topScorer && topScorer.g > 0) {
-        const p = topScorer.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Vua phá lưới ${compShort} ${cupSeason}`);
+        addPlayerTrophy(p, `Vua phá lưới ${compShort} ${cupSeason}`);
       }
       if (topAssist && topAssist.a > 0) {
-        const p = topAssist.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Vua kiến tạo ${compShort} ${cupSeason}`);
+        addPlayerTrophy(p, `Vua kiến tạo ${compShort} ${cupSeason}`);
       }
       if (topRating) {
-        const p = topRating.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Rating TB cao nhất ${compShort} ${cupSeason}`);
+        addPlayerTrophy(p, `Rating TB cao nhất ${compShort} ${cupSeason}`);
       }
     });
   }
