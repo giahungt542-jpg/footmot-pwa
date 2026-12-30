@@ -690,3 +690,52 @@ test('Electron preload exposes a narrow OAuth bridge mapped to the main-process 
   assert.equal(Object.hasOwn(auth, 'invoke'), false);
   assert.equal(Object.hasOwn(auth, 'ipcRenderer'), false);
 });
+
+
+test('Electron GitHub OAuth cancellation shows a failure page and preserves the provider error', async t => {
+  const root = makeTempRoot(t);
+  let openedResolve;
+  const opened = new Promise(resolve => { openedResolve = resolve; });
+  const { handlers } = makeMainHarness(root, () => false, url => openedResolve(url));
+  const allowedUrl = 'https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github&redirect_to=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback';
+  const loginPromise = handlers.get('github-login')({}, allowedUrl);
+  loginPromise.catch(() => undefined);
+
+  let completed = false;
+  try {
+    assert.equal(await Promise.race([
+      opened,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('OAuth browser launch was not requested')), 3000))
+    ]), allowedUrl);
+
+    const response = await new Promise((resolve, reject) => {
+      const request = http.get(
+        'http://127.0.0.1:54321/callback?error=access_denied&error_description=User%20cancelled',
+        res => {
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', chunk => { body += chunk; });
+          res.on('end', () => resolve({ statusCode: res.statusCode, body }));
+        }
+      );
+      request.on('error', reject);
+    });
+
+    assert.equal(response.statusCode, 200);
+    assert.match(response.body, /Đăng nhập chưa hoàn tất/);
+    assert.doesNotMatch(response.body, /Đăng nhập hoàn tất\./);
+    await assert.rejects(loginPromise, /User cancelled/);
+    completed = true;
+  } finally {
+    if (!completed) {
+      await new Promise(resolve => {
+        const request = http.get('http://127.0.0.1:54321/callback?error_description=test-cleanup', res => {
+          res.resume();
+          res.on('end', resolve);
+        });
+        request.on('error', resolve);
+      });
+      await loginPromise.catch(() => undefined);
+    }
+  }
+});
