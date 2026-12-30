@@ -773,21 +773,27 @@ test('device backup readback verifies owner, reason, identity, and payload integ
   assert.ok(start >= 0 && end > start, 'production device backup function must exist');
   const fnSource = source.slice(start, end).trim();
   const stored = new Map();
+  let corruptReadback = false;
   const user = { id: 'owner-1' };
   const hashOf = value => JSON.stringify(value);
   const tx = async (mode, operation) => {
     const store = {
       put(row) { stored.set(row.id, structuredClone(row)); return { result: row.id }; },
-      get(id) { return { result: stored.get(id) }; }
+      get(id) {
+        const row = stored.get(id);
+        return { result: corruptReadback ? { ...row, payload: { ...row.payload, players: [] } } : row };
+      }
     };
-    return operation(store).result;
+    const result = operation(store).result;
+    if (mode === 'readonly') return result;
+    return result;
   };
   const saveOnDevice = new Function('user', 'DEV', 'tx', 'hashOf', fnSource + '; return saveOnDevice;')(user, 'test-device', tx, hashOf);
   const data = { players: [{ id: 'p1' }], clubs: [], season: { round: 1 } };
   await assert.doesNotReject(saveOnDevice(data, 'before-sync', 'backup-1'));
   assert.equal(stored.get('backup-1').uid, 'owner-1');
 
-  stored.set('backup-1', { ...stored.get('backup-1'), payload: { ...data, players: [] } });
+  corruptReadback = true;
   await assert.rejects(
     saveOnDevice(data, 'before-sync', 'backup-1'),
     /không khớp dữ liệu cần lưu/
