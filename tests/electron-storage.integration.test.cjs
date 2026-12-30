@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const http = require('node:http');
+const { pathToFileURL } = require('node:url');
 
 const mainSource = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 const preloadSource = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
@@ -33,7 +34,13 @@ function makeMainHarness(root, shouldFailRename = () => false, onOpenExternal = 
     ipcMain: {
       handle: (channel, handler) => {
         assert.equal(handlers.has(channel), false, 'IPC channel must only be registered once');
-        handlers.set(channel, handler);
+        const trustedEvent = {
+          senderFrame: { url: pathToFileURL(path.join(root, 'index.html')).href }
+        };
+        handlers.set(channel, (event, ...args) => {
+          const senderEvent = event && Object.hasOwn(event, 'senderFrame') ? event : trustedEvent;
+          return handler(senderEvent, ...args);
+        });
       }
     },
     shell: { openExternal: url => onOpenExternal(url) }
@@ -488,7 +495,12 @@ test('Electron BrowserWindow points to the checked-in preload with isolation ena
       constructor(options) {
         capture.options = options;
         this.webContents = {
-          on: (event, callback) => { capture.didFinishLoad = callback; },
+          on: (event, callback) => {
+            capture.webContentsEvents ||= {};
+            capture.webContentsEvents[event] = callback;
+            if (event === 'did-finish-load') capture.didFinishLoad = callback;
+          },
+          setWindowOpenHandler: callback => { capture.windowOpenHandler = callback; },
           executeJavaScript: async code => { capture.injectedCode = code; }
         };
       }
@@ -517,6 +529,10 @@ test('Electron BrowserWindow points to the checked-in preload with isolation ena
 
   assert.equal(capture.options.webPreferences.contextIsolation, true);
   assert.equal(capture.options.webPreferences.nodeIntegration, false);
+  assert.equal(capture.options.webPreferences.sandbox, true);
+  assert.equal(capture.options.webPreferences.webSecurity, true);
+  assert.equal(typeof capture.windowOpenHandler, 'function');
+  assert.equal(typeof capture.webContentsEvents['will-navigate'], 'function');
   assert.equal(capture.options.webPreferences.preload, path.join(root, 'preload.js'));
   assert.equal(fs.existsSync(capture.options.webPreferences.preload), true);
   assert.equal(capture.loadedFile, path.join(root, 'index.html'));
