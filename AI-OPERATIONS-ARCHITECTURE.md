@@ -243,6 +243,15 @@ The current application frequently mutates shared objects in place before callin
 - The current Chromium smoke test exercises real browser UI player creation, local persistence across reload, player-directory navigation, editing an existing player, saving the edited name, and persistence of that edit after another reload. It also checks for uncaught page errors.
 - Scope boundary: Chromium tests exercise the web renderer, not Electron's actual packaged runtime. Electron main/preload tests use mocked Electron objects and a real temporary filesystem. A real Electron binary launch, desktop OAuth round trip, physical-device testing and live multi-client Supabase race testing remain outstanding.
 
+## Desktop packaging foundation
+
+- Added a pinned npm manifest with Electron 35.7.5 and electron-builder 26.0.12, plus a Windows x64 NSIS installer script.
+- The installer is per-user by default, allows choosing the installation directory, creates Start Menu/Desktop shortcuts, and explicitly keeps application data when the app is uninstalled.
+- The packaging allowlist includes the renderer, main/preload processes, sync module, seed data, manifest, icons and AI modules. Test fixtures, diagnostics and repository-only documentation are not included in the installed app.
+- Important persistence correction: a packaged Electron app must not write into its installation directory or the read-only ASAR archive. Packaged builds now resolve the data directory under Electron's OS-specific `app.getPath('userData')`; unpackaged development continues using the repository-local `data/` directory. The explicit `FOOTMOT_DATA_DIR` override remains available for isolated tests.
+- Added a regression test for the packaged userData path and packaging-manifest checks. These validate configuration and path selection, not an actual generated Windows installer.
+- Release gate still required: run the Windows x64 packaging job, inspect the generated installer and installed file layout, then launch the installed app and verify data persistence across app restart and uninstall/reinstall behavior. No installer is being represented as built or signed yet.
+
 ## Real Electron runtime smoke test
 
 - CI now installs the Electron runtime and launches a temporary isolated copy of the app under Xvfb. The test passes `--no-sandbox` only to this isolated CI launch because the hosted runner does not configure Chromium's SUID sandbox helper; the production BrowserWindow configuration is unchanged.
