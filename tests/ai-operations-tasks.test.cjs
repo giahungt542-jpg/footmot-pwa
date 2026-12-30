@@ -137,6 +137,18 @@ test('corrupt or malformed task storage is filtered without trusting inherited p
   }
 });
 
+test('task sync refuses to overwrite malformed or unreadable storage', () => {
+  for (const malformed of ['{bad json', '[]', 'null', '42', '"string"']) {
+    const h = createHarness(malformed);
+    const before = h.raw;
+    const result = h.api.sync([redCard]);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /bộ nhớ tác vụ|Cấu trúc bộ nhớ tác vụ/);
+    assert.equal(h.raw, before, 'corrupt data must remain untouched');
+    assert.equal(h.api.setStatus('task:' + redCard.id, 'APPROVED').ok, false);
+  }
+});
+
 test('task sync and status changes report storage failures without claiming success', () => {
   const h = createHarness();
   h.failWrites = true;
