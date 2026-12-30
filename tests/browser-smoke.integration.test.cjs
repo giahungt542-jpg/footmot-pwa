@@ -183,6 +183,35 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(name => PLAYERS.some(player => player.name === name), editedName, { timeout: 20000 });
   assert.equal(await page.evaluate(name => PLAYERS.find(player => player.name === name)?.name, editedName), editedName);
+
+  // Exercise the real Operations Center route and confirm its read-only
+  // modules load without mutating the football-data snapshot.
+  const coreBeforeOperations = await page.evaluate(() => JSON.stringify({
+    players: PLAYERS, clubs: CLUBS, season: SEASON
+  }));
+  await page.locator('button.tab[data-view="aiops"]').click();
+  await page.waitForFunction(() =>
+    typeof window.FOOTMOTRenderOperations === 'function' &&
+    document.querySelectorAll('#ao-content .ao-panel').length >= 5
+  , undefined, { timeout: 15000 });
+  const operationsState = await page.evaluate(() => ({
+    modules: {
+      audit: Boolean(window.FOOTMOTOperationsCore),
+      matchIntegrity: Boolean(window.FOOTMOTMatchIntegrity),
+      worldEvents: Boolean(window.FOOTMOTWorldEvents),
+      tasks: Boolean(window.FOOTMOTTasks),
+      newsroom: Boolean(window.FOOTMOTNewsroom),
+      assistantContext: Boolean(window.FOOTMOTAssistantContext),
+      analytics: Boolean(window.FOOTMOTAnalytics),
+      scoutTactics: Boolean(window.FOOTMOTScoutTactics)
+    },
+    headings: [...document.querySelectorAll('#ao-content .ao-panel h2')].map(node => node.textContent),
+    coreSnapshot: JSON.stringify({ players: PLAYERS, clubs: CLUBS, season: SEASON })
+  }));
+  assert.ok(Object.values(operationsState.modules).every(Boolean), 'every read-only Operations Center module should load');
+  assert.ok(operationsState.headings.some(text => text.includes('Data Audit')));
+  assert.ok(operationsState.headings.some(text => text.includes('Match Integrity')));
+  assert.equal(operationsState.coreSnapshot, coreBeforeOperations, 'opening Operations Center must not mutate players, clubs or season data');
   assert.deepEqual(pageErrors, [], 'the real app page should not throw uncaught JavaScript errors');
   await context.close();
 });
