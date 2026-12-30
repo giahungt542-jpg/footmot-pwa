@@ -90,7 +90,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
         Array.isArray(CLUBS) && CLUBS.length > 0 &&
         localStorage.getItem('footmot_v5_bundle') !== null;
     } catch (_) { return false; }
-  }, { timeout: 20000 });
+  }, undefined, { timeout: 20000 });
 
   const before = await page.evaluate(() => ({
     title: document.title,
@@ -124,7 +124,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(expected => {
     return typeof PLAYERS !== 'undefined' && PLAYERS[0]?.name === expected;
-  }, { timeout: 20000 }, originalName + marker);
+  }, originalName + marker, { timeout: 20000 });
 
   const after = await page.evaluate(() => ({
     playerName: PLAYERS[0].name,
