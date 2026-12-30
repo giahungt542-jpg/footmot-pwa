@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
@@ -176,6 +177,51 @@ test('C1 awards are withheld while bracket reconciliation reports an integrity w
   assert.ok(award.includes('if (!SEASON?.brackets?.[C1] || SEASON.brackets[C1].integrityWarning) return false;'));
 });
 
+
+
+test('unsafe bracket warnings prevent award and career backfill mutations', () => {
+  const awardSource = section('function awardC1()', '\\n// Bù danh hiệu CLB');
+  const careerSource = section('function backfillCupCareer()', '\\n// Giải mô phỏng được lưu cùng dữ liệu');
+  let careerWrites = 0;
+  const context = {
+    C1: 'Champions League',
+    SEASON: {
+      cupCareerDone: false,
+      brackets: {
+        'Champions League': {
+          integrityWarning: 'legacy match cannot be reversed safely',
+          final: { winner: 'North FC' }
+        }
+      },
+      cupStats: {
+        'Champions League': {
+          p1: { matches: 1, goals: 1, assists: 0, ratings: [8] }
+        }
+      },
+      c1Award: { key: 'existing-award' }
+    },
+    PLAYERS: [{ id: 'p1', club: 'North FC', trophies: ['existing trophy'] }],
+    CLUBS: [{ name: 'North FC', league: { 'Champions League': ['2035/36'] } }],
+    addCareer() { careerWrites++; }
+  };
+  const before = JSON.stringify({
+    season: context.SEASON,
+    players: context.PLAYERS,
+    clubs: context.CLUBS
+  });
+  const awardC1 = vm.runInNewContext('(' + awardSource + ')', context);
+  const backfillCupCareer = vm.runInNewContext('(' + careerSource + ')', context);
+
+  assert.equal(awardC1(), false);
+  assert.equal(backfillCupCareer(), false);
+  assert.equal(careerWrites, 0);
+  assert.equal(context.SEASON.cupCareerDone, false);
+  assert.equal(JSON.stringify({
+    season: context.SEASON,
+    players: context.PLAYERS,
+    clubs: context.CLUBS
+  }), before);
+});
 
 test('club tactical changes wait for durable persistence and restore on failure', () => {
   const fn = section('async function setTactic(name, el)', '\nfunction tacticDesc');
