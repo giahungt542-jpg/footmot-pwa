@@ -411,3 +411,32 @@ test('match integrity reports malformed null events without throwing', () => {
   assert.equal(report.valid, false);
   assert.ok(report.issues.some(issue => issue.code === 'EVENT_TEAM_INVALID'));
 });
+
+
+test('match integrity accepts a correctly linked second-yellow dismissal', () => {
+  const firstYellow = { id: 'yellow-1', type: 'yellow', team: 'North FC', playerId: 'p1', minute: 22 };
+  const secondYellow = { id: 'yellow-2', type: 'yellow', team: 'North FC', playerId: 'p1', minute: 61 };
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC', away: 'South FC', scoreHome: 0, scoreAway: 0,
+    events: [
+      firstYellow,
+      secondYellow,
+      { id: 'red-1', type: 'red', team: 'North FC', playerId: 'p1', minute: 61, of: secondYellow }
+    ]
+  });
+  assert.equal(report.valid, true);
+  assert.equal(report.issueCount, 0);
+});
+
+test('match integrity rejects a red event whose second-yellow link is inconsistent', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC', away: 'South FC', scoreHome: 0, scoreAway: 0,
+    events: [
+      { id: 'yellow-1', type: 'yellow', team: 'North FC', playerId: 'p1', minute: 22 },
+      { id: 'yellow-2', type: 'yellow', team: 'North FC', playerId: 'p1', minute: 61 },
+      { id: 'red-1', type: 'red', team: 'North FC', playerId: 'p1', minute: 61,
+        of: { type: 'yellow', team: 'South FC', playerId: 'p1', minute: 61 } }
+    ]
+  });
+  assert.ok(report.issues.some(issue => issue.code === 'SECOND_YELLOW_SEQUENCE_INVALID'));
+});
