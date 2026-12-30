@@ -165,6 +165,31 @@ test('club tactical changes wait for durable persistence and restore on failure'
   assert.match(syncSource, /'pickBracketWinner', 'setTactic'/);
 });
 
+test('bracket rendering is read-only and reconciliation persists inside startup transaction', () => {
+  const render = section('function renderBracket(){', '\n// Tổng tỉ số');
+  assert.doesNotMatch(render, /saveData\(|syncBracket\(|backfillCupCareer\(|backfillHonours\(|awardC1\(/);
+
+  const reconcile = section('async function reconcileBracketState()', '\nfunction renderBracket(){');
+  assert.ok(reconcile.includes('syncBracket(bracket, key)'));
+  assert.ok(reconcile.includes('backfillCupCareer()'));
+  assert.ok(reconcile.includes('backfillHonours()'));
+  assert.ok(reconcile.includes('awardC1()'));
+  assert.ok(reconcile.includes('await persistMutationOrRollback'));
+
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const init = source.slice(source.indexOf('async function init()'), source.indexOf('\nfunction updateStrips'));
+  assert.ok(init.includes('await reconcileBracketState()'));
+});
+
+test('knockout match save commits award changes and restores the full domain snapshot on failure', () => {
+  const fn = section('async function simulateBracketMatch(', '\n// Tổng tỉ số');
+  assert.ok(fn.includes('const fullSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) }'));
+  assert.ok(fn.includes('if (!inSandbox()) awardC1()'));
+  assert.ok(fn.includes('PLAYERS = fullSnapshot.players'));
+  assert.ok(fn.includes('CLUBS = fullSnapshot.clubs'));
+  assert.ok(fn.includes('SEASON = fullSnapshot.season'));
+});
+
 test('bracket participant and winner edits persist with full match-effect rollback', () => {
   const bracket = section('async function saveBracketTeam()', '\n/* ============================================================\n   SEASON SIMULATION ENGINE');
   for (const name of ['saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner']) {
