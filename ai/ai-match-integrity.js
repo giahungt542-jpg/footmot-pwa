@@ -13,7 +13,7 @@
   if(!home||!away||home===away)add('TEAMS_INVALID','Home and away teams must be present and different.');
   if(sh===null||sa===null||sh<0||sa<0||!Number.isInteger(sh)||!Number.isInteger(sa))add('SCORE_INVALID','Scores must be non-negative integers.');
   const events=arr(m.events),goals=events.filter(e=>e&&e.type==='goal');
-  const side=e=>e&&(e.team==='home'||e.team===home?'home':e.team==='away'||e.team===away?'away':null);
+  const side=e=>e?(e.team==='home'||e.team===home?'home':e.team==='away'||e.team===away?'away':null):null;
   const gh=goals.filter(e=>side(e)==='home').length,ga=goals.filter(e=>side(e)==='away').length;
   if(goals.some(e=>!side(e)))add('GOAL_TEAM_INVALID','A goal event does not identify either participating team.');
   if(sh!==null&&gh!==sh)add('HOME_GOAL_MISMATCH',`Home score ${sh} does not match ${gh} goal events.`);
