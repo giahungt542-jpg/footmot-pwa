@@ -35,7 +35,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "FOOTMOT-${version}-Setup-${arch}.${ext}"
@@ -48,5 +50,8 @@
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false
     }
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
