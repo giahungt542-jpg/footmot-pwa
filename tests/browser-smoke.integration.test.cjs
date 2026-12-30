@@ -262,7 +262,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      workerState: registration?.active?.state || null,
+      workerState: navigator.serviceWorker.controller?.state || null,
       controlled: Boolean(navigator.serviceWorker.controller),
       registeredScriptServed: (await fetch('./sw.js')).ok &&
         (await (await fetch('./sw.js')).text()).includes("const C='footmot-v4'"),
