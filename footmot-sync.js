@@ -101,58 +101,185 @@
   // Commit a cloud/backup snapshot without racing ordinary local saves.
   // If the live in-memory payload changes while the durable write is pending,
   // restore that newer local payload to storage and abort the remote apply.
+  // Wait for already-started mutating workflows to finish before taking
+  // the UI lock. Waiting while holding localWriteQueue would deadlock when a
+  // workflow awaits saveData(), so this gate is acquired before queueing.
   async function applyLocal(d, expectedLocalHash = null) {
-    return queueLocalWrite(async () => {
-      const old = snap(), oldHash = hashOf(old);
-      // The caller's pre-backup snapshot must still be current when this
-      // queued commit actually begins. This closes the queue-wait race.
-      if (expectedLocalHash && oldHash !== expectedLocalHash) {
-        throw new Error('Dữ liệu trên máy đã thay đổi trong lúc chờ đồng bộ. Đã hủy nhận bản cloud để bảo vệ thay đổi mới.');
-      }
-      const write = async data => {
-        if (isPC) {
-          const r = await window.footmot.saveData(data);
-          if (!r?.ok) throw new Error('Không ghi được vào thư mục data');
-          try { localStorage.setItem(LS_BUNDLE, JSON.stringify(data)); } catch (e) {}
-        } else {
-          localStorage.setItem(LS_BUNDLE, JSON.stringify(data));
+    const releaseGate = await beginRemoteApplyGate(expectedLocalHash);
+    try {
+      return await queueLocalWrite(async () => {
+        const old = snap(), oldHash = hashOf(old);
+        // Revalidate after all earlier local writes in the queue have settled.
+        if (expectedLocalHash && oldHash !== expectedLocalHash) {
+          throw new Error('Dữ liệu trên máy đã thay đổi trong lúc chờ đồng bộ. Đã hủy nhận bản cloud để bảo vệ thay đổi mới.');
         }
-      };
+        const write = async data => {
+          if (isPC) {
+            const r = await window.footmot.saveData(data);
+            if (!r?.ok) throw new Error('Không ghi được vào thư mục data');
+            try { localStorage.setItem(LS_BUNDLE, JSON.stringify(data)); } catch (e) {}
+          } else {
+            localStorage.setItem(LS_BUNDLE, JSON.stringify(data));
+          }
+        };
 
-      if (hasActiveEditor()) throw new Error('Đang có thao tác chỉnh sửa trên máy. Đã dừng nhận dữ liệu cloud để bảo vệ thay đổi.');
-
-      try {
-        await write(d);
-
-        // Electron IPC is asynchronous. A user action may have changed the
-        // old in-memory objects while the bundle write was in flight.
-        if (hashOf(snap()) !== oldHash || hasActiveEditor()) {
-          const latestLocal = snap();
-          await write(latestLocal);
-          throw new Error('Dữ liệu trên máy thay đổi trong lúc ghi bản đồng bộ. Đã giữ lại bản trên máy và hủy việc thay thế.');
-        }
-
-        // No await between the final validation and this synchronous swap.
-        PLAYERS = d.players;
-        CLUBS = d.clubs;
-        if (d.season) SEASON = d.season;
-      } catch (e) {
-        // If the target write itself failed, make a best-effort restoration of
-        // the original durable snapshot. A newer local snapshot was already
-        // restored explicitly in the edit-during-write branch above.
         try {
-          if (hashOf(snap()) === oldHash) await write(old);
-        } catch (restoreError) {
-          console.error('applyLocal storage rollback failed:', restoreError);
-          throw new Error((e?.message || e) + ' Đồng thời không xác nhận được bản lưu khôi phục.');
+          await write(d);
+
+          // Keep a final integrity check for non-UI/programmatic mutations.
+          // Normal user input is blocked by the gate for the entire IPC wait.
+          if (hashOf(snap()) !== oldHash) {
+            const latestLocal = snap();
+            await write(latestLocal);
+            throw new Error('Dữ liệu trên máy thay đổi trong lúc ghi bản đồng bộ. Đã giữ lại bản trên máy và hủy việc thay thế.');
+          }
+
+          // No await between the final validation and this synchronous swap.
+          PLAYERS = d.players;
+          CLUBS = d.clubs;
+          if (d.season) SEASON = d.season;
+        } catch (e) {
+          try {
+            if (hashOf(snap()) === oldHash) await write(old);
+          } catch (restoreError) {
+            console.error('applyLocal storage rollback failed:', restoreError);
+            throw new Error((e?.message || e) + ' Đồng thời không xác nhận được bản lưu khôi phục.');
+          }
+          throw e;
         }
-        throw e;
-      }
-    });
+      });
+    } finally {
+      releaseGate();
+    }
   }
   const hasActiveEditor = () =>
     document.activeElement?.matches('input,textarea,select') ||
     (typeof overlayStack !== 'undefined' && overlayStack.length > 0);
+
+  // ---- application-wide edit barrier for remote apply/restore ----
+  let activeMutationWorkflows = 0;
+  let remoteApplyLocked = false;
+  const REMOTE_APPLY_BLOCKED_EVENTS = [
+    'click', 'dblclick', 'auxclick', 'pointerdown', 'pointerup', 'pointercancel',
+    'mousedown', 'mouseup', 'touchstart', 'touchend', 'touchmove',
+    'keydown', 'keypress', 'keyup', 'beforeinput', 'input', 'change',
+    'submit', 'reset', 'dragstart', 'drag', 'dragover', 'drop', 'contextmenu'
+  ];
+
+  function trackMutationWorkflow(target, key) {
+    if (!target || typeof target[key] !== 'function' || target[key].__footmotSyncTracked) return;
+    const original = target[key];
+    const tracked = function (...args) {
+      if (remoteApplyLocked) {
+        status('🔒 Đang bảo vệ dữ liệu đồng bộ. Thao tác chỉnh sửa tạm khóa.');
+        return Promise.resolve(false);
+      }
+      activeMutationWorkflows += 1;
+      let result;
+      try {
+        result = original.apply(this, args);
+      } catch (error) {
+        activeMutationWorkflows = Math.max(0, activeMutationWorkflows - 1);
+        throw error;
+      }
+      return Promise.resolve(result).finally(() => {
+        activeMutationWorkflows = Math.max(0, activeMutationWorkflows - 1);
+      });
+    };
+    Object.defineProperty(tracked, '__footmotSyncTracked', { value: true });
+    target[key] = tracked;
+  }
+
+  // Global async entry points that can mutate PLAYERS, CLUBS, or SEASON.
+  // Synchronous mutation handlers are covered by the document-level UI lock.
+  [
+    'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
+    'closeSandbox', 'simulateBracketMatch', 'uvPickBallon',
+    'mkConfirmProposal', 'mkRejectProposal', 'mkManual'
+  ].forEach(name => trackMutationWorkflow(window, name));
+  ['fmReveal', 'fmRejudge', 'fmYouth'].forEach(name => trackMutationWorkflow(window, name));
+
+  // This private async delegated handler is declared inside an IIFE and is
+  // not reachable by name, so wrap its DOM property handler explicitly.
+  const historyView = document.getElementById('view-his');
+  if (historyView?.onclick) trackMutationWorkflow(historyView, 'onclick');
+
+  function lockRemoteApplyUi() {
+    if (remoteApplyLocked) throw new Error('Một thao tác đồng bộ khác đang khóa giao diện.');
+    const body = document.body;
+    if (!body) throw new Error('Không thể khóa giao diện để bảo vệ dữ liệu.');
+    const oldOverflow = body.style.overflow;
+    const oldAriaBusy = body.getAttribute('aria-busy');
+    const hadAriaBusy = body.hasAttribute('aria-busy');
+    const inertStates = [...body.children].map(node => [node, Boolean(node.inert)]);
+    const overlay = document.createElement('div');
+    overlay.id = 'footmot-remote-apply-lock';
+    overlay.setAttribute('role', 'status');
+    overlay.setAttribute('aria-live', 'polite');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(3,7,12,.88);color:#eef3f8;text-align:center;cursor:wait;';
+    overlay.innerHTML = '<div style="max-width:420px;padding:22px 24px;border:1px solid #40516a;border-radius:16px;background:#101a27;box-shadow:0 18px 60px rgba(0,0,0,.4)"><div style="font-size:28px;margin-bottom:10px">🔒</div><strong style="font-size:16px">Đang bảo vệ dữ liệu FOOTMOT</strong><p style="margin:9px 0 0;line-height:1.55;color:#c7d2e1">Ứng dụng đang ghi bản dữ liệu đã đồng bộ. Các thao tác chỉnh sửa tạm khóa để tránh ghi đè dữ liệu mới.</p></div>';
+
+    const blockEvent = event => {
+      if (!remoteApplyLocked) return;
+      if (event.cancelable) event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+    };
+    remoteApplyLocked = true;
+    try {
+      REMOTE_APPLY_BLOCKED_EVENTS.forEach(type => document.addEventListener(type, blockEvent, true));
+      inertStates.forEach(([node]) => { node.inert = true; });
+      body.style.overflow = 'hidden';
+      body.setAttribute('aria-busy', 'true');
+      body.appendChild(overlay);
+    } catch (error) {
+      remoteApplyLocked = false;
+      REMOTE_APPLY_BLOCKED_EVENTS.forEach(type => document.removeEventListener(type, blockEvent, true));
+      inertStates.forEach(([node, wasInert]) => { node.inert = wasInert; });
+      body.style.overflow = oldOverflow;
+      if (hadAriaBusy) body.setAttribute('aria-busy', oldAriaBusy);
+      else body.removeAttribute('aria-busy');
+      overlay.remove();
+      throw error;
+    }
+
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      remoteApplyLocked = false;
+      REMOTE_APPLY_BLOCKED_EVENTS.forEach(type => document.removeEventListener(type, blockEvent, true));
+      inertStates.forEach(([node, wasInert]) => { node.inert = wasInert; });
+      body.style.overflow = oldOverflow;
+      if (hadAriaBusy) body.setAttribute('aria-busy', oldAriaBusy);
+      else body.removeAttribute('aria-busy');
+      overlay.remove();
+    };
+  }
+
+  async function beginRemoteApplyGate(expectedLocalHash) {
+    // Allow in-flight user operations to finish naturally, including their
+    // confirmation dialogs and queued local saves. Never wait while owning
+    // localWriteQueue, otherwise an operation awaiting saveData could deadlock.
+    const deadline = Date.now() + 30000;
+    while (activeMutationWorkflows > 0) {
+      status('⏳ Đang chờ thao tác chỉnh sửa hiện tại hoàn tất…');
+      if (Date.now() >= deadline) {
+        throw new Error('Vẫn còn thao tác chỉnh sửa đang chạy. Đồng bộ đã dừng để bảo vệ dữ liệu; hãy thử lại sau.');
+      }
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+
+    // No event can interleave between these checks and installing the lock.
+    if (expectedLocalHash && hashOf(snap()) !== expectedLocalHash) {
+      throw new Error('Dữ liệu trên máy đã thay đổi trong lúc chờ thao tác hiện tại. Đã hủy nhận bản cloud.');
+    }
+    if (hasActiveEditor()) {
+      throw new Error('Đang mở trình chỉnh sửa hoặc cửa sổ dữ liệu. Hãy đóng cửa sổ rồi đồng bộ lại.');
+    }
+    return lockRemoteApplyUi();
+  }
 
   async function pull(remote) {
     const mine = snap(), mineHash = hashOf(mine), m = meta();
