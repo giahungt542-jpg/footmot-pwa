@@ -8,6 +8,7 @@ on:
 jobs:
   syntax:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +26,7 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.66.0 electron@35.7.5
           npx playwright install --with-deps chromium
       - name: Run sync persistence and Electron runtime regression tests
-        run: xvfb-run -a node --test tests/*.test.cjs
+        run: timeout --signal=TERM --kill-after=30s 15m xvfb-run -a node --test --test-reporter=spec tests/*.test.cjs
       - name: Extract and check inline application scripts
         run: |
           python3 - <<'PY'
