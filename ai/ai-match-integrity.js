@@ -28,6 +28,12 @@
   });
   events.forEach((e,i)=>{
    const pid=e?.playerId||e?.scorerId;
+   if(e?.type==='red'&&e.of){
+    const linked=e.of,minute=num(e.minute);
+    const linkedValid=linked?.type==='yellow'&&linked.playerId===pid&&linked.team===e.team&&num(linked.minute)===minute;
+    const priorYellow=events.some(y=>y?.type==='yellow'&&y.playerId===pid&&y.team===e.team&&num(y.minute)!==null&&minute!==null&&num(y.minute)<minute);
+    if(!linkedValid||!priorYellow)add('SECOND_YELLOW_SEQUENCE_INVALID','A second-yellow dismissal must link to the player\'s second yellow card and follow an earlier caution.');
+   }
    if(!pid)return;
    const minute=num(e.minute),sentOff=redAt.get(pid);
    const isSecondYellow= e.type==='yellow' && events.some(r=>
