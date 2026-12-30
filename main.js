@@ -167,9 +167,9 @@ ipcMain.handle('reset-data', (e, data) => {
 // Đăng nhập GitHub bằng trình duyệt, nhận mã trả về qua cổng nội bộ 54321
 let authServer = null;
 let cancelPendingAuth = null;
-ipcMain.handle('github-login', (e, url) => new Promise((resolve, reject) => {
+ipcMain.handle('github-login', async (e, url) => {
   let authUrl;
-  try { authUrl = new URL(String(url)); } catch { return reject(new Error('URL không hợp lệ')); }
+  try { authUrl = new URL(String(url)); } catch { throw new Error('URL không hợp lệ'); }
   if (
     authUrl.protocol !== 'https:' ||
     authUrl.hostname !== 'scqyszutvugmdxaphrlc.supabase.co' ||
@@ -179,42 +179,64 @@ ipcMain.handle('github-login', (e, url) => new Promise((resolve, reject) => {
     authUrl.pathname !== '/auth/v1/authorize' ||
     authUrl.searchParams.get('provider') !== 'github' ||
     authUrl.searchParams.get('redirect_to') !== 'http://127.0.0.1:54321/callback'
-  ) return reject(new Error('URL không hợp lệ'));
+  ) throw new Error('URL không hợp lệ');
 
-  // A second login attempt must settle and clean up the first one immediately.
-  if (cancelPendingAuth) cancelPendingAuth(new Error('Phiên đăng nhập trước đã được thay thế'));
+  // Do not bind the replacement listener until the previous listener is fully closed.
+  if (cancelPendingAuth) {
+    await cancelPendingAuth(new Error('Phiên đăng nhập trước đã được thay thế'));
+  }
 
-  const server = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://127.0.0.1:54321');
-    if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); return res.end(); }
-    if (u.pathname !== '/callback') { res.writeHead(404); return res.end(); }
-    const code = u.searchParams.get('code');
-    const error = u.searchParams.get('error_description') || 'Không nhận được mã';
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end('<h2>Xong. Bạn quay lại app FOOTMOT nhé.</h2>');
-    finish(code ? null : new Error(error), code || null);
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const u = new URL(req.url, 'http://127.0.0.1:54321');
+      if (req.method !== 'GET') { res.writeHead(405, { Allow: 'GET' }); return res.end(); }
+      if (u.pathname !== '/callback') { res.writeHead(404); return res.end(); }
+      const code = u.searchParams.get('code');
+      const error = u.searchParams.get('error_description') || 'Không nhận được mã';
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<h2>Xong. Bạn quay lại app FOOTMOT nhé.</h2>');
+      finish(code ? null : new Error(error), code || null);
+    });
+
+    let settled = false;
+    let closePromise = null;
+    const cleanup = () => {
+      if (closePromise) return closePromise;
+      clearTimeout(timeout);
+      if (authServer === server) authServer = null;
+      if (cancelPendingAuth === cancel) cancelPendingAuth = null;
+      closePromise = new Promise(resolveClose => {
+        if (server.listening) {
+          server.close(() => resolveClose());
+        } else {
+          const closeWhenListening = () => {
+            server.removeListener('listening', closeWhenListening);
+            server.close(() => resolveClose());
+          };
+          server.once('listening', closeWhenListening);
+          server.once('close', resolveClose);
+        }
+      });
+      return closePromise;
+    };
+    const finish = (error, code) => {
+      if (settled) return closePromise || Promise.resolve();
+      settled = true;
+      const closing = cleanup();
+      if (error) reject(error);
+      else resolve(code);
+      return closing;
+    };
+    const cancel = error => finish(error);
+    const timeout = setTimeout(() => finish(new Error('Quá thời gian đăng nhập')), 180000);
+    server.on('error', err => finish(err));
+    authServer = server;
+    cancelPendingAuth = cancel;
+    server.listen(54321, '127.0.0.1', () => {
+      Promise.resolve(shell.openExternal(url)).catch(err => finish(err));
+    });
   });
-  const cleanup = () => {
-    clearTimeout(timeout);
-    if (authServer === server) authServer = null;
-    if (cancelPendingAuth === cancel) cancelPendingAuth = null;
-    if (server.listening) server.close();
-    else server.once('listening', () => server.close());
-  };
-  const finish = (error, code) => {
-    cleanup();
-    if (error) reject(error);
-    else resolve(code);
-  };
-  const cancel = error => finish(error);
-  const timeout = setTimeout(() => finish(new Error('Quá thời gian đăng nhập')), 180000);
-  server.on('error', err => finish(err));
-  authServer = server;
-  cancelPendingAuth = cancel;
-  server.listen(54321, '127.0.0.1', () => {
-    Promise.resolve(shell.openExternal(url)).catch(err => finish(err));
-  });
-}));
+});
 
 // Sao lưu thư mục data một lần trước khi đồng bộ
 function backupOnce() {
