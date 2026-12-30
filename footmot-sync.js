@@ -211,7 +211,29 @@
           // Normal user input is blocked by the gate for the entire IPC wait.
           if (hashOf(snap()) !== oldHash || hasActiveEditor()) {
             const latestLocal = snap();
-            await write(latestLocal);
+            try {
+              await write(latestLocal);
+            } catch (preserveError) {
+              // The incoming cloud bundle has already reached durable storage.
+              // If writing the newer in-memory edit fails, roll the durable
+              // bundle back to the exact pre-apply snapshot rather than leaving
+              // the cloud copy in place and silently losing the local version.
+              try {
+                await write(old);
+              } catch (restoreError) {
+                console.error('applyLocal preservation and rollback both failed:', { preserveError, restoreError });
+                throw new Error(
+                  'Dữ liệu máy đã thay đổi trong lúc đồng bộ nhưng không thể ghi bản mới nhất hoặc xác nhận lại bản cũ. ' +
+                  'Ứng dụng chưa được tải lại; hãy giữ nguyên cửa sổ và xuất/chép lại dữ liệu đang hiển thị trước khi thử thao tác khác. ' +
+                  'Lỗi ghi bản mới: ' + (preserveError?.message || preserveError) +
+                  '. Lỗi khôi phục: ' + (restoreError?.message || restoreError)
+                );
+              }
+              throw new Error(
+                'Đã phát hiện chỉnh sửa trong lúc đồng bộ nhưng không lưu được bản mới nhất. Bản lưu bền vững trước đó đã được khôi phục; ' +
+                'thay đổi mới vẫn còn trong ứng dụng nhưng cần được lưu lại. Chi tiết: ' + (preserveError?.message || preserveError)
+              );
+            }
             throw new Error('Dữ liệu trên máy thay đổi trong lúc ghi bản đồng bộ. Đã giữ lại bản trên máy và hủy việc thay thế.');
           }
 
