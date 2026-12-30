@@ -453,7 +453,7 @@ test('individual career trophy grants are idempotent across legacy and repeated 
 
   const legacyPlayer = { id: 'p2', trophies: null };
   assert.equal(context.addPlayerTrophy(legacyPlayer, 'Vua kiến tạo C1 2036/37'), true);
-  assert.deepEqual(legacyPlayer.trophies, ['Vua kiến tạo C1 2036/37']);
+  assert.deepEqual(Array.from(legacyPlayer.trophies), ['Vua kiến tạo C1 2036/37']);
   assert.equal(context.addPlayerTrophy(null, trophy), false);
 });
 
