@@ -22,8 +22,9 @@
   for(const e of Array.isArray(events)?events:[]){
    if(!e||typeof e.id!=='string'||!e.id.trim()) continue;
    const detail=typeof e.summary==='string'?e.summary:'';
-   if(e.type==='red_card') out.push({id:'task:'+e.id,type:'review_discipline',priority:'high',title:'Rà soát trận đấu có thẻ đỏ',detail,sourceEventId:e.id,createdFrom:'match-history'});
-   if(e.type==='hat_trick') out.push({id:'task:'+e.id,type:'review_player_performance',priority:'high',title:'Đánh giá màn trình diễn lập hat-trick',detail,sourceEventId:e.id,createdFrom:'match-history'});
+   const source={matchId:typeof e.matchId==='string'&&e.matchId.trim()?e.matchId.trim():null,competition:typeof e.competition==='string'?e.competition.trim():''};
+   if(e.type==='red_card') out.push({id:'task:'+e.id,type:'review_discipline',priority:'high',title:'Rà soát trận đấu có thẻ đỏ',detail,sourceEventId:e.id,createdFrom:'match-history',...source});
+   if(e.type==='hat_trick') out.push({id:'task:'+e.id,type:'review_player_performance',priority:'high',title:'Đánh giá màn trình diễn lập hat-trick',detail,sourceEventId:e.id,createdFrom:'match-history',...source});
   }
   return out;
  }
@@ -39,10 +40,12 @@
   const store=Object.create(null);
   for(const [id,t] of Object.entries(parsed)){
    if(!id.startsWith('task:')||!isRecord(t)||t.id!==id||!VALID.has(t.status)||
-      typeof t.type!=='string'||typeof t.title!=='string'||typeof t.sourceEventId!=='string'){
+      typeof t.type!=='string'||typeof t.title!=='string'||typeof t.sourceEventId!=='string'||
+      (t.matchId!==undefined&&t.matchId!==null&&typeof t.matchId!=='string')||
+      (t.competition!==undefined&&typeof t.competition!=='string')){
     return {ok:false,error:'Có bản ghi tác vụ không hợp lệ; dữ liệu gốc được giữ nguyên để tránh mất dữ liệu.',store:Object.create(null)};
    }
-   store[id]={...t};
+   store[id]={...t,matchId:typeof t.matchId==='string'?t.matchId:null,competition:typeof t.competition==='string'?t.competition:''};
   }
   return {ok:true,store};
  }
@@ -66,6 +69,13 @@
    if(!Object.prototype.hasOwnProperty.call(store,t.id)){
     store[t.id]={...t,status:'NEW',createdAt:now,updatedAt:now};
     changed=true;
+   }else{
+    const current=store[t.id];
+    // Backfill source linkage for tasks created by older versions without resetting user state.
+    if((!current.matchId&&t.matchId)||( !current.competition&&t.competition)){
+     store[t.id]={...current,matchId:current.matchId||t.matchId,competition:current.competition||t.competition};
+     changed=true;
+    }
    }
   }
   if(!changed)return {ok:true,tasks:tasksArray(store),unchanged:true};
