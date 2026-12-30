@@ -72,7 +72,7 @@
     'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
     'closeSandbox', 'openSandbox', 'simulateBracketMatch', 'uvPickBallon',
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
-    'applyChangeSeason', 'confirmDeleteAndChangeSeason'
+    'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'mkGenerateProposals'
   ].forEach(name => trackMutationWorkflow(window, name));
   ['fmReveal', 'fmRejudge', 'fmYouth'].forEach(name => trackMutationWorkflow(window, name));
 
@@ -83,7 +83,7 @@
     'updateSeasonField', 'addMatchRating', 'removeMatchRating',
     'refreshClub', 'setMainPos', 'dropPlayer', 'swapPlayers',
     'setLeg',
-    'mkGenerateProposals', 'autoRankCurrentLeague'
+    'autoRankCurrentLeague'
   ].forEach(name => trackSynchronousMutation(window, name));
 
   // This private async delegated handler is declared inside an IIFE and is
