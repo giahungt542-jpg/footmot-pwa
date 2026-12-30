@@ -198,6 +198,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
     modules: {
       audit: Boolean(window.FOOTMOTOperationsCore),
       matchIntegrity: Boolean(window.FOOTMOTMatchIntegrity),
+      matchEventEngine: Boolean(window.FOOTMOTMatchEventEngine),
       worldEvents: Boolean(window.FOOTMOTWorldEvents),
       tasks: Boolean(window.FOOTMOTTasks),
       newsroom: Boolean(window.FOOTMOTNewsroom),
@@ -423,7 +424,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     'footmot-sync.js',
     'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-news.js',
     'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
-    'ai/ai-match-integrity.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
+    'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
   ];
   for (const asset of shellAssets) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');
@@ -431,23 +432,25 @@ test('PWA manifest and service worker install the shell for offline use', {
 
   await context.setOffline(true);
   const offline = await page.evaluate(async () => {
-    const [pageResponse, coreResponse, syncResponse] = await Promise.all([
+    const [pageResponse, coreResponse, syncResponse, eventEngineResponse] = await Promise.all([
       fetch('./index.html'),
       fetch('./ai/ai-operations-core.js'),
-      fetch('./footmot-sync.js')
+      fetch('./footmot-sync.js'),
+      fetch('./ai/ai-match-event-engine.js')
     ]);
-    const [html, core, sync] = await Promise.all([
-      pageResponse.text(), coreResponse.text(), syncResponse.text()
+    const [html, core, sync, eventEngine] = await Promise.all([
+      pageResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text()
     ]);
     return {
       pageOk: pageResponse.ok,
       hasFootmotTitle: html.includes('<title>FOOTMOT'),
       coreOk: coreResponse.ok && core.includes('FOOTMOT'),
-      syncOk: syncResponse.ok && sync.includes('footmot_save')
+      syncOk: syncResponse.ok && sync.includes('footmot_save'),
+      eventEngineOk: eventEngineResponse.ok && eventEngine.includes('chooseGoalScorer')
     };
   });
   assert.deepEqual(offline, {
-    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true
+    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true, eventEngineOk: true
   });
 
   // Verify the entire app can cold-start from its cached shell with the
