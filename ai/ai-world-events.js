@@ -1,5 +1,5 @@
 /* FOOTMOT AI World Events
- * Deterministic event extraction from completed match records.
+ * Deterministic event extraction from saved league and knockout match records.
  * Read-only: no match, player, club, or season data is changed.
  */
 (function(root){
@@ -12,26 +12,51 @@
   if(typeof v!=='number'&&typeof v!=='string')return false;
   const n=Number(v);return Number.isInteger(n)&&n>=0;
  }
+ function collectMatches(season){
+  const out=[];
+  for(const match of arr(season.matchHistory))out.push({match,competitionFallback:'',roundFallback:''});
+  const stages=[['qf','Tứ kết'],['sf','Bán kết'],['final','Chung kết']];
+  for(const [competition,bracket] of Object.entries(isRecord(season.brackets)?season.brackets:{})){
+   if(!isRecord(bracket))continue;
+   for(const [round,stageLabel] of stages){
+    const nodes=round==='final'?(bracket.final?[bracket.final]:[]):arr(bracket[round]);
+    nodes.forEach((node,index)=>{
+     if(!isRecord(node))return;
+     const details=Array.isArray(node.legs)&&node.legs.length
+      ?node.legs.filter(isRecord)
+      :isRecord(node.detail)?[node.detail]:[];
+     details.forEach((detail,legIndex)=>{
+      const legLabel=details.length>1?stageLabel+' · '+(legIndex===0?'Lượt đi':'Lượt về'):stageLabel;
+      out.push({match:detail,competitionFallback:competition,roundFallback:legLabel,bracketIndex:index});
+     });
+    });
+   }
+  }
+  return out;
+ }
  function detect(snapshot){
   const season=isRecord(snapshot?.season)?snapshot.season:{};
-  const matches=arr(season.matchHistory);
+  const records=collectMatches(season);
   const idCounts=new Map();
-  for(const match of matches){
+  for(const row of records){
+   const match=row.match;
    if(!isRecord(match)||typeof match.id!=='string'||!match.id.trim())continue;
    const id=match.id.trim();idCounts.set(id,(idCounts.get(id)||0)+1);
   }
   const duplicateIds=new Set([...idCounts].filter(([,count])=>count>1).map(([id])=>id));
   const out=[];
-  for(const m of matches){
+  for(const row of records){
+   const m=row.match;
    if(!isRecord(m)||typeof m.id!=='string'||!m.id.trim())continue;
    const matchId=m.id.trim();
-   // If an ID is ambiguous, suppress every copy instead of attaching facts to an arbitrary row.
+   // If an ID is ambiguous across league history or bracket records, suppress every copy.
    if(duplicateIds.has(matchId))continue;
    const home=clean(m.home),away=clean(m.away);
    if(!home||!away||home===away||!hasScore(m.scoreHome)||!hasScore(m.scoreAway))continue;
    const scoreHome=Number(m.scoreHome),scoreAway=Number(m.scoreAway);
    const winner=scoreHome===scoreAway?'draw':scoreHome>scoreAway?home:away;
-   const competition=clean(m.competition)||'Chưa rõ giải',round=clean(m.round);
+   const competition=clean(m.competition)||clean(row.competitionFallback)||'Chưa rõ giải';
+   const round=clean(m.round)||clean(row.roundFallback);
    const base={matchId,competition,round,home,away,scoreHome,scoreAway};
    out.push({id:'match:'+matchId+':result',type:'match_result',priority:'normal',title:scoreHome===scoreAway?'Hai đội chia điểm':winner+' giành chiến thắng',summary:home+' '+scoreHome+'–'+scoreAway+' '+away+' · '+competition+(round?' · '+round:''),...base});
    const events=arr(m.events).filter(isRecord);
