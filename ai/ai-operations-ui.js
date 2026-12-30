@@ -16,6 +16,9 @@
  .ao-pill.critical,.ao-pill.high{background:rgba(255,92,92,.13);color:#ff9292}.ao-pill.medium{background:rgba(255,210,74,.12);color:var(--gold)}
  .ao-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
  .ao-empty{padding:18px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:12px;line-height:1.6}
+ .ao-news-field{display:block;width:100%;max-width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;font-size:14px;line-height:1.5}
+ .ao-news-field:focus{outline:2px solid var(--accent);outline-offset:1px}
+ .ao-news-body{min-height:110px;resize:vertical;white-space:pre-wrap}
  @media(max-width:760px){.ao-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ao-head h1{font-size:23px}}
  `;
  const style=document.createElement('style');style.textContent=css;document.head.appendChild(style);
@@ -60,7 +63,7 @@
   const newsStorage=window.FOOTMOTNewsStorage?window.FOOTMOTNewsStorage.create():null;
   const newsResult=newsStorage?newsStorage.syncGenerated(window.FOOTMOTNewsroom?window.FOOTMOTNewsroom.generate(worldEvents):[]):{ok:false,error:'Newsroom Storage chưa được tải.',drafts:[]};
   const newsDrafts=newsResult.drafts||[];
-  const newsHtml=newsDrafts.slice(0,24).map(n=>'<div class="ao-issue" style="display:block"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ao-pill '+esc(n.priority)+'">'+(n.status==='EDITED'?'ĐÃ SỬA':'NHÁP')+'</span><span class="ao-muted">Nguồn: '+esc(n.matchId||'Không rõ')+' · '+esc(n.competition)+'</span></div><label class="ao-muted" for="news-title-'+esc(n.id)+'">Tiêu đề</label><input class="btn" style="width:100%;text-align:left;margin:5px 0" id="news-title-'+esc(n.id)+'" data-news-title="'+esc(n.id)+'" maxlength="12000" value="'+esc(n.headline)+'"><label class="ao-muted" for="news-body-'+esc(n.id)+'">Nội dung</label><textarea class="btn" style="width:100%;min-height:88px;text-align:left;margin:5px 0;white-space:pre-wrap" id="news-body-'+esc(n.id)+'" data-news-body="'+esc(n.id)+'" maxlength="12000">'+esc(n.body)+'</textarea><div class="ao-actions"><button class="btn primary sm" data-news-save="'+esc(n.id)+'">Lưu bản sửa</button><button class="btn sm" data-news-delete="'+esc(n.id)+'">Xoá bản nháp</button></div></div>').join('')||'<div class="ao-empty">Chưa có bản nháp phù hợp.</div>';
+  const newsHtml=newsDrafts.slice(0,24).map(n=>'<div class="ao-issue" style="display:block"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ao-pill '+esc(n.priority)+'">'+(n.status==='EDITED'?'ĐÃ SỬA':'NHÁP')+'</span><span class="ao-muted">Nguồn: '+esc(n.matchId||'Không rõ')+' · '+esc(n.competition)+'</span></div><label class="ao-muted" for="news-title-'+esc(n.id)+'">Tiêu đề</label><input class="ao-news-field" style="margin:5px 0" id="news-title-'+esc(n.id)+'" data-news-title="'+esc(n.id)+'" maxlength="12000" value="'+esc(n.headline)+'"><label class="ao-muted" for="news-body-'+esc(n.id)+'">Nội dung</label><textarea class="ao-news-field ao-news-body" style="margin:5px 0" id="news-body-'+esc(n.id)+'" data-news-body="'+esc(n.id)+'" maxlength="12000">'+esc(n.body)+'</textarea><div class="ao-actions"><button class="btn primary sm" data-news-save="'+esc(n.id)+'">Lưu bản sửa</button><button class="btn sm" data-news-delete="'+esc(n.id)+'">Xoá bản nháp</button></div></div>').join('')||'<div class="ao-empty">Chưa có bản nháp phù hợp.</div>';
   const scoutEngine=window.FOOTMOTScoutTactics?window.FOOTMOTScoutTactics.create({players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}}):null;
   host.innerHTML=`
    <div class="ao-grid">
