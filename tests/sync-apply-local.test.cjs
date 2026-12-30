@@ -856,7 +856,9 @@ test('backup history hides malformed metadata before rendering labels', () => {
     { ...good, players: -1 }
   ]) assert.equal(validBackupEntry(bad), false);
 
-  const ownedDeclaration = source.match(/const validOwnedBackupEntry = x => [\\s\\S]*?validBackupEntry\\(x\\);/)?.[0];
+  const ownedStart = source.indexOf('  const validOwnedBackupEntry = x => ');
+  const ownedEnd = ownedStart >= 0 ? source.indexOf(';', ownedStart) + 1 : -1;
+  const ownedDeclaration = ownedEnd > ownedStart ? source.slice(ownedStart, ownedEnd) : '';
   assert.ok(ownedDeclaration, 'production owner-scoped local backup predicate must exist');
   const validOwnedBackupEntry = vm.runInNewContext(
     declaration + ';' + ownedDeclaration + '; validOwnedBackupEntry',
