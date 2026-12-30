@@ -124,7 +124,7 @@ test('standings auto-rank and award/history mutations require confirmed storage 
   assert.ok(offseason.includes('await persistMutationOrRollback'));
   assert.doesNotMatch(offseason, /await saveData\(\)/);
 
-  const youth = section('window.fmYouth=async function()', '\nconst baseMk = mkHtml');
+  const youth = section('window.fmYouth=async function()', '\nconst baseMk=mkHtml');
   assert.ok(youth.includes('await persistMutationOrRollback'));
   assert.doesNotMatch(youth, /await saveData\(\)/);
 });
