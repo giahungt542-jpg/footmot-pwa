@@ -22,10 +22,12 @@ test('league phase advancement requires durable confirmation and durable rollbac
   assert.doesNotMatch(fn, /await saveData\(\s*\)/);
 });
 
-test('knockout match commit and rollback both require durable confirmation', () => {
+test('knockout match commit and full-domain rollback both require durable confirmation', () => {
   const fn = section('async function simulateBracketMatch(round, idx) {', '\n// Tổng tỉ số');
   assert.match(fn, /await saveData\(\{\s*strict:\s*true\s*\}\)/);
-  assert.match(fn, /restoreBracketTransaction\(key, transaction\)/);
+  assert.match(fn, /PLAYERS\s*=\s*fullSnapshot\.players/);
+  assert.match(fn, /CLUBS\s*=\s*fullSnapshot\.clubs/);
+  assert.match(fn, /SEASON\s*=\s*fullSnapshot\.season/);
   assert.match(fn, /Bracket rollback persistence/);
   assert.doesNotMatch(fn, /await saveData\(\s*\)/);
 });
