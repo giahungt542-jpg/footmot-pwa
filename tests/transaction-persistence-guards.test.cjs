@@ -46,6 +46,21 @@ test('destructive defaults and standings resets strictly persist and restore the
   assert.doesNotMatch(standings, /\bsaveData\(\s*\);/);
 });
 
+test('season-date edits and under-age deletions strictly persist and can roll back', () => {
+  const fn = section('async function applyChangeSeason()', '\n/* ============================================================\n   HOME DASHBOARD RENDER');
+  assert.ok(fn.includes('async function confirmDeleteAndChangeSeason()'));
+  assert.ok(fn.includes('players: cloneFootmotValue(PLAYERS)'));
+  assert.ok(fn.includes('season: cloneFootmotValue(SEASON)'));
+  assert.equal((fn.match(/await saveData\(\{ strict:true \}\)/g) || []).length, 4);
+  assert.ok(fn.includes('Season date change rollback persistence'));
+  assert.ok(fn.includes('Under-age player removal rollback persistence'));
+  assert.doesNotMatch(fn, /saveData\(\s*\);/);
+
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /'applyChangeSeason', 'confirmDeleteAndChangeSeason'/);
+  assert.doesNotMatch(syncSource, /'saveClub', 'saveStandings', 'applyChangeSeason'/);
+});
+
 test('sandbox entry and exit strictly persist and can restore the previous sandbox snapshot', () => {
   const sandbox = section('async function openSandbox()', '\nfunction blockedInSandbox');
   assert.ok(sandbox.includes('const rollbackSnapshot = cloneFootmotValue(SEASON);'));
