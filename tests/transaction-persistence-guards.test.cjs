@@ -115,7 +115,7 @@ test('standings auto-rank and award/history mutations require confirmed storage 
   assert.ok(source.includes('window.fmReveal=async function(options = {})'));
   const reveal = section('window.fmReveal=async function(options = {})', '\nuvBallonHtml=function');
   assert.ok(reveal.includes('await persistMutationOrRollback'));
-  assert.ok(reveal.includes('await rollbackMutationSnapshot'));
+  assert.match(reveal, /rollbackMutationSnapshot\(rollbackSnapshot,\s*restore,/);
 
   const guess = section('uvPickBallon=async function(id)', '\nwindow.fmReveal=');
   assert.ok(guess.includes('await persistMutationOrRollback'));
