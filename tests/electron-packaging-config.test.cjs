@@ -17,13 +17,21 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
   assert.equal(pkg.build.appId, 'vn.footmot.desktop');
   assert.equal(pkg.build.productName, 'FOOTMOT');
   assert.equal(pkg.build.win.icon, 'icon.ico');
-  assert.match(pkg.scripts['dist:win'], /create-win-icon\\.cjs/);
+  assert.match(pkg.scripts['dist:win'], /create-win-icon\.cjs/);
   assert.equal(pkg.build.asar, true);
   assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false);
   assert.equal(pkg.build.nsis.oneClick, false);
 });
 
-test('Windows icon generator is included in the build source and uses the existing PWA icon', () => {\n  const generator = path.join(root, 'scripts', 'create-win-icon.cjs');\n  assert.ok(fs.existsSync(generator));\n  const source = fs.readFileSync(generator, 'utf8');\n  assert.match(source, /icon-192\\.png/);\n  assert.match(source, /icon\\.ico/);\n});\n\ntest('Electron package allowlist includes every required local runtime asset', () => {
+test('Windows icon generator uses the existing PWA icon', () => {
+  const generator = path.join(root, 'scripts', 'create-win-icon.cjs');
+  assert.ok(fs.existsSync(generator));
+  const source = fs.readFileSync(generator, 'utf8');
+  assert.match(source, /icon-192\.png/);
+  assert.match(source, /icon\.ico/);
+});
+
+test('Electron package allowlist includes every required local runtime asset', () => {
   const required = [
     'main.js',
     'preload.js',
