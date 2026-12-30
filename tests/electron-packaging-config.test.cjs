@@ -23,6 +23,16 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
   assert.equal(pkg.build.nsis.oneClick, false);
 });
 
+test('Windows NSIS install mode uses a bounded per-user shell path copy', () => {
+  assert.equal(pkg.build.nsis.include, 'build/installer.nsh');
+  const installer = fs.readFileSync(path.join(root, pkg.build.nsis.include), 'utf8');
+  const safePath = fs.readFileSync(path.join(root, 'build', 'safePerUserInstallMode.nsh'), 'utf8');
+  assert.match(installer, /!macro customInstallMode[\\s\\S]*safePerUserInstallMode\\.nsh/);
+  assert.match(safePath, /KERNEL32::lstrcpynW/);
+  assert.doesNotMatch(safePath, /System::Store|\\*\\$2\\(&w/);
+  assert.match(safePath, /StdUtils\\.GetParameter/);
+});
+
 test('Windows icon generator uses the existing 512x512 PWA icon', () => {
   const generator = path.join(root, 'scripts', 'create-win-icon.cjs');
   assert.ok(fs.existsSync(generator));
