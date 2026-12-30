@@ -236,3 +236,80 @@ test('reset-data uses the same validated atomic persistence path', t => {
   assert.equal(handlers.get('reset-data')({}, reset).ok, true);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'data', 'bundle.json'), 'utf8')), reset);
 });
+
+
+test('renderer preload API round-trips through main IPC into the atomic bundle', async t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  let api;
+  const electron = {
+    contextBridge: { exposeInMainWorld: (_name, value) => { api = value; } },
+    ipcRenderer: {
+      invoke: async (channel, ...args) => {
+        const handler = handlers.get(channel);
+        assert.equal(typeof handler, 'function', 'main process must register ' + channel);
+        return handler({}, ...args);
+      }
+    }
+  };
+  vm.runInNewContext(preloadSource, { require: id => {
+    assert.equal(id, 'electron');
+    return electron;
+  }}, { filename: 'preload.js' });
+
+  const first = bundle('renderer-to-main', 6);
+  assert.equal((await api.saveData(first)).ok, true);
+  assert.deepEqual(normalize(await api.loadData()), first);
+
+  const second = bundle('renderer-reset', 11);
+  assert.equal((await api.resetData(second)).ok, true);
+  assert.deepEqual(normalize(await api.loadData()), second);
+});
+
+test('Electron BrowserWindow points to the checked-in preload with isolation enabled', t => {
+  const root = makeTempRoot(t);
+  fs.writeFileSync(path.join(root, 'preload.js'), preloadSource);
+  const capture = {};
+  const electron = {
+    app: {
+      whenReady: () => ({ then: callback => { callback(); } }),
+      on: () => undefined,
+      quit: () => undefined
+    },
+    BrowserWindow: class {
+      constructor(options) {
+        capture.options = options;
+        this.webContents = {
+          on: (event, callback) => { capture.didFinishLoad = callback; },
+          executeJavaScript: async code => { capture.injectedCode = code; }
+        };
+      }
+      loadFile(file) { capture.loadedFile = file; }
+      once(event, callback) { capture.ready = callback; }
+      maximize() { capture.maximized = true; }
+      show() { capture.shown = true; }
+    },
+    screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1200, height: 800 } }) },
+    ipcMain: { handle: () => undefined },
+    shell: { openExternal: () => undefined }
+  };
+  const context = {
+    require(id) {
+      if (id === 'electron') return electron;
+      return require(id);
+    },
+    __dirname: root,
+    process,
+    console: { error: () => undefined, warn: () => undefined, log: () => undefined },
+    URL,
+    setTimeout,
+    clearTimeout
+  };
+  vm.runInNewContext(mainSource, context, { filename: 'main.js' });
+
+  assert.equal(capture.options.webPreferences.contextIsolation, true);
+  assert.equal(capture.options.webPreferences.nodeIntegration, false);
+  assert.equal(capture.options.webPreferences.preload, path.join(root, 'preload.js'));
+  assert.equal(fs.existsSync(capture.options.webPreferences.preload), true);
+  assert.equal(capture.loadedFile, path.join(root, 'index.html'));
+});
