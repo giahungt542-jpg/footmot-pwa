@@ -69,7 +69,19 @@
     if (negativeStats) issues.push({ severity: 'medium', code: 'PLAYER_STATS_INVALID', count: negativeStats });
 
     const matchHistory = asArray(season.matchHistory);
-    const matchIds = duplicateValues(matchHistory, m => m && (m.id || m.matchId));
+    const invalidMatchRecords = matchHistory.filter(m => !m || typeof m !== 'object' || Array.isArray(m)).length;
+    if (invalidMatchRecords) issues.push({ severity: 'high', code: 'MATCH_RECORD_INVALID', count: invalidMatchRecords });
+    const missingMatchIdentity = matchHistory.filter(m => {
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
+      const id = m.id !== null && m.id !== undefined ? m.id : m.matchId;
+      return id === null || id === undefined || !String(id).trim();
+    }).length;
+    if (missingMatchIdentity) issues.push({ severity: 'high', code: 'MATCH_ID_MISSING', count: missingMatchIdentity });
+    const matchIds = duplicateValues(matchHistory, m => {
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+      const id = m.id !== null && m.id !== undefined ? m.id : m.matchId;
+      return id === null || id === undefined || !String(id).trim() ? null : String(id).trim();
+    });
     if (matchIds.length) issues.push({ severity: 'critical', code: 'DUPLICATE_MATCH_ID', count: matchIds.length, samples: matchIds.slice(0, 10) });
 
     const standings = season.standings && typeof season.standings === 'object' ? season.standings : {};
