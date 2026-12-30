@@ -58,7 +58,7 @@
    const actions=[['APPROVED','Duyệt đề xuất'],['COMPLETED','Đánh dấu hoàn tất'],['REJECTED','Từ chối'],['IGNORED','Bỏ qua']]
     .filter(([next])=>next!==t.status&&window.FOOTMOTTasks?.canTransition(t.status,next))
     .map(([next,label])=>'<button class="btn sm" data-task-id="'+esc(t.id)+'" data-task-status="'+next+'">'+label+'</button>').join('');
-   return '<div class="ao-issue"><span class="ao-pill '+(t.priority==='high'?'high':'')+'">'+esc(statusText[t.status]||t.status)+'</span><div style="flex:1;min-width:0"><b>'+esc(t.title)+'</b><div class="ao-muted">'+esc(t.detail)+'</div><div class="ao-actions">'+(actions||'<span class="ao-muted">Tác vụ đã kết thúc.</span>')+'</div></div></div>';
+   return '<div class="ao-issue"><span class="ao-pill '+(t.priority==='high'?'high':'')+'">'+esc(statusText[t.status]||t.status)+'</span><div style="flex:1;min-width:0"><b>'+esc(t.title)+'</b><div class="ao-muted">'+esc(t.detail)+'</div>'+(t.matchId?'<div class="ao-muted">Trận: '+esc(t.matchId)+(t.competition?' · '+esc(t.competition):'')+'</div>':'')+'<div class="ao-actions">'+(actions||'<span class="ao-muted">Tác vụ đã kết thúc.</span>')+'</div></div></div>';
   }).join(''):'<div class="ao-empty">Chưa có tác vụ nào được tạo từ dữ liệu hiện tại.</div>';
   const newsStorage=window.FOOTMOTNewsStorage?window.FOOTMOTNewsStorage.create():null;
   const newsResult=newsStorage?newsStorage.syncGenerated(window.FOOTMOTNewsroom?window.FOOTMOTNewsroom.generate(worldEvents):[]):{ok:false,error:'Newsroom Storage chưa được tải.',drafts:[]};
