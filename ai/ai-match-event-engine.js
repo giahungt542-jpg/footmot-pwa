@@ -85,8 +85,54 @@
     return events;
   }
 
+
+  function enforceRedCardDiscipline(events) {
+    if (!Array.isArray(events)) return [];
+    events.sort((a, b) => (Number(a?.minute) || 0) - (Number(b?.minute) || 0));
+    const firstOff = new Map();
+    const secondYellowEvents = new Set(
+      events.filter(event => event?.type === 'red' && event.of).map(event => event.of)
+    );
+
+    events.forEach(event => {
+      if (!event || (event.type !== 'red' && event.type !== 'injury') || !event.playerId) return;
+      const minute = Number(event.minute);
+      const old = firstOff.get(event.playerId);
+      if (!old || minute < old.minute ||
+          (minute === old.minute && event.type === 'red' && old.type !== 'red')) {
+        firstOff.set(event.playerId, { minute, type: event.type, event });
+      }
+    });
+
+    const cleaned = [];
+    for (const event of events) {
+      if (!event || typeof event !== 'object') continue;
+      if (event.type === 'red' || event.type === 'injury') {
+        const dismissal = firstOff.get(event.playerId);
+        if (dismissal?.event === event) cleaned.push(event);
+        continue;
+      }
+
+      const minute = Number(event.minute);
+      const actorId = event.playerId || event.scorerId;
+      const dismissal = actorId ? firstOff.get(actorId) : null;
+      if (dismissal && minute >= dismissal.minute && !secondYellowEvents.has(event)) continue;
+
+      if (event.type === 'goal' && event.assistId) {
+        const assistOff = firstOff.get(event.assistId);
+        if (assistOff && minute >= assistOff.minute) {
+          event.assist = null;
+          event.assistId = null;
+        }
+      }
+      cleaned.push(event);
+    }
+    return cleaned;
+  }
+
   root.FOOTMOTMatchEventEngine = Object.freeze({
     chooseCardSide,
+    enforceRedCardDiscipline,
     chooseGoalScorer,
     spaceCardEvents
   });
