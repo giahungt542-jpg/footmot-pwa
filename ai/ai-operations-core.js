@@ -25,7 +25,7 @@
     const issues = [];
 
     const duplicatePlayerIds = duplicateValues(players, p => p && p.id);
-    const duplicateClubNames = duplicateValues(clubs, c => c && c.name && c.name.trim().toLowerCase());
+    const duplicateClubNames = duplicateValues(clubs, c => c && typeof c.name === 'string' ? c.name.trim().toLowerCase() : null);
     if (duplicatePlayerIds.length) issues.push({ severity: 'critical', code: 'DUPLICATE_PLAYER_ID', count: duplicatePlayerIds.length, samples: duplicatePlayerIds.slice(0, 10) });
     if (duplicateClubNames.length) issues.push({ severity: 'high', code: 'DUPLICATE_CLUB_NAME', count: duplicateClubNames.length, samples: duplicateClubNames.slice(0, 10) });
 
