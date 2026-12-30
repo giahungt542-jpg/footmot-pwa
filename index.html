@@ -5087,6 +5087,7 @@ async function resetStandingsZero() {
   if (!SEASON) return;
   if (!await askConfirm('Reset toàn bộ BXH các giải về 0 trận (về GĐ1) và xóa lịch sử trận mô phỏng? Cầu thủ/CLB vẫn giữ nguyên.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Lịch sử trận sẽ mất và không lấy lại được.')) return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   SEASON.phaseSnap = {};
   Object.keys(SEASON.standings || {}).forEach(lg => {
     SEASON.standings[lg] = (SEASON.standings[lg] || []).map((r, idx) => ({
@@ -5101,9 +5102,25 @@ async function resetStandingsZero() {
   SEASON.ghostHistory = [];
   SEASON.phaseSnap = {};
   SEASON.playerSeasonStats = {};
-  saveData();
+  try {
+    await saveData({ strict:true });
+  } catch (error) {
+    SEASON = rollbackSnapshot;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Standings reset rollback persistence:', saveError); }
+    renderSeason();
+    alert(
+      'Không thể reset BXH. Dữ liệu mùa giải đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước thao tác đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
   renderSeason();
-  alert('Đã reset về GĐ1 (0 trận)! Giờ bấm "Mô phỏng GĐ1" thoải mái.');
+  alert('Đã reset về GĐ1 (0 trận)! Dữ liệu đã được lưu thành công.');
 }
 /* ============================================================
    SEASON SUMMARY & CLOSE SEASON
