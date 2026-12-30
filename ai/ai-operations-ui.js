@@ -82,7 +82,7 @@
    <div class="ao-panel"><h2>🔒 Quyền kiểm soát</h2><div class="ao-muted">Module hiện tại không sửa cầu thủ, CLB, kết quả trận đấu, bảng xếp hạng hoặc dữ liệu mùa giải. Báo cáo được tạo từ snapshot đang nạp trong ứng dụng.</div></div>`;
   host.querySelectorAll('[data-news-save]').forEach(button=>button.onclick=()=>{
    if(!newsStorage)return;
-   const id=button.dataset.newsSave,title=host.querySelector('[data-news-title="'+CSS.escape(id)+'"]'),body=host.querySelector('[data-news-body="'+CSS.escape(id)+'"]');
+   const id=button.dataset.newsSave,title=Array.from(host.querySelectorAll('[data-news-title]')).find(field=>field.dataset.newsTitle===id),body=Array.from(host.querySelectorAll('[data-news-body]')).find(field=>field.dataset.newsBody===id);
    const result=newsStorage.save(id,title?.value,body?.value);
    if(!result.ok){window.alert('Không lưu được bản nháp: '+(result.error||'Lỗi không xác định'));return;}
    render();
