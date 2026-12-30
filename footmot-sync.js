@@ -128,7 +128,7 @@
 
           // Keep a final integrity check for non-UI/programmatic mutations.
           // Normal user input is blocked by the gate for the entire IPC wait.
-          if (hashOf(snap()) !== oldHash) {
+          if (hashOf(snap()) !== oldHash || hasActiveEditor()) {
             const latestLocal = snap();
             await write(latestLocal);
             throw new Error('Dữ liệu trên máy thay đổi trong lúc ghi bản đồng bộ. Đã giữ lại bản trên máy và hủy việc thay thế.');
