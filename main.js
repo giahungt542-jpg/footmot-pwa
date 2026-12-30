@@ -3,7 +3,7 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 
-const DATA_DIR = process.env.FOOTMOT_DATA_DIR ? path.resolve(process.env.FOOTMOT_DATA_DIR) : path.join(__dirname, 'data');
+const DATA_DIR = process.env.FOOTMOT_DATA_DIR ? path.resolve(process.env.FOOTMOT_DATA_DIR) : path.join(app.isPackaged ? app.getPath('userData') : __dirname, 'data');
 const BUNDLE_FILE  = path.join(DATA_DIR, 'bundle.json');
 const PLAYERS_FILE = path.join(DATA_DIR, 'players.json');
 const CLUBS_FILE   = path.join(DATA_DIR, 'clubs.json');
