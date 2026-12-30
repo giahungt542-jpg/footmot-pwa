@@ -172,6 +172,17 @@ test('Electron GitHub OAuth callback resolves the authorization code over loopba
     assert.equal(launchedUrl, allowedUrl);
     assert.equal(openedUrl, allowedUrl);
 
+    const rejectedMethod = await new Promise((resolve, reject) => {
+      const request = http.request('http://127.0.0.1:54321/callback?code=must-not-be-accepted', { method: 'POST' }, res => {
+        res.resume();
+        res.on('end', () => resolve({ statusCode: res.statusCode, allow: res.headers.allow }));
+      });
+      request.on('error', reject);
+      request.end();
+    });
+    assert.equal(rejectedMethod.statusCode, 405);
+    assert.equal(rejectedMethod.allow, 'GET');
+
     const response = await new Promise((resolve, reject) => {
       const request = http.get('http://127.0.0.1:54321/callback?code=isolated-test-code', res => {
         let body = '';
