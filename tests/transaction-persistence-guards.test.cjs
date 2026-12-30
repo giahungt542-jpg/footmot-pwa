@@ -46,6 +46,13 @@ test('destructive defaults and standings resets strictly persist and restore the
   assert.doesNotMatch(standings, /\bsaveData\(\s*\);/);
 });
 
+test('data export refuses to create a file when latest state cannot be saved', () => {
+  const fn = section('async function exportData() {', '\nfunction cupHeaderHtml');
+  assert.ok(fn.includes('await saveData({ strict:true });'));
+  assert.ok(fn.includes('chưa tạo file xuất'));
+  assert.doesNotMatch(fn, /await saveData\(\s*\)/);
+});
+
 test('season-date edits and under-age deletions strictly persist and can roll back', () => {
   const fn = section('async function applyChangeSeason()', '\n/* ============================================================\n   HOME DASHBOARD RENDER');
   assert.ok(fn.includes('async function confirmDeleteAndChangeSeason()'));
