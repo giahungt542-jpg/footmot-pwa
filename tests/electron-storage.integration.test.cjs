@@ -313,3 +313,43 @@ test('Electron BrowserWindow points to the checked-in preload with isolation ena
   assert.equal(fs.existsSync(capture.options.webPreferences.preload), true);
   assert.equal(capture.loadedFile, path.join(root, 'index.html'));
 });
+
+
+test('Electron preload exposes a narrow OAuth bridge mapped to the main-process login handler', async () => {
+  const calls = [];
+  const exposed = new Map();
+  const electron = {
+    contextBridge: {
+      exposeInMainWorld(name, api) {
+        assert.equal(exposed.has(name), false, 'bridge names must be unique');
+        exposed.set(name, api);
+      }
+    },
+    ipcRenderer: {
+      invoke: async (channel, ...args) => {
+        calls.push({ channel, args });
+        return 'oauth-code';
+      }
+    }
+  };
+
+  vm.runInNewContext(preloadSource, {
+    require: id => {
+      assert.equal(id, 'electron');
+      return electron;
+    },
+    Object
+  }, { filename: 'preload.js' });
+
+  assert.deepEqual([...exposed.keys()].sort(), ['footmot', 'footmotAuth']);
+  const auth = exposed.get('footmotAuth');
+  assert.deepEqual(Object.keys(auth), ['login']);
+  assert.equal(await auth.login('https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github'), 'oauth-code');
+  assert.deepEqual(calls, [{
+    channel: 'github-login',
+    args: ['https://scqyszutvugmdxaphrlc.supabase.co/auth/v1/authorize?provider=github']
+  }]);
+  assert.equal(Object.hasOwn(auth, 'send'), false);
+  assert.equal(Object.hasOwn(auth, 'invoke'), false);
+  assert.equal(Object.hasOwn(auth, 'ipcRenderer'), false);
+});
