@@ -387,6 +387,49 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(phaseThreeResult.savedPhase, 4, 'the strict save should persist the completed-season marker');
   assert.deepEqual(phaseThreeResult.savedPlayed, Array(phaseSetup.rows).fill(38));
 
+  const knockoutEngineResult = await page.evaluate(() => {
+    const league = Object.keys(SEASON.standings || {})[0];
+    const seedMatch = SEASON.matchHistory.find(match => match.competition === league);
+    if (!seedMatch) throw new Error('A completed league simulation should provide clubs for the knockout engine smoke test');
+    const matches = Array.from({ length: 12 }, () =>
+      simulateKnockoutMatch(seedMatch.home, seedMatch.away, 'Engine Smoke Cup', 'Tứ kết', { noET: true })
+    );
+    const reports = matches.map(match => window.FOOTMOTMatchIntegrity.auditMatch(match));
+    const primaryCards = match => match.events.filter(event =>
+      event.type === 'yellow' || (event.type === 'red' && !event.of)
+    ).sort((a, b) => Number(a.minute) - Number(b.minute));
+    const cardSpacingValid = matches.every(match => {
+      const cards = primaryCards(match);
+      return cards.every((event, index) => index === 0 ||
+        Number(event.minute) - Number(cards[index - 1].minute) >= 2
+      );
+    });
+    const cardBalanceValid = matches.every(match => {
+      const cards = primaryCards(match);
+      const home = cards.filter(event => event.team === 'home').length;
+      const away = cards.filter(event => event.team === 'away').length;
+      return Math.abs(home - away) <= 2;
+    });
+    const issueCodes = new Set(reports.flatMap(report => report.issues.map(issue => issue.code)));
+    return {
+      matches: matches.length,
+      validMatchLogs: reports.every(report => report.valid),
+      cardSpacingValid,
+      cardBalanceValid,
+      disciplineValid: ![
+        'EVENT_AFTER_RED_CARD',
+        'ASSIST_AFTER_RED_CARD',
+        'SECOND_YELLOW_SEQUENCE_INVALID',
+        'DUPLICATE_RED_CARD'
+      ].some(code => issueCodes.has(code))
+    };
+  });
+  assert.equal(knockoutEngineResult.matches, 12);
+  assert.equal(knockoutEngineResult.validMatchLogs, true, 'knockout score, event and penalty records should be consistent');
+  assert.equal(knockoutEngineResult.cardSpacingValid, true, 'knockout card incidents should have a reasonable time gap');
+  assert.equal(knockoutEngineResult.cardBalanceValid, true, 'knockout cards should be distributed between teams');
+  assert.equal(knockoutEngineResult.disciplineValid, true, 'knockout dismissals should prevent later player actions');
+
   await page.locator('[role="dialog"] button[data-v="1"]').click();
   assert.deepEqual(pageErrors, [], 'the real app page should not throw uncaught JavaScript errors');
   await context.close();
