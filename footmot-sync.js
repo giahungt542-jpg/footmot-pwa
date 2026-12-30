@@ -489,6 +489,10 @@
     typeof x.device === 'string' && typeof x.reason === 'string' &&
     Number.isInteger(x.players) && x.players >= 0;
 
+  // A damaged IndexedDB row can be null or belong to another account.
+  // Guard the row before reading uid so malformed local metadata is ignored safely.
+  const validOwnedBackupEntry = x => !!x && x.uid === user.id && validBackupEntry(x);
+
   async function history() {
     let cloud = [], note = '';
     const { data, error } = await db.from('footmot_backups').select('id,created_at,device,reason,players').eq('owner_id', user.id).order('created_at', { ascending: false }).limit(20);
@@ -498,7 +502,7 @@
       if (!Array.isArray(data) || cloud.length !== data.length) note = '\n(Một số bản sao có thông tin không hợp lệ đã được ẩn)';
     }
     const rows = await tx('readonly', s => s.getAll());
-    const local = (Array.isArray(rows) ? rows : []).filter(x => x.uid === user.id && validBackupEntry(x)).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 20);
+    const local = (Array.isArray(rows) ? rows : []).filter(validOwnedBackupEntry).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 20);
     const label = (x, where) => [`${where} · ${new Date(x.created_at).toLocaleString('vi-VN')} · ${x.players} cầu thủ · ${x.device} · ${WHY[x.reason] || x.reason}`, { x, where }];
     const pick = await ask('Bản sao lưu (mới nhất trước)' + note, [...cloud.map(x => label(x, '☁️')), ...local.map(x => label(x, '💾'))]);
     if (pick) await restore(pick);
