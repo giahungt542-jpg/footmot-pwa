@@ -216,6 +216,60 @@ test('Electron GitHub OAuth callback resolves the authorization code over loopba
   }
 });
 
+test('packaged Electron first-run backup is stored outside read-only app.asar', t => {
+  const root = makeTempRoot(t);
+  const installDir = path.join(root, 'resources', 'app.asar');
+  const userData = path.join(root, 'user-profile');
+  const dataDir = path.join(userData, 'data');
+  fs.mkdirSync(installDir, { recursive: true });
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'bundle.json'), JSON.stringify(bundle('existing-user-data', 4)));
+
+  const backupFunction = mainSource.match(/function backupOnce\\(\\) \\{[\\s\\S]*?\\n\\}/);
+  assert.ok(backupFunction, 'main process must define the one-time backup helper');
+  const warnings = [];
+  vm.runInNewContext(backupFunction[0] + '\\nbackupOnce();', {
+    DATA_DIR: dataDir,
+    __dirname: installDir,
+    path,
+    fs,
+    console: { warn: (...args) => warnings.push(args) }
+  });
+
+  const backupDir = path.join(userData, 'data-backup-truoc-dong-bo');
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(backupDir, 'bundle.json'), 'utf8')),
+    bundle('existing-user-data', 4)
+  );
+  assert.equal(fs.existsSync(path.join(installDir, 'data-backup-truoc-dong-bo')), false);
+  assert.equal(warnings.length, 0);
+});
+
+test('one-time backup failure is logged without escaping the startup helper', t => {
+  const root = makeTempRoot(t);
+  const dataDir = path.join(root, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const backupFunction = mainSource.match(/function backupOnce\\(\\) \\{[\\s\\S]*?\\n\\}/);
+  assert.ok(backupFunction);
+  const warnings = [];
+  const fsProxy = new Proxy(fs, {
+    get(target, key) {
+      if (key === 'cpSync') return () => { throw new Error('backup disk failure'); };
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+
+  assert.doesNotThrow(() => vm.runInNewContext(backupFunction[0] + '\\nbackupOnce();', {
+    DATA_DIR: dataDir,
+    __dirname: root,
+    path,
+    fs: fsProxy,
+    console: { warn: (...args) => warnings.push(args) }
+  }));
+  assert.equal(warnings.length, 1);
+});
+
 test('packaged Electron stores writable data under the OS userData directory', t => {
   const root = makeTempRoot(t);
   const userDataPath = path.join(root, 'user-profile');
