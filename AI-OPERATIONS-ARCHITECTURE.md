@@ -369,3 +369,24 @@ The current application frequently mutates shared objects in place before callin
 - Tactical summaries suppress duplicate saved match IDs and do not count malformed, negative, or fractional scores as valid results. Missing score fields remain missing instead of becoming zero. Positional coverage excludes ambiguous player identities.
 - AI Analyst search safely skips null/non-object roster or club rows. Club analytics safely ignores malformed table rows and form values.
 - These checks are read-only and do not modify player cards, season ledgers, match history, standings, or club records.
+
+
+## World Intelligence Newsroom integration 1.1
+
+- The Newsroom accepts a bounded allowlist of World Intelligence finding types: league pulse, winning streak, unbeaten run, clean sheets, form rise/drop, and player rating rise/fall.
+- Each draft uses the stable World Intelligence insight ID as its source event ID. The headline and body are taken directly from the deterministic insight title and summary; a finding is rejected unless it includes a recognized FOOTMOT source-table marker.
+- Drafts are stored through the existing device-local Newsroom store. Existing edit-preservation, source-drift warnings, deletion tombstones, and read-back verification remain in place.
+- The Operations Center combines match events and intelligence findings into the draft-only Newsroom. League/player insights are labelled as season-analysis sources rather than being assigned a fabricated match ID.
+- The Newsroom does not publish externally, infer causes, call an LLM, or alter match/season data. Users must review/edit a draft before any use outside the app.
+- The service-worker shell is version 7 so existing offline clients receive the updated Newsroom template code on activation.
+
+
+
+## AI World player contribution stories 1.2
+
+- World Intelligence adds league-level player goal, assist, and combined goal-contribution leaders from current roster records whose club maps to the domestic league and whose saved season counters are valid non-negative integers. Combined contributions are calculated only when both goals and assists are present.
+- A leader story includes the statistic type, positive leader value, tied player identities, club names, and the number of player profiles with usable data. Missing counters are not silently treated as zero.
+- Player rating momentum uses exactly the latest ten consecutive rating entries. Any missing, sparse, out-of-range, or otherwise invalid value in that ten-entry window suppresses the trend; duplicate roster IDs are treated as ambiguous and are not used for player momentum.
+- Repeated match IDs are suppressed before club form analysis. A new streak after a break receives a fresh source ID so a deleted or old Newsroom draft cannot block a genuinely new storyline.
+- Newsroom accepts player goal, assist, and combined goal-contribution stories only when the evidence source is the saved player-season ledger, the statistic type is recognized, the leader value is a positive integer, and a non-empty leader evidence list is supplied.
+- These findings remain deterministic, read-only, and draft-only. They do not edit player records, award statistics, or publish stories outside the device.
