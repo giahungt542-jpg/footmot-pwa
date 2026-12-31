@@ -258,9 +258,9 @@ test('season lock stays held while an earlier edit drains and then releases norm
 test('sync mutation drain waits for another tracked workflow but not the current season workflow', async () => {
   const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
   const start = syncSource.indexOf('let activeMutationWorkflows = 0;');
-  const end = syncSource.indexOf('\\n\\n  // Global async entry points', start);
+  const end = syncSource.indexOf('\n\n  // Global async entry points', start);
   const helperStart = syncSource.indexOf('window.__footmotWaitForMutationWorkflows = async function');
-  const helperEnd = syncSource.indexOf('\\n\\n  try {', helperStart);
+  const helperEnd = syncSource.indexOf('\n\n  try {', helperStart);
   assert.ok(start >= 0 && end > start, 'the production tracker block must be extractable');
   assert.ok(helperStart > end && helperEnd > helperStart, 'the production drain function must be extractable');
   const tracker = syncSource.slice(start, end);
