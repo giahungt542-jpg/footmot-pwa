@@ -367,5 +367,7 @@ test('season rollover snapshots both match-history collections before clearing t
   assert.ok(archiveAt < clearLeagueHistoryAt, 'league history must be archived before reset');
   assert.ok(archiveAt < clearGhostHistoryAt, 'ghost history must be archived before reset');
   assert.match(rollover, /SEASON\.matchHistory\s*,/);
-  assert.match(rollover, /SEASON\.ghostHistory\s*\)/);
+  assert.ok(rollover.includes('SEASON.ghostHistory,'), 'ghost history must be passed into the archive');
+  assert.ok(rollover.includes('SEASON.playerSeasonStats,'), 'player season stats must be passed into the archive');
+  assert.ok(rollover.includes('SEASON.cupStats'), 'cup aggregates must be passed into the archive');
 });
