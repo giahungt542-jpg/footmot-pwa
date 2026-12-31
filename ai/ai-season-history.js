@@ -85,7 +85,11 @@
     let invalid = false;
 
     for (const [competition, playerRows] of Object.entries(root)) {
-      if (!isRecord(playerRows) || !Object.prototype.hasOwnProperty.call(playerRows, playerKey)) continue;
+      if (!competition.trim() || !isRecord(playerRows)) {
+        invalid = true;
+        continue;
+      }
+      if (!Object.prototype.hasOwnProperty.call(playerRows, playerKey)) continue;
       const row = playerRows[playerKey];
       if (!isRecord(row)) {
         invalid = true;
@@ -150,7 +154,11 @@
       const matches = snapshots.filter(row => isRecord(row) && normalizePlayerId(row.id) === playerKey);
       const player = matches.length === 1 ? cloneValue(matches[0]) : null;
       const ambiguousSnapshot = matches.length > 1;
-      const stats = ambiguousSnapshot ? null : getPlayerStatRow(archive.playerSeasonStats, playerKey);
+      if (ambiguousSnapshot) {
+        unavailableArchiveCount++;
+        return;
+      }
+      const stats = getPlayerStatRow(archive.playerSeasonStats, playerKey);
       if (!player && !stats) {
         if (!isRecord(archive.playerSeasonStats) && !Array.isArray(archive.playerSnapshots)) {
           unavailableArchiveCount++;
