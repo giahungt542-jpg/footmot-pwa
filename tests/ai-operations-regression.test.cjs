@@ -466,7 +466,7 @@ test('analytics does not backfill recent rating gaps and skips ambiguous player 
  assert.ok(broken.findings.some(item=>item.kind==='data_gap'&&item.text.includes('10 rating gần nhất')));
  assert.equal(engine.playerReport('duplicate'),null);
  assert.equal(engine.counts.ambiguousPlayerIds,1);
- assert.deepEqual(engine.playerRanking('goals').map(player=>player.id),[0,'broken']);
+ assert.deepEqual(engine.playerRanking('goals').map(player=>player.id),[0,'broken','__proto__']);
  assert.deepEqual(engine.comparePlayers(['duplicate',0,'0','broken']).map(player=>player.id),[0,'broken']);
  assert.doesNotThrow(()=>engine.clubReport('North FC'));
  assert.equal(engine.playerReport('__proto__').goals,0);
