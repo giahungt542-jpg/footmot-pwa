@@ -376,7 +376,7 @@
           if (player.id == null || !player.trait || !Object.prototype.hasOwnProperty.call(traits, player.trait) ||
               !eligible(player)) continue;
 
-          const chance = category === 'attack' && player.trait === 'Nỗ lực đến cùng' ? 0.35 : 0.30;
+          const chance = category === 'defense' || player.trait === 'Nỗ lực đến cùng' ? 0.35 : 0.30;
           if (random() >= chance) continue;
           const minute = category === 'attack' && player.trait === 'Nỗ lực đến cùng'
             ? 70 + Math.floor(random() * 21)
