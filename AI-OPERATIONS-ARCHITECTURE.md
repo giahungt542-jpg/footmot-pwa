@@ -102,6 +102,15 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The selected-XI test covers a bench playmaker synergy partner and a bench goalkeeper counter. The event-distribution tests exercise the production scorer-weight function rather than a duplicated formula.
 - No red-card or yellow-card probability constants are changed by this work.
 
+## Production scorer-selection distribution audit
+
+- A seeded Monte Carlo audit extracted the production `pickScorerWeighted()` function and sampled the checked-in default roster of 220 players across 21 clubs. The current availability snapshot contained 199 eligible roster slots. Each club supplied 2,000 goal picks plus 2,000 open-play and 2,000 under-pressure assist picks.
+- In the goal-pick sample, the top 20% OVR group represented 23.1% of eligible roster slots and received 34.9% of selections. Players labelled `Siêu sao` represented 20.1% of slots and received 31.8% of selections. Players with any trait represented 24.1% of slots and received 33.0% of selections.
+- A separate 210,000-draw audit recorded OVR 88+ players at 13.68% of goal selections versus a 9.76% uniform-share baseline; superstar-labelled players at 31.02% versus 21.16%; and goal-specialist trait holders at 13.09% versus 9.06%. For assist selection, OVR 88+ received 15.45% versus 9.76%, and playmaker/creator/engine trait holders received 18.57% versus 8.79%.
+- Trait categories overlap with OVR and status groups. These roster-level lifts are descriptive, not independent causal effects. Matched two-player tests separately verify the scorer function's OVR, status and trait multipliers at equal values for the other fields.
+- Press-resistant players received 19.2% of assist selections in open play and 21.6% under pressing. Only 2 of the 21 current club pools contained both a press-resistant player and a non-resistant comparison player, so the whole-roster under-pressure result is a small-sample signal and not a strong league-wide estimate.
+- These are player-selection probabilities conditional on an event needing an actor. They are not whole-match goal probabilities, season scoring forecasts, actual player minutes, or a match-outcome prediction.
+
 ## Knockout engine regression pass (development branch)
 
 - Consolidated red-card scoring effects into one post-event processing layer. The previous red-card effect in `addDrama()` was removed so it cannot stack with the later red-impact pass.
