@@ -7173,7 +7173,10 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
       const st = ensureSeasonPlayerStats(p.id);
       (st && (Number(st.injured||0) > 0 || Number(st.suspended||0) > 0) ? unavailable : available).push(p);
     });
-    return { available: available.length >= 7 ? available : all, unavailable };
+    if (available.length < 7) {
+      throw new Error(name + ' không đủ 7 cầu thủ sẵn sàng thi đấu ở trận knock-out.');
+    }
+    return { available, unavailable };
   };
   const homeStatus = split(homeClub);
   const awayStatus = split(awayClub);
