@@ -125,6 +125,88 @@
       }
     }
 
+    const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+    const cupCounterFields = ['matches', 'goals', 'assists', 'yellow', 'red'];
+    const cupIssueTotals = new Map();
+    const addCupIssue = (severity, code, count) => {
+      if (!count) return;
+      const current = cupIssueTotals.get(code);
+      cupIssueTotals.set(code, { severity, code, count: (current?.count || 0) + count });
+    };
+    function inspectCupPlayerRows(playerRows, prefix) {
+      let invalidRows = 0, invalidCounters = 0, invalidRatings = 0, ratingCountMismatches = 0;
+      for (const [playerId, row] of Object.entries(playerRows)) {
+        if (!playerId.trim() || !isRecord(row)) {
+          invalidRows++;
+          continue;
+        }
+        if (cupCounterFields.some(field => {
+          if (row[field] === undefined) return false;
+          const value = row[field];
+          return typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0;
+        })) invalidCounters++;
+        if (Object.prototype.hasOwnProperty.call(row, 'ratings')) {
+          if (!Array.isArray(row.ratings) || Array.from(row.ratings).some(rating =>
+            typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10
+          )) invalidRatings++;
+        }
+        const matches = row.matches;
+        if (Array.isArray(row.ratings) && typeof matches === 'number' &&
+            Number.isSafeInteger(matches) && matches >= 0 && row.ratings.length > matches) {
+          ratingCountMismatches++;
+        }
+      }
+      addCupIssue('high', prefix + '_ROW_INVALID', invalidRows);
+      addCupIssue('medium', prefix + '_COUNTER_INVALID', invalidCounters);
+      addCupIssue('medium', prefix + '_RATINGS_INVALID', invalidRatings);
+      addCupIssue('high', prefix + '_RATING_COUNT_MISMATCH', ratingCountMismatches);
+    }
+
+    // Aggregate cup statistics: competition -> player ID -> contribution row.
+    const cupStatsRoot = season.cupStats;
+    if (cupStatsRoot != null) {
+      if (!isRecord(cupStatsRoot)) {
+        addCupIssue('critical', 'CUP_STATS_INVALID', 1);
+      } else {
+        let invalidCompetitions = 0;
+        for (const [competition, playerRows] of Object.entries(cupStatsRoot)) {
+          if (!competition.trim() || !isRecord(playerRows)) {
+            invalidCompetitions++;
+            continue;
+          }
+          inspectCupPlayerRows(playerRows, 'CUP_STATS');
+        }
+        addCupIssue('high', 'CUP_STATS_COMPETITION_INVALID', invalidCompetitions);
+      }
+    }
+
+    // Reversal ledger: competition -> match ID -> player ID -> contribution row.
+    // Missing ledgers remain compatible with older seasons and are not errors.
+    const cupLedgerRoot = season.cupStatLedger;
+    if (cupLedgerRoot != null) {
+      if (!isRecord(cupLedgerRoot)) {
+        addCupIssue('critical', 'CUP_STAT_LEDGER_INVALID', 1);
+      } else {
+        let invalidCompetitions = 0, invalidMatches = 0;
+        for (const [competition, matchRows] of Object.entries(cupLedgerRoot)) {
+          if (!competition.trim() || !isRecord(matchRows)) {
+            invalidCompetitions++;
+            continue;
+          }
+          for (const [matchId, contribution] of Object.entries(matchRows)) {
+            if (!matchId.trim() || !isRecord(contribution)) {
+              invalidMatches++;
+              continue;
+            }
+            inspectCupPlayerRows(contribution, 'CUP_STAT_LEDGER');
+          }
+        }
+        addCupIssue('high', 'CUP_STAT_LEDGER_COMPETITION_INVALID', invalidCompetitions);
+        addCupIssue('high', 'CUP_STAT_LEDGER_CONTRIBUTION_INVALID', invalidMatches);
+      }
+    }
+    cupIssueTotals.forEach(issue => issues.push(issue));
+
     const standings = season.standings && typeof season.standings === 'object' ? season.standings : {};
     const report = {
       generatedAt: new Date().toISOString(),
