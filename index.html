@@ -4928,8 +4928,9 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     const all = isHome ? homePlayers : awayPlayers;
     if (!all.length) continue;
     const booked = id => events.some(e => (e.type === 'yellow' || e.type === 'red') && e.playerId === id);
-    const fresh = all.filter(p => !booked(p.id));
-    const pool = fresh.length && Math.random() > 0.005 ? fresh : all.filter(p => !events.some(e => e.type === 'red' && e.playerId === p.id));
+    // Do not accidentally create an extra second-yellow dismissal here;
+    // all second-yellow incidents use the dedicated calibrated probability below.
+    const pool = all.filter(p => !booked(p.id));
     if (!pool.length) continue;
     const p = pickSpread(() => pickCardPlayer(pool, isRed), events);
     const second = !isRed && booked(p.id);
