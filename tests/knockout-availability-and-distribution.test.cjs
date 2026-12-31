@@ -15,10 +15,46 @@ function sourceBlock(startMarker, endMarker) {
   return source.slice(start, end);
 }
 
-const availabilitySource = sourceBlock(
+const emergencyHelperSource = sourceBlock(
+  'function addEmergencyMatchPlayers(clubName, allPlayers, availablePlayers, minimumPlayers = 7) {',
+  '\nfunction getClubAvailablePool(clubName) {'
+);
+const availabilitySource = emergencyHelperSource + '\n' + sourceBlock(
   'function buildKnockoutAvailablePool(clubName) {',
   '\n// Chia sự kiện phụ'
 );
+const leagueAvailabilitySource = emergencyHelperSource + '\n' + sourceBlock(
+  'function getClubAvailablePool(clubName) {',
+  '\nfunction tickUnavailableForMatch'
+);
+
+function leagueAvailabilityHarness(roster, stats) {
+  const context = {
+    PLAYERS: roster.map(player => ({ ...player })),
+    ensureSeasonPlayerStats: id => stats[String(id)] || {}
+  };
+  vm.runInNewContext(leagueAvailabilitySource, context);
+  return context;
+}
+
+test('league availability supplies an emergency goalkeeper when the registered keeper is unavailable', () => {
+  const roster = Array.from({ length: 11 }, (_, index) => ({
+    id: 'league-p' + index,
+    name: 'League Player ' + index,
+    club: 'Turino',
+    position: ['GK', 'CB', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'ST', 'RW'][index],
+    ovr: 84 - index,
+    trait: ''
+  }));
+  const stats = { 'league-p0': { injured: 0, suspended: 1 } };
+  const result = leagueAvailabilityHarness(roster, stats).getClubAvailablePool('Turino');
+
+  assert.equal(result.unavailable.length, 1);
+  assert.equal(result.available.length, 11);
+  assert.equal(result.emergencyCount, 1);
+  assert.ok(result.available.some(player => player.emergencyReplacement && player.position === 'GK'));
+  assert.equal(result.available.some(player => player.id === 'league-p0'), false);
+});
 
 function availabilityHarness(roster, stats) {
   const context = {
