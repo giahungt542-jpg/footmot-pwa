@@ -446,3 +446,115 @@ test('World Intelligence flags only high-OVR profiles missing both superstar sta
  assert.equal(result.summary.eliteReviewCandidates,1);
  assert.equal(JSON.stringify(snapshot),before);
 });
+
+
+
+test('World Intelligence ranks knockout player impact from unique bracket legs and saved ratings',()=>{
+ const snapshot={
+  players:[
+   {id:0,name:'Star Forward',club:'North FC',ovr:90,status:'Siêu sao',trait:'Sát thủ vòng cấm'},
+   {id:'p2',name:'Support Midfielder',club:'North FC',ovr:84,status:'Trụ cột',trait:'Nhạc trưởng'}
+  ],
+  season:{
+   matchHistory:[
+    {id:'league-duplicate',competition:'Premier League',home:'North FC',away:'South FC',scoreHome:1,scoreAway:0}
+   ],
+   brackets:{
+    'Champions League':{
+     qf:[
+      {legs:[
+       {
+        id:'qf-leg-1',home:'North FC',away:'South FC',scoreHome:2,scoreAway:1,
+        events:[
+         {type:'goal',team:'home',scorerId:0,player:'Star Forward'},
+         {type:'goal',team:'home',scorerId:'p2',player:'Support Midfielder',assistId:0,assist:'Star Forward'}
+        ],
+        ratings:{'0':8.8,p2:8.2,'gen-temporary':9.9}
+       },
+       {
+        id:'qf-leg-2',home:'South FC',away:'North FC',scoreHome:0,scoreAway:1,
+        events:[{type:'goal',team:'away',scorerId:0,player:'Star Forward'}],
+        ratings:{'0':9.0,p2:7.9}
+       }
+      ]},
+      {detail:{
+       id:'duplicate-bracket-id',home:'North FC',away:'West FC',scoreHome:5,scoreAway:0,
+       events:[{type:'goal',team:'home',scorerId:0}],
+       ratings:{'0':10}
+      }}
+     ],
+     sf:[
+      {detail:{
+       id:'duplicate-bracket-id',home:'East FC',away:'North FC',scoreHome:0,scoreAway:4,
+       events:[{type:'goal',team:'away',scorerId:0}],
+       ratings:{'0':10}
+      }},
+      {detail:{
+       id:'league-duplicate',home:'North FC',away:'South FC',scoreHome:7,scoreAway:0,
+       events:[{type:'goal',team:'home',scorerId:0}],
+       ratings:{'0':10}
+      }}
+     ],
+     final:{
+      detail:{
+       id:'final-match',home:'North FC',away:'East FC',scoreHome:1,scoreAway:0,
+       events:[{type:'goal',team:'home',scorerId:0,player:'Star Forward'}],
+       ratings:{'0':8.5,p2:8.0}
+      }
+     }
+    }
+   }
+  }
+ };
+ const before=JSON.stringify(snapshot);
+ const result=WorldIntelligence.analyze(snapshot);
+ const impact=result.insights.find(item=>item.type==='knockout_player_impact');
+ const scorer=result.insights.find(item=>item.type==='knockout_top_scorer');
+ const assister=result.insights.find(item=>item.type==='knockout_top_assist');
+ const rated=result.insights.find(item=>item.type==='knockout_top_rated');
+
+ assert.ok(impact);
+ assert.ok(scorer);
+ assert.ok(assister);
+ assert.ok(rated);
+ assert.equal(result.summary.knockoutMatchesInspected,3);
+ assert.equal(result.summary.knockoutCompetitionsInspected,1);
+ assert.equal(result.summary.knockoutPlayersWithContributions,2);
+ assert.equal(impact.playerId,0);
+ assert.equal(impact.evidence.leaderValue,4);
+ assert.equal(impact.evidence.leaders[0].goals,3);
+ assert.equal(impact.evidence.leaders[0].assists,1);
+ assert.equal(impact.evidence.leaders[0].matches,3);
+ assert.equal(scorer.evidence.leaderValue,3);
+ assert.equal(assister.playerId,0);
+ assert.equal(rated.playerId,0);
+ assert.equal(rated.evidence.leaders[0].ratingSampleSize,3);
+ assert.equal(impact.evidence.source,'season.brackets.matchDetails');
+ assert.equal(JSON.stringify(snapshot),before);
+});
+
+test('World Intelligence ignores knockout match details with malformed scores or ambiguous player IDs',()=>{
+ const snapshot={
+  players:[
+   {id:'dup',name:'Duplicate One',club:'North FC'},
+   {id:'dup',name:'Duplicate Two',club:'North FC'},
+   {id:'ok',name:'Valid Player',club:'North FC'}
+  ],
+  season:{brackets:{'Champions League':{
+   qf:[{legs:[
+    {id:'bad-score',home:'North FC',away:'South FC',scoreHome:-1,scoreAway:0,events:[{type:'goal',team:'home',scorerId:'ok'}],ratings:{ok:10}},
+    {id:'valid-match',home:'North FC',away:'South FC',scoreHome:1,scoreAway:0,events:[
+     {type:'goal',team:'home',scorerId:'dup'},
+     {type:'goal',team:'home',scorerId:'ok'}
+    ],ratings:{dup:10,ok:8}}
+   ]}]
+  }}}
+ };
+ const result=WorldIntelligence.analyze(snapshot);
+ assert.equal(result.summary.knockoutMatchesInspected,1);
+ assert.equal(result.insights.some(item=>item.type==='knockout_top_rated'),false);
+ const scorer=result.insights.find(item=>item.type==='knockout_top_scorer');
+ assert.ok(scorer);
+ assert.equal(scorer.playerId,'ok');
+ assert.equal(scorer.evidence.trackedPlayers,1);
+});
