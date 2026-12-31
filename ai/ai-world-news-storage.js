@@ -16,7 +16,11 @@
   (d.round===undefined||(typeof d.round==='string'&&d.round.length<=MAX_TEXT))&&
   (d.matchId===null||(typeof d.matchId==='string'&&d.matchId.length<=MAX_TEXT))&&
   (d.priority==='high'||d.priority==='normal')&&
-  (d.status==='DRAFT'||d.status==='EDITED')&&typeof d.updatedAt==='string'&&Number.isFinite(Date.parse(d.updatedAt));
+  (d.status==='DRAFT'||d.status==='EDITED')&&
+  (d.sourceFingerprint===undefined||(typeof d.sourceFingerprint==='string'&&d.sourceFingerprint.length<=64))&&
+  (d.sourceChanged===undefined||typeof d.sourceChanged==='boolean')&&
+  (d.sourceUnavailable===undefined||typeof d.sourceUnavailable==='boolean')&&
+  typeof d.updatedAt==='string'&&Number.isFinite(Date.parse(d.updatedAt));
  function create(storage){
   let store=storage;
   if(storage===undefined){try{store=root.localStorage;}catch(error){store=null;}}
@@ -50,20 +54,91 @@
     return {ok:true};
    }catch(error){return {ok:false,error:'Không lưu được bản nháp. Hãy kiểm tra dung lượng bộ nhớ.'};}
   }
+  function sourceFingerprint(item){
+   const payload=JSON.stringify({
+    sourceEventId:clean(item.sourceEventId),type:clean(item.type),
+    headline:clean(item.headline),body:clean(item.body),competition:clean(item.competition),
+    round:clean(item.round),matchId:typeof item.matchId==='string'?item.matchId:null,
+    priority:item.priority==='high'?'high':'normal'
+   });
+   // FNV-1a is used only as a compact change marker, never as a security hash.
+   let hash=2166136261;
+   for(let i=0;i<payload.length;i++){hash^=payload.charCodeAt(i);hash=Math.imul(hash,16777619);}
+   return 'fnv1a-'+(hash>>>0).toString(16).padStart(8,'0');
+  }
+  function normalizedSource(item,fingerprint){
+   return {
+    sourceEventId:clean(item.sourceEventId),type:clean(item.type),
+    headline:clean(item.headline),body:clean(item.body),competition:clean(item.competition),
+    round:clean(item.round),matchId:typeof item.matchId==='string'?item.matchId:null,
+    priority:item.priority==='high'?'high':'normal',sourceFingerprint:fingerprint
+   };
+  }
   function syncGenerated(generated){
    const current=read();if(!current.ok)return current;
-   const drafts=current.drafts.slice(),ids=new Set(drafts.map(d=>d.id)),removed=new Set(current.removedIds);
-   for(const item of Array.isArray(generated)?generated:[]){
-    if(!record(item)||typeof item.id!=='string'||ids.has(item.id)||removed.has(item.id))continue;
-    const d={id:item.id,sourceEventId:clean(item.sourceEventId),type:clean(item.type),
-     headline:clean(item.headline),body:clean(item.body),competition:clean(item.competition),round:clean(item.round),
-     matchId:typeof item.matchId==='string'?item.matchId:null,priority:item.priority==='high'?'high':'normal',
-     status:'DRAFT',updatedAt:new Date().toISOString()};
-    if(validDraft(d)){drafts.unshift(d);ids.add(d.id);}
+   if(!Array.isArray(generated))return {
+    ok:false,error:'Danh sách sự kiện nguồn không hợp lệ; bản nháp hiện có được giữ nguyên.',
+    drafts:current.drafts,removedIds:current.removedIds
+   };
+   const drafts=current.drafts.slice(),removed=new Set(current.removedIds);
+   const sourceIds=new Set(),processedIds=new Set();
+   let changed=false,added=0;
+   const now=()=>new Date().toISOString();
+   for(const item of generated){
+    if(!record(item)||typeof item.id!=='string'||!item.id.trim()||
+       typeof item.sourceEventId!=='string'||!item.sourceEventId.trim()||
+       processedIds.has(item.id))continue;
+    processedIds.add(item.id);
+    const sourceEventId=clean(item.sourceEventId);
+    sourceIds.add(sourceEventId);
+    if(removed.has(item.id))continue;
+    const fingerprint=sourceFingerprint(item);
+    const source=normalizedSource(item,fingerprint);
+    const index=drafts.findIndex(d=>d.id===item.id);
+    if(index<0){
+     const draft={id:item.id,...source,status:'DRAFT',sourceChanged:false,
+      sourceUnavailable:false,updatedAt:now()};
+     if(validDraft(draft)){drafts.unshift(draft);added++;changed=true;}
+     continue;
+    }
+    const existing=drafts[index];
+    // A stable draft ID must never be rebound to a different source event.
+    if(existing.sourceEventId!==sourceEventId)continue;
+    let next;
+    if(existing.status==='EDITED'){
+     // Preserve editorial work. Track source changes without replacing the user's text.
+     const baseline=typeof existing.sourceFingerprint==='string'
+      ?existing.sourceFingerprint:fingerprint;
+     next={...existing,sourceFingerprint:baseline,
+      sourceChanged:baseline!==fingerprint,sourceUnavailable:false};
+    }else{
+     // Generated-only drafts follow replayed/updated match data automatically.
+     const contentChanged=existing.headline!==source.headline||existing.body!==source.body||
+      existing.type!==source.type||existing.competition!==source.competition||
+      (existing.round||'')!==source.round||existing.matchId!==source.matchId||
+      existing.priority!==source.priority||existing.sourceFingerprint!==fingerprint||
+      existing.sourceUnavailable===true||existing.sourceChanged===true;
+     next={...existing,...source,status:'DRAFT',sourceChanged:false,sourceUnavailable:false,
+      ...(contentChanged?{updatedAt:now()}:{})};
+    }
+    if(JSON.stringify(next)!==JSON.stringify(existing)){
+     drafts[index]=next;
+     changed=true;
+    }
+   }
+   // Retain old drafts and editorial decisions, but make missing source records visible.
+   for(let i=0;i<drafts.length;i++){
+    const draft=drafts[i],unavailable=!sourceIds.has(draft.sourceEventId);
+    if(Boolean(draft.sourceUnavailable)!==unavailable){
+     drafts[i]={...draft,sourceUnavailable:unavailable};
+     changed=true;
+    }
    }
    if(drafts.length>MAX_DRAFTS)return {ok:false,error:'Đã đạt giới hạn bản nháp; chưa thay đổi dữ liệu.',drafts:current.drafts,removedIds:current.removedIds};
-   if(drafts.length===current.drafts.length&&current.exists&&JSON.stringify(current.removedIds)===JSON.stringify(Array.from(removed)))return {...current};
-   const saved=write(drafts,current.removedIds);return saved.ok?{ok:true,exists:true,drafts,removedIds:current.removedIds}: {...saved,drafts:current.drafts,removedIds:current.removedIds};
+   if(!changed&&current.exists)return {...current};
+   const saved=write(drafts,current.removedIds);
+   return saved.ok?{ok:true,exists:true,drafts,removedIds:current.removedIds,added}
+    :{...saved,drafts:current.drafts,removedIds:current.removedIds};
   }
   function save(id,headline,body){
    const current=read();if(!current.ok)return current;
