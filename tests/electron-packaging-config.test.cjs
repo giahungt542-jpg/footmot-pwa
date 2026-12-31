@@ -12,7 +12,10 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
   assert.equal(pkg.name, 'footmot');
   assert.equal(pkg.main, 'main.js');
   assert.equal(pkg.devDependencies.electron, '45.8.3');
-  assert.equal(pkg.devDependencies['electron-builder'], '26.18.0');
+  assert.equal(pkg.devDependencies['electron-builder'], '26.18.1');
+  assert.equal(pkg.overrides.minimatch, '11.0.31');
+  assert.equal(pkg.overrides.semver, '7.8.6');
+  assert.equal(pkg.overrides.tar, '8.2.3');
   assert.equal(pkg.scripts['dist:win'], 'node scripts/create-win-icon.cjs && electron-builder --win nsis --x64 --publish never');
   assert.equal(pkg.build.appId, 'vn.footmot.desktop');
   assert.equal(pkg.build.productName, 'FOOTMOT');
