@@ -7620,13 +7620,46 @@ function addCareer(pid, field, n) {
 // Cộng bù 1 lần các trận cúp đã đá trước khi có tính năng này
 function backfillCupCareer() {
   if (SEASON.cupCareerDone) return false;
-  if (Object.values(SEASON.brackets || {}).some(br => br?.integrityWarning)) return false;
-  Object.values(SEASON.cupStats || {}).forEach(comp => Object.entries(comp).forEach(([pid, st]) =>
-    ['matches', 'goals', 'assists'].forEach(f => addCareer(pid, f, Number(st[f] || 0)))));
+  if (!isCupRecord(SEASON)) throw new Error('Mùa giải không hợp lệ khi cộng bù sự nghiệp cúp.');
+  if (Object.values(isCupRecord(SEASON.brackets) ? SEASON.brackets : {}).some(br => br?.integrityWarning)) return false;
+
+  const root = SEASON.cupStats;
+  if (root != null && !isCupRecord(root)) {
+    throw new Error('Tổng thống kê cúp không hợp lệ; chưa thể cộng bù sự nghiệp.');
+  }
+
+  // Validate and stage every competition before changing any career total.
+  const staged = new Map();
+  for (const [competition, rows] of Object.entries(root || {})) {
+    if (!competition.trim() || !isCupRecord(rows) || !isValidCupStatContribution(rows)) {
+      throw new Error('Bảng thống kê cúp bị lỗi; chưa thể cộng bù sự nghiệp.');
+    }
+    for (const [pid, stats] of Object.entries(rows)) {
+      const player = findSeasonArchivePlayerById(pid);
+      if (!player) continue;
+      const current = staged.get(player) || { matches:0, goals:0, assists:0 };
+      for (const field of ['matches','goals','assists']) {
+        const oldValue = player[field] === undefined || player[field] === null ? 0 : player[field];
+        const delta = stats[field] === undefined ? 0 : stats[field];
+        if (typeof oldValue !== 'number' || !Number.isSafeInteger(oldValue) || oldValue < 0 ||
+            typeof delta !== 'number' || !Number.isSafeInteger(delta) || delta < 0 ||
+            !Number.isSafeInteger(oldValue + current[field] + delta)) {
+          throw new Error('Thống kê sự nghiệp không hợp lệ khi cộng bù: ' + pid + ' · ' + field);
+        }
+        current[field] += delta;
+      }
+      staged.set(player, current);
+    }
+  }
+
+  staged.forEach((delta, player) => {
+    player.matches = Number(player.matches || 0) + delta.matches;
+    player.goals = Number(player.goals || 0) + delta.goals;
+    player.assists = Number(player.assists || 0) + delta.assists;
+  });
   SEASON.cupCareerDone = true;
   return true;
 }
-
 // Giải mô phỏng được lưu cùng dữ liệu; chỉ nút "Đóng giải mô phỏng" mới xoá
 const SANDBOX_FIELDS = ['brackets', 'cupStats', 'cupStatLedger', 'playerSeasonStats', 'c1Season', 'koSeason', 'cupCareerDone'];
 function inSandbox() { return Boolean(SEASON?.sandboxReal); }
