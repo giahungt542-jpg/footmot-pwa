@@ -2,6 +2,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 const SeasonHistory = require('../ai/ai-season-history.js');
 
@@ -164,4 +167,44 @@ test('player career timeline supports numeric player ID zero and surfaces malfor
   assert.equal(timeline.rows[0].cupStats.invalid, true);
   assert.equal(timeline.rows[1].isCurrent, true);
   assert.equal(timeline.rows[1].stats, null);
+});
+
+test('player profile timeline labels duplicate archives and escapes saved club names', () => {
+  const htmlSource = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const start = htmlSource.indexOf('function playerSeasonHistoryHtml(p) {');
+  const end = htmlSource.indexOf('\\nlet currentOverlay', start);
+  assert.ok(start >= 0 && end > start, 'player career timeline renderer must exist');
+  const context = {
+    window: { FOOTMOTSeasonHistory: SeasonHistory },
+    SEASON: {
+      seasonId: '2037/38',
+      history: [
+        {
+          seasonId: '2036/37',
+          playerSnapshots: [{ id: 'p1', clubAtSeasonEnd: 'North <FC>' }],
+          playerSeasonStats: { p1: { matches: 10, goals: 4, assists: 2, ratings: [7, 8] } },
+          cupStats: { Cup: { p1: { matches: 1, goals: 1, assists: 0, yellow: 0, red: 0 } } }
+        },
+        {
+          seasonId: '2036/37',
+          playerSnapshots: [{ id: 'p1', clubAtSeasonEnd: 'South FC' }],
+          playerSeasonStats: { p1: { matches: 8, goals: 2, assists: 1, ratings: [] } },
+          cupStats: {}
+        },
+        { seasonId: '2035/36', leagues: {}, brackets: {} }
+      ],
+      playerSeasonStats: { p1: { matches: 1, goals: 0, assists: 1, ratings: [7.5] } }
+    },
+    escapeAttr: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  };
+  vm.runInNewContext(htmlSource.slice(start, end) + '\\nthis.playerSeasonHistoryHtml = playerSeasonHistoryHtml;', context);
+  const html = context.playerSeasonHistoryHtml({ id: 'p1' });
+
+  assert.match(html, /2036\\/37 · Bản lưu 1\\/2/);
+  assert.match(html, /2036\\/37 · Bản lưu 2\\/2/);
+  assert.match(html, /North &lt;FC&gt;/);
+  assert.match(html, /10 trận · 4 bàn · 2 kiến tạo/);
+  assert.match(html, /1 trận · 1 bàn · 0 kiến tạo · Cup/);
+  assert.match(html, /3 bản lưu cũ không có thống kê theo từng cầu thủ/);
+  assert.match(html, /2037\\/38 · Đang diễn ra/);
 });
