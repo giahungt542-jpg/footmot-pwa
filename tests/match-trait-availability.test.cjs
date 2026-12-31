@@ -29,6 +29,70 @@ function harness(players, playerSeasonStats) {
   return context;
 }
 
+test('league match availability adds temporary emergency players without restoring unavailable roster members', () => {
+  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName) {');
+  const availabilityEnd = source.indexOf('\nfunction tickUnavailableForMatch', availabilityStart);
+  assert.ok(availabilityStart >= 0 && availabilityEnd > availabilityStart,
+    'match availability source markers must exist');
+
+  const players = Array.from({ length: 11 }, (_, index) => ({
+    id: 'p' + index,
+    name: 'Player ' + index,
+    club: 'North FC',
+    position: index === 0 ? 'GK' : 'CB'
+  }));
+  const stats = Object.create(null);
+  for (let index = 0; index < 5; index++) {
+    stats['p' + index] = { injured: 1, suspended: 0 };
+  }
+  const context = {
+    PLAYERS: players,
+    ensureSeasonPlayerStats: id => {
+      const key = String(id);
+      if (!Object.prototype.hasOwnProperty.call(stats, key)) {
+        stats[key] = { injured: 0, suspended: 0 };
+      }
+      return stats[key];
+    }
+  };
+  vm.runInNewContext(
+    source.slice(availabilityStart, availabilityEnd) + '\ngetClubAvailablePool;',
+    context
+  );
+
+  const result = context.getClubAvailablePool('North FC');
+  assert.equal(result.available.length, 7);
+  assert.deepEqual(Array.from(result.unavailable, player => player.id), ['p0', 'p1', 'p2', 'p3', 'p4']);
+  assert.equal(result.available.some(player => ['p0', 'p1', 'p2', 'p3', 'p4'].includes(player.id)), false);
+  assert.equal(result.available.filter(player => String(player.id).startsWith('gen-')).length, 1);
+  assert.equal(players.length, 11, 'emergency players must not be inserted into the saved PLAYERS roster');
+});
+
+test('league match availability stops when more than four emergency players would be needed', () => {
+  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName) {');
+  const availabilityEnd = source.indexOf('\nfunction tickUnavailableForMatch', availabilityStart);
+  assert.ok(availabilityStart >= 0 && availabilityEnd > availabilityStart);
+
+  const players = Array.from({ length: 11 }, (_, index) => ({
+    id: 'p' + index, name: 'Player ' + index, club: 'North FC', position: index === 0 ? 'GK' : 'CB'
+  }));
+  const stats = Object.create(null);
+  for (let index = 0; index < 9; index++) stats['p' + index] = { injured: 1, suspended: 0 };
+  const context = {
+    PLAYERS: players,
+    ensureSeasonPlayerStats: id => {
+      const key = String(id);
+      if (!Object.prototype.hasOwnProperty.call(stats, key)) stats[key] = { injured: 0, suspended: 0 };
+      return stats[key];
+    }
+  };
+  vm.runInNewContext(
+    source.slice(availabilityStart, availabilityEnd) + '\ngetClubAvailablePool;',
+    context
+  );
+  assert.throws(() => context.getClubAvailablePool('North FC'), /quá ít cầu thủ sẵn sàng/);
+});
+
 test('injured and suspended players do not contribute active match traits or team synergies', () => {
   const players = [
     { id: 'home-playmaker', name: 'Unavailable Playmaker', club: 'Home FC', position: 'CAM', trait: 'Nhạc trưởng' },
