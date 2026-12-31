@@ -366,3 +366,66 @@ test('season rollover snapshots both match-history collections before clearing t
   assert.match(rollover, /SEASON\.matchHistory\s*,/);
   assert.match(rollover, /SEASON\.ghostHistory\s*\)/);
 });
+
+
+function standingsHarness() {
+  const context = {};
+  const start = source.indexOf('function applyDetailToStandings(rowH, rowA, detail) {');
+  const end = source.indexOf('\nfunction ensureAppliedMatchStatIds()', start);
+  assert.ok(start >= 0 && end > start, 'standings updater source markers must exist');
+  vm.runInNewContext(source.slice(start, end) + '\nthis.applyDetailToStandings = applyDetailToStandings;', context);
+  return context;
+}
+
+test('standings reject malformed scores before changing either team row', () => {
+  const ctx = standingsHarness();
+  const home = { played: 3, win: 2, draw: 0, loss: 1, gf: 5, ga: 3, form: ['W', 'W', 'L'] };
+  const away = { played: 3, win: 1, draw: 0, loss: 2, gf: 3, ga: 5, form: ['L', 'L', 'W'] };
+  for (const detail of [
+    { scoreHome: NaN, scoreAway: 0 },
+    { scoreHome: Infinity, scoreAway: 0 },
+    { scoreHome: -1, scoreAway: 0 },
+    { scoreHome: 1.5, scoreAway: 0 },
+    { scoreHome: 1, scoreAway: 'not-a-score' },
+    null
+  ]) {
+    const before = JSON.stringify([home, away]);
+    assert.throws(
+      () => ctx.applyDetailToStandings(home, away, detail),
+      /Từ chối cập nhật BXH/
+    );
+    assert.equal(JSON.stringify([home, away]), before);
+  }
+});
+
+test('standings reject malformed existing counters and same-row updates atomically', () => {
+  const ctx = standingsHarness();
+  const home = { played: 3, win: 2, draw: 0, loss: 1, gf: 5, ga: 3, form: ['W', 'W', 'L'] };
+  const badAway = { played: 3, win: 1, draw: 0, loss: 2, gf: Infinity, ga: 5, form: ['L', 'L', 'W'] };
+  const before = JSON.stringify([home, badAway]);
+  assert.throws(
+    () => ctx.applyDetailToStandings(home, badAway, { scoreHome: 1, scoreAway: 0 }),
+    /Từ chối cập nhật BXH/
+  );
+  assert.equal(JSON.stringify([home, badAway]), before);
+  assert.throws(
+    () => ctx.applyDetailToStandings(home, home, { scoreHome: 1, scoreAway: 0 }),
+    /Từ chối cập nhật BXH/
+  );
+  assert.equal(home.played, 3);
+});
+
+test('valid standings result updates both teams with consistent match and goal totals', () => {
+  const ctx = standingsHarness();
+  const home = { played: 3, win: 2, draw: 0, loss: 1, gf: 5, ga: 3, form: ['W', 'W', 'L'] };
+  const away = { played: 3, win: 1, draw: 0, loss: 2, gf: 3, ga: 5, form: ['L', 'L', 'W'] };
+  assert.doesNotThrow(() => ctx.applyDetailToStandings(home, away, { scoreHome: 2, scoreAway: 2 }));
+  assert.deepEqual(
+    { played: home.played, win: home.win, draw: home.draw, loss: home.loss, gf: home.gf, ga: home.ga, form: home.form },
+    { played: 4, win: 2, draw: 1, loss: 1, gf: 7, ga: 5, form: ['W', 'W', 'L', 'D'] }
+  );
+  assert.deepEqual(
+    { played: away.played, win: away.win, draw: away.draw, loss: away.loss, gf: away.gf, ga: away.ga, form: away.form },
+    { played: 4, win: 1, draw: 1, loss: 2, gf: 5, ga: 7, form: ['L', 'L', 'W', 'D'] }
+  );
+});
