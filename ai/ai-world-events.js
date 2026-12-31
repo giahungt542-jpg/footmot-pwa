@@ -103,17 +103,20 @@
     if(!identity)continue;
     const groupKey=identity.key+'|'+traitName;
     const current=traitGroups.get(groupKey)||{
-     playerId:identity.id,playerName,traitName,descriptions:[],eventTypes:new Set()
+     playerId:identity.id,playerName,traitName,eventCount:0,descriptions:[],eventTypes:new Set()
     };
+    // Count every saved event, even when two actions share the same description.
+    current.eventCount++;
     if(!current.descriptions.includes(description))current.descriptions.push(description);
     current.eventTypes.add(event.type);
     traitGroups.set(groupKey,current);
    }
    for(const [key,value] of traitGroups){
-    const actionCount=value.descriptions.length;
+    const actionCount=value.eventCount;
     if(!actionCount)continue;
-    const actionText=value.descriptions.slice(0,2).join(' · ');
-    const extra=actionCount>2?' và '+(actionCount-2)+' tình huống khác':'';
+    const shownDescriptions=value.descriptions.slice(0,2);
+    const actionText=shownDescriptions.join(' · ');
+    const extra=actionCount>shownDescriptions.length?' và '+(actionCount-shownDescriptions.length)+' tình huống khác':'';
     const summary=value.playerName+' tạo dấu ấn với trait '+value.traitName+' trong '+actionCount+' tình huống'+(round?' tại '+round:'')+': '+actionText+extra+'.';
     out.push({
      id:'match:'+matchId+':trait:'+stableHash(key),type:'trait_spotlight',priority:'normal',
