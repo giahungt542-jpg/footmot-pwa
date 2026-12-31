@@ -80,15 +80,23 @@ test('red-card discipline preserves the second-yellow event and its linked dismi
 });
 
 
-test('red-card probabilities are far below the match yellow-card event volume in leagues and knockouts', () => {
+test('red-card probabilities remain much lower than yellow-card volume but are not vanishingly rare', () => {
   const league = Engine.redCardProbabilities('league');
   const knockout = Engine.redCardProbabilities('knockout');
-  assert.ok(league.direct <= 0.02);
-  assert.ok(league.secondYellow <= 0.015);
-  assert.ok(knockout.direct <= 0.02);
-  assert.ok(knockout.secondYellow <= 0.02);
-  assert.ok(league.direct + league.secondYellow < 0.04);
-  assert.ok(knockout.direct + knockout.secondYellow < 0.045);
+  assert.equal(league.direct, 0.07);
+  assert.equal(league.secondYellow, 0.06);
+  assert.equal(knockout.direct, 0.08);
+  assert.equal(knockout.secondYellow, 0.06);
+
+  const anyRedChance = rates => 1 - (1 - rates.direct) * (1 - rates.secondYellow);
+  const leagueAnyRed = anyRedChance(league);
+  const knockoutAnyRed = anyRedChance(knockout);
+  assert.ok(leagueAnyRed >= 0.12 && leagueAnyRed <= 0.13);
+  assert.ok(knockoutAnyRed >= 0.13 && knockoutAnyRed <= 0.14);
+
+  // Against roughly four yellow cards per match, dismissals still remain rare.
+  assert.ok(league.direct + league.secondYellow < 0.15);
+  assert.ok(knockout.direct + knockout.secondYellow < 0.15);
 });
 
 test('early dismissal shifts the reduced team to a low block and boosts the opponent pressure profile', () => {
