@@ -255,7 +255,7 @@
         if (random() >= ownGoalFailure) return;
         event.type = 'chance';
         event.player = event.player || event.scorer;
-        event.playerId = event.playerId || event.scorerId;
+        event.playerId = event.playerId ?? event.scorerId;
         event.note = 'Cơ hội không thành bàn khi đội chủ động lùi sâu phòng ngự';
         delete event.scorer;
         delete event.scorerId;
@@ -270,11 +270,11 @@
         if (!event || event.type !== 'chance' ||
             resolveMatchSide(event.team, homeTeam, awayTeam) !== opponent ||
             Number(event.minute) <= dismissedAt ||
-            !(event.playerId || event.scorerId) ||
+            (event.playerId ?? event.scorerId) == null ||
             random() >= existingChanceConversion) return;
         event.type = 'goal';
         event.scorer = event.scorer || event.player;
-        event.scorerId = event.scorerId || event.playerId;
+        event.scorerId = event.scorerId ?? event.playerId;
         event.note = 'Tận dụng lợi thế hơn người';
       });
 
@@ -282,11 +282,11 @@
       // existing unassisted attacks into combination play.
       const assistChance = Math.min(0.82, 0.45 + 0.20 * remaining);
       initialEvents.forEach(event => {
-        if (!event || event.type !== 'goal' || event.assistId ||
+        if (!event || event.type !== 'goal' || (event.assistId != null && event.assistId !== '') ||
             resolveMatchSide(event.team, homeTeam, awayTeam) !== opponent ||
             Number(event.minute) <= dismissedAt || random() >= assistChance) return;
-        const scorerId = event.scorerId || event.playerId;
-        const mates = activeOutfield(opponent, Number(event.minute)).filter(player => player.id !== scorerId);
+        const scorerId = event.scorerId ?? event.playerId;
+        const mates = activeOutfield(opponent, Number(event.minute)).filter(player => String(player.id) !== String(scorerId));
         const assister = mates.length ? pickAssister(mates, event, opponent) : null;
         if (assister) {
           event.assist = assister.name;
@@ -319,7 +319,7 @@
           pressureEvent.scorerId = scorer.id;
           pressureEvent.note = 'Tận dụng lợi thế hơn người';
           if (random() < 0.70 + 0.10 * remaining) {
-            const mates = candidates.filter(player => player.id !== scorer.id);
+            const mates = candidates.filter(player => String(player.id) !== String(scorer.id));
             const assister = mates.length ? pickAssister(mates, pressureEvent, opponent) : null;
             if (assister) {
               pressureEvent.assist = assister.name;
