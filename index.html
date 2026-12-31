@@ -4347,10 +4347,16 @@ function squadOf(name) {
   const list = PLAYERS.filter(p => p.club === name);
   return (list.length ? list : PLAYERS.filter(p => p.nationality === name)).sort((a, b) => Number(b.ovr) - Number(a.ovr));
 }
+function starsFromPlayers(players) {
+  const top = [...(Array.isArray(players) ? players : [])]
+    .filter(Boolean)
+    .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))
+    .slice(0, 11);
+  const avg = top.reduce((total, player) => total + Number(player.ovr || 75), 0) / (top.length || 1);
+  return top.slice(0, 2).filter(player => starTier(player.ovr) && Number(player.ovr) > avg + 1.5);
+}
 function starsOf(name) {
-  const top = squadOf(name).slice(0, 11);
-  const avg = top.reduce((t, p) => t + Number(p.ovr || 75), 0) / (top.length || 1);
-  return top.slice(0, 2).filter(p => starTier(p.ovr) && p.ovr > avg + 1.5);
+  return starsFromPlayers(squadOf(name));
 }
 function computeBasePowerRating(clubName){
   const top11 = squadOf(clubName).slice(0, 11);
@@ -4372,13 +4378,36 @@ function getTeamPowerRating(clubName){
   if (SEASON && SEASON.teamPowerMods && typeof SEASON.teamPowerMods[clubName] === 'number') base += SEASON.teamPowerMods[clubName];
   return Math.round(Math.max(60, Math.min(90, base)) * 10) / 10;
 }
+
+// In-match strength is based on eligible players, not the full registered squad.
+// This prevents injured/suspended stars from boosting a team while unavailable.
+function computeMatchPowerRating(clubName, eligiblePlayers) {
+  const squad = Array.isArray(eligiblePlayers) ? eligiblePlayers.filter(Boolean) : [];
+  if (!squad.length) return getTeamPowerRating(clubName);
+  const top11 = [...squad]
+    .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))
+    .slice(0, 11);
+  const avg = top11.reduce((total, player) => total + Number(player.ovr || 75), 0) / top11.length;
+  const bonus = Math.min(2.5, starsFromPlayers(top11).reduce(
+    (total, player) => total + 1.5 * starTier(player.ovr), 0
+  ));
+  const club = CLUBS.find(row => row.name === clubName);
+  let base = Math.round((avg + bonus) * 10) / 10 + Number(club?.tprOffset || 0);
+  if (club && typeof club.strengthMod === 'number') base += club.strengthMod;
+  if (SEASON?.teamPowerMods && typeof SEASON.teamPowerMods[clubName] === 'number') {
+    base += SEASON.teamPowerMods[clubName];
+  }
+  return Math.round(Math.max(60, Math.min(90, base)) * 10) / 10;
+}
 // Đòn bẩy trong trận: sao tấn công tăng bàn mình, sao thủ giảm bàn đối phương (cùng 1 bể 1-2 người)
-function starFactor(club, opp) {
+function starFactor(club, opp, clubPlayers = null, opponentPlayers = null) {
   if (!club || !opp) return 1;
   const back = p => /^(GK|CB|LB|RB|CDM)$/.test(posList(p.position)[0]);
   const weight = p => ({ GK: 0.035, CB: 0.04, CDM: 0.03, LB: 0.015, RB: 0.015 }[posList(p.position)[0]] || 0);
-  const attack = starsOf(club).filter(p => !back(p)).reduce((t, p) => t + 0.04 * starTier(p.ovr), 0);
-  const defend = starsOf(opp).filter(back).reduce((t, p) => t + weight(p) * starTier(p.ovr), 0);
+  const clubStars = Array.isArray(clubPlayers) ? starsFromPlayers(clubPlayers) : starsOf(club);
+  const opponentStars = Array.isArray(opponentPlayers) ? starsFromPlayers(opponentPlayers) : starsOf(opp);
+  const attack = clubStars.filter(p => !back(p)).reduce((t, p) => t + 0.04 * starTier(p.ovr), 0);
+  const defend = opponentStars.filter(back).reduce((t, p) => t + weight(p) * starTier(p.ovr), 0);
   return (1 + attack) * (1 - defend);
 }
 function teamStrength(clubName){ return getTeamPowerRating(clubName); }
@@ -4476,8 +4505,8 @@ function simulateScore(tprA, tprB, opts = {}) {
   const lambdaB = clampGoals(baseLambda * Math.exp(-0.37 * d) * defence(tprA));
 
   return {
-    goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB) * starFactor(opts.clubA, opts.clubB)),
-    goalsB: samplePoisson(lambdaB * tacticFactor(opts.tacticB, opts.tacticA) * starFactor(opts.clubB, opts.clubA)),
+    goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB) * starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB)),
+    goalsB: samplePoisson(lambdaB * tacticFactor(opts.tacticB, opts.tacticA) * starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA)),
   };
 }
 
@@ -4877,14 +4906,13 @@ function createUniqueMatchId(prefix = 'm') {
 }
 
 function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, overrideStrH, overrideStrA, opts = {}) {
-  const baseH = (overrideStrH !== undefined) ? overrideStrH : teamStrength(homeClub);
-  const baseA = (overrideStrA !== undefined) ? overrideStrA : teamStrength(awayClub);
-
   const isKnockout = Boolean(opts.isKnockout);
   const homeStatus = getClubAvailablePool(homeClub);
   const awayStatus = getClubAvailablePool(awayClub);
   const homePlayers = homeStatus.available;
   const awayPlayers = awayStatus.available;
+  const baseH = overrideStrH !== undefined ? overrideStrH : computeMatchPowerRating(homeClub, homePlayers);
+  const baseA = overrideStrA !== undefined ? overrideStrA : computeMatchPowerRating(awayClub, awayPlayers);
 
   // Chỉ trait của cầu thủ thực sự sẵn sàng ra sân mới buff/khắc chế trong trận.
   const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
@@ -4900,7 +4928,11 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
 
   const homeAdvantage = isKnockout ? false : (opts.homeAdvantage ?? true);
   // SỬA LỢI THẾ SÂN NHÀ: truyền biến homeAdvantage thay vì ép cứng false
-  let { goalsA, goalsB } = simulateScore(effH, effA, { homeAdvantage, clubA: homeClub, clubB: awayClub, tacticA: getTactic(homeClub), tacticB: getTactic(awayClub) });
+  let { goalsA, goalsB } = simulateScore(effH, effA, {
+    homeAdvantage, clubA: homeClub, clubB: awayClub,
+    tacticA: getTactic(homeClub), tacticB: getTactic(awayClub),
+    playersA: homePlayers, playersB: awayPlayers
+  });
   let events = [];
 const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   if (!pool.length) return;
@@ -7165,8 +7197,6 @@ function diversifyEvents(events, pools) {
 }
 
 function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts = {}) {
-  const baseH = teamStrength(homeClub);
-  const baseA = teamStrength(awayClub);
   const split = name => {
     const all = getSquad(name), available = [], unavailable = [];
     all.forEach(p => {
@@ -7184,6 +7214,8 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const awayAvail = awayStatus.available;
   const homePlayers = strongestEleven(homeAvail);
   const awayPlayers = strongestEleven(awayAvail);
+  const baseH = computeMatchPowerRating(homeClub, homePlayers);
+  const baseA = computeMatchPowerRating(awayClub, awayPlayers);
 
   // Knock-out dùng trait đúng trên XI được chọn, không tính cầu thủ dự bị/vắng mặt.
   const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
@@ -7203,7 +7235,11 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const effA = baseA + clampDelta((aGoal * 0.25) + (aWin * 0.45) + (aPress * 0.10) - (hPrev * 0.25));
 
   const initialTactics = { home: getTactic(homeClub), away: getTactic(awayClub) };
-  const baseScore = simulateScore(effH, effA, { isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub, tacticA: initialTactics.home, tacticB: initialTactics.away });
+  const baseScore = simulateScore(effH, effA, {
+    isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub,
+    tacticA: initialTactics.home, tacticB: initialTactics.away,
+    playersA: homePlayers, playersB: awayPlayers
+  });
 
   let events = [];
   const pickPartner = (pool, excludeId) => {
