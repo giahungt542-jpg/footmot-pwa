@@ -85,7 +85,7 @@ test('league player stats apply a new match exactly once and ignore generated-pl
   assert.equal(season.playerSeasonStats.p1.matches, 1);
   assert.equal(season.playerSeasonStats.p1.minutes, 90);
   assert.equal(season.playerSeasonStats.p1.goals, 1);
-  assert.equal(season.playerSeasonStats.p1.assists, 0);
+  assert.equal(season.playerSeasonStats.p1.assists, 1, 'a real player still receives assist credit when the scorer is a generated filler');
   assert.equal(season.playerSeasonStats.p1.ratings[0], 8.25);
   assert.equal(season.playerSeasonStats.p2.matches, 1);
   assert.equal(season.playerSeasonStats.p2.assists, 1);
