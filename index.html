@@ -1329,7 +1329,7 @@ function escapeJsStr(s) {
 /* ============================================================
    TRAIT SIMULATION EFFECTS
    ============================================================ */
-function getTeamTraitProfile(clubName, opponentClubName = '') {
+function getTeamTraitProfile(clubName, opponentClubName = '', participatingPlayers = null, opposingPlayers = null) {
   const cNorm = normClub(clubName);
   const oNorm = normClub(opponentClubName);
 
@@ -1345,9 +1345,11 @@ function getTeamTraitProfile(clubName, opponentClubName = '') {
     if (!stat || typeof stat !== 'object' || Array.isArray(stat)) return true;
     return !(Number(stat.injured || 0) > 0 || Number(stat.suspended || 0) > 0);
   };
-  const players = PLAYERS.filter(p => normClub(p.club) === cNorm && isAvailable(p));
+  const playerPool = Array.isArray(participatingPlayers) ? participatingPlayers : PLAYERS;
+  const opponentPool = Array.isArray(opposingPlayers) ? opposingPlayers : PLAYERS;
+  const players = playerPool.filter(p => normClub(p.club) === cNorm && isAvailable(p));
   const oppPlayers = (oNorm && oNorm !== cNorm)
-    ? PLAYERS.filter(p => normClub(p.club) === oNorm && isAvailable(p))
+    ? opponentPool.filter(p => normClub(p.club) === oNorm && isAvailable(p))
     : [];
 
   const oppHasRhino  = oppPlayers.some(p => p.trait === 'Áp đảo');
@@ -7268,16 +7270,6 @@ function diversifyEvents(events, pools) {
 function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts = {}) {
   const baseH = teamStrength(homeClub);
   const baseA = teamStrength(awayClub);
-  const tH = getTeamTraitProfile(homeClub, awayClub);
-  const tA = getTeamTraitProfile(awayClub, homeClub);
-  const hGoal  = tH.totals?.goal ?? 0;
-  const hWin   = tH.totals?.win ?? 0;
-  const hPrev  = tH.totals?.prevent ?? 0;
-  const hPress = tH.totals?.press ?? 0;
-  const aGoal  = tA.totals?.goal ?? 0;
-  const aWin   = tA.totals?.win ?? 0;
-  const aPrev  = tA.totals?.prevent ?? 0;
-  const aPress = tA.totals?.press ?? 0;
 
   // Giữ chênh lệch trait trong biên gọn để tránh 1 bên phình điểm quá đà
   const clampDelta = (v) => Math.max(-4, Math.min(4, v));
@@ -7290,6 +7282,19 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const awayAvail = awayStatus.available;
   const homePlayers = strongestEleven(homeAvail);
   const awayPlayers = strongestEleven(awayAvail);
+
+  // Trait bonuses and counters must come from the actual selected XI, not
+  // from eligible substitutes who will not participate in this knockout match.
+  const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
+  const tA = getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers);
+  const hGoal  = tH.totals?.goal ?? 0;
+  const hWin   = tH.totals?.win ?? 0;
+  const hPrev  = tH.totals?.prevent ?? 0;
+  const hPress = tH.totals?.press ?? 0;
+  const aGoal  = tA.totals?.goal ?? 0;
+  const aWin   = tA.totals?.win ?? 0;
+  const aPrev  = tA.totals?.prevent ?? 0;
+  const aPress = tA.totals?.press ?? 0;
 
   const initialTactics = { home: getTactic(homeClub), away: getTactic(awayClub) };
   const baseScore = simulateScore(effH, effA, { isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub, tacticA: initialTactics.home, tacticB: initialTactics.away });
