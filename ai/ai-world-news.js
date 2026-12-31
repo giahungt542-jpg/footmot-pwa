@@ -24,7 +24,7 @@
    body:e.summary+' Tác động được xác nhận từ log bàn thắng và thay người đã lưu.'
   }),
   young_substitute_impact:e=>({
-   headline:'Tài năng trẻ '+e.playerName+' tạo dấu ấn khi vào sân',
+   headline:'Cầu thủ trẻ '+e.playerName+' tạo dấu ấn khi vào sân',
    body:e.summary+' Độ tuổi được đối chiếu từ hồ sơ cầu thủ; đóng góp được xác nhận từ log trận đấu.'
   }),
   super_sub:e=>({
