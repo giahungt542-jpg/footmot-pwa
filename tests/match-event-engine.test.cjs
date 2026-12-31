@@ -202,6 +202,7 @@ test('red-card discipline recognizes scorerId-only dismissals and normalizes pla
 test('simultaneous dismissals exclude scorerId-only and numeric-ID players from pressure actors', () => {
   const events = [
     { type: 'red', team: 'home', minute: 20, scorerId: 0 },
+    { type: 'red', team: 'home', minute: 21, scorerId: '0' },
     { type: 'red', team: 'away', minute: 30, playerId: 'a1' }
   ];
   const state = Engine.applyRedCardTacticalEffects(events, {
