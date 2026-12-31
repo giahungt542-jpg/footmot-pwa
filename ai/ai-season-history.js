@@ -15,6 +15,12 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  function optionalNumber(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
   function playerSnapshot(player) {
     return {
       id: cloneValue(player.id),
@@ -22,8 +28,8 @@
       clubAtSeasonEnd: typeof player.club === 'string' ? player.club : null,
       nationality: typeof player.nationality === 'string' ? player.nationality : null,
       position: typeof player.position === 'string' ? player.position : null,
-      age: Number.isFinite(Number(player.age)) ? Number(player.age) : null,
-      ovr: Number.isFinite(Number(player.ovr)) ? Number(player.ovr) : null
+      age: optionalNumber(player.age),
+      ovr: optionalNumber(player.ovr)
     };
   }
 
