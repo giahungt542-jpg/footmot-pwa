@@ -76,11 +76,15 @@
   }
   function syncGenerated(generated){
    const current=read();if(!current.ok)return current;
+   if(!Array.isArray(generated))return {
+    ok:false,error:'Danh sách sự kiện nguồn không hợp lệ; bản nháp hiện có được giữ nguyên.',
+    drafts:current.drafts,removedIds:current.removedIds
+   };
    const drafts=current.drafts.slice(),removed=new Set(current.removedIds);
    const sourceIds=new Set(),processedIds=new Set();
    let changed=false,added=0;
    const now=()=>new Date().toISOString();
-   for(const item of Array.isArray(generated)?generated:[]){
+   for(const item of generated){
     if(!record(item)||typeof item.id!=='string'||!item.id.trim()||
        typeof item.sourceEventId!=='string'||!item.sourceEventId.trim()||
        processedIds.has(item.id))continue;
