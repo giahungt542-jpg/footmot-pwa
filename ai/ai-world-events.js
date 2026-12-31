@@ -7,6 +7,20 @@
  const arr=v=>Array.isArray(v)?v:[];
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const clean=v=>typeof v==='string'?v.trim():'';
+ const stableHash=value=>{
+  const input=String(value);let hash=2166136261;
+  for(let i=0;i<input.length;i++){hash^=input.charCodeAt(i);hash=Math.imul(hash,16777619);}
+  return (hash>>>0).toString(16).padStart(8,'0');
+ };
+ function playerIdentity(event,preferScorer=false){
+  const raw=preferScorer?(event.scorerId??event.playerId):(event.playerId??event.scorerId);
+  if((typeof raw==='string'&&raw.trim())||(typeof raw==='number'&&Number.isSafeInteger(raw))){
+   return {key:'id:'+String(raw),id:raw};
+  }
+  const name=preferScorer?(clean(event.scorer)||clean(event.player)||clean(event.playerName)):
+   (clean(event.player)||clean(event.scorer)||clean(event.playerName));
+  return name?{key:'name:'+name,id:null}:null;
+ }
  function hasScore(v){
   if(v===null||v===undefined||typeof v==='boolean'||(typeof v==='string'&&!v.trim()))return false;
   if(typeof v!=='number'&&typeof v!=='string')return false;
@@ -65,16 +79,49 @@
    const goals=events.filter(e=>e.type==='goal');
    const scorerCounts=new Map();
    for(const g of goals){
-    const rawKey=typeof g.scorerId==='string'&&g.scorerId.trim()?g.scorerId.trim():clean(g.scorer);
-    if(rawKey){
-     const current=scorerCounts.get(rawKey)||{count:0,name:clean(g.scorer)||'Cầu thủ không rõ'};
-     current.count++;scorerCounts.set(rawKey,current);
+    const identity=playerIdentity(g,true);
+    if(identity){
+     const current=scorerCounts.get(identity.key)||{count:0,name:clean(g.scorer)||clean(g.player)||'Cầu thủ không rõ',playerId:identity.id};
+     current.count++;scorerCounts.set(identity.key,current);
     }
    }
    for(const [key,v] of scorerCounts)if(v.count>=3){
-    const firstGoal=goals.find(g=>(typeof g.scorerId==='string'&&g.scorerId.trim()?g.scorerId.trim():clean(g.scorer))===key);
+    const firstGoal=goals.find(g=>playerIdentity(g,true)?.key===key);
     const team=clean(firstGoal?.team)||'đội bóng';
-    out.push({id:'match:'+matchId+':hat-trick:'+key,type:'hat_trick',priority:'high',title:'Hat-trick trong trận',summary:v.name+' ghi '+v.count+' bàn cho '+team+'.',playerId:key,goals:v.count,...base});
+    out.push({id:'match:'+matchId+':hat-trick:'+stableHash(key),type:'hat_trick',priority:'high',title:'Hat-trick trong trận',summary:v.name+' ghi '+v.count+' bàn cho '+team+'.',playerId:v.playerId,playerName:v.name,goals:v.count,...base});
+   }
+
+   // Trait được ghi nhận từ event highlight hoặc bàn thắng có metadata trait.
+   const traitGroups=new Map();
+   for(const event of events){
+    if(event.type!=='trait'&&event.type!=='goal')continue;
+    const traitName=clean(event.traitName),description=clean(event.traitDesc);
+    if(!traitName||!description)continue;
+    const playerName=clean(event.player)||clean(event.scorer)||clean(event.playerName);
+    if(!playerName)continue;
+    const identity=playerIdentity(event,false);
+    if(!identity)continue;
+    const groupKey=identity.key+'|'+traitName;
+    const current=traitGroups.get(groupKey)||{
+     playerId:identity.id,playerName,traitName,descriptions:[],eventTypes:new Set()
+    };
+    if(!current.descriptions.includes(description))current.descriptions.push(description);
+    current.eventTypes.add(event.type);
+    traitGroups.set(groupKey,current);
+   }
+   for(const [key,value] of traitGroups){
+    const actionCount=value.descriptions.length;
+    if(!actionCount)continue;
+    const actionText=value.descriptions.slice(0,2).join(' · ');
+    const extra=actionCount>2?' và '+(actionCount-2)+' tình huống khác':'';
+    const summary=value.playerName+' tạo dấu ấn với trait '+value.traitName+' trong '+actionCount+' tình huống'+(round?' tại '+round:'')+': '+actionText+extra+'.';
+    out.push({
+     id:'match:'+matchId+':trait:'+stableHash(key),type:'trait_spotlight',priority:'normal',
+     title:value.playerName+' nổi bật với trait '+value.traitName,summary,
+     playerId:value.playerId,playerName:value.playerName,traitName:value.traitName,
+     actionCount,matchId,competition,round,home,away,scoreHome,scoreAway,
+     evidence:{source:'match.events',actionCount,eventTypes:[...value.eventTypes],descriptions:value.descriptions.slice(0,5)}
+    });
    }
    if(scoreHome+scoreAway>=5)out.push({id:'match:'+matchId+':high-scoring',type:'high_scoring',priority:'normal',title:'Trận đấu nhiều bàn thắng giữa '+home+' và '+away,summary:'Có '+(scoreHome+scoreAway)+' bàn thắng được ghi trong '+home+' – '+away+'.',totalGoals:scoreHome+scoreAway,...base});
   }
