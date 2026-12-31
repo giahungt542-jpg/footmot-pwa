@@ -63,18 +63,27 @@
    const reds=events.filter(e=>e.type==='red');
    if(reds.length)out.push({id:'match:'+matchId+':red-cards',type:'red_card',priority:'high',title:'Trận đấu có thẻ đỏ',summary:reds.length+' thẻ đỏ được ghi nhận trong trận '+home+' – '+away+'.',count:reds.length,...base});
    const goals=events.filter(e=>e.type==='goal');
+   const scorerIdentity=g=>{
+    const rawId=g.scorerId??g.playerId;
+    if((typeof rawId==='string'&&rawId.trim())||(typeof rawId==='number'&&Number.isFinite(rawId))){
+     return {key:'id:'+typeof rawId+':'+String(rawId),playerId:rawId};
+    }
+    const name=clean(g.scorer)||clean(g.player);
+    return name?{key:'name:'+name,playerId:name}:null;
+   };
    const scorerCounts=new Map();
    for(const g of goals){
-    const rawKey=typeof g.scorerId==='string'&&g.scorerId.trim()?g.scorerId.trim():clean(g.scorer);
-    if(rawKey){
-     const current=scorerCounts.get(rawKey)||{count:0,name:clean(g.scorer)||'Cầu thủ không rõ'};
-     current.count++;scorerCounts.set(rawKey,current);
-    }
+    const identity=scorerIdentity(g);
+    if(!identity)continue;
+    const current=scorerCounts.get(identity.key)||{
+     count:0,name:clean(g.scorer)||clean(g.player)||'Cầu thủ không rõ',playerId:identity.playerId
+    };
+    current.count++;scorerCounts.set(identity.key,current);
    }
    for(const [key,v] of scorerCounts)if(v.count>=3){
-    const firstGoal=goals.find(g=>(typeof g.scorerId==='string'&&g.scorerId.trim()?g.scorerId.trim():clean(g.scorer))===key);
+    const firstGoal=goals.find(g=>scorerIdentity(g)?.key===key);
     const team=clean(firstGoal?.team)||'đội bóng';
-    out.push({id:'match:'+matchId+':hat-trick:'+key,type:'hat_trick',priority:'high',title:'Hat-trick trong trận',summary:v.name+' ghi '+v.count+' bàn cho '+team+'.',playerId:key,goals:v.count,...base});
+    out.push({id:'match:'+matchId+':hat-trick:'+key,type:'hat_trick',priority:'high',title:'Hat-trick trong trận',summary:v.name+' ghi '+v.count+' bàn cho '+team+'.',playerId:v.playerId,playerName:v.name,goals:v.count,...base});
    }
    if(scoreHome+scoreAway>=5)out.push({id:'match:'+matchId+':high-scoring',type:'high_scoring',priority:'normal',title:'Trận đấu nhiều bàn thắng giữa '+home+' và '+away,summary:'Có '+(scoreHome+scoreAway)+' bàn thắng được ghi trong '+home+' – '+away+'.',totalGoals:scoreHome+scoreAway,...base});
   }
