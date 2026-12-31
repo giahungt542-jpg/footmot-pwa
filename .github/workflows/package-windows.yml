@@ -32,6 +32,7 @@ on:
       - "footmot-data.json"
       - "manifest.webmanifest"
       - "icon-*.png"
+      - "scripts/create-win-icon.cjs"
       - "ai/**"
       - "tests/electron-packaging-config.test.cjs"
       - ".github/workflows/package-windows.yml"
