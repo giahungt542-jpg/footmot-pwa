@@ -454,11 +454,7 @@ test('analytics does not backfill recent rating gaps and skips ambiguous player 
   ],
   clubs:[{name:'North FC',domesticLeague:'League One'},{name:'South FC',domesticLeague:'League One'}],
   season:{
-   playerSeasonStats:{
-    broken:{matches:10,goals:2,assists:1,minutes:900,ratings:[6,7,8,9,10,null,8,9,9,9]},
-    duplicate:{matches:10,goals:8,assists:3,minutes:900,ratings:[8,8,8,8,8,9,9,9,9,9]},
-    0:{matches:10,goals:4,assists:2,minutes:900,ratings:[7,7,8,8,8,8,8,8,8,8]}
-   }
+   playerSeasonStats:JSON.parse('{"broken":{"matches":10,"goals":2,"assists":1,"minutes":900,"ratings":[6,7,8,9,10,null,8,9,9,9]},"duplicate":{"matches":10,"goals":8,"assists":3,"minutes":900,"ratings":[8,8,8,8,8,9,9,9,9,9]},"0":{"matches":10,"goals":4,"assists":2,"minutes":900,"ratings":[7,7,8,8,8,8,8,8,8,8]},"__proto__":{"matches":2,"goals":0,"assists":0,"minutes":180,"ratings":[7,8]}}')
   }
  });
  const broken=engine.playerReport('broken');
@@ -470,7 +466,7 @@ test('analytics does not backfill recent rating gaps and skips ambiguous player 
  assert.ok(broken.findings.some(item=>item.kind==='data_gap'&&item.text.includes('10 rating gần nhất')));
  assert.equal(engine.playerReport('duplicate'),null);
  assert.equal(engine.counts.ambiguousPlayerIds,1);
- assert.deepEqual(engine.playerRanking('goals').map(player=>player.id),[0]);
+ assert.deepEqual(engine.playerRanking('goals').map(player=>player.id),[0,'broken']);
  assert.deepEqual(engine.comparePlayers(['duplicate',0,'0','broken']).map(player=>player.id),[0,'broken']);
  assert.doesNotThrow(()=>engine.clubReport('North FC'));
  assert.equal(engine.playerReport('__proto__').goals,0);
