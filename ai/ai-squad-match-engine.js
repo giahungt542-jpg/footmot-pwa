@@ -366,8 +366,125 @@
     return { events: reconciled, sides: sideResults };
   }
 
+
+  const FIRST_NAMES = Object.freeze([
+    'Luca','Mateo','Elias','Noah','Milan','Theo','Alex','Rafael','Nico','Adrian',
+    'Jonas','Leon','Marco','Enzo','Dario','Hugo','Kai','Sandro','Felix','Iker',
+    'Marek','Tomas','Ruben','Dani','Mika','Aiden','Robin','Stefan','Victor','Andre'
+  ]);
+  const LAST_NAMES = Object.freeze([
+    'Moretti','Silva','Novak','Rossi','Muller','Costa','Petrov','Santos','Garcia','Weber',
+    'Bennett','Kovac','Fischer','Romano','Keller','Nielsen','Marin','Alves','Duarte','Meyer',
+    'Popov','Kramer','Soler','Lind','Varga','Sato','Hansen','Lopes','Bauer','Ibrahim'
+  ]);
+  const POSITION_OPTIONS = Object.freeze({
+    gk: ['GK'],
+    def: ['CB','CB','CB','LB','RB','LWB','RWB','CB'],
+    mid: ['CM','CDM','CM','CAM','CM','CDM','LM','RM','CAM'],
+    fwd: ['ST','LW','RW','ST','CF','SS','LW','RW','ST']
+  });
+  const LEAGUE_NATIONALITY = Object.freeze({
+    'Premier League': ['Anh','🏴'],
+    'La Liga': ['Tây Ban Nha','🇪🇸'],
+    'Serie A': ['Ý','🇮🇹'],
+    'Bundesliga': ['Đức','🇩🇪'],
+    'Ligue 1': ['Pháp','🇫🇷'],
+    'Eredivisie': ['Hà Lan','🇳🇱'],
+    'Primeira Liga': ['Bồ Đào Nha','🇵🇹']
+  });
+
+  function stableHash(value) {
+    let hash = 2166136261;
+    for (const char of String(value)) {
+      hash ^= char.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  }
+
+  function createDepthPlayers(club, existingPlayers, requestedSize) {
+    if (!club || typeof club.name !== 'string' || !club.name.trim()) return [];
+    const existing = Array.isArray(existingPlayers) ? existingPlayers.filter(Boolean) : [];
+    const target = Math.max(18, Math.min(28,
+      Math.floor(Number(requestedSize || club.size || 22) || 22)
+    ));
+    if (existing.length >= target) return [];
+
+    const targets = {
+      gk: 2,
+      def: Math.max(6, Math.round(target * 0.29)),
+      mid: Math.max(7, Math.round(target * 0.32))
+    };
+    targets.fwd = target - targets.gk - targets.def - targets.mid;
+    const counts = { gk: 0, def: 0, mid: 0, fwd: 0 };
+    const positionCounts = Object.create(null);
+    existing.forEach(player => {
+      const group = positionGroup(player);
+      counts[group] = (counts[group] || 0) + 1;
+      const pos = primaryPosition(player);
+      positionCounts[pos] = (positionCounts[pos] || 0) + 1;
+    });
+
+    const slug = club.name.toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'club';
+    const nationality = LEAGUE_NATIONALITY[club.domesticLeague] || ['Quốc tế','🌍'];
+    const created = [];
+    const existingIds = new Set(existing.map(idKey));
+    for (let index = existing.length; index < target; index++) {
+      const group = ['gk','def','mid','fwd'].sort((a, b) =>
+        (targets[b] - counts[b]) - (targets[a] - counts[a])
+      )[0];
+      const positionOptions = POSITION_OPTIONS[group];
+      const position = [...positionOptions].sort((a, b) =>
+        (positionCounts[a] || 0) - (positionCounts[b] || 0) ||
+        POSITION_OPTIONS[group].indexOf(a) - POSITION_OPTIONS[group].indexOf(b)
+      )[0];
+      const seed = stableHash(club.name + ':' + (index + 1));
+      const id = 'auto-squad-' + slug + '-' + (index + 1);
+      if (existingIds.has(id)) {
+        counts[group]++;
+        positionCounts[position] = (positionCounts[position] || 0) + 1;
+        continue;
+      }
+      const first = FIRST_NAMES[seed % FIRST_NAMES.length];
+      const last = LAST_NAMES[(seed >>> 8) % LAST_NAMES.length];
+      const strength = Number(club.powerRating || 74);
+      const ovr = Math.max(61, Math.min(78, Math.round(strength - 12 + ((seed >>> 16) % 10))));
+      const valueNum = Math.max(1, Math.round(Math.pow(Math.max(1, ovr - 54), 1.55) / 10));
+      const name = first + ' ' + last;
+      created.push({
+        id,
+        name,
+        club: club.name,
+        position,
+        nationality: nationality[0],
+        flag: nationality[1],
+        ovr,
+        valueNum,
+        valueLabel: valueNum + 'M',
+        matches: 0,
+        goals: 0,
+        assists: 0,
+        age: 18 + ((seed >>> 4) % 10),
+        status: ovr >= 74 ? 'Trụ cột' : 'Tân binh',
+        trophies: [],
+        bio: 'Cầu thủ bổ sung chiều sâu đội hình, được tạo tự động từ hệ thống đội hình FOOTMOT.',
+        trait: '',
+        transfers: [],
+        careerSeed: 0,
+        rosterGenerated: true
+      });
+      existingIds.add(id);
+      counts[group]++;
+      positionCounts[position] = (positionCounts[position] || 0) + 1;
+    }
+    return created;
+  }
+
   const api = {
     FORMATIONS,
+    createDepthPlayers,
     positionGroup,
     positionFit,
     selectStartingXI,
