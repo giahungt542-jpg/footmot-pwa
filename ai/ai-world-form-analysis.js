@@ -46,9 +46,8 @@
    const homeGoals=score(match.scoreHome),awayGoals=score(match.scoreAway);
    if(homeGoals===null||awayGoals===null){invalidMatches++;return;}
    validMatches++;
-   const competition=clean(match.competition);
-   const round=clean(match.round);
-   const add=(team,goalsFor,goalsAgainst,side)=>{
+   const competition=clean(match.competition),round=clean(match.round);
+   const add=(team,goalsFor,goalsAgainst)=>{
     const key=JSON.stringify([competition,team]);
     if(!groups.has(key))groups.set(key,{team,competition,rows:[]});
     groups.get(key).rows.push({
@@ -56,13 +55,12 @@
      result:goalsFor>goalsAgainst?'W':goalsFor<goalsAgainst?'L':'D'
     });
    };
-   add(home,homeGoals,awayGoals,'home');
-   add(away,awayGoals,homeGoals,'away');
+   add(home,homeGoals,awayGoals);
+   add(away,awayGoals,homeGoals);
   });
   const storylines=[];
   for(const group of groups.values()){
-   const rows=group.rows;
-   const latest=rows[rows.length-1];
+   const rows=group.rows,latest=rows[rows.length-1];
    const addStory=(kind,run,title,summary)=>{
     if(run.length<3)return;
     const sourceKey=JSON.stringify([group.competition,group.team,kind]);
@@ -95,11 +93,11 @@
    const cleanSheets=trailingRun(rows,row=>row.goalsAgainst===0);
    if(cleanSheets.length>=3)addStory('clean_sheet_run',cleanSheets,
     group.team+' giữ sạch lưới '+cleanSheets.length+' trận liên tiếp',
-    group.team đã không để thủng lưới trong '+cleanSheets.length+' trận liên tiếp tại '+group.competition+'.');
+    group.team+' đã không để thủng lưới trong '+cleanSheets.length+' trận liên tiếp tại '+group.competition+'.');
    const scoreless=trailingRun(rows,row=>row.goalsFor===0);
    if(scoreless.length>=3)addStory('scoreless_run',scoreless,
-    group.team không ghi bàn '+scoreless.length+' trận liên tiếp',
-    group.team không ghi được bàn thắng trong '+scoreless.length+' trận liên tiếp tại '+group.competition+'.');
+    group.team+' không ghi bàn '+scoreless.length+' trận liên tiếp',
+    group.team+' không ghi được bàn thắng trong '+scoreless.length+' trận liên tiếp tại '+group.competition+'.');
   }
   storylines.sort((a,b)=>b.runLength-a.runLength||a.team.localeCompare(b.team,'vi'));
   return {
