@@ -74,8 +74,7 @@
    if(source==='season.brackets.matchDetails')return 'Nguồn: Chi tiết trận knockout đã lưu';
    if(source==='season.brackets.matchDetails.ratings')return 'Nguồn: Rating trận knockout đã lưu';
    if(source==='players.ovr/status/trait')return 'Nguồn: OVR, nhãn và trait cầu thủ';
-   if(source==='season.brackets.matchDetails')return 'Nguồn: Sự kiện trận đấu tại nhánh cúp';
-   if(source==='season.brackets.matchDetails.ratings')return 'Nguồn: Rating các trận đấu tại nhánh cúp';
+   if(source==='season.brackets.matchDetails.traits')return 'Nguồn: Sự kiện trait được lưu trong trận cúp';
    return 'Nguồn: Dữ liệu mùa giải';
   };
   const intelligenceFeed=intelligenceInsights.length?intelligenceInsights.slice(0,20).map(e=>
