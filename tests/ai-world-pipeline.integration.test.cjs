@@ -7,6 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const WorldEvents = require('../ai/ai-world-events.js');
+const WorldIntelligence = require('../ai/ai-world-intelligence.js');
 const Newsroom = require('../ai/ai-world-news.js');
 const NewsStorage = require('../ai/ai-world-news-storage.js');
 const tasksSource = fs.readFileSync(path.join(__dirname, '..', 'ai', 'ai-operations-tasks.js'), 'utf8');
@@ -179,4 +180,83 @@ test('Operations Center shows source match, competition and round on World, Task
   assert.match(ui, /Trận: \$\{esc\(e\.matchId\)\} · \$\{esc\(e\.competition\)\}/);
   assert.match(ui, /t\.round\?' · '\+esc\(t\.round\)/);
   assert.match(ui, /n\.round\?' · '\+esc\(n\.round\)/);
+});
+
+
+test('World Intelligence produces evidence-linked league, club and player insights without mutating the snapshot',()=>{
+ const matches=[
+  {id:'league-m1',competition:'League One',home:'North FC',away:'South FC',scoreHome:2,scoreAway:0},
+  {id:'league-m2',competition:'League One',home:'North FC',away:'East FC',scoreHome:1,scoreAway:0},
+  {id:'league-m3',competition:'League One',home:'West FC',away:'North FC',scoreHome:0,scoreAway:3}
+ ];
+ const snapshot={
+  players:[
+   {id:0,name:'Rising Player',club:'North FC',position:'CM'},
+   {id:'stable',name:'Stable Player',club:'South FC',position:'CB'}
+  ],
+  clubs:[{name:'North FC',domesticLeague:'League One'},{name:'South FC',domesticLeague:'League One'}],
+  season:{
+   matchHistory:matches,
+   standings:{
+    'League One':[
+     {rank:1,club:'North FC',played:3,win:3,draw:0,loss:0,gf:6,ga:0,form:['W','W','W']},
+     {rank:2,club:'South FC',played:3,win:2,draw:0,loss:1,gf:4,ga:2,form:['W','L','W']}
+    ]
+   },
+   playerSeasonStats:{
+    0:{ratings:[6,6,6,6,6,7,7,8,8,9]},
+    stable:{ratings:[7,7,7,7,7,7,7,7,7,7]}
+   }
+  }
+ };
+ const before=JSON.stringify(snapshot);
+ const result=WorldIntelligence.analyze(snapshot);
+ const types=new Set(result.insights.map(item=>item.type));
+ assert.ok(types.has('league_pulse'));
+ assert.ok(types.has('winning_streak'));
+ assert.ok(types.has('player_rising'));
+ const league=result.insights.find(item=>item.type==='league_pulse');
+ assert.equal(league.evidence.leader.club,'North FC');
+ assert.equal(league.evidence.pointsGap,3);
+ const form=result.insights.find(item=>item.type==='winning_streak');
+ assert.equal(form.evidence.winStreak,3);
+ assert.deepEqual(form.evidence.recentForm,['W','W','W']);
+ const player=result.insights.find(item=>item.type==='player_rising');
+ assert.equal(player.playerId,0);
+ assert.equal(player.evidence.sampleSize,10);
+ assert.equal(player.evidence.ratingChange,2);
+ assert.equal(JSON.stringify(snapshot),before);
+ const repeated=WorldIntelligence.analyze(snapshot);
+ assert.deepEqual(repeated.insights,result.insights);
+ assert.equal(result.mode,'deterministic-read-only');
+});
+
+test('World Intelligence identifies five-match form changes using non-overlapping match windows',()=>{
+ const makeMatch=(index,clubWins)=>{
+  const wins=index<5?clubWins==='previous':clubWins==='recent';
+  const home='North FC',away='South FC';
+  return {id:'form-'+index,competition:'League One',home,away,scoreHome:wins?2:0,scoreAway:wins?0:1};
+ };
+ const rise=WorldIntelligence.analyze({season:{matchHistory:Array.from({length:10},(_,i)=>makeMatch(i,'recent'))}});
+ const signal=rise.insights.find(item=>item.type==='form_rise');
+ assert.ok(signal);
+ assert.equal(signal.evidence.recentPoints,15);
+ assert.equal(signal.evidence.previousFivePoints,0);
+ assert.equal(signal.evidence.pointsDelta,15);
+});
+
+test('World Intelligence treats malformed or insufficient snapshots as data gaps, not strong claims',()=>{
+ for(const snapshot of [null,undefined,[],{},'broken']){
+  const result=WorldIntelligence.analyze(snapshot);
+  assert.ok(result&&result.summary);
+  assert.ok(Array.isArray(result.insights));
+  assert.equal(result.mode,'deterministic-read-only');
+ }
+ const result=WorldIntelligence.analyze({
+  players:[{id:'young',name:'Young Player',club:'North FC'}],
+  season:{matchHistory:[{id:'m1',competition:'League One',home:'North FC',away:'South FC',scoreHome:null,scoreAway:0}],playerSeasonStats:{young:{ratings:[9,9,9]}}}
+ });
+ assert.equal(result.summary.trackedMatches,0);
+ assert.equal(result.summary.playersCompared,0);
+ assert.deepEqual(result.insights,[]);
 });
