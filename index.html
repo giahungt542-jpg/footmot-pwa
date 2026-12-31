@@ -8135,7 +8135,13 @@ function popCard(html, color) {
 }
 
 async function askPrediction(h, a, comp, two) {
-  const [w, x, l] = matchOdds(h, a, comp, two);
+  let w, x, l;
+  try {
+    [w, x, l] = matchOdds(h, a, comp, two);
+  } catch (error) {
+    alert('Chưa thể mô phỏng trận knock-out. ' + (error?.message || 'Hãy kiểm tra số cầu thủ sẵn sàng của hai đội.'));
+    return false;
+  }
   const card = (name, v, pct) => `<button type="button" data-v="${v}" style="flex:1;min-width:150px;cursor:pointer;background:#0e1520;border:2px solid rgba(200,255,60,.3);border-radius:14px;padding:18px 10px;color:#eef3f8">
     <div style="font-size:30px">🛡️</div><div style="font-weight:800;font-size:16px;margin:6px 0">${escapeAttr(name)}</div>
     <div style="font-size:26px;font-weight:900;color:#c8ff3c">${pct}%</div><div style="font-size:11px;opacity:.6">cơ hội ${two ? 'đi tiếp' : 'thắng'}</div></button>`;
