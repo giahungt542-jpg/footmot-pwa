@@ -67,7 +67,10 @@
       formation,
       slots,
       starters,
-      bench: pool.filter(player => !used.has(idKey(player)))
+      // Match-only emergency fillers are never substitute options.
+      bench: pool.filter(player =>
+        !used.has(idKey(player)) && !String(player.id).startsWith('gen-')
+      )
     };
   }
 
