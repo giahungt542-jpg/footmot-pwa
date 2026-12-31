@@ -116,8 +116,8 @@
       clubTier:clubOvr>eliteClubOvr?'ELITE_85_PLUS':'BIG_80_PLUS',
       advantage:clubOvr>eliteClubOvr?'Lợi thế tuyển mộ rất mạnh':'Lợi thế tuyển mộ của CLB lớn',
       recruitmentPriority:priority,
-      explanation:clubOvr>=eliteClubOvr
-       ?'CLB có OVR từ 84 trở lên, phong độ ứng viên tốt và có lợi thế rõ rệt về sức hút tuyển mộ.'
+      explanation:clubOvr>eliteClubOvr
+       ?'CLB có OVR trên 84, phong độ ứng viên tốt và có lợi thế rõ rệt về sức hút tuyển mộ.'
        :'CLB có OVR trên 80, có lợi thế tiếp cận ứng viên trẻ đang nổi bật ở đội yếu hơn.'
      };
     }).filter(Boolean).sort((a,b)=>b.recruitmentPriority-a.recruitmentPriority||b.targetClubOverall-a.targetClubOverall).slice(0,maxPerPlayer);
