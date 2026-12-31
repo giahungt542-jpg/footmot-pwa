@@ -418,8 +418,31 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       return Math.abs(home - away) <= 2;
     });
     const issueCodes = new Set(reports.flatMap(report => report.issues.map(issue => issue.code)));
+    const disciplineEvents = [
+      { type: 'red', team: 'home', playerId: 'smoke-red', minute: 30 },
+      { type: 'goal', team: 'home', playerId: 'smoke-home-scorer', scorerId: 'smoke-home-scorer', scorer: 'Home scorer', minute: 50 }
+    ];
+    const redCardProfile = window.FOOTMOTMatchEventEngine.applyRedCardTacticalEffects(disciplineEvents, {
+      homeTeam: 'home',
+      awayTeam: 'away',
+      homePlayers: [{ id: 'smoke-red', name: 'Dismissed player', position: 'CB' }, { id: 'smoke-home-scorer', name: 'Home scorer', position: 'ST' }],
+      awayPlayers: [{ id: 'smoke-away-scorer', name: 'Away scorer', position: 'ST' }, { id: 'smoke-away-assist', name: 'Away assist', position: 'CAM' }],
+      maxMinute: 90,
+      random: () => 0,
+      pickScorer: pool => pool[0],
+      pickAssister: pool => pool[0]
+    });
+    const generatedAwayGoals = disciplineEvents.filter(event => event.type === 'goal' && event.team === 'away');
     return {
       matches: matches.length,
+      redCardEffectsValid: redCardProfile.tacticalShifts.length === 1 &&
+        redCardProfile.tacticalShifts[0].to === 'counter' &&
+        redCardProfile.effects.home.attackFactor < 1 &&
+        redCardProfile.effects.away.pressureFactor > 1 &&
+        redCardProfile.effects.away.chanceFactor > 1 &&
+        disciplineEvents.some(event => event.type === 'chance' && event.team === 'home') &&
+        generatedAwayGoals.length > 0 &&
+        generatedAwayGoals.some(event => Boolean(event.assistId)),
       validMatchLogs: reports.every(report => report.valid),
       cardSpacingValid,
       cardBalanceValid,
@@ -432,6 +455,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
     };
   });
   assert.equal(knockoutEngineResult.matches, 12);
+  assert.equal(knockoutEngineResult.redCardEffectsValid, true, 'a red card should trigger a low block and create pressure/assist benefits for the opponent');
   assert.equal(knockoutEngineResult.validMatchLogs, true, 'knockout score, event and penalty records should be consistent');
   assert.equal(knockoutEngineResult.cardSpacingValid, true, 'knockout card incidents should have a reasonable time gap');
   assert.equal(knockoutEngineResult.cardBalanceValid, true, 'knockout cards should be distributed between teams');
