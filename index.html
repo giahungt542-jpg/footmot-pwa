@@ -4607,6 +4607,24 @@ function getClubAvailablePool(clubName) {
     if (Number(st.injured||0) > 0 || Number(st.suspended||0) > 0) unavailable.push(p);
     else available.push(p);
   });
+
+  // Keep a playable seven-player minimum without returning injured/suspended
+  // roster members. Emergency fillers are temporary generated players only.
+  const emergencyPositions = ['GK', 'CB', 'CM', 'ST'];
+  const emergencyNeeded = Math.max(0, 7 - available.length);
+  if (emergencyNeeded > 4) {
+    throw new Error(clubName + ' có quá ít cầu thủ sẵn sàng; không thể bổ sung đủ 7 người tạm thời.');
+  }
+  for (let index = 0; index < emergencyNeeded; index++) {
+    available.push({
+      id: `gen-${clubName}-emergency-${index}`,
+      name: `${clubName} · Cầu thủ khẩn cấp ${index + 1}`,
+      club: clubName,
+      position: emergencyPositions[index % emergencyPositions.length],
+      ovr: 66,
+      trait: ''
+    });
+  }
   return { available, unavailable };
 }
 
