@@ -1573,34 +1573,6 @@ function isFootmotBundleShapeValid(data) {
   );
 }
 
-function ensureClubSquadDepth(clubName) {
-  const club = CLUBS.find(row => row.name === clubName);
-  const engine = window.FOOTMOTSquadMatchEngine;
-  if (!club || !engine || typeof engine.createDepthPlayers !== 'function') return false;
-  const target = Math.max(18, Math.min(28, Math.floor(Number(club.size || 22) || 22)));
-  const seededTarget = Number(club.rosterDepthSeedTarget || 0);
-  const existing = PLAYERS.filter(player => player.club === clubName);
-  // Repair partial/older saves: the seed marker alone is not proof that the
-  // roster still contains the generated depth players.
-  if (Number(club.rosterDepthSeedVersion || 0) >= 1 &&
-      seededTarget >= target && existing.length >= target) return false;
-  const additions = engine.createDepthPlayers(club, existing, target);
-  if (additions.length) PLAYERS.push(...additions);
-  const metadataChanged = Number(club.rosterDepthSeedVersion || 0) < 1 || seededTarget < target;
-  club.rosterDepthSeedVersion = 1;
-  club.rosterDepthSeedTarget = Math.max(seededTarget, target);
-  return Boolean(additions.length || metadataChanged);
-}
-
-function ensureAllClubSquadDepth() {
-  if (!Array.isArray(CLUBS) || !Array.isArray(PLAYERS)) return false;
-  let changed = false;
-  CLUBS.forEach(club => {
-    if (ensureClubSquadDepth(club.name)) changed = true;
-  });
-  return changed;
-}
-
 async function loadData(){
   try {
     if (window.footmot && typeof window.footmot.loadData === 'function') {
@@ -1619,8 +1591,7 @@ async function loadData(){
           };
         });
         migrateData();
-        const squadDepthChanged = ensureAllClubSquadDepth();
-        if (!d.season || squadDepthChanged) await saveData({ strict:true });
+        if (!d.season) await saveData({ strict:true });
         return;
       }
     }
@@ -1651,7 +1622,6 @@ async function loadData(){
     CLUBS   = d.clubs;
     SEASON  = d.season || JSON.parse(JSON.stringify(DEFAULT_SEASON));
     migrateData();
-    if (ensureAllClubSquadDepth()) await saveData({ strict:true });
     return;
   }
 
@@ -1659,7 +1629,6 @@ async function loadData(){
   CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
   SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
   migrateData();
-  ensureAllClubSquadDepth();
   await saveData({ strict:true });
 }
 
@@ -1742,7 +1711,6 @@ async function resetDefaultData() {
     CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
     SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
     migrateData();
-    ensureAllClubSquadDepth();
     // Use the common strict persistence path on web and Electron. The old
     // reset-only IPC path did not persist browser localStorage and ignored
     // an Electron { ok:false } response.
@@ -4644,10 +4612,11 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
    INJURY / SUSPENSION / AVAILABLE POOL
    ============================================================ */
 function getClubAvailablePool(clubName) {
+  // Registered squads stay exactly as saved. No automatic NPCs are added to
+  // manufacture substitutes; clubs grow through the confirmed transfer flow.
   const registeredClub = typeof CLUBS !== 'undefined' && Array.isArray(CLUBS)
     ? CLUBS.find(club => club.name === clubName)
     : null;
-  if (registeredClub) ensureClubSquadDepth(clubName);
 
   const players = PLAYERS.filter(player => player.club === clubName);
   // Non-registered league filler teams retain their match-only 11-player fallback.
@@ -9074,7 +9043,7 @@ function mkValidateDeal(p, to, fee) {
   if (!to || !CLUBS.some(c => c.name === to) || p.club === to) return 'Hãy chọn một CLB khác hợp lệ.';
   if (!Number.isFinite(fee) || fee < 0) return 'Giá chuyển nhượng không hợp lệ.';
   if (mkSquad(p.club).length <= 7) return `${p.club} cần giữ lại ít nhất 8 cầu thủ.`;
-  if (mkSquad(to).length >= 14) return `${to} đã đủ 14 cầu thủ.`;
+  if (mkSquad(to).length >= 24) return `${to} đã đủ 24 cầu thủ.`;
   if (Number(SEASON.budgets[to] || 0) < fee) return `${to} không đủ ngân sách (còn €${SEASON.budgets[to] || 0}M).`;
   return '';
 }
@@ -9101,23 +9070,74 @@ async function mkGenerateProposals() {
   const rollbackSnapshot = cloneFootmotValue(SEASON);
   const m = mkEnsureMarket();
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
-  const existing = new Set(m.proposals.filter(x => x.status === 'pending').map(x => x.playerId));
+  const existing = new Set(m.proposals.filter(x => x.status === 'pending').map(x => String(x.playerId)));
+  const proposedPlayers = new Set(existing);
   const proposals = [];
   const clubs = mkClubs();
-  // AI chỉ tạo đề xuất tham khảo; tuyệt đối không cập nhật cầu thủ, CLB hay ngân sách.
-  const candidates = [...PLAYERS].sort((a,b) => Number(b.ovr || 0) - Number(a.ovr || 0));
-  for (const p of candidates) {
-    if (proposals.length >= 5 || existing.has(p.id) || !clubs.includes(p.club) || mkSquad(p.club).length <= 7) continue;
-    const destinations = clubs.filter(c => c !== p.club && mkSquad(c).length < 14 && Number(SEASON.budgets[c] || 0) >= Math.max(1, Math.round(Number(p.valueNum || 1))));
-    if (!destinations.length) continue;
-    const to = destinations.sort((a,b) => {
-      const sa = mkSquad(a).reduce((v,x) => v + Number(x.ovr || 0),0) / mkSquad(a).length;
-      const sb = mkSquad(b).reduce((v,x) => v + Number(x.ovr || 0),0) / mkSquad(b).length;
-      return sa - sb;
-    })[0];
+  const teamRatings = Object.fromEntries(clubs.map(name => {
+    const rating = typeof getTeamPowerRating === 'function' ? Number(getTeamPowerRating(name)) : NaN;
+    return [name, Number.isFinite(rating) ? rating : null];
+  }));
+  const scout = window.FOOTMOTScoutTactics?.create({
+    players: PLAYERS, clubs: CLUBS, season: SEASON, teamRatings
+  });
+  const targets = scout?.recruitmentTargets({
+    minAge: 16, maxAge: 24, minRating: 7, minMatches: 5, limit: 50
+  }) || [];
+
+  // Verified young standouts from weaker clubs are offered first to stronger
+  // destinations. OVR >84 receives a stronger priority than OVR 80–84.
+  for (const target of targets) {
+    if (proposals.length >= 5) break;
+    const p = PLAYERS.find(player => String(player.id) === String(target.playerId));
+    const to = target.targetClub;
+    if (!p || proposedPlayers.has(String(p.id)) || p.club !== target.currentClub ||
+        !clubs.includes(to) || to === p.club || mkSquad(p.club).length <= 7 ||
+        mkSquad(to).length >= 24) continue;
     const fee = Math.max(1, Math.round(Number(p.valueNum || 1)));
-    proposals.push({ id: `proposal-${p.id}-${Date.now()}-${proposals.length}`, playerId: p.id, playerName: p.name, from: p.club, to, fee, reason: `${to} có thể tăng cường chất lượng đội hình; đây chỉ là gợi ý dựa trên OVR và giá trị hiện tại.`, status: 'pending' });
+    if (Number(SEASON.budgets[to] || 0) < fee) continue;
+    const tier = target.clubTier === 'ELITE_85_PLUS' ? 'Lợi thế rất mạnh của CLB OVR trên 84' :
+      'Lợi thế của CLB OVR trên 80';
+    proposals.push({
+      id: `proposal-${p.id}-${Date.now()}-${proposals.length}`,
+      playerId: p.id, playerName: p.name, from: p.club, to, fee,
+      reason: `Phong độ nổi bật: rating ${target.ratingAverage}/10 qua ${target.ratingSampleSize} trận, ${target.goals} bàn và ${target.assists} kiến tạo. ${tier}; độ sâu vị trí hiện tại của CLB nhận là ${target.targetPositionDepth} cầu thủ.`,
+      recruitmentPriority: target.recruitmentPriority,
+      recruitmentTier: target.clubTier,
+      status: 'pending'
+    });
+    proposedPlayers.add(String(p.id));
   }
+
+  // Keep a conservative fallback for markets with too few rated prospects,
+  // but never let the fallback displace evidence-backed young-talent targets.
+  if (proposals.length < 5) {
+    const candidates = [...PLAYERS].sort((a,b) => Number(b.ovr || 0) - Number(a.ovr || 0));
+    for (const p of candidates) {
+      if (proposals.length >= 5 || proposedPlayers.has(String(p.id)) ||
+          !clubs.includes(p.club) || mkSquad(p.club).length <= 7) continue;
+      const destinations = clubs.filter(c => c !== p.club && mkSquad(c).length < 24 &&
+        Number(SEASON.budgets[c] || 0) >= Math.max(1, Math.round(Number(p.valueNum || 1))));
+      if (!destinations.length) continue;
+      const to = destinations.sort((a,b) => {
+        const aOVR = teamRatings[a] ?? 0, bOVR = teamRatings[b] ?? 0;
+        const aTier = aOVR > 84 ? 2 : aOVR > 80 ? 1 : 0;
+        const bTier = bOVR > 84 ? 2 : bOVR > 80 ? 1 : 0;
+        if (aTier !== bTier) return bTier-aTier;
+        return (mkSquad(a).reduce((v,x) => v + Number(x.ovr || 0),0) / mkSquad(a).length) -
+          (mkSquad(b).reduce((v,x) => v + Number(x.ovr || 0),0) / mkSquad(b).length);
+      })[0];
+      const fee = Math.max(1, Math.round(Number(p.valueNum || 1)));
+      proposals.push({
+        id: `proposal-${p.id}-${Date.now()}-${proposals.length}`,
+        playerId: p.id, playerName: p.name, from: p.club, to, fee,
+        reason: `${to} có thể tăng cường chất lượng và chiều sâu đội hình; đây là gợi ý tham khảo từ OVR, ngân sách và lợi thế tuyển mộ của CLB mạnh.`,
+        status: 'pending'
+      });
+      proposedPlayers.add(String(p.id));
+    }
+  }
+
   m.proposals = [...m.proposals.filter(x => x.status !== 'pending'), ...proposals];
   if (!await persistMutationOrRollback(
     { season: rollbackSnapshot },
@@ -9125,7 +9145,7 @@ async function mkGenerateProposals() {
     'Không thể lưu đề xuất chuyển nhượng'
   )) return;
   uvOpen('window');
-  if (!proposals.length) alert('Chưa tìm được đề xuất phù hợp với đội hình và ngân sách hiện tại.');
+  if (!proposals.length) alert('Chưa tìm được đề xuất phù hợp với phong độ, đội hình và ngân sách hiện tại.');
 }
 async function mkConfirmProposal(id) {
   const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id && x.status === 'pending');
