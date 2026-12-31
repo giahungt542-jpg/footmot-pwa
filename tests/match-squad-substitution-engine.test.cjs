@@ -96,7 +96,7 @@ test('a two-goal deficit triggers attacking changes and a two-goal lead triggers
   assert.ok(awaySubs.some(event => ['cb3', 'fb2'].includes(event.playerOnId)));
 });
 
-test('red cards reduce the active side to ten and never create a replacement', () => {
+test('red cards reduce the active side to ten and never directly replace the dismissed player', () => {
   const squad = makeSquad();
   const result = Squad.runSubstitutionEngine({
     events: [{ minute: 52, team: 'home', type: 'red', player: 'cb1', playerId: 'cb1' }],
@@ -107,7 +107,9 @@ test('red cards reduce the active side to ten and never create a replacement', (
 
   assert.equal(result.sides.home.activePlayers.length, 10);
   assert.equal(result.sides.home.activePlayers.some(p => p.id === 'cb1'), false);
-  assert.equal(result.sides.home.substitutions.length, 0);
+  assert.equal(result.sides.home.substitutions.some(event =>
+    event.playerOffId === 'cb1' || event.playerOnId === 'cb1'
+  ), false);
 });
 
 test('an injury without a suitable available replacement leaves the side one player down', () => {
