@@ -106,6 +106,32 @@ test('assist history audit flags generated-scorer assists missing from real play
   assert.equal(JSON.stringify(snapshot), before, 'the audit must not rewrite player or season data');
 });
 
+
+test('assist history audit combines league and ghost history only when appearance coverage matches', () => {
+  const snapshot = validSnapshot();
+  snapshot.players = [{ id: 'p1', name: 'Player One', ovr: 80 }];
+  snapshot.season.matchHistory = [{
+    id: 'league-assist-1',
+    ratings: { p1: 8 },
+    events: [{ type: 'goal', scorerId: 'gen-fill', assistId: 'p1' }]
+  }];
+  snapshot.season.ghostHistory = [{
+    club: 'Test FC',
+    ratings: { p1: 7.5 },
+    events: [{ type: 'goal', scorerId: 'another-gen-fill', assistId: 'p1' }]
+  }];
+  snapshot.season.playerSeasonStats = {
+    p1: { matches: 2, assists: 1 }
+  };
+
+  const report = audit(snapshot);
+  const issue = report.issues.find(row => row.code === 'PLAYER_ASSIST_HISTORY_MISMATCH');
+  assert.equal(issue?.count, 1);
+  assert.equal(issue.samples[0].appearances, 2);
+  assert.equal(issue.samples[0].savedAssists, 1);
+  assert.equal(issue.samples[0].historyAssists, 2);
+});
+
 test('assist history audit skips players whose saved appearance coverage is incomplete', () => {
   const snapshot = validSnapshot();
   snapshot.players = [{ id: 'p1', name: 'Player One', ovr: 80 }];
