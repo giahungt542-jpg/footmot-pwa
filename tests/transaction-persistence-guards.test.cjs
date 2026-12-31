@@ -173,6 +173,7 @@ test('startup bracket reconciliation is transactional and rendering is read-only
 });
 
 test('C1 awards are withheld while bracket reconciliation reports an integrity warning', () => {
+  const resolver = section('function findSeasonArchivePlayerById(id) {', '\nfunction createSeasonArchive');
   const award = section('function awardC1()', '\n// Bù danh hiệu CLB');
   assert.ok(award.includes('if (!SEASON?.brackets?.[C1] || SEASON.brackets[C1].integrityWarning) return false;'));
 });
@@ -208,7 +209,7 @@ test('C1 award corrections remove pre-existing and legacy-tracked honours', () =
         c1Award: previousAward
       }
     };
-    const harnessCode =
+    const harnessCode = resolver + '\n' +
       'function getC1Season() { return SEASON.c1Season; }\n' +
       'function addClubHonour(name, competition, year) {' +
       ' const club = CLUBS.find(item => item.name === name);' +
@@ -258,6 +259,8 @@ test('C1 award corrections remove pre-existing and legacy-tracked honours', () =
 });
 
 test('unsafe bracket warnings prevent award and career backfill mutations', () => {
+  const resolverSource = section('function findSeasonArchivePlayerById(id) {', '\nfunction createSeasonArchive');
+  const cupRecordSource = section('function isCupRecord(value) {', '\nfunction cupPlayerIdKey');
   const awardSource = section('function awardC1()', '\n// Bù danh hiệu CLB');
   const careerSource = section('function backfillCupCareer()', '\n// Giải mô phỏng được lưu cùng dữ liệu');
   let careerWrites = 0;
@@ -287,6 +290,7 @@ test('unsafe bracket warnings prevent award and career backfill mutations', () =
     players: context.PLAYERS,
     clubs: context.CLUBS
   });
+  vm.runInNewContext(resolverSource + '\n' + cupRecordSource, context);
   const awardC1 = vm.runInNewContext('(' + awardSource + ')', context);
   const backfillCupCareer = vm.runInNewContext('(' + careerSource + ')', context);
 
@@ -319,7 +323,7 @@ test('bracket rendering is read-only and reconciliation persists inside startup 
   assert.ok(reconcile.includes('syncBracket(bracket, key)'));
   assert.ok(reconcile.includes('backfillCupCareer()'));
   const careerBackfill = section('function backfillCupCareer()', '\n// Giải mô phỏng được lưu cùng dữ liệu');
-  assert.ok(careerBackfill.includes('if (Object.values(SEASON.brackets || {}).some(br => br?.integrityWarning)) return false;'));
+  assert.ok(careerBackfill.includes('if (Object.values(isCupRecord(SEASON.brackets) ? SEASON.brackets : {}).some(br => br?.integrityWarning)) return false;'));
   assert.ok(reconcile.includes('backfillHonours()'));
   assert.ok(reconcile.includes('awardC1()'));
   assert.ok(reconcile.includes('await persistMutationOrRollback'));
