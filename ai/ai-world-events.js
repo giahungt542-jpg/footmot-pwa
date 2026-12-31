@@ -103,10 +103,23 @@
     if(!identity)continue;
     const groupKey=identity.key+'|'+traitName;
     const current=traitGroups.get(groupKey)||{
-     playerId:identity.id,playerName,traitName,eventCount:0,descriptions:[],eventTypes:new Set()
+     playerId:identity.id,playerName,traitName,actionKeys:new Set(),eventCount:0,descriptions:[],eventTypes:new Set()
     };
-    // Count every saved event, even when two actions share the same description.
-    current.eventCount++;
+    const minute=event.minute!==null&&event.minute!==undefined&&
+     (typeof event.minute==='number'||(typeof event.minute==='string'&&event.minute.trim()))&&
+     Number.isFinite(Number(event.minute))?Number(event.minute):null;
+    const eventId=typeof event.id==='string'&&event.id.trim()?event.id.trim():'';
+    // A goal and its paired trait highlight at the same minute are one action;
+    // repeated identical descriptions at different minutes remain separate actions.
+    const actionKey=eventId
+     ?'event:'+eventId
+     :minute!==null
+      ?['minute',minute,'team',clean(event.team),description].join('|')
+      :['type',event.type,'team',clean(event.team),description].join('|');
+    if(!current.actionKeys.has(actionKey)){
+     current.actionKeys.add(actionKey);
+     current.eventCount++;
+    }
     if(!current.descriptions.includes(description))current.descriptions.push(description);
     current.eventTypes.add(event.type);
     traitGroups.set(groupKey,current);
