@@ -26,7 +26,9 @@
   form_rise:e=>({headline:e.title,body:e.summary}),
   form_drop:e=>({headline:e.title,body:e.summary}),
   player_rising:e=>({headline:e.title,body:e.summary}),
-  player_falling:e=>({headline:e.title,body:e.summary})
+  player_falling:e=>({headline:e.title,body:e.summary}),
+  player_top_scorer:e=>({headline:e.title,body:e.summary}),
+  player_top_assist:e=>({headline:e.title,body:e.summary})
  });
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const text=v=>typeof v==='string'?v.trim():'';
@@ -40,6 +42,13 @@
   if(['league_pulse','winning_streak','unbeaten_run','clean_sheet_run','form_rise','form_drop','player_rising','player_falling'].includes(e.type)){
    return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
     ['season.standings','season.matchHistory','season.playerSeasonStats.ratings'].includes(e.evidence.source);
+  }
+  if(e.type==='player_top_scorer'||e.type==='player_top_assist'){
+   return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
+    e.evidence.source==='season.playerSeasonStats'&&
+    (e.evidence.statistic==='goals'||e.evidence.statistic==='assists')&&
+    Number.isSafeInteger(e.evidence.leaderValue)&&e.evidence.leaderValue>0&&
+    Array.isArray(e.evidence.leaders)&&e.evidence.leaders.length>0;
   }
   return false;
  }
