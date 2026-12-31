@@ -24,10 +24,18 @@
   const parsed=number(value);
   return parsed!==null&&Number.isInteger(parsed)&&parsed>=0?parsed:null;
  }
+ function count(value){
+  const parsed=number(value);
+  return parsed!==null&&Number.isSafeInteger(parsed)&&parsed>=0?parsed:null;
+ }
+ function positiveCount(value){
+  const parsed=count(value);
+  return parsed!==null&&parsed>0?parsed:null;
+ }
  function pointsFor(row){
-  const stored=number(row&&row.points);
+  const stored=count(row&&row.points);
   if(stored!==null)return stored;
-  const wins=number(row&&row.win),draws=number(row&&row.draw);
+  const wins=count(row&&row.win),draws=count(row&&row.draw);
   return wins===null||draws===null?null:wins*3+draws;
  }
  function analyze(snapshot){
@@ -35,10 +43,15 @@
   const season=record(data.season)?data.season:{};
   const players=arr(data.players).filter(record);
   const clubs=arr(data.clubs).filter(record);
+  const seenMatchIds=new Set();
   const history=arr(season.matchHistory).map((match,index)=>({match,index})).filter(row=>{
    const m=row.match;
-   return record(m)&&!!text(m.id)&&!!text(m.competition)&&!!text(m.home)&&!!text(m.away)&&
-    m.home!==m.away&&score(m.scoreHome)!==null&&score(m.scoreAway)!==null;
+   if(!record(m)||!text(m.id)||!text(m.competition)||!text(m.home)||!text(m.away)||
+      m.home===m.away||score(m.scoreHome)===null||score(m.scoreAway)===null)return false;
+   const id=text(m.id);
+   if(seenMatchIds.has(id))return false;
+   seenMatchIds.add(id);
+   return true;
   });
   const standings=record(season.standings)?season.standings:{};
   const playerStats=record(season.playerSeasonStats)?season.playerSeasonStats:{};
@@ -48,13 +61,19 @@
   // League pulse: calculate points from W/D when no explicit points column exists.
   for(const [league,rawRows] of Object.entries(standings)){
    if(!Array.isArray(rawRows))continue;
+   const seenTableClubs=new Set();
    const rows=rawRows.filter(row=>record(row)&&text(row.club)).map(row=>({
-    club:text(row.club),rank:number(row.rank),points:pointsFor(row),
-    played:number(row.played),wins:number(row.win),draws:number(row.draw),losses:number(row.loss),
-    goalsFor:number(row.gf),goalsAgainst:number(row.ga),
-    goalDifference:number(row.gf)!==null&&number(row.ga)!==null?number(row.gf)-number(row.ga):null,
+    club:text(row.club),rank:positiveCount(row.rank),points:pointsFor(row),
+    played:count(row.played),wins:count(row.win),draws:count(row.draw),losses:count(row.loss),
+    goalsFor:count(row.gf),goalsAgainst:count(row.ga),
+    goalDifference:count(row.gf)!==null&&count(row.ga)!==null?count(row.gf)-count(row.ga):null,
     form:arr(row.form).filter(x=>['W','D','L'].includes(x))
-   }));
+   })).filter(row=>{
+    const key=row.club.toLowerCase();
+    if(seenTableClubs.has(key))return false;
+    seenTableClubs.add(key);
+    return true;
+   });
    if(!rows.length)continue;
    rows.sort((a,b)=>{
     if(a.rank!==null&&b.rank!==null&&a.rank!==b.rank)return a.rank-b.rank;
@@ -135,33 +154,48 @@
    }
    if(!type)continue;
    const sample=lastFive.map(match=>({id:match.id,result:match.result,goalsFor:match.goalsFor,goalsAgainst:match.goalsAgainst}));
+   const streakStartMatchId=type==='winning_streak'?matches[matches.length-winStreak]?.id:
+    type==='unbeaten_run'?matches[matches.length-unbeatenStreak]?.id:
+    type==='clean_sheet_run'?matches[matches.length-cleanSheetStreak]?.id:null;
+   const identity=streakStartMatchId
+    ?group.competition+'|'+group.club+'|'+type+'|'+streakStartMatchId
+    :group.competition+'|'+group.club+'|'+type;
    insights.push({
-    id:'world:club-form:'+stableHash(group.competition+'|'+group.club),type,priority,
+    id:'world:club-form:'+stableHash(identity),type,priority,
     title,summary:detail+' 5 trận gần nhất: '+recentForm.join(' · ')+'.',
     competition:group.competition,club:group.club,
     evidence:{
      competition:group.competition,club:group.club,recentForm,recentPoints,
      previousFivePoints:previousPoints,pointsDelta:delta,winStreak,unbeatenStreak,
-     cleanSheetStreak,recentMatches:sample,source:'season.matchHistory'
+     cleanSheetStreak,streakStartMatchId,recentMatches:sample,source:'season.matchHistory'
     }
    });
   }
 
   // Player momentum: compare two non-overlapping five-rating samples.
-  const playerById=new Map();
+  const playerById=new Map(),ambiguousPlayerIds=new Set();
   for(const player of players){
    if(player.id===null||player.id===undefined||!text(player.name))continue;
    const key=String(player.id);
-   if(playerById.has(key))continue;
+   if(ambiguousPlayerIds.has(key))continue;
+   if(playerById.has(key)){
+    playerById.delete(key);
+    ambiguousPlayerIds.add(key);
+    continue;
+   }
    playerById.set(key,player);
   }
   let playersCompared=0;
   for(const [id,player] of playerById){
-   const stat=playerStats[id]??playerStats[player.id];
+   const stat=Object.prototype.hasOwnProperty.call(playerStats,id)?playerStats[id]:null;
    if(!record(stat)||!Array.isArray(stat.ratings))continue;
-   const ratings=stat.ratings.map(number).filter(value=>value!==null&&value>=0&&value<=10);
-   if(ratings.length<10)continue;
-   const previous=ratings.slice(-10,-5),recent=ratings.slice(-5);
+   const rawRatings=stat.ratings;
+   if(rawRatings.length<10)continue;
+   const ratings=Array.from(rawRatings.slice(-10),number);
+   if(ratings.length!==10||ratings.some(value=>value===null||value<0||value>10))continue;
+   const matches=count(stat.matches);
+   if(stat.matches!==undefined&&stat.matches!==null&&(matches===null||matches<10||rawRatings.length>matches))continue;
+   const previous=ratings.slice(0,5),recent=ratings.slice(5);
    if(previous.length!==5||recent.length!==5)continue;
    playersCompared++;
    const previousAverage=mean(previous),recentAverage=mean(recent);
@@ -184,6 +218,56 @@
    }
   }
 
+  // Player contribution leaders are derived only from valid season counters
+  // and current, unambiguous roster identities for each domestic league.
+  const clubLeagueByName=new Map();
+  for(const club of clubs){
+   const name=text(club.name),league=text(club.domesticLeague);
+   if(name&&league&&!clubLeagueByName.has(name))clubLeagueByName.set(name,league);
+  }
+  let playerLeaderboardSamples=0;
+  for(const league of Object.keys(standings).sort((a,b)=>a.localeCompare(b))){
+   const leaguePlayers=[];
+   for(const [id,player] of playerById){
+    const club=text(player.club);
+    if(clubLeagueByName.get(club)!==league)continue;
+    const stat=Object.prototype.hasOwnProperty.call(playerStats,id)?playerStats[id]:null;
+    if(!record(stat))continue;
+    if(stat.matches!==undefined&&stat.matches!==null&&count(stat.matches)===null)continue;
+    leaguePlayers.push({
+     id:player.id,name:text(player.name),club,
+     goals:count(stat.goals),assists:count(stat.assists)
+    });
+   }
+   playerLeaderboardSamples+=leaguePlayers.length;
+   const addLeaderboard=(field,type,label)=>{
+    const candidates=leaguePlayers.filter(row=>row[field]!==null);
+    if(!candidates.length)return;
+    candidates.sort((a,b)=>b[field]-a[field]||a.name.localeCompare(b.name)||String(a.id).localeCompare(String(b.id)));
+    const topValue=candidates[0][field];
+    if(topValue<=0)return;
+    const leaders=candidates.filter(row=>row[field]===topValue);
+    const names=leaders.slice(0,3).map(row=>row.name).join(', ');
+    const title=leaders.length>1
+     ?'Cuộc đua '+label+' '+league+' đang có nhiều cầu thủ đồng dẫn đầu'
+     :'Cầu thủ dẫn đầu '+label+' tại '+league;
+    const summary='Trong '+candidates.length+' hồ sơ cầu thủ có thống kê hợp lệ, '+
+     names+' đang dẫn đầu với '+topValue+(field==='goals'?' bàn thắng.':' kiến tạo.');
+    insights.push({
+     id:'world:player-leaderboard:'+stableHash(league+'|'+field),
+     type,priority:'normal',title,summary,competition:league,
+     playerId:leaders[0].id,playerName:names,club:leaders.length===1?leaders[0].club:'',
+     evidence:{
+      competition:league,statistic:field,leaderValue:topValue,
+      leaders:leaders.map(row=>({playerId:row.id,playerName:row.name,club:row.club,value:row[field]})),
+      trackedPlayers:candidates.length,source:'season.playerSeasonStats'
+     }
+    });
+   };
+   addLeaderboard('goals','player_top_scorer','vua phá lưới');
+   addLeaderboard('assists','player_top_assist','kiến tạo');
+  }
+
   const priorityOrder={high:0,normal:1};
   insights.sort((a,b)=>(priorityOrder[a.priority]??2)-(priorityOrder[b.priority]??2)||
    a.type.localeCompare(b.type)||a.id.localeCompare(b.id));
@@ -196,6 +280,8 @@
     leaguesInspected:Object.keys(standings).filter(key=>Array.isArray(standings[key])).length,
     clubCompetitionSamples:clubSamples,
     playersCompared,
+    playerLeaderboardSamples,
+    ambiguousRosterIds:ambiguousPlayerIds.size,
     insightCount:insights.length,
     playersInRoster:players.length,
     clubsInRoster:clubs.length
