@@ -7854,7 +7854,12 @@ function readAvailability(pid) {
 
 // Stage injury/suspension counters during simulation, then restore source rows.
 function simulateKnockoutMatchStaged(home, away, competition, roundLabel, opts = {}) {
-  const ids = [...new Set([...getSquad(home), ...getSquad(away)].map(p => p.id).filter(Boolean))];
+  const ids = [...new Map(
+    [...getSquad(home), ...getSquad(away)]
+      .map(player => player.id)
+      .filter(pid => footmotPlayerIdKey(pid) !== null)
+      .map(pid => [footmotPlayerIdKey(pid), pid])
+  ).values()];
   const hadContainer = Boolean(SEASON?.playerSeasonStats);
   const clubTactics = [home, away].map(name => {
     const club = CLUBS.find(c => c.name === name);
@@ -7903,11 +7908,13 @@ function simulateKnockoutMatchStaged(home, away, competition, roundLabel, opts =
     if (!hadContainer) {
       delete SEASON.playerSeasonStats;
     } else {
-      if (!SEASON.playerSeasonStats || typeof SEASON.playerSeasonStats !== 'object') SEASON.playerSeasonStats = {};
+      if (!SEASON.playerSeasonStats || typeof SEASON.playerSeasonStats !== 'object' || Array.isArray(SEASON.playerSeasonStats)) {
+        SEASON.playerSeasonStats = Object.create(null);
+      }
       ids.forEach(pid => {
         const original = originalRows.get(pid);
         if (original === null) delete SEASON.playerSeasonStats[pid];
-        else SEASON.playerSeasonStats[pid] = original;
+        else footmotSetOwn(SEASON.playerSeasonStats, pid, original);
       });
     }
   }
