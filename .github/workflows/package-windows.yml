@@ -2,6 +2,22 @@ name: Package Windows desktop app
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - "feat/footmot-autonomous-world"
+    paths:
+      - "package.json"
+      - "main.js"
+      - "preload.js"
+      - "index.html"
+      - "footmot-sync.js"
+      - "footmot-data.json"
+      - "manifest.webmanifest"
+      - "icon-*.png"
+      - "scripts/create-win-icon.cjs"
+      - "ai/**"
+      - "tests/electron-packaging-config.test.cjs"
+      - ".github/workflows/package-windows.yml"
   push:
     branches:
       - "feat/footmot-autonomous-world"
