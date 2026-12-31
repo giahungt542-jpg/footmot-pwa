@@ -39,6 +39,7 @@
   const players=array(data.players).filter(p=>record(p)&&p.id!==null&&p.id!==undefined);
   const clubs=array(data.clubs).filter(record);
   const stats=record(season.playerSeasonStats)?season.playerSeasonStats:{};
+  const statFor=player=>Object.prototype.hasOwnProperty.call(stats,String(player.id))&&record(stats[String(player.id)])?stats[String(player.id)]:null;
   const clubByName=new Map(clubs.filter(c=>clean(c.name)).map(c=>[clean(c.name),c]));
   const seasonId=clean(season.seasonId);
   const out=[];
@@ -53,7 +54,7 @@
     leader.club+' đứng đầu bảng '+league+' với '+leader.points+' điểm sau '+leader.played+' trận'+(runner?'; hơn '+runner.club+' '+(leader.points-runner.points)+' điểm.':'.'),
     {competition:league,club:leader.club,points:leader.points,played:leader.played,rank:leader.rank});
    if(runner&&leader.played===runner.played&&leader.points-runner.points<=3){
-    add(key+':title-race','title_race','high','Cuộc đua nhóm đầu '+league+' đang rất sít sao,
+    add(key+':title-race','title_race','high','Cuộc đua nhóm đầu '+league+' đang rất sít sao',
      leader.club+' có '+leader.points+' điểm, chỉ hơn '+runner.club+' '+(leader.points-runner.points)+' điểm sau cùng số trận ('+leader.played+').',
      {competition:league,leader:leader.club,challenger:runner.club,pointsGap:leader.points-runner.points,played:leader.played});
    }
@@ -81,7 +82,7 @@
      {competition:league,club:conceded[0].club,goalsAgainst:conceded[0].ga});
    }
    const leaguePlayers=players.filter(p=>clean(clubByName.get(clean(p.club))?.domesticLeague)===league);
-   const scorers=leaguePlayers.map(p=>({player:p,stat:record(stats[p.id])?stats[p.id]:null,goals:record(stats[p.id])?count(stats[p.id].goals):null,assists:record(stats[p.id])?count(stats[p.id].assists):null}))
+   const scorers=leaguePlayers.map(p=>{const stat=statFor(p);return {player:p,stat,goals:stat?count(stat.goals):null,assists:stat?count(stat.assists):null};})
     .filter(x=>x.stat&&x.goals!==null).sort((a,b)=>b.goals-a.goals||clean(a.player.name).localeCompare(clean(b.player.name)));
    if(scorers.length&&scorers[0].goals>0){
     const top=scorers[0],tied=scorers.filter(x=>x.goals===top.goals);
@@ -90,7 +91,7 @@
      (tied.length>1?'Nhóm dẫn đầu gồm '+names:' '+clean(top.player.name))+' đang có '+top.goals+' bàn tại '+league+'.',
      {competition:league,playerId:top.player.id,playerName:clean(top.player.name),goals:top.goals,tiedCount:tied.length});
    }
-   const assisters=leaguePlayers.map(p=>({player:p,stat:record(stats[p.id])?stats[p.id]:null,assists:record(stats[p.id])?count(stats[p.id].assists):null}))
+   const assisters=leaguePlayers.map(p=>{const stat=statFor(p);return {player:p,stat,assists:stat?count(stat.assists):null};})
     .filter(x=>x.stat&&x.assists!==null).sort((a,b)=>b.assists-a.assists||clean(a.player.name).localeCompare(clean(b.player.name)));
    if(assisters.length&&assisters[0].assists>0){
     const top=assisters[0],tied=assisters.filter(x=>x.assists===top.assists);
@@ -101,7 +102,7 @@
   }
   // Rating momentum is only reported when both five-match samples exist.
   const formPlayers=players.map(player=>{
-   const stat=record(stats[player.id])?stats[player.id]:null;
+   const stat=statFor(player);
    const ratings=stat&&Array.isArray(stat.ratings)?stat.ratings.map(numeric).filter(n=>n!==null&&n>=0&&n<=10):[];
    if(ratings.length<10)return null;
    const previous=average(ratings.slice(-10,-5)),recent=average(ratings.slice(-5));
