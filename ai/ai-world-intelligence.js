@@ -68,7 +68,7 @@
     goalsFor:count(row.gf),goalsAgainst:count(row.ga),
     goalDifference:count(row.gf)!==null&&count(row.ga)!==null?count(row.gf)-count(row.ga):null,
     form:arr(row.form).filter(x=>['W','D','L'].includes(x))
-   })).filter(row=>{
+   })).filter(row=>row.points!==null&&row.played!==null&&row.played>0).filter(row=>{
     const key=row.club.toLowerCase();
     if(seenTableClubs.has(key))return false;
     seenTableClubs.add(key);
