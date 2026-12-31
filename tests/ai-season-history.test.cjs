@@ -91,3 +91,77 @@ test('season archive preserves explicit null legacy fields and skips invalid pla
     nationality: null, position: null, age: null, ovr: null
   }]);
 });
+
+test('player career timeline keeps repeated season archives distinct and marks legacy data gaps', () => {
+  const season = {
+    seasonId: '2037/38',
+    playerSeasonStats: { p1: { matches: 2, goals: 1, assists: 1, ratings: [7, 8] } },
+    cupStats: { 'Champions League': { p1: { matches: 1, goals: 1, assists: 0, yellow: 1, red: 0, ratings: [8.5] } } },
+    history: [
+      { seasonId: '2035/36', leagues: {}, brackets: {} },
+      {
+        snapshotVersion: 1, seasonId: '2036/37',
+        playerSnapshots: [{ id: 'p1', name: 'Player One', clubAtSeasonEnd: 'North FC', age: 24, ovr: 83 }],
+        playerSeasonStats: { p1: { matches: 10, goals: 5, assists: 3, ratings: [7, 8, 9] } },
+        cupStats: {
+          'Champions League': { p1: { matches: 2, goals: 1, assists: 1, yellow: 0, red: 0, ratings: [7.5, 8] } },
+          'Global Club WC': { p1: { matches: 1, goals: 0, assists: 0, yellow: 1, red: 0, ratings: [6.5] } }
+        }
+      },
+      {
+        snapshotVersion: 1, seasonId: '2036/37',
+        playerSnapshots: [{ id: 'p1', name: 'Player One', clubAtSeasonEnd: 'South FC', age: 25, ovr: 84 }],
+        playerSeasonStats: { p1: { matches: 12, goals: 6, assists: 4, ratings: [8, 8.5] } },
+        cupStats: {}
+      },
+      {
+        snapshotVersion: 1, seasonId: '2036/37',
+        playerSnapshots: [{ id: 'another', name: 'Another Player', clubAtSeasonEnd: 'Other FC' }],
+        playerSeasonStats: { another: { matches: 4, goals: 2, assists: 0 } }
+      }
+    ]
+  };
+  const before = structuredClone(season);
+  const timeline = SeasonHistory.buildPlayerTimeline({ season, playerId: 'p1' });
+
+  assert.equal(timeline.archiveCount, 4);
+  assert.equal(timeline.unavailableArchiveCount, 1);
+  assert.equal(timeline.rows.length, 3);
+  assert.equal(timeline.rows[0].seasonId, '2036/37');
+  assert.equal(timeline.rows[0].displayLabel, '2036/37 · Bản lưu 1/3');
+  assert.equal(timeline.rows[0].clubAtSeasonEnd, 'North FC');
+  assert.equal(timeline.rows[0].stats.goals, 5);
+  assert.deepEqual(timeline.rows[0].cupStats.competitions, ['Champions League', 'Global Club WC']);
+  assert.equal(timeline.rows[0].cupStats.matches, 3);
+  assert.equal(timeline.rows[0].cupStats.goals, 1);
+  assert.equal(timeline.rows[0].cupStats.assists, 1);
+  assert.equal(timeline.rows[1].displayLabel, '2036/37 · Bản lưu 2/3');
+  assert.equal(timeline.rows[1].clubAtSeasonEnd, 'South FC');
+  assert.equal(timeline.rows[1].stats.goals, 6);
+  assert.equal(timeline.rows[2].isCurrent, true);
+  assert.equal(timeline.rows[2].displayLabel, '2037/38 · Đang diễn ra');
+  assert.equal(timeline.rows[2].stats.goals, 1);
+  assert.deepEqual(season, before, 'building a career timeline must not mutate any saved season');
+});
+
+test('player career timeline supports numeric player ID zero and surfaces malformed cup rows', () => {
+  const timeline = SeasonHistory.buildPlayerTimeline({
+    playerId: 0,
+    season: {
+      seasonId: '2038/39',
+      history: [{
+        seasonId: '2037/38',
+        playerSnapshots: [{ id: 0, name: 'Zero ID', clubAtSeasonEnd: 'Zero FC' }],
+        playerSeasonStats: { '0': { matches: 1, goals: 0, assists: 0 } },
+        cupStats: { Cup: { '0': { matches: 'invalid' } } }
+      }]
+    }
+  });
+
+  assert.equal(timeline.rows.length, 2);
+  assert.equal(timeline.rows[0].clubAtSeasonEnd, 'Zero FC');
+  assert.equal(timeline.rows[0].cupStats.available, false);
+  assert.equal(timeline.rows[0].cupStats.invalid, true);
+  assert.equal(timeline.rows[1].isCurrent, true);
+  assert.equal(timeline.rows[1].stats, null);
+});
