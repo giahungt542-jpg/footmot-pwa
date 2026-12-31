@@ -23,7 +23,10 @@ test('season transaction gate is exclusive, restores inert state and permits a l
 
   const originalPage = { inert: false };
   const alreadyInert = { inert: true };
-  const children = [originalPage, alreadyInert];
+  const syncDecision = { id: 'syncAsk', style: { cssText: 'z-index:500' }, inert: false };
+  const appDecision = { style: {}, inert: false, querySelector: selector => selector === '[role="dialog"]' ? {} : null };
+  const liveCard = { style: { cssText: 'z-index:9998' }, inert: false };
+  const children = [originalPage, alreadyInert, syncDecision, appDecision, liveCard];
   const warnings = [];
   let focused = false;
 
@@ -62,27 +65,30 @@ test('season transaction gate is exclusive, restores inert state and permits a l
   );
 
   assert.equal(await context.begin('league-phase', 'Simulate phase'), true);
-  assert.equal(children.length, 3);
+  assert.equal(children.length, 6);
   assert.equal(originalPage.inert, true, 'existing app UI must be inert while the transaction is active');
   assert.equal(alreadyInert.inert, true, 'pre-existing inert state must remain intact');
-  assert.equal(children[2].id, 'seasonMutationLock');
-  assert.equal(children[2].attributes.role, 'status');
+  assert.equal(children[5].id, 'seasonMutationLock');
+  assert.equal(children[5].attributes.role, 'status');
+  assert.equal(syncDecision.inert, false, 'an active sync decision must remain interactive');
+  assert.equal(appDecision.inert, false, 'an active application confirmation must remain interactive');
+  assert.equal(liveCard.inert, false, 'an active prediction card must remain interactive');
   assert.equal(focused, true);
 
   assert.equal(await context.begin('standings-reset', 'Reset standings'), false);
-  assert.equal(children.length, 3, 'a competing transaction must not create a second lock');
+  assert.equal(children.length, 6, 'a competing transaction must not create a second lock');
   assert.equal(warnings.length, 1);
 
   assert.equal(context.end('wrong-owner'), false, 'a different workflow cannot release the active lock');
-  assert.equal(children.length, 3);
+  assert.equal(children.length, 6);
   assert.equal(context.end('league-phase'), true);
-  assert.equal(children.length, 2);
+  assert.equal(children.length, 5);
   assert.equal(originalPage.inert, false, 'the original interactive state must be restored');
   assert.equal(alreadyInert.inert, true, 'elements already inert must remain inert');
 
   assert.equal(await context.begin('standings-reset', 'Retry reset'), true, 'the gate must be reusable after release');
   assert.equal(context.end('standings-reset'), true);
-  assert.equal(children.length, 2);
+  assert.equal(children.length, 5);
 });
 
 test('all high-impact season workflows acquire the shared lock before awaiting and release it in finally', () => {
