@@ -600,7 +600,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       activePlayerStats: Object.keys(SEASON.playerSeasonStats || {}).length,
       detachedPlayerStats: archive.playerSeasonStats !== SEASON.playerSeasonStats,
       careerTimelineRendered: careerHtml.includes('Lịch sử sự nghiệp theo mùa'),
-      legacyCareerGapShown: careerHtml.includes('4 bản lưu cũ không có thống kê theo từng cầu thủ'),
+      careerCurrentSeasonShown: careerHtml.includes(SEASON.seasonId + ' · Đang diễn ra'),
       readOnly: JSON.stringify(SEASON) === before
     };
   });
@@ -609,7 +609,7 @@ test('PWA manifest and service worker install the shell for offline use', {
   assert.equal(archiveSmoke.archivedPlayerStats, archiveSmoke.activePlayerStats);
   assert.equal(archiveSmoke.detachedPlayerStats, true);
   assert.equal(archiveSmoke.careerTimelineRendered, true);
-  assert.equal(archiveSmoke.legacyCareerGapShown, true);
+  assert.equal(archiveSmoke.careerCurrentSeasonShown, true);
   assert.equal(archiveSmoke.readOnly, true);
 
   await context.setOffline(false);
