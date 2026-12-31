@@ -604,6 +604,19 @@ function createRestoreHarness(options = {}) {
     let busy = false;
     const user = { id: 'test-user' };
     const clone = value => JSON.parse(JSON.stringify(value));
+    const backupPayload = clone(options.backupPayload || options.cloudPayload || {
+      players: [{ id: 'backup' }],
+      clubs: [{ id: 'backup-club' }],
+      season: { round: 1 }
+    });
+    const selection = options.selection || {
+      id: 'backup-id',
+      created_at: '2026-12-30T10:00:00.000Z',
+      device: 'test-device',
+      reason: 'before-restore',
+      players: backupPayload.players.length
+    };
+    const localRow = options.localRow || { ...selection, uid: user.id, payload: clone(backupPayload) };
     const state = {
       live: clone(options.current || {
         players: [{ id: 'local', name: 'Local' }],
@@ -614,12 +627,23 @@ function createRestoreHarness(options = {}) {
       cloudBackups: [],
       applied: [],
       alerts: [],
-      reloads: 0
+      reloads: 0,
+      localReads: [],
+      cloudColumns: []
     };
     const ask = async () => options.confirm !== false;
     const snap = () => clone(state.live);
     const hashOf = value => JSON.stringify(value);
-    const valid = value => Array.isArray(value?.players) && value.players.length > 0 && Array.isArray(value?.clubs);
+    const valid = value => Array.isArray(value?.players) && value.players.length > 0 &&
+      Array.isArray(value?.clubs) && value.season && typeof value.season === 'object' && !Array.isArray(value.season);
+    const validOwnedBackupEntry = value => Boolean(value && value.uid === user.id &&
+      typeof value.id === 'string' && value.id.length > 0 &&
+      typeof value.created_at === 'string' && Number.isFinite(Date.parse(value.created_at)) &&
+      typeof value.device === 'string' && typeof value.reason === 'string' &&
+      Number.isInteger(value.players) && value.players >= 0);
+    const tx = async (mode, operation) => operation({
+      get(id) { state.localReads.push(id); return clone(localRow); }
+    });
     const saveOnDevice = async (data, reason) => state.deviceBackups.push({ data: clone(data), reason });
     const saveOnCloud = async (data, reason) => {
       state.cloudBackups.push({ data: clone(data), reason });
@@ -634,16 +658,21 @@ function createRestoreHarness(options = {}) {
       from(table) {
         cloudTables.push(table);
         const query = {
-          select() { return query; },
+          select(columns) { state.cloudColumns.push(columns); return query; },
           eq(column, value) { cloudFilters.push([column, value]); return query; },
-          async single() { return { data: { payload: clone(options.cloudPayload) }, error: null }; }
+          async single() {
+            return {
+              data: options.cloudRow || { ...selection, owner_id: user.id, payload: clone(options.cloudPayload || backupPayload) },
+              error: null
+            };
+          }
         };
         return query;
       }
     };
     ${restoreSource}
     return {
-      restore, state, snap, hashOf, cloudFilters, cloudTables,
+      restore, state, snap, hashOf, cloudFilters, cloudTables, selection,
       get busy() { return busy; }
     };
   `);
@@ -658,7 +687,7 @@ test('restore aborts when local data changes while the pre-restore cloud backup 
     clubs: [{ id: 'backup-club' }],
     season: { round: 1 }
   };
-  const pending = h.restore({ x: { payload: backup }, where: '💾' });
+  const pending = h.restore({ x: { ...h.selection, payload: backup }, where: '💾' });
   await new Promise(resolve => setImmediate(resolve));
 
   assert.equal(h.busy, true);
@@ -677,14 +706,14 @@ test('restore aborts when local data changes while the pre-restore cloud backup 
 });
 
 test('restore applies only after both pre-restore backups complete and passes the captured local hash', async () => {
-  const h = createRestoreHarness();
   const backup = {
     players: [{ id: 'backup' }],
     clubs: [{ id: 'backup-club' }],
     season: { round: 1 }
   };
+  const h = createRestoreHarness({ backupPayload: backup });
   const originalHash = h.hashOf(h.snap());
-  await h.restore({ x: { payload: backup }, where: '💾' });
+  await h.restore({ x: { ...h.selection, payload: backup }, where: '💾' });
 
   assert.equal(h.state.deviceBackups.length, 1);
   assert.equal(h.state.cloudBackups.length, 1);
@@ -705,13 +734,15 @@ test('cloud restore lookup is explicitly scoped to the signed-in owner', async (
     season: { round: 4 }
   };
   const h = createRestoreHarness({ cloudPayload: payload });
-  await h.restore({ x: { id: 'backup-id' }, where: '☁️' });
+  const selected = { ...h.selection };
+  await h.restore({ x: selected, where: '☁️' });
 
   assert.deepEqual(h.cloudTables, ['footmot_backups']);
+  assert.deepEqual(h.state.cloudColumns, ['id,owner_id,created_at,device,reason,players,payload']);
   assert.deepEqual(h.cloudFilters, [
-    ['id', 'backup-id'],
+    ['id', selected.id],
     ['owner_id', 'test-user']
-  ], 'cloud backup payload must be fetched using both its id and authenticated owner');
+  ], 'cloud backup payload must be fetched using both its ID and authenticated owner');
   assert.equal(h.state.applied.length, 1);
   assert.deepEqual(h.state.applied[0].data, payload);
 });
