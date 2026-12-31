@@ -424,7 +424,7 @@ test('season rollover resolves numeric player IDs and refuses ambiguous aliases'
   assert.equal(context.findSeasonArchivePlayerById(0), null);
 
   const rollover = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
-  assert.equal((rollover.match(/findSeasonArchivePlayerById\\(pid\\)/g) || []).length, 2,
+  assert.equal((rollover.match(/findSeasonArchivePlayerById\(pid\)/g) || []).length, 2,
     'league career increments and cup awards must use the same stable-ID resolver');
 });
 
