@@ -208,7 +208,7 @@ test('season transaction gate releases cleanly when the active-edit drain refuse
       alert: message => alerts.push(message)
     }
   };
-  vm.runInNewContext(gate + '\\nthis.begin = beginSeasonMutation;', context);
+  vm.runInNewContext(gate + '\nthis.begin = beginSeasonMutation;', context);
   assert.equal(await context.begin('league-phase', 'Wait for ongoing edits'), false);
   assert.equal(dom.children.length, 1, 'failed drain must remove the status overlay');
   assert.equal(dom.pageRoot.inert, false, 'failed drain must restore the app UI');
@@ -217,8 +217,8 @@ test('season transaction gate releases cleanly when the active-edit drain refuse
 
 test('sync mutation tracker exposes a bounded drain for already-running workflows', () => {
   const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
-  assert.match(syncSource, /window\\.__footmotWaitForMutationWorkflows\\s*=\\s*async function/);
-  assert.match(syncSource, /while \\(activeMutationWorkflows > ownCount && Date\\.now\\(\\) < deadline\\)/);
+  assert.match(syncSource, /window\.__footmotWaitForMutationWorkflows\s*=\s*async function/);
+  assert.match(syncSource, /while \(activeMutationWorkflows > ownCount && Date\.now\(\) < deadline\)/);
   assert.match(syncSource, /return activeMutationWorkflows <= ownCount/);
 });
 
