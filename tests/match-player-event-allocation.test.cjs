@@ -60,6 +60,25 @@ test('match power removes unavailable stars while retaining supplied form and sw
   assert.equal(context.matchPowerWithExistingAdjustments('Alpha', eligible, registeredBaseline + 1.75), eligibleBaseline + 1.75);
 });
 
+test('match power refuses to use a registered-squad fallback when fewer than seven players are eligible', () => {
+  const players = [
+    { id: 'star', name: 'Unavailable Star', club: 'Alpha', position: 'ST', ovr: 95, status: 'Siêu sao' },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      id: 'alpha-' + index, name: 'Alpha ' + index, club: 'Alpha',
+      position: index === 0 ? 'GK' : 'CM', ovr: 80
+    }))
+  ];
+  const context = matchStrengthHarness(players);
+  const sixEligible = players.slice(1, 7);
+
+  assert.throws(() => context.computeMatchPowerRating('Alpha', sixEligible), /không đủ 7 cầu thủ sẵn sàng/);
+  assert.throws(
+    () => context.matchPowerWithExistingAdjustments('Alpha', sixEligible, 88),
+    /không đủ 7 cầu thủ sẵn sàng/,
+    'a caller-supplied strength override must not bypass minimum eligible-player validation'
+  );
+});
+
 test('match baseline power excludes unavailable high-OVR players', () => {
   const players = [
     { id: 'star', name: 'Unavailable Star', club: 'Alpha', position: 'ST', ovr: 95, status: 'Siêu sao' },
