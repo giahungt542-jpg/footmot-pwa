@@ -347,3 +347,10 @@ The current application frequently mutates shared objects in place before callin
 - Validation on test commit `7b781439744bcd8a1f9fd7951fcb9b3dedf69693`: push run `52872179626` and pull-request run `52872186591` both completed successfully with 192/192 tests passing, 0 failures and 0 skipped tests.
 - The Chromium production PWA/offline tests and full-season/12-match knockout smoke remain part of that workflow. Windows x64 packaging for the matching application-code revision `9331fc6dce2d47a4e7cde3a7ce2ada261d87d0d6` completed successfully in run `52872159435`; the installer was installed and launched in the runner, and its Electron IPC and persisted-bundle checks passed. Artifact ID: `18291213681`.
 - These automated checks do not replace real-save gameplay review, a real GitHub OAuth/Supabase authorization flow, or a Windows install/upgrade check on the user's own computer.
+
+## Cup ledger reconciliation (31 December 2026)
+
+- When a competition has both per-match cupStatLedger entries and aggregate cupStats, the read-only data audit recomputes the competition totals from the ledger and compares match counts, goals, assists, yellow/red cards, and the rating multiset per player.
+- Missing or extra player rows, counter differences, and rating differences are reported as CUP_STAT_LEDGER_AGGREGATE_MISMATCH (high severity).
+- Reconciliation is skipped for malformed ledger contributions already reported by structural validation, and for empty ledgers. Legacy seasons with no per-match ledger remain compatible.
+- The audit does not mutate either source or silently repair/overwrite statistics; discrepancies require explicit review.
