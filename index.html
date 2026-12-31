@@ -5119,6 +5119,10 @@ function ensureAppliedMatchStatIds() {
   return ledger;
 }
 
+function hasMatchPlayerId(id) {
+  return id !== null && id !== undefined && String(id).trim() !== '';
+}
+
 function applyDetailToPlayerStats(detail, ...rest) {
   const matchId = typeof detail?.id === 'string' ? detail.id.trim() : '';
   if (!matchId) throw new Error('Trận đấu chưa có ID ổn định; từ chối cập nhật thống kê cầu thủ.');
@@ -5126,9 +5130,17 @@ function applyDetailToPlayerStats(detail, ...rest) {
   const ledger = ensureAppliedMatchStatIds();
   if (Object.prototype.hasOwnProperty.call(ledger, matchId)) return false;
 
-  const real = id => !String(id || '').startsWith('gen-');
+  const real = id => hasMatchPlayerId(id) && !String(id).startsWith('gen-');
+  const events = (Array.isArray(detail.events) ? detail.events : [])
+    .filter(e => e && typeof e === 'object' && !Array.isArray(e))
+    .filter(e => {
+      if (e.type === 'goal') return real(e.scorerId);
+      if (e.type === 'yellow' || e.type === 'red') return real(e.playerId);
+      return false;
+    })
+    .map(e => ({ ...e, assistId: real(e.assistId) ? e.assistId : null }));
   applyRealStats({ ...detail,
-    events: (detail.events || []).map(e => ({ ...e, assistId: real(e.assistId) ? e.assistId : null })).filter(e => real(e.scorerId || e.playerId)),
+    events,
     ratings: Object.fromEntries(Object.entries(detail.ratings || {}).filter(([id]) => real(id))) }, ...rest);
   ledger[matchId] = true;
   return true;
@@ -5147,14 +5159,14 @@ function applyRealStats(detail) {
     if (e.type === 'goal') {
       const st = ensureSeasonPlayerStats(e.scorerId);
       if (st) st.goals = Number(st.goals||0) + 1;
-      if (e.assistId) {
+      if (hasMatchPlayerId(e.assistId)) {
         const st2 = ensureSeasonPlayerStats(e.assistId);
         if (st2) st2.assists = Number(st2.assists||0) + 1;
       }
-    } else if (e.type === 'yellow' && e.playerId) {
+    } else if (e.type === 'yellow' && hasMatchPlayerId(e.playerId)) {
       const st = ensureSeasonPlayerStats(e.playerId);
       if (st) st.yellowCards = Number(st.yellowCards||0) + 1;
-    } else if (e.type === 'red' && e.playerId) {
+    } else if (e.type === 'red' && hasMatchPlayerId(e.playerId)) {
       const st = ensureSeasonPlayerStats(e.playerId);
       if (st) st.redCards = Number(st.redCards||0) + 1;
     }
