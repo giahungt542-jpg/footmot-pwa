@@ -373,7 +373,7 @@ The current application frequently mutates shared objects in place before callin
 - Drafts are stored through the existing device-local Newsroom store. Existing edit-preservation, source-drift warnings, deletion tombstones, and read-back verification remain in place.
 - The Operations Center combines match events and intelligence findings into the draft-only Newsroom. League/player insights are labelled as season-analysis sources rather than being assigned a fabricated match ID.
 - The Newsroom does not publish externally, infer causes, call an LLM, or alter match/season data. Users must review/edit a draft before any use outside the app.
-- The service-worker shell is version 7 so existing offline clients receive the updated Newsroom template code on activation.
+- The service-worker shell is version 8 so existing offline clients receive the updated Newsroom templates and knockout-analysis draft support on activation.
 
 
 
