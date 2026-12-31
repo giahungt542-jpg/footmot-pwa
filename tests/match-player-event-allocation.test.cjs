@@ -179,6 +179,20 @@ test('assist allocation gives playmaking traits a meaningful weight advantage', 
   assert.equal(selected.id, 'playmaker');
 });
 
+test('opponent pressing makes press-resistant players relatively more likely to receive assist attribution', () => {
+  const pick = weightedScorerHarness(0.48);
+  const players = [
+    { id: 'ordinary', name: 'Ordinary Midfielder', position: 'CM', ovr: 82, status: 'Đá chính', trait: '' },
+    { id: 'resistant', name: 'Press-resistant Midfielder', position: 'CM', ovr: 82, status: 'Đá chính', trait: 'Thánh thoát pressing' }
+  ];
+
+  const withoutPress = pick(players, 'assist', false);
+  const facingPress = pick(players, 'assist', true);
+
+  assert.equal(withoutPress.id, 'ordinary', 'equal profiles should retain their baseline order without pressing');
+  assert.equal(facingPress.id, 'resistant', 'press resistance should preserve relative assist weight under Áp đảo');
+});
+
 test('goal scorer selection is deterministic for a fixed random source and does not mutate the roster', () => {
   const pick = weightedScorerHarness(0.25);
   const players = [

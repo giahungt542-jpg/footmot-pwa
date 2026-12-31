@@ -4577,7 +4577,9 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
       else w = 0.1;
       if (/Nhạc trưởng|Ảo thuật gia/.test(trait)) w = Math.max(w, 3.0) * 1.4;
       else if (trait === 'Nỗ lực đến cùng') w *= 1.2;
-      if (oppHasPress) w *= 0.9;
+      // Áp đảo reduces the relative chance of a teammate creating an assist;
+      // a press-resistant player is less affected than an ordinary receiver.
+      if (oppHasPress) w *= trait === 'Thánh thoát pressing' ? 1 : 0.9;
     }
     
     if (role === 'goal' && seasonGoals(p) > 18) w *= Math.max(0.15, 1 - (seasonGoals(p) - 18) * 0.075);
