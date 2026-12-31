@@ -7717,17 +7717,18 @@ function applyCupContribution(competition, contribution, sign) {
 function isValidCupStatContribution(contribution) {
   if (!contribution || typeof contribution !== 'object' || Array.isArray(contribution)) return false;
   const fields = ['matches', 'goals', 'assists', 'yellow', 'red'];
-  for (const field of fields) {
-    if (!Object.prototype.hasOwnProperty.call(contribution, field)) continue;
-    const value = contribution[field];
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return false;
-  }
-  const ratings = Object.prototype.hasOwnProperty.call(contribution, 'ratings')
-    ? contribution.ratings
-    : [];
-  return Array.isArray(ratings) && ratings.every(rating =>
-    typeof rating === 'number' && Number.isFinite(rating) && rating >= 0 && rating <= 10
-  );
+  return Object.entries(contribution).every(([pid, row]) => {
+    if (!pid.trim() || !row || typeof row !== 'object' || Array.isArray(row)) return false;
+    for (const field of fields) {
+      if (!Object.prototype.hasOwnProperty.call(row, field)) continue;
+      const value = row[field];
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return false;
+    }
+    const ratings = Object.prototype.hasOwnProperty.call(row, 'ratings') ? row.ratings : [];
+    return Array.isArray(ratings) && ratings.every(rating =>
+      typeof rating === 'number' && Number.isFinite(rating) && rating >= 0 && rating <= 10
+    );
+  });
 }
 
 function getCupStatLedger(competition, create = true) {
