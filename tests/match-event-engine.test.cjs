@@ -291,7 +291,8 @@ test('weighted scorer selection gives elite OVR and compatible trait profiles a 
   }
 
   const observedOddsRatio = counts.elite / counts.baseline;
-  const expectedOddsRatio = Math.pow(1.12, 10) * (1.15 / 1.07) * 1.55;
+  const baselineStatusMultiplier = baseline.status === 'Siêu sao' ? 1.15 : baseline.status === 'Trụ cột' ? 1.07 : 1;
+  const expectedOddsRatio = Math.pow(1.12, 10) * 1.15 * 1.55 / baselineStatusMultiplier;
   assert.ok(observedOddsRatio > expectedOddsRatio * 0.97, 'observed odds ratio '+observedOddsRatio.toFixed(3)+' should be near '+expectedOddsRatio.toFixed(3));
   assert.ok(observedOddsRatio < expectedOddsRatio * 1.03, 'observed odds ratio '+observedOddsRatio.toFixed(3)+' should be near '+expectedOddsRatio.toFixed(3));
   assert.ok(counts.elite / trials < 0.86,
