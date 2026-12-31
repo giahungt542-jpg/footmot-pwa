@@ -379,6 +379,15 @@ The current application frequently mutates shared objects in place before callin
 
 ## AI World player contribution stories 1.2
 
+
+## Knockout player performance in Newsroom 1.3
+
+- Newsroom accepts knockout top-scorer, assist-leader, goal-contribution, top-rating, trait-spotlight and elite-performance insights from the deterministic World Intelligence pipeline.
+- Every accepted draft is validated against its source type, competition, match count, player identity, appearance/rating sample and required trait-event thresholds. Duplicate player IDs or malformed evidence are rejected.
+- These are multi-match competition summaries rather than single-match reports; round labels and match counts remain in the evidence summary and are not fabricated as one specific match ID.
+- Drafts use the Intelligence title and evidence-grounded summary unchanged. They remain local, unpublished and editable, with no external model or core football-data mutation.
+
+
 - World Intelligence adds league-level player goal and assist leaders from current roster records whose club maps to the domestic league and whose saved season counters are valid non-negative integers.
 - A leader story includes the statistic type, positive leader value, tied player identities, club names, and the number of player profiles with usable data. Missing counters are not silently treated as zero.
 - Player rating momentum uses exactly the latest ten consecutive rating entries. Any missing, sparse, out-of-range, or otherwise invalid value in that ten-entry window suppresses the trend; duplicate roster IDs are treated as ambiguous and are not used for player momentum.
