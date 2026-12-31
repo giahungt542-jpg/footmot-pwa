@@ -720,3 +720,36 @@ test('data audit detects cup ledger players missing from aggregate totals', () =
   );
 });
 
+
+
+test('data audit warns about repeated season archive labels without mutating historical records', () => {
+  const snapshot = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      history: [
+        { seasonId: '2033/34', leagues: { League: { champion: 'North FC' } } },
+        { seasonId: '2034/35', leagues: { League: { champion: 'South FC' } } },
+        { seasonId: '2033/34', leagues: { League: { champion: 'West FC' } } },
+        { seasonId: '2034/35', leagues: { League: { champion: 'North FC' } } },
+        { leagues: {}, brackets: {} }
+      ]
+    }
+  };
+  const before = structuredClone(snapshot);
+  const issue = Audit.audit(snapshot).issues.find(row => row.code === 'DUPLICATE_SEASON_ARCHIVE_LABEL');
+
+  assert.equal(issue?.severity, 'medium');
+  assert.equal(issue?.count, 2);
+  assert.deepEqual(issue?.samples, ['2033/34', '2034/35']);
+  assert.deepEqual(snapshot, before, 'the audit must not merge, reorder or mutate old archive entries');
+
+  const legacyWithoutLabels = Audit.audit({
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: { matchHistory: [], standings: {}, history: [{ leagues: {} }, { brackets: {} }] }
+  });
+  assert.equal(legacyWithoutLabels.issues.some(row => row.code === 'DUPLICATE_SEASON_ARCHIVE_LABEL'), false);
+});
