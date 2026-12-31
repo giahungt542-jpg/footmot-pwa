@@ -629,4 +629,9 @@ test('season-close league career totals reject malformed or overflowing rows wit
     { matches: 1, goals: 0, assists: 0 }
   ]), /Sổ thống kê VĐQG theo mùa không hợp lệ/);
   assert.equal(JSON.stringify(players), before);
+
+  assert.throws(() => context.applySeasonLeagueCareerTotals({
+    p1: { matches: true, goals: 0, assists: 0 }
+  }), /Bộ đếm thống kê VĐQG không hợp lệ/);
+  assert.equal(JSON.stringify(players), before);
 });
