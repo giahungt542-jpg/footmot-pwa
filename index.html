@@ -7519,8 +7519,8 @@ for (const p of traitCandidates) {
   });
 
   // Bàn thắng nền (nguồn bàn chính trong 90 phút, tránh cộng chồng trait gây dồn tỷ số)
-  for (let i = 0; i < baseScore.goalsA; i++) addGoal('home', homePlayers, tA.oppHasPress, false);
-  for (let i = 0; i < baseScore.goalsB; i++) addGoal('away', awayPlayers, tH.oppHasPress, false);
+  for (let i = 0; i < baseScore.goalsA; i++) addGoal('home', homePlayers, tH.oppHasPress, false);
+  for (let i = 0; i < baseScore.goalsB; i++) addGoal('away', awayPlayers, tA.oppHasPress, false);
 
   // Cơ hội bỏ lỡ: mỗi hiệp đội nào cũng có ít nhất 2 sự kiện, hai bên không lệch quá 1-2
   [[1, 45], [46, 90]].forEach(([from, to]) => {
@@ -7528,10 +7528,11 @@ for (const p of traitCandidates) {
     const top = Math.max(2, count('home'), count('away'));
     ['home', 'away'].forEach(side => {
       const pool = side === 'home' ? homePlayers : awayPlayers;
+      const profile = side === 'home' ? tH : tA;
       const edge = side === 'home' ? effH - effA : effA - effH;
       const target = Math.max(2, top - (edge > 3 ? 0 : 1));
       for (let i = count(side); i < target; i++) {
-        const p = pickScorerWeighted(pool, 'goal');
+        const p = pickScorerWeighted(pool, 'goal', profile.oppHasPress);
         const how = ['sút bị thủ môn cản phá', 'sút trúng cột dọc', 'đánh đầu vọt xà', 'dứt điểm chệch khung thành', 'sút bị hậu vệ chắn'][Math.floor(Math.random() * 5)];
         events.push({ minute: from + Math.floor(Math.random() * (to - from + 1)), team: side, type: 'chance', player: p.name, playerId: p.id, note: how });
       }
@@ -7541,7 +7542,8 @@ for (const p of traitCandidates) {
   // Kiểm soát bóng / tổng lực tạo thêm 1 cơ hội
   ['home', 'away'].forEach(side => {
     if (!['possession', 'total'].includes(getTactic(side === 'home' ? homeClub : awayClub))) return;
-    const p = pickScorerWeighted(side === 'home' ? homePlayers : awayPlayers, 'goal');
+    const profile = side === 'home' ? tH : tA;
+    const p = pickScorerWeighted(side === 'home' ? homePlayers : awayPlayers, 'goal', profile.oppHasPress);
     events.push({ minute: 1 + Math.floor(Math.random() * 90), team: side, type: 'chance', player: p.name, playerId: p.id, note: 'dứt điểm sau pha phối hợp' });
   });
 
@@ -7593,8 +7595,8 @@ for (const p of traitCandidates) {
       const homeChance = 0.0125 * factorFor('home');
       const awayChance = 0.0125 * factorFor('away');
       const roll = Math.random();
-      if (roll < homeChance) addGoal('home', homePlayers, tA.oppHasPress, true);
-      else if (roll < homeChance + awayChance) addGoal('away', awayPlayers, tH.oppHasPress, true);
+      if (roll < homeChance) addGoal('home', homePlayers, tH.oppHasPress, true);
+      else if (roll < homeChance + awayChance) addGoal('away', awayPlayers, tA.oppHasPress, true);
     }
     spreadMinutes(events);
     spaceGoals(events, 'home');
