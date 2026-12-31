@@ -298,12 +298,17 @@ test('production scorer weighting Monte Carlo stays star/trait-led without allow
       if (scorer.status === 'Siêu sao') metrics.superstarGoalPicks++;
       if (scorer.trait) metrics.traitGoalPicks++;
 
-      const openAssister = engine.pickScorerWeighted(pool, 'assist', false, false);
-      const pressuredAssister = engine.pickScorerWeighted(pool, 'assist', true, false);
-      metrics.assistOpenPicks++;
-      metrics.assistPressPicks++;
-      if (openAssister.trait === 'Thánh thoát pressing') metrics.pressResistantOpenPicks++;
-      if (pressuredAssister.trait === 'Thánh thoát pressing') metrics.pressResistantPressPicks++;
+      // Compare pressing vs open-play attribution only inside clubs that
+      // actually have both a press-resistant player and an ordinary teammate.
+      // Otherwise unrelated clubs dilute the relative share towards zero.
+      if (resistant) {
+        const openAssister = engine.pickScorerWeighted(pool, 'assist', false, false);
+        const pressuredAssister = engine.pickScorerWeighted(pool, 'assist', true, false);
+        metrics.assistOpenPicks++;
+        metrics.assistPressPicks++;
+        if (openAssister.trait === 'Thánh thoát pressing') metrics.pressResistantOpenPicks++;
+        if (pressuredAssister.trait === 'Thánh thoát pressing') metrics.pressResistantPressPicks++;
+      }
     }
   }
 
@@ -330,6 +335,6 @@ test('production scorer weighting Monte Carlo stays star/trait-led without allow
   assert.ok(goalMetrics.superstarSelectionShare > goalMetrics.superstarRosterShare + 0.04);
   assert.ok(goalMetrics.traitSelectionShare > goalMetrics.traitRosterShare + 0.04);
   assert.ok(pressMetrics.poolsWithBothProfileTypes > 0);
-  assert.ok(pressMetrics.underPressShare > pressMetrics.openPlayShare + 0.001,
+  assert.ok(pressMetrics.underPressShare > pressMetrics.openPlayShare + 0.02,
     'press-resistant players should gain a measurable share; the current roster has only two clubs with both profile types');
 });
