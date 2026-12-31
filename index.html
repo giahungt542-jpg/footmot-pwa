@@ -1568,7 +1568,10 @@ const LS_BUNDLE = 'footmot_v5_bundle';
 function isFootmotBundleShapeValid(data) {
   return Boolean(
     data && typeof data === 'object' && !Array.isArray(data) &&
-    Array.isArray(data.players) && Array.isArray(data.clubs) &&
+    Array.isArray(data.players) &&
+    Array.from(data.players).every(player => player && typeof player === 'object' && !Array.isArray(player)) &&
+    Array.isArray(data.clubs) &&
+    Array.from(data.clubs).every(club => club && typeof club === 'object' && !Array.isArray(club)) &&
     (data.season == null || (typeof data.season === 'object' && !Array.isArray(data.season)))
   );
 }
@@ -1635,6 +1638,9 @@ async function loadData(){
 async function saveData(options = {}){
   const strict = options?.strict === true;
   const payload = { players: PLAYERS, clubs: CLUBS, season: SEASON };
+  if (!isFootmotBundleShapeValid(payload)) {
+    throw new Error('Không thể lưu bundle: danh sách cầu thủ hoặc CLB chứa bản ghi không hợp lệ.');
+  }
   const hasDesktopStore = Boolean(window.footmot && typeof window.footmot.saveData === 'function');
   let localError = null;
   try {

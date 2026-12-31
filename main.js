@@ -18,7 +18,10 @@ function ensureDataDir() {
 function validDataBundle(data) {
   return Boolean(
     data && typeof data === 'object' && !Array.isArray(data) &&
-    Array.isArray(data.players) && Array.isArray(data.clubs) &&
+    Array.isArray(data.players) &&
+    Array.from(data.players).every(player => player && typeof player === 'object' && !Array.isArray(player)) &&
+    Array.isArray(data.clubs) &&
+    Array.from(data.clubs).every(club => club && typeof club === 'object' && !Array.isArray(club)) &&
     (data.season == null || (typeof data.season === 'object' && !Array.isArray(data.season)))
   );
 }
