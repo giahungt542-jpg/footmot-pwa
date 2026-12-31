@@ -27,6 +27,11 @@ jobs:
         run: npm audit fix --package-lock-only --no-fund || true
       - name: Install exactly the locked dependency graph
         run: npm ci --no-fund
+      - name: Record the resolved build-tool dependency tree
+        run: |
+          npm --version
+          npm ls minimatch semver tar node-gyp --all > dependency-tree.txt || true
+          cat dependency-tree.txt
       - name: Produce the full npm audit report
         shell: bash
         run: |
@@ -50,11 +55,13 @@ jobs:
             ].join('\t'));
           }
           NODE
-      - name: Upload the detailed audit report
+      - name: Upload the detailed audit and dependency-tree reports
         uses: actions/upload-artifact@v7
         with:
           name: footmot-npm-audit
-          path: npm-audit.json
+          path: |
+            npm-audit.json
+            dependency-tree.txt
           if-no-files-found: error
           retention-days: 14
       - name: Commit the generated lockfile to this dependency branch
