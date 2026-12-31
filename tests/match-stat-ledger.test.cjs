@@ -62,6 +62,31 @@ test('league player stats seed legacy match IDs and refuse to apply an already-r
   assert.equal(season.appliedMatchStatIds['legacy-match-1'], true);
 });
 
+test('league stats reconcile missing legacy IDs into an existing partial ledger', () => {
+  const season = {
+    matchHistory: [{ id: 'legacy-match-missing-from-ledger' }],
+    appliedMatchStatIds: { 'already-recorded-match': true },
+    playerSeasonStats: {
+      p1: {
+        matches: 1, minutes: 90, goals: 1, assists: 0, ratings: [8],
+        injured: 0, suspended: 0, yellowCards: 0, redCards: 0
+      }
+    }
+  };
+  const ctx = leagueHarness(season);
+  const detail = {
+    id: 'legacy-match-missing-from-ledger',
+    ratings: { p1: 9 },
+    events: [{ type: 'goal', scorerId: 'p1' }]
+  };
+  const beforeStats = JSON.stringify(season.playerSeasonStats);
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), false);
+  assert.equal(JSON.stringify(season.playerSeasonStats), beforeStats);
+  assert.equal(season.appliedMatchStatIds['already-recorded-match'], true);
+  assert.equal(season.appliedMatchStatIds['legacy-match-missing-from-ledger'], true);
+});
+
 test('league player stats apply a new match exactly once and ignore generated-player IDs', () => {
   const season = { matchHistory: [], playerSeasonStats: {} };
   const ctx = leagueHarness(season);
