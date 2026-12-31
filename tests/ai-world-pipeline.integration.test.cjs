@@ -345,14 +345,20 @@ test('World Intelligence reports league player goal and assist leaders with sour
  const result=WorldIntelligence.analyze(snapshot);
  const scorer=result.insights.find(item=>item.type==='player_top_scorer');
  const assist=result.insights.find(item=>item.type==='player_top_assist');
+ const contributions=result.insights.find(item=>item.type==='player_top_contributions');
  assert.ok(scorer);
  assert.ok(assist);
+ assert.ok(contributions);
  assert.equal(scorer.playerId,0);
  assert.equal(scorer.evidence.leaderValue,7);
  assert.equal(scorer.evidence.source,'season.playerSeasonStats');
  assert.equal(assist.playerId,'p2');
  assert.equal(assist.evidence.leaderValue,8);
  assert.equal(assist.evidence.leaders[0].playerName,'Assist Maker');
+ assert.equal(contributions.playerId,'p2');
+ assert.equal(contributions.evidence.leaderValue,9);
+ assert.equal(contributions.evidence.leaders[0].value,9);
+ assert.equal(contributions.evidence.source,'season.playerSeasonStats');
  assert.equal(JSON.stringify(snapshot),before);
 });
 
