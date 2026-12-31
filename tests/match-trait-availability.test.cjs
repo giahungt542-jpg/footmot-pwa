@@ -182,35 +182,58 @@ test('unavailable knockout squads return a clear prediction stop instead of an u
   assert.match(source.slice(bracketStart, bracketEnd), /if \(guess === false\) return;/);
 });
 
-test('knockout availability never restores injured or suspended players when fewer than seven remain', () => {
-  const start = source.indexOf('function simulateKnockoutMatch(');
-  const splitStart = source.indexOf('const split = name => {', start);
-  const splitEnd = source.indexOf('\n  };', splitStart) + 5;
-  assert.ok(start >= 0 && splitStart > start && splitEnd > splitStart, 'knockout availability split markers must exist');
+test('league and knockout squads use temporary emergency players instead of restoring unavailable players', () => {
+  const poolStart = source.indexOf('function getClubAvailablePool(clubName) {');
+  const poolEnd = source.indexOf('\nfunction tickUnavailableForMatch', poolStart);
+  const injuryStart = source.indexOf('function applyInjuryAndRedCards(pool, events) {');
+  const injuryEnd = source.indexOf('\nfunction cardWeight', injuryStart);
+  const knockoutStart = source.indexOf('function simulateKnockoutMatch(homeClub');
+  const splitLine = source.slice(knockoutStart, source.indexOf('\n  const homeStatus = split(homeClub);', knockoutStart));
+  assert.ok(poolStart >= 0 && poolEnd > poolStart && injuryStart > poolEnd && injuryEnd > injuryStart);
+  assert.match(splitLine, /const split = name => getClubAvailablePool\(name\)/,
+    'knockout matches must use the same eligible pool as league matches');
 
-  const squad = Array.from({ length: 11 }, (_, index) => ({
-    id: 'p' + index,
-    name: 'Player ' + index,
-    position: index === 0 ? 'GK' : 'CB'
+  const players = Array.from({ length: 11 }, (_, index) => ({
+    id: 'p' + index, name: 'Player ' + index, club: 'Home FC',
+    position: index === 0 ? 'GK' : 'CB', ovr: 80
   }));
   const stats = Object.create(null);
-  const context = {
-    getSquad: () => squad,
-    ensureSeasonPlayerStats: id => stats[id] || { injured: 0, suspended: 0 }
-  };
-  const split = vm.runInNewContext(source.slice(splitStart, splitEnd) + '\nsplit;', context);
-
   for (let index = 0; index < 5; index++) stats['p' + index] = { injured: 1, suspended: 0 };
-  assert.throws(() => split('Home FC'), /7 cầu thủ sẵn sàng/,
-    'the match must stop rather than put unavailable players back on the pitch');
+  const context = {
+    PLAYERS: players,
+    Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    ensureSeasonPlayerStats: id => {
+      const key = String(id);
+      if (!Object.prototype.hasOwnProperty.call(stats, key)) {
+        stats[key] = { injured: 0, suspended: 0 };
+      }
+      return stats[key];
+    }
+  };
+  const code = source.slice(poolStart, poolEnd) + '\n' + source.slice(injuryStart, injuryEnd);
+  vm.runInNewContext(code, context);
 
-  delete stats.p4;
-  const result = split('Home FC');
+  const result = context.getClubAvailablePool('Home FC');
+  assert.equal(result.unavailable.length, 5);
   assert.equal(result.available.length, 7);
-  assert.deepEqual(Array.from(result.available, player => player.id), ['p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'].slice(-7));
-  assert.equal(result.available.some(player => Number(stats[player.id]?.injured || 0) > 0), false);
-});
+  assert.equal(result.available.some(player => ['p0','p1','p2','p3','p4'].includes(player.id)), false);
+  const emergency = result.available.find(player => String(player.id).includes('-emergency-'));
+  assert.ok(emergency);
+  assert.ok(String(emergency.id).startsWith('gen-'));
+  assert.equal(emergency.ovr, 66);
+  assert.equal(emergency.trait, '');
 
+  context.applyInjuryAndRedCards(result.available, [
+    { type: 'red', playerId: emergency.id },
+    { type: 'yellow', playerId: emergency.id }
+  ]);
+  assert.equal(Object.prototype.hasOwnProperty.call(stats, emergency.id), false,
+    'temporary emergency players must not accumulate persisted injury or suspension rows');
+
+  for (let index = 0; index < 9; index++) stats['p' + index] = { injured: 1, suspended: 0 };
+  assert.throws(() => context.getClubAvailablePool('Home FC'), /quá ít cầu thủ sẵn sàng/,
+    'the system must still stop if more than four emergency replacements would be required');
+});
 
 
 test('numeric player ID 0 is captured in staged knockout availability snapshots and then restored', () => {
