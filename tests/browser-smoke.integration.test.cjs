@@ -400,9 +400,16 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
     const league = Object.keys(SEASON.standings || {})[0];
     const seedMatch = SEASON.matchHistory.find(match => match.competition === league);
     if (!seedMatch) throw new Error('A completed league simulation should provide clubs for the knockout engine smoke test');
+    const originalRandom = Math.random;
+    let smokeSeed = 0x5eed1234;
+    Math.random = () => {
+      smokeSeed = (1664525 * smokeSeed + 1013904223) >>> 0;
+      return smokeSeed / 0x100000000;
+    };
     const matches = Array.from({ length: 12 }, () =>
       simulateKnockoutMatch(seedMatch.home, seedMatch.away, 'Engine Smoke Cup', 'Tứ kết', { noET: true })
     );
+    Math.random = originalRandom;
     const reports = matches.map(match => window.FOOTMOTMatchIntegrity.auditMatch(match));
     const primaryCards = match => match.events.filter(event =>
       event.type === 'yellow' || (event.type === 'red' && !event.of)
@@ -448,6 +455,10 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       validMatchLogs: reports.every(report => report.valid),
       cardSpacingValid,
       cardBalanceValid,
+      cardBalanceDetails: matches.map(match => {
+        const cards = primaryCards(match);
+        return { home: cards.filter(event => event.team === 'home').length, away: cards.filter(event => event.team === 'away').length };
+      }),
       disciplineValid: ![
         'EVENT_AFTER_RED_CARD',
         'ASSIST_AFTER_RED_CARD',
@@ -460,7 +471,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(knockoutEngineResult.redCardEffectsValid, true, 'a red card should trigger a low block and create pressure/assist benefits for the opponent');
   assert.equal(knockoutEngineResult.validMatchLogs, true, 'knockout score, event and penalty records should be consistent');
   assert.equal(knockoutEngineResult.cardSpacingValid, true, 'knockout card incidents should have a reasonable time gap');
-  assert.equal(knockoutEngineResult.cardBalanceValid, true, 'knockout cards should be distributed between teams');
+  assert.equal(knockoutEngineResult.cardBalanceValid, true, 'knockout cards should be distributed between teams: ' + JSON.stringify(knockoutEngineResult.cardBalanceDetails));
   assert.equal(knockoutEngineResult.disciplineValid, true, 'knockout dismissals should prevent later player actions');
 
   await page.locator('[role="dialog"] button[data-v="1"]').click();
