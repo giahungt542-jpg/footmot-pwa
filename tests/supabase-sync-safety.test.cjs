@@ -80,7 +80,7 @@ test('first cloud save uses an insert-once compare-and-swap path when no head ro
     'concurrent first writers must use conflict-safe insert semantics');
   assert.ok(insertResultGuard > insertConflict,
     'a writer that loses the insert race must return no revision, not success');
-  assert.match(sql, /if not found then\\s+return null;\\s+end if;/);
+  assert.ok(/if not found then\s+return null;\s+end if;/.test(sql), 'a losing first writer must return null');
 });
 
 test('existing cloud revisions generate a monotonic timestamp only after row lock and CAS validation', () => {
