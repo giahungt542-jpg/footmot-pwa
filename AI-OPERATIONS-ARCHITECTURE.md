@@ -382,7 +382,7 @@ The current application frequently mutates shared objects in place before callin
 
 ## Player / cup / career ledger integrity
 
-- Player IDs are normalized consistently across numeric and string representations; ID `0` is valid, while generated `gen-*` IDs remain excluded from real-player aggregates.
+- Player IDs are mapped consistently across numeric and string representations without trimming saved non-empty string IDs; numeric ID `0` is valid, while generated `gen-*` IDs remain excluded from real-player aggregates.
 - Match goals use `scorerId` with the saved `playerId` as a legacy fallback. Match application remains idempotent by stable match ID.
 - Cup contributions use a prototype-safe per-match ledger and prototype-safe aggregate rows. A duplicate application or duplicate reversal is a no-op.
 - Cup updates and reversals adjust aggregate cup totals and the corresponding career matches/goals/assists in the same transaction.
