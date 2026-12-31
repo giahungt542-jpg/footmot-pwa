@@ -135,7 +135,7 @@ test('standings-reset confirmation cancellation and save failure both release th
   const gateEnd = source.indexOf('let phaseAdvanceBusy = false;', gateStart);
   assert.ok(gateStart >= 0 && gateEnd > gateStart);
   const gate = source.slice(gateStart, gateEnd);
-  const reset = section('async function resetStandingsZero() {', '\n/* ============================================================\\n   SEASON SUMMARY');
+  const reset = section('async function resetStandingsZero() {', '\n/* ============================================================\n   SEASON SUMMARY');
 
   // First confirmation cancellation: no season state may be changed.
   const cancelledDom = makeLockDom();
