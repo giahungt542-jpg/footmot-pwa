@@ -105,6 +105,88 @@ test('all high-impact season workflows acquire the shared lock before awaiting a
   }
 });
 
+
+function makeLockDom() {
+  const children = [{ inert: false }];
+  const body = {
+    children,
+    appendChild(element) { children.push(element); element.parentNode = body; }
+  };
+  const document = {
+    body,
+    createElement(tag) {
+      return {
+        tagName: tag,
+        style: {},
+        setAttribute() {},
+        focus() {},
+        remove() {
+          const index = children.indexOf(this);
+          if (index >= 0) children.splice(index, 1);
+        }
+      };
+    }
+  };
+  return { document, children, pageRoot: children[0] };
+}
+
+test('standings-reset confirmation cancellation and save failure both release the UI lock', async () => {
+  const gateStart = source.indexOf('let activeSeasonMutation = null;');
+  const gateEnd = source.indexOf('let phaseAdvanceBusy = false;', gateStart);
+  assert.ok(gateStart >= 0 && gateEnd > gateStart);
+  const gate = source.slice(gateStart, gateEnd);
+  const reset = section('async function resetStandingsZero() {', '\\n/* ============================================================\\n   SEASON SUMMARY');
+
+  // First confirmation cancellation: no season state may be changed.
+  const cancelledDom = makeLockDom();
+  const cancelledContext = {
+    ...cancelledDom,
+    escapeAttr: String,
+    console,
+    SEASON: { standings: {} },
+    blockedInSandbox: () => false,
+    askConfirm: async () => false,
+    alert: () => {},
+    renderSeason: () => {}
+  };
+  vm.runInNewContext(gate + reset + '\\nthis.runReset = resetStandingsZero;', cancelledContext);
+  await cancelledContext.runReset();
+  assert.equal(cancelledDom.children.length, 1);
+  assert.equal(cancelledDom.pageRoot.inert, false);
+
+  // A durable-write failure follows the production rollback path and must
+  // still release the lock even if the rollback save also fails.
+  const failedDom = makeLockDom();
+  const originalSeason = {
+    seasonId: '2035/36',
+    standings: { EPL: [{ rank: 1, club: 'Alpha', played: 1, win: 1, draw: 0, loss: 0, gf: 1, ga: 0, form: ['W'] }] },
+    matchHistory: [{ id: 'match-1' }],
+    appliedMatchStatIds: { 'match-1': true },
+    ghostHistory: [],
+    playerSeasonStats: { p1: { matches: 1, goals: 1 } }
+  };
+  let saves = 0;
+  const failedContext = {
+    ...failedDom,
+    escapeAttr: String,
+    console,
+    SEASON: originalSeason,
+    blockedInSandbox: () => false,
+    askConfirm: async () => true,
+    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value)),
+    saveData: async () => { saves++; throw new Error('injected durable write failure'); },
+    renderSeason: () => {},
+    alert: () => {}
+  };
+  vm.runInNewContext(gate + reset + '\\nthis.runReset = resetStandingsZero;', failedContext);
+  await failedContext.runReset();
+  assert.equal(saves, 2, 'commit failure must attempt to persist the rollback');
+  assert.equal(failedContext.SEASON.matchHistory.length, 1, 'the pre-reset season snapshot must be restored');
+  assert.equal(failedContext.SEASON.playerSeasonStats.p1.goals, 1);
+  assert.equal(failedDom.children.length, 1);
+  assert.equal(failedDom.pageRoot.inert, false);
+});
+
 test('existing per-workflow busy guards remain in place alongside the shared lock', () => {
   const phase = section('async function advancePhase() {', '\nfunction renderPhaseBar');
   const close = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
