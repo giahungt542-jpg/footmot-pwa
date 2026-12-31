@@ -683,6 +683,10 @@ test('career season archives preserve player/cup ledgers and migrate cup career 
       cupStats['Champions League'][7].goals = 99;
       SEASON.history = [archive];
       const historyHtml = playerSeasonHistoryHtml(PLAYERS[0]);
+      SEASON.playerSeasonStats = {
+        '7': { matches: 1, goals: 2, assists: 0, ratings: [8] },
+        '8': { matches: 1, goals: 1, assists: 1, ratings: [7] }
+      };
       const leagueAwardPlayer = getLeagueTopPlayers('Test League').topScorer?.player?.name || null;
 
       return {
