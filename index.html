@@ -7789,6 +7789,7 @@ function isValidCupMatchDetail(detail) {
       playerId = event.scorerId ?? event.playerId;
       if (cupPlayerIdKey(playerId) === null) return false;
       if (event.assistId !== undefined && event.assistId !== null &&
+          !(typeof event.assistId === 'string' && !event.assistId.trim()) &&
           cupPlayerIdKey(event.assistId) === null) return false;
     } else if (event.type === 'yellow' || event.type === 'red') {
       playerId = event.playerId;
@@ -7897,6 +7898,15 @@ function applyCupContribution(competition, contribution, sign) {
   }
   if (sign < 0 && !hasCompetition) {
     throw new Error('Không tìm thấy tổng thống kê của giải để hoàn tác.');
+  }
+  if (currentCompetition) {
+    for (const [existingPid, existingRow] of Object.entries(currentCompetition)) {
+      const oneRow = Object.create(null);
+      setCupOwn(oneRow, existingPid, existingRow);
+      if (!existingPid.trim() || !isValidCupStatContribution(oneRow)) {
+        throw new Error('Bảng thống kê cúp có bản ghi hỏng; từ chối thay đổi dữ liệu: ' + existingPid);
+      }
+    }
   }
 
   const staged = [];
