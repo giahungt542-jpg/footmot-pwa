@@ -402,7 +402,10 @@
         .filter(event => sameSide(event, side) &&
           (event.type === 'injury' || event.type === 'red'))
         .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
-      const hasRedDismissal = exitEvents.some(event => event.type === 'red');
+      const redDismissalMinutes = exitEvents
+        .filter(event => event.type === 'red')
+        .map(event => Number(event.minute))
+        .filter(Number.isFinite);
 
       // UEFA's 2023/24 profile places the three main substitution waves near
       // minutes 57, 73 and 83. An extra-time match gets one additional window.
@@ -476,6 +479,7 @@
         else if (difference > 0) intent = 'defend';
         // A side playing with ten normally protects its shape; only a deficit
         // of two or more justifies prioritising extra attack over that response.
+        const hasRedDismissal = redDismissalMinutes.some(redMinute => redMinute <= item.minute);
         if (hasRedDismissal && difference >= -1) intent = 'defend';
 
         const twoSubProbability = item.phase === 'first' || item.phase === 'halftime' ? 0.60
