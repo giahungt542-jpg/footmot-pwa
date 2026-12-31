@@ -84,6 +84,8 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The insight includes player ID, name, club, OVR, current status and source provenance. It is a human-review signal only; it never assigns a trait or changes a player's status.
 - Duplicate/ambiguous roster IDs are excluded using the same identity safeguards as the other World Intelligence player reports.
 
+- Domestic league scorer, assist and contribution leaderboards now include the matched player's OVR, current status label and assigned trait in both the summary and evidence. These are profile descriptors joined by stable player ID; they are not treated as proof that a trait caused the player's statistical output.
+
 ## AI World knockout player performance
 
 - World Intelligence now reads saved quarter-final, semi-final and final match details, including each saved leg. It only includes completed details with valid match IDs, participating teams and non-negative integer scores.
