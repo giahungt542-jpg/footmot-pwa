@@ -61,6 +61,7 @@
    clean_sheet_run:'GIỮ SẠCH LƯỚI',form_rise:'PHONG ĐỘ TĂNG',form_drop:'PHONG ĐỘ GIẢM',
    player_rising:'CẦU THỦ TIẾN BỘ',player_falling:'RATING GIẢM',
    player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',elite_profile_review:'HỒ SƠ CẦU THỦ OVR CAO',
+   squad_roster_gaps:'CẢNH BÁO THIẾU HỒ SƠ ĐỘI HÌNH',
    knockout_top_scorer:'VUA PHÁ LƯỚI KNOCKOUT',knockout_top_assist:'KIẾN TẠO KNOCKOUT',
    knockout_player_impact:'DẤU ẤN CẦU THỦ Ở CÚP',knockout_top_rated:'RATING KNOCKOUT NỔI BẬT',
    knockout_elite_performance:'HỒ SƠ NGÔI SAO Ở KNOCKOUT',knockout_trait_spotlight:'DẤU ẤN TRAIT Ở CÚP'
@@ -74,6 +75,7 @@
    if(source==='season.brackets.matchDetails')return 'Nguồn: Chi tiết trận knockout đã lưu';
    if(source==='season.brackets.matchDetails.ratings')return 'Nguồn: Rating trận knockout đã lưu';
    if(source==='players.ovr/status/trait')return 'Nguồn: OVR, nhãn và trait cầu thủ';
+   if(source==='players.club/season.standings/season.brackets')return 'Nguồn: Roster và CLB đang thi đấu trong mùa';
    if(source==='season.brackets.matchDetails.traits')return 'Nguồn: Sự kiện trait được lưu trong trận cúp';
    return 'Nguồn: Dữ liệu mùa giải';
   };
