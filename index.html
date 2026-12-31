@@ -4875,6 +4875,11 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   const baseA = (overrideStrA !== undefined) ? overrideStrA : teamStrength(awayClub);
 
   const isKnockout = Boolean(opts.isKnockout);
+  const homeStatus = getClubAvailablePool(homeClub);
+  const awayStatus = getClubAvailablePool(awayClub);
+  const homePlayers = homeStatus.available;
+  const awayPlayers = awayStatus.available;
+
   // Chỉ trait của cầu thủ thực sự sẵn sàng ra sân mới buff/khắc chế trong trận.
   const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
   const tA = getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers);
