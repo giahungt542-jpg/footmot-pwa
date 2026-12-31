@@ -539,6 +539,7 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
       const cupApplied = updateCupStats('Smoke Cup', cupMatch, 1);
       const cupDuplicate = updateCupStats('Smoke Cup', cupMatch, 1);
       const cupBeforeReverse = JSON.parse(JSON.stringify(SEASON.cupStats['Smoke Cup']));
+      const cupPrototypeRow = Object.entries(cupBeforeReverse).find(([pid]) => pid === '__proto__')?.[1] || null;
       const careerBeforeReverse = PLAYERS.map(player => ({
         id:player.id, matches:player.matches, goals:player.goals, assists:player.assists
       }));
@@ -585,7 +586,7 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
           assists:leagueZero.assists, yellowCards:leagueZero.yellowCards
         },
         leaguePrototype:{matches:leaguePrototype.matches,goals:leaguePrototype.goals},
-        cupApplied,cupDuplicate,cupBeforeReverse,cupLedgerHasSpecialId,
+        cupApplied,cupDuplicate,cupBeforeReverse,cupPrototypeRow,cupLedgerHasSpecialId,
         cupReversed,cupDuplicateReverse,cupAfterReverse,
         careerBeforeReverse,careerAfterReverse,
         availabilityApplied,availabilityAfterApply,availabilityReversed,availabilityRowRemoved,
@@ -607,7 +608,7 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
   assert.deepEqual(result.cupBeforeReverse['0'], {
     matches:1, goals:1, assists:0, yellow:1, red:0, ratings:[9]
   });
-  assert.deepEqual(result.cupBeforeReverse['__proto__'], {
+  assert.deepEqual(result.cupPrototypeRow, {
     matches:1, goals:0, assists:1, yellow:0, red:0, ratings:[8]
   });
   assert.equal(result.cupReversed, true);
