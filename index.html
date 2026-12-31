@@ -5184,15 +5184,23 @@ function applyDetailToPlayerStats(detail, ...rest) {
   const ledger = ensureAppliedMatchStatIds();
   if (Object.prototype.hasOwnProperty.call(ledger, matchId)) return false;
 
-  const real = id => id !== null && id !== undefined && !String(id).startsWith('gen-');
+  const real = id => id !== null && id !== undefined && id !== '' && !String(id).startsWith('gen-');
   applyRealStats({ ...detail,
-    events: (detail.events || []).map(e => ({ ...e, assistId: real(e.assistId) ? e.assistId : null })).filter(e => real(eventPlayerId(e))),
+    events: (detail.events || [])
+      .filter(event => event && typeof event === 'object' &&
+        (real(eventPlayerId(event)) || (event.type === 'goal' && real(event.assistId))))
+      .map(event => ({
+        ...event,
+        scorerId: eventPlayerId(event),
+        assistId: real(event.assistId) ? event.assistId : null
+      })),
     ratings: Object.fromEntries(Object.entries(detail.ratings || {}).filter(([id]) => real(id))) }, ...rest);
   ledger[matchId] = true;
   return true;
 }
 
 function applyRealStats(detail) {
+  const real = id => id !== null && id !== undefined && id !== '' && !String(id).startsWith('gen-');
   Object.entries(detail.ratings || {}).forEach(([pid, r]) => {
     const st = ensureSeasonPlayerStats(pid);
     if (st) {
@@ -5204,10 +5212,12 @@ function applyRealStats(detail) {
   (detail.events || []).forEach(e => {
     if (e.type === 'goal') {
       // Legacy saved goal events may only have playerId; keep the ID-0 case valid.
-      const scorerId = e.scorerId ?? e.playerId;
-      const st = ensureSeasonPlayerStats(scorerId);
-      if (st) st.goals = Number(st.goals||0) + 1;
-      if (e.assistId != null) {
+      const scorerId = eventPlayerId(e);
+      if (real(scorerId)) {
+        const st = ensureSeasonPlayerStats(scorerId);
+        if (st) st.goals = Number(st.goals||0) + 1;
+      }
+      if (real(e.assistId)) {
         const st2 = ensureSeasonPlayerStats(e.assistId);
         if (st2) st2.assists = Number(st2.assists||0) + 1;
       }
