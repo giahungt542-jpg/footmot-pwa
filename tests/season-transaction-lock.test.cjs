@@ -15,7 +15,7 @@ function section(startMarker, endMarker) {
   return source.slice(start, end);
 }
 
-test('season transaction gate is exclusive, restores inert state and permits a later retry', () => {
+test('season transaction gate is exclusive, restores inert state and permits a later retry', async () => {
   const start = source.indexOf('let activeSeasonMutation = null;');
   const end = source.indexOf('let phaseAdvanceBusy = false;', start);
   assert.ok(start >= 0 && end > start, 'season transaction gate source must exist');
@@ -61,7 +61,7 @@ test('season transaction gate is exclusive, restores inert state and permits a l
     context
   );
 
-  assert.equal(context.begin('league-phase', 'Simulate phase'), true);
+  assert.equal(await context.begin('league-phase', 'Simulate phase'), true);
   assert.equal(children.length, 3);
   assert.equal(originalPage.inert, true, 'existing app UI must be inert while the transaction is active');
   assert.equal(alreadyInert.inert, true, 'pre-existing inert state must remain intact');
@@ -69,7 +69,7 @@ test('season transaction gate is exclusive, restores inert state and permits a l
   assert.equal(children[2].attributes.role, 'status');
   assert.equal(focused, true);
 
-  assert.equal(context.begin('standings-reset', 'Reset standings'), false);
+  assert.equal(await context.begin('standings-reset', 'Reset standings'), false);
   assert.equal(children.length, 3, 'a competing transaction must not create a second lock');
   assert.equal(warnings.length, 1);
 
@@ -80,7 +80,7 @@ test('season transaction gate is exclusive, restores inert state and permits a l
   assert.equal(originalPage.inert, false, 'the original interactive state must be restored');
   assert.equal(alreadyInert.inert, true, 'elements already inert must remain inert');
 
-  assert.equal(context.begin('standings-reset', 'Retry reset'), true, 'the gate must be reusable after release');
+  assert.equal(await context.begin('standings-reset', 'Retry reset'), true, 'the gate must be reusable after release');
   assert.equal(context.end('standings-reset'), true);
   assert.equal(children.length, 2);
 });
@@ -96,10 +96,10 @@ test('all high-impact season workflows acquire the shared lock before awaiting a
   ];
 
   for (const [name, fn, owner] of workflows) {
-    const acquire = fn.indexOf(`beginSeasonMutation('${owner}'`);
-    const firstAwait = fn.indexOf('await ');
-    assert.ok(acquire >= 0, name + ' must enter the shared lock');
-    assert.ok(firstAwait < 0 || acquire < firstAwait, name + ' must acquire the lock before the first await');
+    const acquire = fn.indexOf(`await beginSeasonMutation('${owner}'`);
+    const nextAwait = fn.indexOf('await ', acquire + 1);
+    assert.ok(acquire >= 0, name + ' must enter and await the shared lock');
+    assert.ok(nextAwait < 0 || acquire < nextAwait, name + ' must acquire the lock before its next awaited action');
     assert.ok(fn.includes(`endSeasonMutation('${owner}')`), name + ' must release its own lock');
     assert.match(fn, /finally\s*\{/m, name + ' must release on confirmation cancellation and exceptions');
   }
@@ -186,6 +186,40 @@ test('standings-reset confirmation cancellation and save failure both release th
   assert.equal(failedContext.SEASON.playerSeasonStats.p1.goals, 1);
   assert.equal(failedDom.children.length, 1);
   assert.equal(failedDom.pageRoot.inert, false);
+});
+
+
+test('season transaction gate releases cleanly when the active-edit drain refuses to complete', async () => {
+  const start = source.indexOf('let activeSeasonMutation = null;');
+  const end = source.indexOf('let phaseAdvanceBusy = false;', start);
+  assert.ok(start >= 0 && end > start);
+  const gate = source.slice(start, end);
+  const dom = makeLockDom();
+  const alerts = [];
+  const context = {
+    ...dom,
+    escapeAttr: String,
+    console,
+    window: {
+      __footmotWaitForMutationWorkflows: async ownCount => {
+        assert.equal(ownCount, 1);
+        return false;
+      },
+      alert: message => alerts.push(message)
+    }
+  };
+  vm.runInNewContext(gate + '\\nthis.begin = beginSeasonMutation;', context);
+  assert.equal(await context.begin('league-phase', 'Wait for ongoing edits'), false);
+  assert.equal(dom.children.length, 1, 'failed drain must remove the status overlay');
+  assert.equal(dom.pageRoot.inert, false, 'failed drain must restore the app UI');
+  assert.equal(alerts.length, 1, 'the user should be told the operation was cancelled safely');
+});
+
+test('sync mutation tracker exposes a bounded drain for already-running workflows', () => {
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  assert.match(syncSource, /window\\.__footmotWaitForMutationWorkflows\\s*=\\s*async function/);
+  assert.match(syncSource, /while \\(activeMutationWorkflows > ownCount && Date\\.now\\(\\) < deadline\\)/);
+  assert.match(syncSource, /return activeMutationWorkflows <= ownCount/);
 });
 
 test('existing per-workflow busy guards remain in place alongside the shared lock', () => {
