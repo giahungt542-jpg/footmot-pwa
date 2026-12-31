@@ -183,3 +183,23 @@ test('Newsroom UI explains missing or changed source data without removing saved
  assert.match(ui,/Bản nháp được giữ nguyên/);
  assert.match(ui,/Nội dung biên tập được giữ nguyên/);
 });
+
+
+test('Newsroom storage refuses invalid source snapshots without marking saved drafts unavailable',()=>{
+ const db=memory(),api=Storage.create(db);
+ api.syncGenerated([event]);
+ for(const invalid of [null,undefined,{},'not-an-array']){
+  const result=api.syncGenerated(invalid);
+  assert.equal(result.ok,false);
+  assert.equal(result.drafts.length,1);
+  assert.equal(result.drafts[0].sourceUnavailable,false);
+  assert.equal(result.drafts[0].headline,event.headline);
+ }
+ assert.equal(JSON.parse(db.raw()).drafts[0].sourceUnavailable,false);
+});
+
+test('Newsroom UI passes a missing generator as invalid input rather than an empty event list',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/FOOTMOTNewsroom\.generate\(worldEvents\):null/);
+});
