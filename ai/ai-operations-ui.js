@@ -60,7 +60,9 @@
    league_pulse:'ĐUA VÔ ĐỊCH',winning_streak:'CHUỖI THẮNG',unbeaten_run:'BẤT BẠI',
    clean_sheet_run:'GIỮ SẠCH LƯỚI',form_rise:'PHONG ĐỘ TĂNG',form_drop:'PHONG ĐỘ GIẢM',
    player_rising:'CẦU THỦ TIẾN BỘ',player_falling:'RATING GIẢM',
-   player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',elite_profile_review:'HỒ SƠ CẦU THỦ OVR CAO'
+   player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',elite_profile_review:'HỒ SƠ CẦU THỦ OVR CAO',
+   knockout_top_scorer:'VUA PHÁ LƯỚI KNOCKOUT',knockout_top_assist:'KIẾN TẠO KNOCKOUT',
+   knockout_player_impact:'DẤU ẤN CẦU THỦ Ở CÚP',knockout_top_rated:'RATING KNOCKOUT NỔI BẬT'
   };
   const evidenceSource=e=>{
    const source=e.evidence?.source;
@@ -69,6 +71,8 @@
    if(source==='season.playerSeasonStats.ratings')return 'Nguồn: Chuỗi rating cầu thủ';
    if(source==='season.playerSeasonStats')return 'Nguồn: Thống kê bàn thắng/kiến tạo mùa';
    if(source==='players.ovr/status/trait')return 'Nguồn: OVR, nhãn và trait cầu thủ';
+   if(source==='season.brackets.matchDetails')return 'Nguồn: Sự kiện trận đấu tại nhánh cúp';
+   if(source==='season.brackets.matchDetails.ratings')return 'Nguồn: Rating các trận đấu tại nhánh cúp';
    return 'Nguồn: Dữ liệu mùa giải';
   };
   const intelligenceFeed=intelligenceInsights.length?intelligenceInsights.slice(0,20).map(e=>
