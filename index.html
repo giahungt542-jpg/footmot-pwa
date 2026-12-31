@@ -5642,6 +5642,53 @@ function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
   });
 }
 
+function applySeasonLeagueCareerTotals(playerSeasonStats) {
+  if (playerSeasonStats == null) return 0;
+  if (!isCupRecord(playerSeasonStats)) {
+    throw new Error('Sổ thống kê VĐQG theo mùa không hợp lệ; từ chối chốt mùa.');
+  }
+
+  // Validate and stage every row first so one malformed player cannot leave
+  // earlier career totals partially incremented.
+  const staged = [];
+  for (const [pid, stats] of Object.entries(playerSeasonStats)) {
+    if (!pid.trim() || !isCupRecord(stats)) {
+      throw new Error('Bản ghi thống kê VĐQG của cầu thủ không hợp lệ: ' + pid);
+    }
+    const delta = {};
+    for (const field of ['matches','goals','assists']) {
+      const raw = stats[field];
+      const value = raw === undefined || raw === null || raw === '' ? 0 : Number(raw);
+      if (!Number.isSafeInteger(value) || value < 0) {
+        throw new Error('Bộ đếm thống kê VĐQG không hợp lệ: ' + pid + ' · ' + field);
+      }
+      delta[field] = value;
+    }
+
+    const player = findSeasonArchivePlayerById(pid);
+    if (!player) continue;
+    const totals = {};
+    for (const field of ['matches','goals','assists']) {
+      const raw = player[field];
+      const current = raw === undefined || raw === null || raw === '' ? 0 : Number(raw);
+      if (!Number.isSafeInteger(current) || current < 0 ||
+          !Number.isSafeInteger(current + delta[field])) {
+        throw new Error('Thống kê sự nghiệp không hợp lệ khi chốt mùa: ' + pid + ' · ' + field);
+      }
+      totals[field] = current + delta[field];
+    }
+    staged.push({ player, totals });
+  }
+
+  staged.forEach(({player, totals}) => {
+    player.matches = totals.matches;
+    player.goals = totals.goals;
+    player.assists = totals.assists;
+    if (!Array.isArray(player.trophies)) player.trophies = [];
+  });
+  return staged.length;
+}
+
 function getNextSeasonId(id) {
   const m = String(id || '2033/34').match(/^(\d{4})\/(\d{2})$/);
   if (!m) return '2034/35';
@@ -5681,15 +5728,8 @@ async function confirmCloseSeason() {
     SEASON.ghostHistory
   );
 
-  // 1. Cộng stats VĐQG vào sự nghiệp
-  Object.entries(SEASON.playerSeasonStats || {}).forEach(([pid, st]) => {
-    const p = findSeasonArchivePlayerById(pid);
-    if (!p) return;
-    p.matches = Number(p.matches||0) + Number(st.matches||0);
-    p.goals = Number(p.goals||0) + Number(st.goals||0);
-    p.assists = Number(p.assists||0) + Number(st.assists||0);
-    if (!Array.isArray(p.trophies)) p.trophies = [];
-  });
+  // 1. Cộng stats VĐQG vào sự nghiệp sau khi xác thực toàn bộ sổ thống kê.
+  applySeasonLeagueCareerTotals(SEASON.playerSeasonStats || {});
 
   // 2. Danh hiệu VĐQG + lưu tóm tắt
   leagues.forEach(lg => {
