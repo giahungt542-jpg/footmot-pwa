@@ -32,9 +32,9 @@ function harness(overrides = {}) {
     snap: () => clone(state.data),
     hashOf,
     valid: value => Array.isArray(value?.players) && value.players.length > 0 &&
-      value.players.every(player => !!player && typeof player === 'object' && !Array.isArray(player)) &&
+      Array.from(value.players).every(player => !!player && typeof player === 'object' && !Array.isArray(player)) &&
       Array.isArray(value?.clubs) &&
-      value.clubs.every(club => !!club && typeof club === 'object' && !Array.isArray(club)) &&
+      Array.from(value.clubs).every(club => !!club && typeof club === 'object' && !Array.isArray(club)) &&
       !!value.season && typeof value.season === 'object' && !Array.isArray(value.season),
     hasActiveEditor: () => state.activeEditor,
     saveOnDevice: async (payload, reason) => { state.backupCalls.push({ payload: clone(payload), reason }); if (overrides.afterBackup) await overrides.afterBackup(state); },
