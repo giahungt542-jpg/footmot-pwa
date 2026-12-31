@@ -28,12 +28,12 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
 test('Windows installer build and install smoke test runs for pull requests that change packaged assets', () => {
   const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'package-windows.yml'), 'utf8');
   const triggerStart = workflow.indexOf('  pull_request:');
-  const triggerEnd = workflow.indexOf('\\n  push:', triggerStart);
+  const triggerEnd = workflow.indexOf('  push:', triggerStart);
   assert.ok(triggerStart >= 0 && triggerEnd > triggerStart, 'the Windows package workflow must run for pull requests');
   const trigger = workflow.slice(triggerStart, triggerEnd);
   assert.ok(trigger.includes('      - "feat/footmot-autonomous-world"'),
     'the PR workflow must target the development branch');
-  const paths = trigger.split('\\n')
+  const paths = trigger.split(String.fromCharCode(10))
     .map(line => line.trim())
     .filter(line => line.startsWith('- "'))
     .map(line => line.slice(3, -1));
@@ -53,7 +53,7 @@ test('Windows installer build and install smoke test runs for pull requests that
   ]) {
     assert.ok(paths.includes(file), 'Windows package PR trigger must cover ' + file);
   }
-  assert.ok(workflow.includes('permissions:\\n  contents: read'));
+  assert.ok(workflow.includes('permissions:' + String.fromCharCode(10) + '  contents: read'));
   assert.ok(workflow.includes('Build Windows x64 NSIS installer'));
   assert.ok(workflow.includes('Install and smoke-test packaged Windows app'));
   assert.equal(workflow.includes('pull_request_target:'), false,
