@@ -65,3 +65,17 @@ test('desktop toolchain requires the supported Node.js 24 runtime and pinned bro
   assert.equal(pkg.engines.node, '>=24');
   assert.equal(pkg.devDependencies.playwright, '1.66.0');
 });
+
+test('desktop dependency lock pins the audited Electron toolchain and patched build dependencies', () => {
+  const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+  assert.equal(lock.lockfileVersion, 3);
+  assert.equal(lock.packages[''].engines.node, '>=24');
+  assert.equal(lock.packages['node_modules/electron'].version, '45.8.3');
+  assert.equal(lock.packages['node_modules/electron-builder'].version, '26.18.1');
+  assert.equal(lock.packages['node_modules/playwright'].version, '1.66.0');
+  assert.equal(lock.packages['node_modules/minimatch'].version, '11.0.31');
+  assert.equal(lock.packages['node_modules/dir-compare/node_modules/minimatch'].version, '3.1.5');
+  assert.equal(lock.packages['node_modules/semver'].version, '7.8.6');
+  assert.equal(lock.packages['node_modules/tar'].version, '8.2.3');
+  assert.equal(lock.packages['node_modules/node-gyp'].version, '13.2.0');
+});
