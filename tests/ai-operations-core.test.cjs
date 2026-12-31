@@ -72,6 +72,55 @@ test('duplicate match IDs are normalized before comparison', () => {
   assert.equal(duplicate?.count, 1);
 });
 
+
+test('assist history audit flags generated-scorer assists missing from real player stats', () => {
+  const snapshot = validSnapshot();
+  snapshot.players = [
+    { id: 'p1', name: 'Real Assister', ovr: 80 },
+    { id: 0, name: 'Zero Assister', ovr: 79 },
+    { id: 'gen-temporary', name: 'Temporary Filler', ovr: 60 }
+  ];
+  snapshot.season.matchHistory = [{
+    id: 'assist-audit-1',
+    ratings: { p1: 8.2, '0': 7.9, 'gen-temporary': 6.1 },
+    events: [
+      { type: 'goal', scorerId: 'gen-temporary', assistId: 'p1' },
+      { type: 'goal', scorerId: 'gen-temporary', assistId: 0 },
+      { type: 'goal', scorerId: 'p1', assistId: 'gen-temporary' }
+    ]
+  }];
+  snapshot.season.ghostHistory = [];
+  snapshot.season.playerSeasonStats = {
+    p1: { matches: 1, assists: 0 },
+    '0': { matches: 1, assists: 0 },
+    'gen-temporary': { matches: 0, assists: 0 }
+  };
+  const before = JSON.stringify(snapshot);
+  const report = audit(snapshot);
+  const issue = report.issues.find(row => row.code === 'PLAYER_ASSIST_HISTORY_MISMATCH');
+
+  assert.equal(issue?.count, 2);
+  assert.deepEqual(issue.samples.map(row => row.playerId).sort(), ['0', 'p1']);
+  assert.deepEqual(issue.samples.map(row => row.historyAssists).sort((a, b) => a - b), [1, 1]);
+  assert.equal(report.summary.status, 'warning');
+  assert.equal(JSON.stringify(snapshot), before, 'the audit must not rewrite player or season data');
+});
+
+test('assist history audit skips players whose saved appearance coverage is incomplete', () => {
+  const snapshot = validSnapshot();
+  snapshot.players = [{ id: 'p1', name: 'Player One', ovr: 80 }];
+  snapshot.season.matchHistory = [{
+    id: 'partial-assist-audit',
+    ratings: { p1: 8 },
+    events: [{ type: 'goal', scorerId: 'gen-temporary', assistId: 'p1' }]
+  }];
+  snapshot.season.playerSeasonStats = {
+    p1: { matches: 2, assists: 0 }
+  };
+  const report = audit(snapshot);
+  assert.equal(report.issues.some(row => row.code === 'PLAYER_ASSIST_HISTORY_MISMATCH'), false);
+});
+
 test('duplicate identities and invalid player ratings remain visible', () => {
   const snapshot = validSnapshot();
   snapshot.players.push({ id: 'p1', name: 'Duplicate', ovr: 120 });
