@@ -599,3 +599,40 @@ test('World Intelligence never backfills missing historical trait labels from th
  assert.deepEqual(spotlight.evidence.leaders[0].traitEventCounts,{});
  assert.equal(spotlight.evidence.leaders[0].traitEventSamples[0].traitName,null);
 });
+
+
+test('AI World spotlights repeated knockout trait events without inventing historical trait names', () => {
+ const snapshot={
+  players:[{id:'trait-star',name:'Trait Star',club:'North FC',ovr:91,status:'Siêu sao',trait:'Sát thủ vòng cấm'}],
+  season:{matchHistory:[],brackets:{'Champions League':{
+   qf:[{legs:[
+    {id:'trait-leg-1',home:'North FC',away:'South FC',scoreHome:1,scoreAway:0,
+     events:[{type:'trait',team:'home',playerId:'trait-star',traitName:'Sát thủ vòng cấm',traitDesc:'Tình huống tạo khác biệt'}],
+     ratings:{'trait-star':8.2}},
+    {id:'trait-leg-2',home:'South FC',away:'North FC',scoreHome:0,scoreAway:1,
+     events:[{type:'trait',team:'away',playerId:'trait-star'}],
+     ratings:{'trait-star':8.4}}
+   ]}],sf:[],final:null
+  }}}
+ };
+ const before=JSON.stringify(snapshot);
+ const result=WorldIntelligence.analyze(snapshot);
+ const spotlight=result.insights.find(item=>item.type==='knockout_trait_spotlight');
+ assert.ok(spotlight);
+ const leader=spotlight.evidence.leaders[0];
+ assert.equal(leader.playerId,'trait-star');
+ assert.equal(leader.traitHighlights,2);
+ assert.equal(leader.currentTrait,'Sát thủ vòng cấm');
+ assert.equal(leader.traitEventCounts['Sát thủ vòng cấm'],1,
+  'only the saved historical event name may be counted');
+ assert.equal(leader.traitEventSamples.length,2);
+ assert.equal(leader.traitEventSamples[1].traitName,null,
+  'missing historical trait metadata must remain missing');
+ assert.equal(spotlight.evidence.matchesAnalyzed,2);
+ assert.equal(JSON.stringify(snapshot),before);
+});
+
+test('Operations Center labels knockout trait spotlights with a readable category', () => {
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/knockout_trait_spotlight:'DẤU ẤN TRAIT Ở KNOCKOUT'/);
+});
