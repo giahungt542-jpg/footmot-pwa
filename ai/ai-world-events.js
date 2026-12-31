@@ -66,7 +66,8 @@
    const scorerIdentity=g=>{
     const rawId=g.scorerId??g.playerId;
     if((typeof rawId==='string'&&rawId.trim())||(typeof rawId==='number'&&Number.isFinite(rawId))){
-     return {key:'id:'+typeof rawId+':'+String(rawId),playerId:rawId};
+     // Player-season stat maps canonicalize numeric IDs to the same string key.
+     return {key:'id:'+String(rawId),playerId:rawId};
     }
     const name=clean(g.scorer)||clean(g.player);
     return name?{key:'name:'+name,playerId:name}:null;
