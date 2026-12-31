@@ -66,7 +66,7 @@
    }).filter(x=>x.tactic);
    const grouped=Object.create(null);for(const x of rows){const g=grouped[x.tactic]||(grouped[x.tactic]={tactic:x.tactic,matches:0,resultMatches:0,scoredMatches:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0});g.matches++;if(x.result!=='unknown'){g.resultMatches++;if(x.result==='W')g.wins++;if(x.result==='D')g.draws++;if(x.result==='L')g.losses++;}if(x.gf!==null&&x.ga!==null){g.scoredMatches++;g.goalsFor+=x.gf;g.goalsAgainst+=x.ga;}}
    const tactics=Object.values(grouped).map(g=>({...g,goalDifference:g.scoredMatches?g.goalsFor-g.goalsAgainst:null,goalsFor:g.scoredMatches?g.goalsFor:null,goalsAgainst:g.scoredMatches?g.goalsAgainst:null,points:g.wins*3+g.draws,pointsPerMatch:g.resultMatches?r((g.wins*3+g.draws)/g.resultMatches):null})).sort((a,b)=>b.matches-a.matches);
-   const positions=Object.create(null);for(const p of players.filter(x=>x.club===name)){for(const pos of String(p.position||'').split('/').map(value=>value.trim().toUpperCase()))if(POS.includes(pos))positions[pos]=(positions[pos]||0)+1;}
+   const positions=Object.create(null);for(const p of players.filter(x=>x.club===name&&idKey(x.id)!==null&&!ambiguousPlayerIds.has(idKey(x.id)))){for(const pos of String(p.position||'').split('/').map(value=>value.trim().toUpperCase()))if(POS.includes(pos))positions[pos]=(positions[pos]||0)+1;}
    const firstChoice=POS.map(pos=>({position:pos,count:positions[pos]||0})).filter(x=>x.count).sort((a,b)=>b.count-a.count);
    return {club:name,currentTactic:club.tactic||null,matchSample:rows.length,tactics,positionTags:firstChoice,warning:'Vị trí là các nhãn đa năng trong hồ sơ cầu thủ, không phải đội hình xuất phát. Thống kê chiến thuật chỉ mô tả các trận đã lưu; không chứng minh quan hệ nhân quả.'};
   }
