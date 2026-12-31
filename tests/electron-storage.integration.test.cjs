@@ -492,6 +492,12 @@ test('invalid data is rejected without overwriting a valid Electron bundle', t =
 
   const invalidBundles = [
     { players: [], clubs: 'not-an-array' },
+    { ...previous, players: [null] },
+    { ...previous, players: ['not-an-object'] },
+    { ...previous, players: [[]] },
+    { ...previous, clubs: [null] },
+    { ...previous, clubs: ['not-an-object'] },
+    { ...previous, clubs: [[]] },
     { ...previous, season: 'not-an-object' },
     { ...previous, season: [] },
     { ...previous, season: 7 },
