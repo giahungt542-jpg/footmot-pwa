@@ -4644,7 +4644,9 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
    INJURY / SUSPENSION / AVAILABLE POOL
    ============================================================ */
 function getClubAvailablePool(clubName) {
-  const registeredClub = CLUBS.find(club => club.name === clubName);
+  const registeredClub = typeof CLUBS !== 'undefined' && Array.isArray(CLUBS)
+    ? CLUBS.find(club => club.name === clubName)
+    : null;
   if (registeredClub) ensureClubSquadDepth(clubName);
 
   const players = PLAYERS.filter(player => player.club === clubName);
