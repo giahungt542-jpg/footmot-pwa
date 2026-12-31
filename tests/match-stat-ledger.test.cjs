@@ -18,6 +18,7 @@ function section(startMarker, endMarker) {
 function leagueHarness(season) {
   const context = { SEASON: season };
   const code = [
+    section('function eventPlayerId(event) {', '\n// Toàn bộ trận của cầu thủ'),
     section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
     section('function ensureAppliedMatchStatIds() {', '\nfunction applyDetailToPlayerStats'),
     section('function applyDetailToPlayerStats(detail, ...rest) {', '\nfunction autoRankCurrentLeague')
@@ -33,6 +34,7 @@ function cupHarness(season, players) {
     inSandbox: () => false
   };
   const code = [
+    section('function eventPlayerId(event) {', '\n// Toàn bộ trận của cầu thủ'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function cupDetailContribution(detail) {', '\nfunction readAvailability')
   ].join('\n');
@@ -68,6 +70,7 @@ test('league player stats apply a new match exactly once and ignore generated-pl
   const detail = {
     id: 'league-match-2026-01',
     ratings: { p1: 8.25, p2: 7.5, 'gen-temporary': 6.5 },
+    minutes: { p1: 68, p2: 22, 'gen-temporary': 90 },
     events: [
       { type: 'goal', scorerId: 'p1', assistId: 'p2' },
       { type: 'yellow', playerId: 'p2' },
@@ -81,15 +84,115 @@ test('league player stats apply a new match exactly once and ignore generated-pl
   assert.equal(JSON.stringify(season.playerSeasonStats), afterFirstApply);
 
   assert.equal(season.playerSeasonStats.p1.matches, 1);
-  assert.equal(season.playerSeasonStats.p1.minutes, 90);
+  assert.equal(season.playerSeasonStats.p1.minutes, 68,
+    'a substituted starter must receive only the minutes actually played');
   assert.equal(season.playerSeasonStats.p1.goals, 1);
-  assert.equal(season.playerSeasonStats.p1.assists, 0);
+  assert.equal(season.playerSeasonStats.p1.assists, 1, 'a real player still receives assist credit when the scorer is a generated filler');
   assert.equal(season.playerSeasonStats.p1.ratings[0], 8.25);
   assert.equal(season.playerSeasonStats.p2.matches, 1);
+  assert.equal(season.playerSeasonStats.p2.minutes, 22,
+    'a late substitute must not be credited with a full match');
   assert.equal(season.playerSeasonStats.p2.assists, 1);
   assert.equal(season.playerSeasonStats.p2.yellowCards, 1);
   assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'gen-temporary'), false);
   assert.equal(season.appliedMatchStatIds['league-match-2026-01'], true);
+});
+
+
+test('legacy playerId-only league goal events count for string and numeric-zero player IDs exactly once', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  const detail = {
+    id: 'legacy-player-id-only-goals',
+    ratings: { p1: 8, '0': 7.5 },
+    events: [
+      { type: 'goal', playerId: 'p1' },
+      { type: 'goal', playerId: 0 }
+    ]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), true);
+  assert.equal(ctx.applyDetailToPlayerStats(detail), false);
+  assert.equal(season.playerSeasonStats.p1.goals, 1);
+  assert.equal(season.playerSeasonStats['0'].goals, 1);
+  assert.equal(season.playerSeasonStats.p1.matches, 1);
+  assert.equal(season.playerSeasonStats['0'].matches, 1);
+});
+
+
+test('player league statistics remain attached to the same ID across a confirmed transfer and later match', () => {
+  const players = [
+    { id: 'p1', name: 'Transferred Player', club: 'Alpha', matches: 5, goals: 4, assists: 2, transfers: [] },
+    ...Array.from({ length: 7 }, (_, index) => ({
+      id: 'alpha-' + index, name: 'Alpha ' + index, club: 'Alpha', matches: 0, goals: 0, assists: 0
+    })),
+    ...Array.from({ length: 7 }, (_, index) => ({
+      id: 'beta-' + index, name: 'Beta ' + index, club: 'Beta', matches: 0, goals: 0, assists: 0
+    }))
+  ];
+  const season = {
+    seasonId: '2036/37',
+    matchHistory: [],
+    playerSeasonStats: { p1: { matches: 5, minutes: 450, goals: 4, assists: 2, ratings: [7, 8, 8, 7, 8], injured: 0, suspended: 0, yellowCards: 0, redCards: 0 } },
+    budgets: { Alpha: 100, Beta: 100 }
+  };
+  const ctx = leagueHarness(season);
+  ctx.PLAYERS = players;
+  ctx.CLUBS = [{ name: 'Alpha' }, { name: 'Beta' }];
+  ctx.MK_MAX_DEALS = 5;
+  ctx.mkSquad = club => ctx.PLAYERS.filter(player => player.club === club);
+  ctx.mkClubs = () => ctx.CLUBS.map(club => club.name);
+  ctx.mkStartYear = () => 2036;
+
+  const transferSource = [
+    section('function parseSeasonStartYear(seasonId) {', '\nfunction formatSeasonFromYear'),
+    section('const mkSquad = c => PLAYERS.filter(p => p.club === c);', '\nfunction mkEnsureMarket()'),
+    section('function mkEnsureMarket() {', '\nasync function mkGenerateProposals()')
+  ].join('\n');
+  vm.runInNewContext(transferSource, ctx);
+
+  const player = players[0];
+  const careerBefore = { matches: player.matches, goals: player.goals, assists: player.assists };
+  const seasonBefore = JSON.stringify(season.playerSeasonStats.p1);
+  const deal = ctx.mkMove(player, 'Beta', 15, 'ai-approved');
+
+  assert.equal(deal.from, 'Alpha');
+  assert.equal(deal.to, 'Beta');
+  assert.equal(player.club, 'Beta');
+  assert.deepEqual(careerBefore, { matches: player.matches, goals: player.goals, assists: player.assists });
+  assert.equal(JSON.stringify(season.playerSeasonStats.p1), seasonBefore);
+
+  const nextMatch = {
+    id: 'after-transfer-match',
+    ratings: { p1: 8.5 },
+    events: [{ type: 'goal', scorerId: 'p1' }]
+  };
+  assert.equal(ctx.applyDetailToPlayerStats(nextMatch), true);
+  assert.equal(ctx.applyDetailToPlayerStats(nextMatch), false);
+  assert.equal(season.playerSeasonStats.p1.matches, 6);
+  assert.equal(season.playerSeasonStats.p1.goals, 5);
+  assert.equal(player.club, 'Beta');
+});
+
+
+test('generated goal scorers do not erase assists credited to real players', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  const detail = {
+    id: 'generated-scorer-real-assist',
+    ratings: { 'real-assist': 8.2, '0': 7.8, 'gen-temporary': 6.1 },
+    events: [
+      { type: 'goal', scorerId: 'gen-temporary', assistId: 'real-assist' },
+      { type: 'goal', playerId: 0, assistId: 'real-assist' }
+    ]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), true);
+  assert.equal(ctx.applyDetailToPlayerStats(detail), false);
+  assert.equal(season.playerSeasonStats['real-assist'].assists, 2);
+  assert.equal(season.playerSeasonStats['real-assist'].goals, 0);
+  assert.equal(season.playerSeasonStats['0'].goals, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'gen-temporary'), false);
 });
 
 test('league stats reject missing match IDs and malformed persisted ledgers before changing player data', () => {
@@ -119,6 +222,7 @@ test('cup match ledger makes stat application idempotent and reverses exactly on
   const detail = {
     id: 'cup-match-1',
     ratings: { p1: 8, p2: 7 },
+    minutes: { p1: 63, p2: 27 },
     events: [
       { type: 'goal', scorerId: 'p1', assistId: 'p2' },
       { type: 'yellow', playerId: 'p2' }
@@ -129,6 +233,8 @@ test('cup match ledger makes stat application idempotent and reverses exactly on
   assert.equal(ctx.updateCupStats('Test Cup', detail, 1), false);
   assert.equal(season.cupStats['Test Cup'].p1.matches, 1);
   assert.equal(season.cupStats['Test Cup'].p1.goals, 1);
+  assert.equal(season.cupStats['Test Cup'].p1.minutes, 63);
+  assert.equal(season.cupStats['Test Cup'].p2.minutes, 27);
   assert.equal(season.cupStats['Test Cup'].p2.assists, 1);
   assert.equal(players[0].matches, 1);
   assert.equal(players[1].assists, 1);
@@ -211,6 +317,7 @@ function knockoutHarness(season, players) {
     cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
   };
   const code = [
+    section('function eventPlayerId(event) {', '\n// Toàn bộ trận của cầu thủ'),
     section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function cupDetailContribution(detail) {', '\nfunction readAvailability'),

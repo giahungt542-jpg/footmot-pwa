@@ -1016,10 +1016,10 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
       <select id="f-pos"></select>
       <select id="f-status">
         <option value="all">Mọi trạng thái</option>
-        <option value="Siêu sao">Siêu sao (88–90)</option>
-        <option value="Trụ cột">Trụ cột (23–30t)</option>
-        <option value="Lão tướng">Lão tướng (30t+)</option>
-        <option value="Tân binh">Tân binh / Mới nổi (≤22t)</option>
+        <option value="Siêu sao">Siêu sao</option>
+        <option value="Trụ cột">Trụ cột</option>
+        <option value="Lão tướng">Lão tướng</option>
+        <option value="Tân binh">Tân binh / Mới nổi</option>
       </select>
       <select id="f-sort">
         <option value="ovr">Sắp xếp: OVR cao nhất</option>
@@ -1329,14 +1329,18 @@ function escapeJsStr(s) {
 /* ============================================================
    TRAIT SIMULATION EFFECTS
    ============================================================ */
-function getTeamTraitProfile(clubName, opponentClubName = '') {
+function getTeamTraitProfile(clubName, opponentClubName = '', playersOverride = null, opponentOverride = null) {
   const cNorm = normClub(clubName);
   const oNorm = normClub(opponentClubName);
 
-  const players = PLAYERS.filter(p => normClub(p.club) === cNorm);
-  const oppPlayers = (oNorm && oNorm !== cNorm)
-    ? PLAYERS.filter(p => normClub(p.club) === oNorm)
-    : [];
+  const players = Array.isArray(playersOverride)
+    ? playersOverride.filter(Boolean)
+    : PLAYERS.filter(p => normClub(p.club) === cNorm);
+  const oppPlayers = Array.isArray(opponentOverride)
+    ? opponentOverride.filter(Boolean)
+    : (oNorm && oNorm !== cNorm)
+      ? PLAYERS.filter(p => normClub(p.club) === oNorm)
+      : [];
 
   const oppHasRhino  = oppPlayers.some(p => p.trait === 'Áp đảo');
   const oppHasTackle = oppPlayers.some(p => p.trait === 'Cao thủ tắc bóng');
@@ -2290,6 +2294,12 @@ function trophyRowsHtml(p) {
     <div style="display:flex;gap:6px;flex-wrap:wrap;flex:1">${years.sort().map(y => `<span style="${chip}">${y}</span>`).join('') || `<span style="${chip}">✓</span>`}</div></div>`).join('');
 }
 
+// Lấy ID người tham gia nhất quán, không làm mất ID hợp lệ bằng 0.
+function eventPlayerId(event) {
+  if (event?.scorerId !== null && event?.scorerId !== undefined) return event.scorerId;
+  return event?.playerId;
+}
+
 // Toàn bộ trận của cầu thủ trong mùa, mới nhất đứng đầu
 // đội phụ chỉ tồn tại trong bộ máy mô phỏng, không hiện tên trên app
 const isFillerClub = name => / · Đội \d+$/.test(name || '');
@@ -2298,10 +2308,10 @@ function playerMatches(p) {
   const add = (d, info) => {
     if (d?.ratings?.[p.id] === undefined) return;
     const ev = d.events || [];
-    const n = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === p.id).length;
+    const n = type => ev.filter(e => e.type === type && eventPlayerId(e) === p.id).length;
     const off = ev.find(e => (e.type === 'red' || e.type === 'injury') && e.playerId === p.id);
     out.push({ ...info, pos: d.positions?.[p.id] || posList(p.position)[0], rating: Number(d.ratings[p.id]), goals: n('goal'), yellow: n('yellow'), red: n('red'),
-      assists: ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === p.id : e.assist === p.name)).length,
+      assists: ev.filter(e => e.type === 'goal' && (e.assistId != null ? e.assistId === p.id : e.assist === p.name)).length,
       mins: d.minutes?.[p.id] ?? (off ? Math.floor(off.minute) : d.aet ? 120 : 90) });
   };
   const league = (d, own, opp, gf, ga) => add(d, { when: `GĐ${d.phase}`, order: Number(d.phase || 0), comp: d.competition, own, opp: isFillerClub(opp) ? 'Đội bóng khác' : opp, gf, ga });
@@ -4337,16 +4347,34 @@ function squadOf(name) {
   const list = PLAYERS.filter(p => p.club === name);
   return (list.length ? list : PLAYERS.filter(p => p.nationality === name)).sort((a, b) => Number(b.ovr) - Number(a.ovr));
 }
+function bestRatedXI(players) {
+  const sorted = [...(Array.isArray(players) ? players : [])]
+    .filter(Boolean)
+    .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0));
+  const goalkeeper = sorted.find(player => /^GK/i.test(String(player.position || '')));
+  const outfield = sorted
+    .filter(player => !/^GK/i.test(String(player.position || '')))
+    .slice(0, goalkeeper ? 10 : 11);
+  return goalkeeper ? [goalkeeper, ...outfield] : outfield;
+}
+function starsFromPlayers(players) {
+  const top = bestRatedXI(players)
+    .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0));
+  const avg = top.reduce((total, player) => total + Number(player.ovr || 75), 0) / (top.length || 1);
+  return top.slice(0, 2).filter(player => starTier(player.ovr) && Number(player.ovr) > avg + 1.5);
+}
 function starsOf(name) {
-  const top = squadOf(name).slice(0, 11);
-  const avg = top.reduce((t, p) => t + Number(p.ovr || 75), 0) / (top.length || 1);
-  return top.slice(0, 2).filter(p => starTier(p.ovr) && p.ovr > avg + 1.5);
+  return starsFromPlayers(squadOf(name));
 }
 function computeBasePowerRating(clubName){
-  const top11 = squadOf(clubName).slice(0, 11);
+  const roster = squadOf(clubName);
+  const lineup = typeof getClubMatchLineup === 'function'
+    ? getClubMatchLineup(clubName, roster) : null;
+  const top11 = Array.isArray(lineup?.starters) && lineup.starters.length
+    ? lineup.starters : bestRatedXI(roster);
   if (!top11.length) return 72;
   const avg = top11.reduce((t, p) => t + Number(p.ovr || 75), 0) / top11.length;
-  const bonus = Math.min(2.5, starsOf(clubName).reduce((t, p) => t + 1.5 * starTier(p.ovr), 0));
+  const bonus = Math.min(2.5, starsFromPlayers(top11).reduce((t, p) => t + 1.5 * starTier(p.ovr), 0));
   return Math.round((avg + bonus) * 10) / 10;
 }
 // Đội đủ người thì tính động, đội thiếu người giữ số đã đặt
@@ -4362,13 +4390,50 @@ function getTeamPowerRating(clubName){
   if (SEASON && SEASON.teamPowerMods && typeof SEASON.teamPowerMods[clubName] === 'number') base += SEASON.teamPowerMods[clubName];
   return Math.round(Math.max(60, Math.min(90, base)) * 10) / 10;
 }
+
+// In-match strength is based on eligible players, not the full registered squad.
+// This prevents injured/suspended stars from boosting a team while unavailable.
+function computeMatchPowerRating(clubName, eligiblePlayers) {
+  const squad = Array.isArray(eligiblePlayers) ? eligiblePlayers.filter(Boolean) : [];
+  if (squad.length < 7) {
+    throw new Error(clubName + ' không đủ 7 cầu thủ sẵn sàng thi đấu trong trận.');
+  }
+  const lineup = typeof getClubMatchLineup === 'function'
+    ? getClubMatchLineup(clubName, squad) : null;
+  const top11 = Array.isArray(lineup?.starters) && lineup.starters.length
+    ? lineup.starters : bestRatedXI(squad);
+  const avg = top11.reduce((total, player) => total + Number(player.ovr || 75), 0) / top11.length;
+  const bonus = Math.min(2.5, starsFromPlayers(top11).reduce(
+    (total, player) => total + 1.5 * starTier(player.ovr), 0
+  ));
+  const club = CLUBS.find(row => row.name === clubName);
+  let base = Math.round((avg + bonus) * 10) / 10 + Number(club?.tprOffset || 0);
+  if (club && typeof club.strengthMod === 'number') base += club.strengthMod;
+  if (SEASON?.teamPowerMods && typeof SEASON.teamPowerMods[clubName] === 'number') {
+    base += SEASON.teamPowerMods[clubName];
+  }
+  return Math.round(Math.max(60, Math.min(90, base)) * 10) / 10;
+}
+
+// Keep caller-supplied form/swing adjustments while replacing only the
+// registered-squad baseline with the currently eligible match roster.
+function matchPowerWithExistingAdjustments(clubName, eligiblePlayers, suppliedStrength) {
+  const eligiblePower = computeMatchPowerRating(clubName, eligiblePlayers);
+  if (suppliedStrength === undefined) return eligiblePower;
+  const supplied = Number(suppliedStrength);
+  const registeredBaseline = teamStrength(clubName);
+  if (!Number.isFinite(supplied) || !Number.isFinite(registeredBaseline)) return eligiblePower;
+  return eligiblePower + (supplied - registeredBaseline);
+}
 // Đòn bẩy trong trận: sao tấn công tăng bàn mình, sao thủ giảm bàn đối phương (cùng 1 bể 1-2 người)
-function starFactor(club, opp) {
+function starFactor(club, opp, clubPlayers = null, opponentPlayers = null) {
   if (!club || !opp) return 1;
   const back = p => /^(GK|CB|LB|RB|CDM)$/.test(posList(p.position)[0]);
   const weight = p => ({ GK: 0.035, CB: 0.04, CDM: 0.03, LB: 0.015, RB: 0.015 }[posList(p.position)[0]] || 0);
-  const attack = starsOf(club).filter(p => !back(p)).reduce((t, p) => t + 0.04 * starTier(p.ovr), 0);
-  const defend = starsOf(opp).filter(back).reduce((t, p) => t + weight(p) * starTier(p.ovr), 0);
+  const clubStars = Array.isArray(clubPlayers) ? starsFromPlayers(clubPlayers) : starsOf(club);
+  const opponentStars = Array.isArray(opponentPlayers) ? starsFromPlayers(opponentPlayers) : starsOf(opp);
+  const attack = clubStars.filter(p => !back(p)).reduce((t, p) => t + 0.04 * starTier(p.ovr), 0);
+  const defend = opponentStars.filter(back).reduce((t, p) => t + weight(p) * starTier(p.ovr), 0);
   return (1 + attack) * (1 - defend);
 }
 function teamStrength(clubName){ return getTeamPowerRating(clubName); }
@@ -4436,7 +4501,7 @@ async function setTactic(name, el) {
 
 function tacticDesc(key) {
   const t = TACTICS[key];
-  return `<b>Điểm mạnh:</b> ${t.plus}<br><b>Điểm yếu:</b> ${t.minus}<br><b>Sơ đồ chính:</b> ${t.shape}<br><b>Sơ đồ phụ:</b> ${t.alt}
+  return `<b>Điểm mạnh:</b> ${t.plus}<br><b>Điểm yếu:</b> ${t.minus}<br><b>Sơ đồ gợi ý:</b> ${t.shape}<br><b>Biến thể tham khảo:</b> ${t.alt}
     <div style="font-size:12px;opacity:.6;margin-top:6px">${t.desc}</div>`;
 }
 
@@ -4466,8 +4531,8 @@ function simulateScore(tprA, tprB, opts = {}) {
   const lambdaB = clampGoals(baseLambda * Math.exp(-0.37 * d) * defence(tprA));
 
   return {
-    goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB) * starFactor(opts.clubA, opts.clubB)),
-    goalsB: samplePoisson(lambdaB * tacticFactor(opts.tacticB, opts.tacticA) * starFactor(opts.clubB, opts.clubA)),
+    goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB) * starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB)),
+    goalsB: samplePoisson(lambdaB * tacticFactor(opts.tacticB, opts.tacticA) * starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA)),
   };
 }
 
@@ -4480,7 +4545,7 @@ const seasonGoals = p => Number(SEASON?.playerSeasonStats?.[p.id]?.goals || 0);
 function capGoals(events, playing) {
   const count = {};
   events.filter(e => e.type === 'goal').forEach(e => {
-    const p = playing.find(x => x.id === (e.scorerId || e.playerId));
+    const p = playing.find(x => x.id === eventPlayerId(e));
     if (!p) return;
     count[p.id] = (count[p.id] || 0) + 1;
     if (seasonGoals(p) + count[p.id] <= GOAL_CAP) return;
@@ -4523,9 +4588,11 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
       else if (/ST|CF|LB|RB/.test(pos)) w = 1.8;
       else if (/CDM|CB/.test(pos)) w = 0.8;
       else w = 0.1;
-      if (/Nhạc trưởng|Ảo thuật gia/.test(trait)) w = Math.max(w, 3.0) * 1.4;
+      if (/Nhạc trưởng|Ảo thuật gia|Bậc thầy chạy chỗ/.test(trait)) w = Math.max(w, 3.0) * 1.4;
       else if (trait === 'Nỗ lực đến cùng') w *= 1.2;
-      if (oppHasPress) w *= 0.9;
+      // Áp đảo reduces the relative chance of a teammate creating an assist;
+      // a press-resistant player is less affected than an ordinary receiver.
+      if (oppHasPress) w *= trait === 'Thánh thoát pressing' ? 1 : 0.9;
     }
     
     if (role === 'goal' && seasonGoals(p) > 18) w *= Math.max(0.15, 1 - (seasonGoals(p) - 18) * 0.075);
@@ -4545,21 +4612,67 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
    INJURY / SUSPENSION / AVAILABLE POOL
    ============================================================ */
 function getClubAvailablePool(clubName) {
-  const players = PLAYERS.filter(p => p.club === clubName);
-  const pos = ['GK','CB','CB','LB','RB','CDM','CM','CAM','LW','RW','ST'];
-  for (let i = players.length; i < 11; i++) players.push({ id: `gen-${clubName}-${i}`, name: `${clubName} #${i + 1}`, club: clubName, position: pos[i], ovr: 72, trait: '' });
+  // Registered squads stay exactly as saved. No automatic NPCs are added to
+  // manufacture substitutes; clubs grow through the confirmed transfer flow.
+  const registeredClub = typeof CLUBS !== 'undefined' && Array.isArray(CLUBS)
+    ? CLUBS.find(club => club.name === clubName)
+    : null;
+
+  const players = PLAYERS.filter(player => player.club === clubName);
+  // Non-registered league filler teams retain their match-only 11-player fallback.
+  if (!registeredClub) {
+    const positions = ['GK','CB','CB','LB','RB','CDM','CM','CAM','LW','RW','ST'];
+    for (let index = players.length; index < 11; index++) {
+      players.push({
+        id: 'gen-' + clubName + '-' + index,
+        name: clubName + ' #' + (index + 1),
+        club: clubName,
+        position: positions[index],
+        ovr: 72,
+        trait: ''
+      });
+    }
+  }
+
   const available = [], unavailable = [];
-  players.forEach(p => {
-    const st = ensureSeasonPlayerStats(p.id);
-    if (!st) return;
-    if (Number(st.injured||0) > 0 || Number(st.suspended||0) > 0) unavailable.push(p);
-    else available.push(p);
+  players.forEach(player => {
+    // Legacy/non-registered placeholders are match-only and never create season-stat rows.
+    if (player && player.id != null && String(player.id).startsWith('gen-')) {
+      available.push(player);
+      return;
+    }
+    const status = ensureSeasonPlayerStats(player.id);
+    if (!status) return;
+    if (Number(status.injured || 0) > 0 || Number(status.suspended || 0) > 0) unavailable.push(player);
+    else available.push(player);
   });
+
+  // Emergency placeholders are a last-resort safety net, not a normal bench.
+  const hasGoalkeeper = available.some(player => /^GK/i.test(String(player.position || '')));
+  const emergencyNeeded = Math.max(0, 7 - available.length, hasGoalkeeper ? 0 : 1);
+  if (emergencyNeeded > 4) {
+    throw new Error(clubName + ' có quá ít cầu thủ sẵn sàng; không thể bổ sung đủ 7 người và 1 thủ môn tạm thời.');
+  }
+  const emergencyPositions = hasGoalkeeper
+    ? ['CB', 'CM', 'ST', 'RB']
+    : ['GK', 'CB', 'CM', 'ST'];
+  for (let index = 0; index < emergencyNeeded; index++) {
+    available.push({
+      id: 'gen-' + clubName + '-emergency-' + index,
+      name: clubName + ' · Cầu thủ khẩn cấp ' + (index + 1),
+      club: clubName,
+      position: emergencyPositions[index % emergencyPositions.length],
+      ovr: 66,
+      trait: ''
+    });
+  }
   return { available, unavailable };
 }
 
 function tickUnavailableForMatch(unavailable) {
   unavailable.forEach(p => {
+    // Generated fillers are never registered players, even if legacy state contains a stale row.
+    if (!p || p.id == null || String(p.id).startsWith('gen-')) return;
     const st = ensureSeasonPlayerStats(p.id);
     if (!st) return;
     if (Number(st.suspended||0) > 0) st.suspended = Number(st.suspended) - 1;
@@ -4567,17 +4680,25 @@ function tickUnavailableForMatch(unavailable) {
   });
 }
 
-function applyInjuryAndRedCards(pool, events) {
-  (events || []).forEach(e => {
-    if (e.type === 'red' && e.playerId) {
-      const st = ensureSeasonPlayerStats(e.playerId);
-      if (st) st.suspended = Math.max(Number(st.suspended||0), 1);
+function applyInjuryAndRedCards(pool, events, minutesMap = {}) {
+  (events || []).forEach(event => {
+    const playerId = event?.playerId ?? event?.scorerId;
+    if (playerId == null || String(playerId).startsWith('gen-')) return;
+    const status = ensureSeasonPlayerStats(playerId);
+    if (!status) return;
+    if (event.type === 'red') {
+      status.suspended = Math.max(Number(status.suspended || 0), 1);
+    } else if (event.type === 'injury') {
+      status.injured = Math.max(Number(status.injured || 0), 1 + Math.floor(Math.random() * 3));
     }
   });
   pool.forEach(p => {
-    if (Math.random() < 0.03) {
+    // Generated fillers are match-only placeholders; never persist injuries or suspensions for them.
+    if (!p || p.id == null || String(p.id).startsWith('gen-')) return;
+    const exposure = Math.max(0, Math.min(1, Number(minutesMap?.[p.id] ?? 90) / 90));
+    if (Math.random() < 0.03 * exposure) {
       const st = ensureSeasonPlayerStats(p.id);
-      if (st && Number(st.injured||0) === 0) {
+      if (st && Number(st.injured || 0) === 0) {
         st.injured = 1 + Math.floor(Math.random() * 12); // nghỉ 1-12 trận
       }
     }
@@ -4659,8 +4780,10 @@ const RATE_ACTIONS = {
 function rollCount(mean) { let n = 0, p = Math.exp(-mean), sum = p; const u = Math.random(); while (u > sum && n < 10) { n++; p *= mean / n; sum += p; } return n; }
 
 // Tỉ số tác động chủ yếu lên thủ môn, hậu vệ và người ghi bàn/kiến tạo, không kéo đều cả 11 người
-function rateSquad(players, gf, ga, events) {
+function rateSquad(players, gf, ga, events, minutesMap = {}) {
   const m = gf - ga, ev = events || [];
+  const minutesFor = player => Math.max(0, Math.min(120, Number(minutesMap?.[player.id] ?? 90)));
+  const timeShare = player => Math.max(0, Math.min(1, minutesFor(player) / 90));
   const posOf = p => (p.position || '').split('/')[0].trim().toUpperCase();
   const groupOf = p => posOf(p) === 'GK' ? 'gk' : /^(CB|RCB|LCB)$/.test(posOf(p)) ? 'cb' : /^(LB|RB|LWB|RWB)$/.test(posOf(p)) ? 'fb' : /^(ST|CF|SS|LW|RW)$/.test(posOf(p)) ? 'fwd' : 'mid';
   const ids = new Set(players.map(p => p.id));
@@ -4668,7 +4791,7 @@ function rateSquad(players, gf, ga, events) {
   const weight = new Map();
   let diff = 0;
   ev.filter(e => e.type === 'goal').sort((a, b) => a.minute - b.minute).forEach(e => {
-    const own = ids.has(e.scorerId || e.playerId), before = own ? diff : -diff;
+    const own = ids.has(eventPlayerId(e)), before = own ? diff : -diff;
     weight.set(e, (before <= -2 ? 0.8 : before === -1 || before === 0 ? 1.15 + (e.minute >= 80 ? 0.25 : 0) : before === 1 ? 0.85 : 0.65));
     diff += own ? 1 : -1;
   });
@@ -4682,19 +4805,23 @@ function rateSquad(players, gf, ga, events) {
   const oppPenMiss = ev.filter(e => e.type === 'penmiss' && !ids.has(e.playerId)).length;
   const list = players.map(p => {
     const group = groupOf(p), pos = posOf(p);
-    const mine = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === p.id);
+    const mine = type => ev.filter(e => e.type === type && eventPlayerId(e) === p.id);
     const goals = mine('goal'), g = goals.length;
-    const a = ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === p.id : e.assist === p.name)).length;
+    const a = ev.filter(e => e.type === 'goal' && (e.assistId != null ? e.assistId === p.id : e.assist === p.name)).length;
     const chances = mine('chance').length + mine('trait').length, red = mine('red').length;
     const out = ev.some(e => (e.type === 'red' || e.type === 'injury') && e.playerId === p.id && e.minute < 60);
     let r = 6.45 + (Number(p.ovr || 75) - 80) * 0.02 + (Math.random() - 0.5) * 0.3;
-    RATE_ACTIONS[group].forEach(([mean, w]) => r += (rollCount(mean) - mean) * w);
+    const playedShare = timeShare(p);
+    RATE_ACTIONS[group].forEach(([mean, w]) => {
+      const expectedActions = mean * playedShare;
+      r += (rollCount(expectedActions) - expectedActions) * w;
+    });
     r += goals.reduce((t, e) => t + 0.95 * weight.get(e), 0) + a * 0.65 + chances * 0.12;
-    if (ga === 0 && !out) r += group === 'gk' ? 0.8 : group === 'cb' ? 0.7 : group === 'fb' ? 0.6 : pos === 'CDM' ? 0.25 : 0;
-    r -= ga * (group === 'gk' ? 0.25 : group === 'cb' ? 0.18 : group === 'fb' ? 0.15 : pos === 'CDM' ? 0.07 : 0);
-    if (group === 'fwd' && !g && !a && Math.random() < 0.15) r -= 0.45; // "mất hút"
+    if (ga === 0 && !out) r += (group === 'gk' ? 0.8 : group === 'cb' ? 0.7 : group === 'fb' ? 0.6 : pos === 'CDM' ? 0.25 : 0) * playedShare;
+    r -= ga * playedShare * (group === 'gk' ? 0.25 : group === 'cb' ? 0.18 : group === 'fb' ? 0.15 : pos === 'CDM' ? 0.07 : 0);
+    if (group === 'fwd' && playedShare >= 0.65 && !g && !a && Math.random() < 0.15) r -= 0.45; // "mất hút"
     r -= mine('yellow').length * 0.2 + mine('penmiss').length * 1.0 + (fault[p.id] || 0) * 0.7;
-    if (group === 'gk') r += oppPenMiss * 1.2;
+    if (group === 'gk') r += oppPenMiss * 1.2 * timeShare(p);
     r = Math.max(4, Math.min(8.9, r));
     if (red) r = Math.max(3.5, r - 1.5);
     return { p, r, g, a, red };
@@ -4787,11 +4914,39 @@ function rollPlayerAppearance(p) {
   return { played: false, minutes: 0 };
 }
 
-// Knock-out: 1 thủ môn + 10 cầu thủ OVR cao nhất còn thi đấu được, không xoay tua
+// Knock-out: một thủ môn + mười cầu thủ ngoài sân có OVR cao nhất; dùng chung với TPR.
 function strongestEleven(pool) {
-  const sorted = [...pool].sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0));
-  const gk = sorted.find(p => /^GK/.test(p.position));
-  return [gk, ...sorted.filter(p => !/^GK/.test(p.position)).slice(0, gk ? 10 : 11)].filter(Boolean);
+  return bestRatedXI(pool);
+}
+
+function getClubMatchLineup(clubName, eligiblePlayers) {
+  const engine = window.FOOTMOTSquadMatchEngine;
+  if (!engine || typeof engine.selectStartingXI !== 'function') {
+    const starters = strongestEleven(eligiblePlayers);
+    return { formation: '4-3-3', starters, bench: eligiblePlayers.filter(player => !starters.includes(player)) };
+  }
+
+  let plan = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem('footmot-squads-v1') || '{}');
+    plan = saved && typeof saved === 'object' ? saved[clubName] : null;
+  } catch (error) {
+    console.warn('FOOTMOT saved formation could not be read:', error);
+  }
+  const tactic = getTactic(clubName);
+  const preferredFormation = plan && typeof plan.form === 'string' ? plan.form : '';
+  const tacticFormation = TACTICS[tactic]?.shape || '4-3-3';
+  const formation = engine.FORMATIONS[preferredFormation]
+    ? preferredFormation
+    : engine.FORMATIONS[tacticFormation] ? tacticFormation : '4-3-3';
+  const preferredIds = Array.isArray(plan?.xi) ? plan.xi : [];
+  const selected = engine.selectStartingXI(eligiblePlayers, { formation, preferredIds });
+  // Match-only emergency fillers may cover an undersized XI, but are never
+  // valid substitutes. A real bench consists only of registered squad players.
+  selected.bench = selected.bench.filter(player =>
+    player && player.id != null && !String(player.id).startsWith('gen-')
+  );
+  return selected;
 }
 
 function buildPlayingPool(pool) {
@@ -4867,32 +5022,37 @@ function createUniqueMatchId(prefix = 'm') {
 }
 
 function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, overrideStrH, overrideStrA, opts = {}) {
-  const baseH = (overrideStrH !== undefined) ? overrideStrH : teamStrength(homeClub);
-  const baseA = (overrideStrA !== undefined) ? overrideStrA : teamStrength(awayClub);
+  const isKnockout = Boolean(opts.isKnockout);
+  const homeStatus = getClubAvailablePool(homeClub);
+  const awayStatus = getClubAvailablePool(awayClub);
+  const homeLineup = getClubMatchLineup(homeClub, homeStatus.available);
+  const awayLineup = getClubMatchLineup(awayClub, awayStatus.available);
+  const homePlayers = homeLineup.starters;
+  const awayPlayers = awayLineup.starters;
+  const homeBench = homeLineup.bench;
+  const awayBench = awayLineup.bench;
+  const baseH = matchPowerWithExistingAdjustments(homeClub, homePlayers, overrideStrH);
+  const baseA = matchPowerWithExistingAdjustments(awayClub, awayPlayers, overrideStrA);
 
-  const tH = getTeamTraitProfile(homeClub, awayClub);
-  const tA = getTeamTraitProfile(awayClub, homeClub);
-
+  // Chỉ trait của cầu thủ thực sự sẵn sàng ra sân mới buff/khắc chế trong trận.
+  const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
+  const tA = getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers);
   const hGoal = tH.totals?.goal || 0, hWin = tH.totals?.win || 0, hPrev = tH.totals?.prevent || 0, hPress = tH.totals?.press || 0;
   const aGoal = tA.totals?.goal || 0, aWin = tA.totals?.win || 0, aPrev = tA.totals?.prevent || 0, aPress = tA.totals?.press || 0;
 
-  const isKnockout = Boolean(opts.isKnockout);
-
   // SỬA TRẦN: giữ trần động bám baseH/baseA (tối đa 98) thay vì ép cứng 90
-const capH = isKnockout ? 90 : Math.min(98, Math.max(90, baseH + 4));
-const capA = isKnockout ? 90 : Math.min(98, Math.max(90, baseA + 4));
-const effH = Math.max(60, Math.min(capH, baseH + (hGoal * 0.2) + (hWin * 0.35) + (hPress * 0.08) - (aPrev * 0.25)));
-const effA = Math.max(60, Math.min(capA, baseA + (aGoal * 0.2) + (aWin * 0.35) + (aPress * 0.08) - (hPrev * 0.25)));
+  const capH = isKnockout ? 90 : Math.min(98, Math.max(90, baseH + 4));
+  const capA = isKnockout ? 90 : Math.min(98, Math.max(90, baseA + 4));
+  const effH = Math.max(60, Math.min(capH, baseH + (hGoal * 0.2) + (hWin * 0.35) + (hPress * 0.08) - (aPrev * 0.25)));
+  const effA = Math.max(60, Math.min(capA, baseA + (aGoal * 0.2) + (aWin * 0.35) + (aPress * 0.08) - (hPrev * 0.25)));
 
   const homeAdvantage = isKnockout ? false : (opts.homeAdvantage ?? true);
   // SỬA LỢI THẾ SÂN NHÀ: truyền biến homeAdvantage thay vì ép cứng false
-  let { goalsA, goalsB } = simulateScore(effH, effA, { homeAdvantage, clubA: homeClub, clubB: awayClub, tacticA: getTactic(homeClub), tacticB: getTactic(awayClub) });
-
-  const homeStatus = getClubAvailablePool(homeClub);
-  const awayStatus = getClubAvailablePool(awayClub);
-  const homePlayers = homeStatus.available;
-  const awayPlayers = awayStatus.available;
-
+  let { goalsA, goalsB } = simulateScore(effH, effA, {
+    homeAdvantage, clubA: homeClub, clubB: awayClub,
+    tacticA: getTactic(homeClub), tacticB: getTactic(awayClub),
+    playersA: homePlayers, playersB: awayPlayers
+  });
   let events = [];
 const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   if (!pool.length) return;
@@ -4972,6 +5132,30 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   goalsA += extra[0]; goalsB += extra[1];
   capGoals(events, [...homePlayers, ...awayPlayers]);
 
+  // Ghi nhận highlight trait cho VĐQG theo cùng quy tắc dùng ở knock-out.
+  FOOTMOTMatchEventEngine.appendTraitHighlightEvents(events, {
+    homePlayers, awayPlayers, traits: TRAITS, isDefenseTrait, buildHighlight
+  });
+
+  // Match injuries are visible events so the manager can replace the player immediately.
+  [['home', homeClub, homePlayers], ['away', awayClub, awayPlayers]].forEach(([side, club, players]) => {
+    if (Math.random() >= 0.18) return;
+    const candidates = players.filter(player =>
+      !/^GK/i.test(String(player.position || '')) &&
+      !events.some(event => event.type === 'red' && event.playerId === player.id && Number(event.minute) <= 90)
+    );
+    if (!candidates.length) return;
+    const injured = candidates[Math.floor(Math.random() * candidates.length)];
+    events.push({
+      team: club,
+      type: 'injury',
+      minute: 12 + Math.floor(Math.random() * 72),
+      player: injured.name,
+      playerId: injured.id,
+      note: 'Chấn thương, cần rời sân'
+    });
+  });
+
   // Finalize event times and card spacing before applying dismissals. Any
   // contribution logged at/after a player's dismissal is then removed.
   spaceGoals(events, homeClub);
@@ -4986,14 +5170,46 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     awayTactic: getTactic(awayClub),
     maxMinute: 90,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
-    pickAssister: pool => pickScorerWeighted(pool, 'assist')
+    pickAssister: (pool, event, attackingSide) => pickScorerWeighted(
+      pool, 'assist', attackingSide === 'home' ? tH.oppHasPress : tA.oppHasPress
+    )
   });
   events = enforceRedCardDiscipline(events);
   goalsA = events.filter(e => e.type === 'goal' && e.team === homeClub).length;
   goalsB = events.filter(e => e.type === 'goal' && e.team === awayClub).length;
 
-  Object.assign(ratings, rateSquad(homePlayers, goalsA, goalsB, events), rateSquad(awayPlayers, goalsB, goalsA, events));
-  applyInjuryAndRedCards([...homePlayers, ...awayPlayers], events);
+  const substitutionState = window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
+    events,
+    home: {
+      sideKey: 'home', eventKey: homeClub, teamName: homeClub,
+      tactic: getTactic(homeClub), starters: homePlayers, bench: homeBench
+    },
+    away: {
+      sideKey: 'away', eventKey: awayClub, teamName: awayClub,
+      tactic: getTactic(awayClub), starters: awayPlayers, bench: awayBench
+    },
+    duration: 90,
+    maxSubstitutions: 5,
+    maxWindows: 3
+  });
+  if (substitutionState) events = substitutionState.events;
+  const homeMatch = substitutionState?.sides?.home || {
+    participants: homePlayers,
+    minutes: Object.fromEntries(homePlayers.map(player => [player.id, 90]))
+  };
+  const awayMatch = substitutionState?.sides?.away || {
+    participants: awayPlayers,
+    minutes: Object.fromEntries(awayPlayers.map(player => [player.id, 90]))
+  };
+  const homeParticipants = homeMatch.participants || homePlayers;
+  const awayParticipants = awayMatch.participants || awayPlayers;
+  const minutes = { ...(homeMatch.minutes || {}), ...(awayMatch.minutes || {}) };
+
+  Object.assign(ratings,
+    rateSquad(homeParticipants, goalsA, goalsB, events, homeMatch.minutes),
+    rateSquad(awayParticipants, goalsB, goalsA, events, awayMatch.minutes)
+  );
+  applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events, minutes);
   tickUnavailableForMatch(homeStatus.unavailable);
   tickUnavailableForMatch(awayStatus.unavailable);
 
@@ -5004,11 +5220,15 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     competition: league, phase, round: roundLabel,
     home: homeClub, away: awayClub,
     tactics: { home: getTactic(homeClub), away: getTactic(awayClub) },
+    formation: { home: homeLineup.formation, away: awayLineup.formation },
     tacticalShifts: redTacticalState.tacticalShifts,
-    positions: rollPositions([...homePlayers, ...awayPlayers].map(p => p.id)),
+    positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
     scoreHome: goalsA, scoreAway: goalsB,
     events: events.sort((a,b) => (a.minute||0) - (b.minute||0)),
-    ratings
+    ratings,
+    minutes,
+    homePlayers: homeParticipants.map(player => player.id),
+    awayPlayers: awayParticipants.map(player => player.id)
   };
 }
 
@@ -5126,35 +5346,50 @@ function applyDetailToPlayerStats(detail, ...rest) {
   const ledger = ensureAppliedMatchStatIds();
   if (Object.prototype.hasOwnProperty.call(ledger, matchId)) return false;
 
-  const real = id => !String(id || '').startsWith('gen-');
+  const real = id => id !== null && id !== undefined && id !== '' && !String(id).startsWith('gen-');
   applyRealStats({ ...detail,
-    events: (detail.events || []).map(e => ({ ...e, assistId: real(e.assistId) ? e.assistId : null })).filter(e => real(e.scorerId || e.playerId)),
+    events: (detail.events || [])
+      .filter(event => event && typeof event === 'object' &&
+        (real(eventPlayerId(event)) || (event.type === 'goal' && real(event.assistId))))
+      .map(event => ({
+        ...event,
+        scorerId: eventPlayerId(event),
+        assistId: real(event.assistId) ? event.assistId : null
+      })),
     ratings: Object.fromEntries(Object.entries(detail.ratings || {}).filter(([id]) => real(id))) }, ...rest);
   ledger[matchId] = true;
   return true;
 }
 
 function applyRealStats(detail) {
+  const real = id => id !== null && id !== undefined && id !== '' && !String(id).startsWith('gen-');
   Object.entries(detail.ratings || {}).forEach(([pid, r]) => {
     const st = ensureSeasonPlayerStats(pid);
     if (st) {
       st.matches = Number(st.matches||0) + 1;
-      st.minutes = Number(st.minutes||0) + 90;
+      const recordedMinutes = Number(detail.minutes?.[pid] ?? 90);
+      st.minutes = Number(st.minutes||0) + (
+        Number.isFinite(recordedMinutes) ? Math.max(0, Math.min(120, recordedMinutes)) : 90
+      );
       st.ratings.push(r);
     }
   });
   (detail.events || []).forEach(e => {
     if (e.type === 'goal') {
-      const st = ensureSeasonPlayerStats(e.scorerId);
-      if (st) st.goals = Number(st.goals||0) + 1;
-      if (e.assistId) {
+      // Legacy saved goal events may only have playerId; keep the ID-0 case valid.
+      const scorerId = eventPlayerId(e);
+      if (real(scorerId)) {
+        const st = ensureSeasonPlayerStats(scorerId);
+        if (st) st.goals = Number(st.goals||0) + 1;
+      }
+      if (real(e.assistId)) {
         const st2 = ensureSeasonPlayerStats(e.assistId);
         if (st2) st2.assists = Number(st2.assists||0) + 1;
       }
-    } else if (e.type === 'yellow' && e.playerId) {
+    } else if (e.type === 'yellow' && e.playerId != null) {
       const st = ensureSeasonPlayerStats(e.playerId);
       if (st) st.yellowCards = Number(st.yellowCards||0) + 1;
-    } else if (e.type === 'red' && e.playerId) {
+    } else if (e.type === 'red' && e.playerId != null) {
       const st = ensureSeasonPlayerStats(e.playerId);
       if (st) st.redCards = Number(st.redCards||0) + 1;
     }
@@ -6655,7 +6890,20 @@ function buildNextBracketsFromStandings() {
   const log = [], losers = [];
   // một trận loại trực tiếp; hoà thì luân lưu
   const playoff = (a, b) => {
-    const r = simulateScore(teamStrength(a.club), teamStrength(b.club), { isKnockout: true, clubA: a.club, clubB: b.club, tacticA: getTactic(a.club), tacticB: getTactic(b.club) });
+    const homePlayers = getClubAvailablePool(a.club).available;
+    const awayPlayers = getClubAvailablePool(b.club).available;
+    if (!homePlayers.length || !awayPlayers.length) {
+      throw new Error('Không đủ cầu thủ sẵn sàng để mô phỏng play-off: ' + a.club + ' / ' + b.club);
+    }
+    const r = simulateScore(
+      computeMatchPowerRating(a.club, homePlayers),
+      computeMatchPowerRating(b.club, awayPlayers),
+      {
+        isKnockout: true, clubA: a.club, clubB: b.club,
+        tacticA: getTactic(a.club), tacticB: getTactic(b.club),
+        playersA: homePlayers, playersB: awayPlayers
+      }
+    );
     const aWins = r.goalsA === r.goalsB ? Math.random() < 0.5 : r.goalsA > r.goalsB;
     log.push(`${a.club} ${r.goalsA}-${r.goalsB} ${b.club}${r.goalsA === r.goalsB ? ` (luân lưu: ${(aWins ? a : b).club})` : ''}`);
     losers.push(aWins ? b : a);
@@ -6964,7 +7212,7 @@ function addStoppage(events, [s1, s2]) {
 }
 
 // Kịch tính knock-out: thẻ đỏ, VAR, phạt đền, bàn phút cuối
-function addDrama(events, pools, tacticAt) {
+function addDrama(events, pools, tacticAt, pressProfile = {}) {
   const rnd = n => Math.floor(Math.random() * n), other = t => t === 'home' ? 'away' : 'home';
   const onPitch = (team, m) => pools[team].filter(p => !events.some(e => e.playerId === p.id && (e.type === 'red' || e.type === 'injury') && e.minute <= m));
   const goal = (team, m, extra = {}) => {
@@ -6972,8 +7220,10 @@ function addDrama(events, pools, tacticAt) {
     const minute = tacticAt ? tacticMinute(m, tacticAt(team, m), tacticAt(opponent, m)) : m;
     const pool = onPitch(team, minute);
     if (!pool.length) return;
-    const p = pickScorerWeighted(pool, 'goal'), rest = pool.filter(x => x !== p);
-    const a = !extra.note && rest.length && Math.random() < 0.7 ? pickScorerWeighted(rest, 'assist') : null;
+    const oppHasPress = Boolean(pressProfile[team]);
+    const p = pickScorerWeighted(pool, 'goal', oppHasPress), rest = pool.filter(x => x !== p);
+    const a = !extra.note && rest.length && Math.random() < 0.7
+      ? pickScorerWeighted(rest, 'assist', oppHasPress) : null;
     events.push({ minute, team, type: 'goal', player: p.name, playerId: p.id, assist: a ? a.name : null, assistId: a ? a.id : null, ...extra });
   };
   // Số bàn từ phút 85: thường 0-2, hiếm khi tới 5
@@ -6994,7 +7244,7 @@ function addDrama(events, pools, tacticAt) {
   // VAR: bàn bị huỷ, không tính vào tỉ số
   if (Math.random() < 0.1) {
     const team = Math.random() < 0.5 ? 'home' : 'away', m = 1 + rnd(90), pool = onPitch(team, m);
-    if (pool.length) { const p = pickScorerWeighted(pool, 'goal'); events.push({ minute: m, team, type: 'var', player: p.name, playerId: p.id, note: 'VAR huỷ bàn thắng vì việt vị' }); }
+    if (pool.length) { const p = pickScorerWeighted(pool, 'goal', Boolean(pressProfile[team])); events.push({ minute: m, team, type: 'var', player: p.name, playerId: p.id, note: 'VAR huỷ bàn thắng vì việt vị' }); }
   }
 }
 
@@ -7136,7 +7386,7 @@ function getSquad(name) {
 
 // Chia sự kiện phụ cho nhiều cầu thủ hơn; bàn thắng, kiến tạo và thẻ đỏ giữ nguyên
 function diversifyEvents(events, pools) {
-  const used = {}, use = id => { if (id) used[id] = (used[id] || 0) + 1; };
+  const used = Object.create(null), use = id => { if (id != null) used[id] = (used[id] || 0) + 1; };
   const out = new Set(events.filter(e => e.type === 'red' || e.type === 'injury').map(e => e.playerId));
   const fixed = e => e.type === 'goal' || e.type === 'red' || e.type === 'injury' || e.type === 'penmiss' || e.set || out.has(e.playerId);
   events.filter(fixed).forEach(e => { use(e.playerId); use(e.assistId); });
@@ -7152,10 +7402,23 @@ function diversifyEvents(events, pools) {
 }
 
 function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts = {}) {
-  const baseH = teamStrength(homeClub);
-  const baseA = teamStrength(awayClub);
-  const tH = getTeamTraitProfile(homeClub, awayClub);
-  const tA = getTeamTraitProfile(awayClub, homeClub);
+  const split = name => getClubAvailablePool(name);
+  const homeStatus = split(homeClub);
+  const awayStatus = split(awayClub);
+  const homeAvail = homeStatus.available;
+  const awayAvail = awayStatus.available;
+  const homeLineup = getClubMatchLineup(homeClub, homeAvail);
+  const awayLineup = getClubMatchLineup(awayClub, awayAvail);
+  const homePlayers = homeLineup.starters;
+  const awayPlayers = awayLineup.starters;
+  const homeBench = homeLineup.bench;
+  const awayBench = awayLineup.bench;
+  const baseH = computeMatchPowerRating(homeClub, homePlayers);
+  const baseA = computeMatchPowerRating(awayClub, awayPlayers);
+
+  // Knock-out dùng trait đúng trên XI được chọn, không tính cầu thủ dự bị/vắng mặt.
+  const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
+  const tA = getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers);
   const hGoal  = tH.totals?.goal ?? 0;
   const hWin   = tH.totals?.win ?? 0;
   const hPrev  = tH.totals?.prevent ?? 0;
@@ -7170,41 +7433,20 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const effH = baseH + clampDelta((hGoal * 0.25) + (hWin * 0.45) + (hPress * 0.10) - (aPrev * 0.25));
   const effA = baseA + clampDelta((aGoal * 0.25) + (aWin * 0.45) + (aPress * 0.10) - (hPrev * 0.25));
 
-  const split = name => {
-    const all = getSquad(name), available = [], unavailable = [];
-    all.forEach(p => {
-      const st = ensureSeasonPlayerStats(p.id);
-      (st && (Number(st.injured||0) > 0 || Number(st.suspended||0) > 0) ? unavailable : available).push(p);
-    });
-    return { available: available.length >= 7 ? available : all, unavailable };
-  };
-  const homeStatus = split(homeClub);
-  const awayStatus = split(awayClub);
-  const homeAvail = homeStatus.available;
-  const awayAvail = awayStatus.available;
-  const homePlayers = strongestEleven(homeAvail);
-  const awayPlayers = strongestEleven(awayAvail);
-
   const initialTactics = { home: getTactic(homeClub), away: getTactic(awayClub) };
-  const baseScore = simulateScore(effH, effA, { isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub, tacticA: initialTactics.home, tacticB: initialTactics.away });
+  const baseScore = simulateScore(effH, effA, {
+    isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub,
+    tacticA: initialTactics.home, tacticB: initialTactics.away,
+    playersA: homePlayers, playersB: awayPlayers
+  });
 
   let events = [];
-  const usedTraitCombo = new Set();
-
-  const pickPartner = (pool, excludeId) => {
+  const pickPartner = (pool, excludeId, oppHasPress = false) => {
     const mates = pool.filter(p => p.id !== excludeId);
     if (!mates.length) return null;
-    return pickScorerWeighted(mates, 'assist', false);
+    return pickScorerWeighted(mates, 'assist', oppHasPress);
   };
 
-  const shuffle = arr => {
-    const a = [...arr];
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  };
   // Khi một đội bị truất quyền thi đấu, chiến thuật hiệu lực chuyển
   // sang counter từ đúng phút nhận thẻ đỏ; dữ liệu chiến thuật gốc không bị sửa.
   const tacticAt = (side, minute) => events.some(e =>
@@ -7227,7 +7469,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
 
   const assister = forcedAssister !== undefined
     ? forcedAssister
-    : (Math.random() < 0.7 ? pickPartner(pool, scorer.id) : null);
+    : (Math.random() < 0.7 ? pickPartner(pool, scorer.id, oppHasPress) : null);
 
   // Chỉ gắn trait bàn thắng nếu scorer thực sự là mẫu cầu thủ ghi bàn (tránh Nhạc trưởng bị ép thành goal)
   const candidateTrait = forcedTraitName || (scorer.trait && TRAITS[scorer.trait] ? scorer.trait : null);
@@ -7256,40 +7498,12 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
 };
 
 
-  // ===== KHỐI 1: TRAIT TẤN CÔNG / KIẾN TẠO / KHÔNG CHIẾN (chỉ ghi highlight, tối đa 2/đội) =====
-  ['home', 'away'].forEach(side => {
-    const pool = shuffle(side === 'home' ? homePlayers : awayPlayers);
-    let traitEvents = 0;
-
-    for (const p of pool) {
-      if (traitEvents >= 2) break;
-      if (!p.trait || !TRAITS[p.trait] || (isDefenseTrait(p.trait) && p.trait !== 'Bậc thầy không chiến') || p.trait === 'Bậc thầy chạy chỗ') continue;
-
-      const chance = p.trait === 'Nỗ lực đến cùng' ? 0.35 : 0.30;
-      if (Math.random() >= chance) continue;
-
-      const minute = p.trait === 'Nỗ lực đến cùng'
-        ? 70 + Math.floor(Math.random() * 21)
-        : 1 + Math.floor(Math.random() * 90);
-      const partner = pickPartner(pool, p.id);
-      const action = buildHighlight(p.trait, p.name, partner ? partner.name : '', minute);
-      if (!action) continue;
-
-      const key = `${side}:${p.id}:${action.desc}`;
-      if (usedTraitCombo.has(key)) continue;
-      usedTraitCombo.add(key);
-
-      events.push({
-        minute,
-        team: side,
-        type: 'trait',
-        player: p.name,
-        playerId: p.id,
-        traitName: p.trait,
-        traitDesc: action.desc
-      });
-      traitEvents++;
-    }
+  // Highlight trait được chia sẻ giữa VĐQG và knock-out để AI World đọc cùng một schema.
+  FOOTMOTMatchEventEngine.appendTraitHighlightEvents(events, {
+    homePlayers, awayPlayers, traits: TRAITS, isDefenseTrait, buildHighlight,
+    pickPartner: (pool, playerId, side) => pickPartner(
+      pool, playerId, side === 'home' ? tH.oppHasPress : tA.oppHasPress
+    )
   });
 
   // Thẻ vàng theo mật độ của giải; thẻ đỏ được cấu hình riêng ở mức hiếm hơn nhiều.
@@ -7376,35 +7590,14 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     const pool = side === 'home' ? homePlayers : awayPlayers;
     if (!pool.length) return;
     const p = pool[Math.floor(Math.random() * pool.length)];
-    events.push({ minute: 1 + Math.floor(Math.random() * 90), team: side, type: 'injury', player: p.name, playerId: p.id });
-  });
-
-  // ===== KHỐI 2: TRAIT PHÒNG NGỰ & CHẠY CHỖ (chỉ ghi highlight, tối đa 2/đội) =====
-  ['home', 'away'].forEach(side => {
-    const pool = shuffle(side === 'home' ? homePlayers : awayPlayers);
-    const traitCandidates = pool.filter(
-      p => p.trait && TRAITS[p.trait] &&
-        ((isDefenseTrait(p.trait) && p.trait !== 'Bậc thầy không chiến') || p.trait === 'Bậc thầy chạy chỗ')
-    );
-    if (!traitCandidates.length) return;
-
-    let defEvents = 0;
-for (const p of traitCandidates) {
-      if (defEvents >= 2) break;
-      if (Math.random() >= 0.35) continue;
-
-      const minute = 1 + Math.floor(Math.random() * 90);
-      const partner = pickPartner(pool, p.id);
-      const action = buildHighlight(p.trait, p.name, partner ? partner.name : '', minute);
-      if (!action) continue;
-
-      const key = `${side}:${p.id}:${minute}:${action.desc}`;
-      if (usedTraitCombo.has(key)) continue;
-      usedTraitCombo.add(key);
-
-      events.push({ minute, team: side, type: 'trait', player: p.name, playerId: p.id, traitName: p.trait, traitDesc: action.desc });
-      defEvents++;
-    }
+    events.push({
+      minute: 12 + Math.floor(Math.random() * 72),
+      team: side,
+      type: 'injury',
+      player: p.name,
+      playerId: p.id,
+      note: 'Chấn thương, cần rời sân'
+    });
   });
 
   // 2 thẻ vàng = thẻ đỏ
@@ -7445,7 +7638,9 @@ for (const p of traitCandidates) {
   spaceGoals(events, 'home');
   events = enforceRedCardDiscipline(events);
 
-  addDrama(events, { home: homePlayers, away: awayPlayers }, tacticAt);
+  addDrama(events, { home: homePlayers, away: awayPlayers }, tacticAt, {
+    home: tH.oppHasPress, away: tA.oppHasPress
+  });
   setPieces(events, [homePlayers, awayPlayers], ['home', 'away']);
   addFouls(events, { home: homePlayers, away: awayPlayers });
   spreadMinutes(events);
@@ -7465,7 +7660,9 @@ for (const p of traitCandidates) {
     awayTactic: initialTactics.away,
     maxMinute: 90,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
-    pickAssister: (pool, event) => pickPartner(pool, event.scorerId || event.playerId)
+    pickAssister: (pool, event, attackingSide) => pickPartner(
+      pool, eventPlayerId(event), attackingSide === 'home' ? tH.oppHasPress : tA.oppHasPress
+    )
   });
   events = enforceRedCardDiscipline(events);
   const redAt = redTacticalState.redAt;
@@ -7497,32 +7694,10 @@ for (const p of traitCandidates) {
     events = enforceRedCardDiscipline(events);
     scoreHome = events.filter(e => e.type === 'goal' && e.team === 'home').length;
     scoreAway = events.filter(e => e.type === 'goal' && e.team === 'away').length;
-
-    if (level()) {
-      const so = shootout([homePlayers, awayPlayers].map(l => l.filter(p => !events.some(e => e.playerId === p.id && (e.type === 'red' || e.type === 'injury')))));
-      pens = { home: so.home, away: so.away };
-      kicks = so.kicks;
-    }
   }
-
-  const th = scoreHome + ag[0], ta = scoreAway + ag[1];
-  const winner = opts.noET ? null : th > ta ? homeClub : ta > th ? awayClub
-    : (pens && pens.away > pens.home ? awayClub : homeClub);
 
   const ratings = {};
   diversifyEvents(events, { home: homePlayers, away: awayPlayers });
-  const rate = (list, gf, ga) => Object.assign(ratings, rateSquad(list.filter(p => !String(p.id).startsWith('gen-')), gf, ga, events));
-  rate(homePlayers, scoreHome, scoreAway);
-  rate(awayPlayers, scoreAway, scoreHome);
-
-  tickUnavailableForMatch([...homeStatus.unavailable, ...awayStatus.unavailable]);
-  events.forEach(e => {
-    if (e.type !== 'red' && e.type !== 'injury') return;
-    const st = ensureSeasonPlayerStats(e.playerId);
-    if (!st) return;
-    if (e.type === 'red') st.suspended = 1;
-    else st.injured = 1 + Math.floor(Math.random() * 3);
-  });
 
   addStoppage(events, stoppage);
   FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
@@ -7534,6 +7709,61 @@ for (const p of traitCandidates) {
       .sort((a, b) => Number(a.minute) - Number(b.minute))[0];
     if (firstDismissal) shift.minute = Number(firstDismissal.minute) || shift.minute;
   });
+
+  const aggregateScore = { home: Number(ag[0] || 0), away: Number(ag[1] || 0) };
+  const substitutionState = window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
+    events,
+    home: {
+      sideKey: 'home', eventKey: 'home', teamName: homeClub,
+      tactic: initialTactics.home, starters: homePlayers, bench: homeBench
+    },
+    away: {
+      sideKey: 'away', eventKey: 'away', teamName: awayClub,
+      tactic: initialTactics.away, starters: awayPlayers, bench: awayBench
+    },
+    duration: aet ? 120 : 90,
+    maxSubstitutions: aet ? 6 : 5,
+    maxWindows: aet ? 4 : 3,
+    scoreContext: aggregateScore
+  });
+  if (substitutionState) events = substitutionState.events;
+  const homeMatch = substitutionState?.sides?.home || {
+    participants: homePlayers,
+    activePlayers: homePlayers,
+    minutes: Object.fromEntries(homePlayers.map(player => [player.id, aet ? 120 : 90]))
+  };
+  const awayMatch = substitutionState?.sides?.away || {
+    participants: awayPlayers,
+    activePlayers: awayPlayers,
+    minutes: Object.fromEntries(awayPlayers.map(player => [player.id, aet ? 120 : 90]))
+  };
+  const homeParticipants = homeMatch.participants || homePlayers;
+  const awayParticipants = awayMatch.participants || awayPlayers;
+  const minutes = { ...(homeMatch.minutes || {}), ...(awayMatch.minutes || {}) };
+
+  scoreHome = events.filter(event => event.type === 'goal' && event.team === 'home').length;
+  scoreAway = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+  if (aet && !opts.noET && scoreHome + ag[0] === scoreAway + ag[1]) {
+    const shootoutPlayers = [homeMatch.activePlayers || homeParticipants, awayMatch.activePlayers || awayParticipants]
+      .map(list => list.filter(player => !events.some(event =>
+        event.playerId === player.id && (event.type === 'red' || event.type === 'injury')
+      )));
+    const shootoutResult = shootout(shootoutPlayers);
+    pens = { home: shootoutResult.home, away: shootoutResult.away };
+    kicks = shootoutResult.kicks;
+  }
+
+  const th = scoreHome + ag[0], ta = scoreAway + ag[1];
+  const winner = opts.noET ? null : th > ta ? homeClub : ta > th ? awayClub
+    : (pens && pens.away > pens.home ? awayClub : homeClub);
+
+  Object.assign(ratings,
+    rateSquad(homeParticipants, scoreHome, scoreAway, events, homeMatch.minutes),
+    rateSquad(awayParticipants, scoreAway, scoreHome, events, awayMatch.minutes)
+  );
+
+  tickUnavailableForMatch([...homeStatus.unavailable, ...awayStatus.unavailable]);
+  applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events, minutes);
   events.sort((a, b) => a.minute - b.minute);
 
   return {
@@ -7541,11 +7771,12 @@ for (const p of traitCandidates) {
     competition, round: roundLabel,
     home: homeClub, away: awayClub,
     tactics: { home: initialTactics.home, away: initialTactics.away },
+    formation: { home: homeLineup.formation, away: awayLineup.formation },
     tacticalShifts,
-    positions: rollPositions([...homePlayers, ...awayPlayers].map(p => p.id)),
+    positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
     scoreHome, scoreAway, aet, pens, kicks, winner, stoppage, agg: opts.agg || null,
-    events, ratings,
-    homePlayers: homePlayers.map(p => p.id), awayPlayers: awayPlayers.map(p => p.id)
+    events, ratings, minutes,
+    homePlayers: homeParticipants.map(p => p.id), awayPlayers: awayParticipants.map(p => p.id)
   };
 }
 
@@ -7656,7 +7887,7 @@ function cupDetailContribution(detail) {
   });
   (detail?.events || []).forEach(e => {
     if (e.type === 'goal') {
-      const scorer = row(e.scorerId || e.playerId);
+      const scorer = row(eventPlayerId(e));
       if (scorer) scorer.goals++;
       const assister = row(e.assistId);
       if (assister) assister.assists++;
@@ -7665,6 +7896,12 @@ function cupDetailContribution(detail) {
     } else if (e.type === 'red') {
       const st = row(e.playerId); if (st) st.red++;
     }
+  });
+  // Knock-out appearances are tracked independently from domestic season
+  // totals, but preserve actual minutes for the match-level cup ledger.
+  Object.keys(people).forEach(pid => {
+    const minutes = Number(detail?.minutes?.[pid] ?? 90);
+    people[pid].minutes = Number.isFinite(minutes) ? Math.max(0, Math.min(120, minutes)) : 90;
   });
   return people;
 }
@@ -7687,7 +7924,7 @@ function applyCupContribution(competition, contribution, sign) {
           }
         }
       }
-      for (const field of ['matches','goals','assists','yellow','red']) {
+      for (const field of ['matches','goals','assists','yellow','red','minutes']) {
         if (Number(st[field] || 0) < Number(delta[field] || 0)) {
           throw new Error('Thống kê cúp không đủ để hoàn tác: ' + pid + ' · ' + field);
         }
@@ -7702,8 +7939,8 @@ function applyCupContribution(competition, contribution, sign) {
   }
 
   for (const [pid, delta] of Object.entries(contribution || {})) {
-    const st = cs[pid] || (cs[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
-    ['matches','goals','assists','yellow','red'].forEach(field => {
+    const st = cs[pid] || (cs[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, minutes:0, ratings:[] });
+    ['matches','goals','assists','yellow','red','minutes'].forEach(field => {
       st[field] = Math.max(0, Number(st[field] || 0) + sign * Number(delta[field] || 0));
     });
     if (!Array.isArray(st.ratings)) st.ratings = [];
@@ -7716,7 +7953,7 @@ function applyCupContribution(competition, contribution, sign) {
     addCareer(pid, 'goals', sign * Number(delta.goals || 0));
     addCareer(pid, 'assists', sign * Number(delta.assists || 0));
     if (sign < 0 &&
-        ['matches','goals','assists','yellow','red'].every(field => Number(st[field] || 0) === 0) &&
+        ['matches','goals','assists','yellow','red','minutes'].every(field => Number(st[field] || 0) === 0) &&
         st.ratings.length === 0) {
       delete cs[pid];
     }
@@ -7770,7 +8007,12 @@ function updateCupStats(competition, detail, sign = 1) {
 }
 
 function readAvailability(pid) {
-  const row = SEASON?.playerSeasonStats?.[pid];
+  const key = typeof pid === 'string' && pid.trim()
+    ? pid
+    : typeof pid === 'number' && Number.isFinite(pid) ? String(pid) : null;
+  const stats = SEASON?.playerSeasonStats;
+  const row = key !== null && stats && Object.prototype.hasOwnProperty.call(stats, key)
+    ? stats[key] : null;
   return {
     exists: Boolean(row),
     injured: Number(row?.injured || 0),
@@ -7782,7 +8024,19 @@ function readAvailability(pid) {
 
 // Stage injury/suspension counters during simulation, then restore source rows.
 function simulateKnockoutMatchStaged(home, away, competition, roundLabel, opts = {}) {
-  const ids = [...new Set([...getSquad(home), ...getSquad(away)].map(p => p.id).filter(Boolean))];
+  const idByKey = new Map();
+  [...getSquad(home), ...getSquad(away)].forEach(player => {
+    const pid = player?.id;
+    const key = typeof pid === 'string' && pid.trim()
+      ? pid
+      : typeof pid === 'number' && Number.isFinite(pid) ? String(pid) : null;
+    if (key === null) return;
+    if (idByKey.has(key) && idByKey.get(key) !== pid) {
+      throw new Error('Đội hình có ID cầu thủ trùng sau chuẩn hóa; dừng mô phỏng để bảo vệ nhật ký chấn thương/treo giò.');
+    }
+    idByKey.set(key, pid);
+  });
+  const ids = [...idByKey.values()];
   const hadContainer = Boolean(SEASON?.playerSeasonStats);
   const clubTactics = [home, away].map(name => {
     const club = CLUBS.find(c => c.name === name);
@@ -7848,8 +8102,11 @@ function applyKnockoutAvailability(detail, direction = 'forward') {
   const seen = new Set();
   for (const change of journal.changes) {
     const pid = change?.playerId;
-    if (!pid || seen.has(pid)) return false;
-    seen.add(pid);
+    const key = typeof pid === 'string' && pid.trim()
+      ? pid
+      : typeof pid === 'number' && Number.isFinite(pid) ? String(pid) : null;
+    if (key === null || seen.has(key)) return false;
+    seen.add(key);
     const current = readAvailability(pid);
     const expectedExists = reverse ? true : Boolean(change.existedBefore);
     const expected = reverse ? change.after : change.before;
@@ -8187,7 +8444,13 @@ function popCard(html, color) {
 }
 
 async function askPrediction(h, a, comp, two) {
-  const [w, x, l] = matchOdds(h, a, comp, two);
+  let w, x, l;
+  try {
+    [w, x, l] = matchOdds(h, a, comp, two);
+  } catch (error) {
+    alert('Chưa thể mô phỏng trận knock-out. ' + (error?.message || 'Hãy kiểm tra số cầu thủ sẵn sàng của hai đội.'));
+    return false;
+  }
   const card = (name, v, pct) => `<button type="button" data-v="${v}" style="flex:1;min-width:150px;cursor:pointer;background:#0e1520;border:2px solid rgba(200,255,60,.3);border-radius:14px;padding:18px 10px;color:#eef3f8">
     <div style="font-size:30px">🛡️</div><div style="font-weight:800;font-size:16px;margin:6px 0">${escapeAttr(name)}</div>
     <div style="font-size:26px;font-weight:900;color:#c8ff3c">${pct}%</div><div style="font-size:11px;opacity:.6">cơ hội ${two ? 'đi tiếp' : 'thắng'}</div></button>`;
@@ -8386,8 +8649,8 @@ function renderRatingsHtml(d) {
     const list = all.filter(x => x.p.club === team || x.p.nationality === team);
     const avg = list.length ? (list.reduce((t, x) => t + x.r, 0) / list.length).toFixed(2) : '—';
     const rows = list.map(x => {
-      const count = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === x.p.id).length;
-      const assists = ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === x.p.id : e.assist === x.p.name)).length;
+      const count = type => ev.filter(e => e.type === type && eventPlayerId(e) === x.p.id).length;
+      const assists = ev.filter(e => e.type === 'goal' && (e.assistId != null ? e.assistId === x.p.id : e.assist === x.p.name)).length;
       const icons = '⚽'.repeat(count('goal')) + '👟'.repeat(assists) + '🟨'.repeat(count('yellow')) + '🟥'.repeat(count('red')) + (count('injury') ? '🤕' : '');
       return `<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.18);font-size:12.5px">
         <span style="width:34px;color:var(--muted)">${escapeAttr((x.p.position || '').split('/')[0])}</span>
@@ -8427,12 +8690,13 @@ function renderMatchDetailHtml(d) {
       parts.push(`<div class="md-divider" style="grid-column:1/-1;display:block;width:100%;text-align:center;border:none">---- HIỆP PHỤ ----</div>`);
     }
 
-    const isHome = e.team === 'home';
+    const isHome = e.team === 'home' || e.team === d.home;
     const isDef = e.type === 'trait' && isDefenseTrait(e.traitName);
     const icon = e.type === 'goal' ? '⚽'
       : e.type === 'yellow' ? '🟨'
       : e.type === 'red' ? '🟥'
       : e.type === 'injury' ? '🤕'
+      : e.type === 'substitution' ? '🔄'
       : e.type === 'chance' ? '🎯'
       : e.type === 'penmiss' ? '❌'
       : e.type === 'var' ? '📺'
@@ -8443,12 +8707,17 @@ function renderMatchDetailHtml(d) {
     const traitClick = e.traitDesc
     ? ` onclick="showTraitInfo('${escapeJsStr(e.traitName || 'Trait')}','${escapeJsStr(e.traitDesc)}')" style="cursor:pointer"`
     : '';
-    const svgHtml = getCleanTraitSvg(e.traitName, e.playerId || e.scorerId);
+    const svgHtml = getCleanTraitSvg(e.traitName, e.playerId ?? e.scorerId);
     const traitMini = e.traitName
       ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
-    const assistHtml = (e.type === 'goal' && e.assist) ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>` : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
-    const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(e.player || '')}${assistHtml}${traitMini}</div>`;
+    const assistHtml = e.type === 'substitution'
+      ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')}</span>`
+      : (e.type === 'goal' && e.assist)
+        ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>`
+        : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
+    const actorName = e.type === 'substitution' ? (e.playerOn || e.player || '') : (e.player || '');
+    const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(actorName)}${assistHtml}${traitMini}</div>`;
 
     parts.push(`
       <div class="md-row">
@@ -8476,6 +8745,7 @@ function renderMatchDetailHtml(d) {
         ${penHtml}
         <div class="md-sub" style="color:#f5c542;font-weight:800">${getFeats(d)}</div>
         ${d.tactics ? `<div class="md-sub">${TACTICS[d.tactics.home].name} vs ${TACTICS[d.tactics.away].name}</div>` : ''}
+        ${d.formation ? `<div class="md-sub">Sơ đồ: ${escapeAttr(d.formation.home || '4-3-3')} vs ${escapeAttr(d.formation.away || '4-3-3')}</div>` : ''}
       </div>
       <div class="md-team away">
         <div>${escapeAttr(d.away)}</div>
@@ -8773,7 +9043,7 @@ function mkValidateDeal(p, to, fee) {
   if (!to || !CLUBS.some(c => c.name === to) || p.club === to) return 'Hãy chọn một CLB khác hợp lệ.';
   if (!Number.isFinite(fee) || fee < 0) return 'Giá chuyển nhượng không hợp lệ.';
   if (mkSquad(p.club).length <= 7) return `${p.club} cần giữ lại ít nhất 8 cầu thủ.`;
-  if (mkSquad(to).length >= 14) return `${to} đã đủ 14 cầu thủ.`;
+  if (mkSquad(to).length >= 24) return `${to} đã đủ 24 cầu thủ.`;
   if (Number(SEASON.budgets[to] || 0) < fee) return `${to} không đủ ngân sách (còn €${SEASON.budgets[to] || 0}M).`;
   return '';
 }
@@ -8800,23 +9070,84 @@ async function mkGenerateProposals() {
   const rollbackSnapshot = cloneFootmotValue(SEASON);
   const m = mkEnsureMarket();
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
-  const existing = new Set(m.proposals.filter(x => x.status === 'pending').map(x => x.playerId));
+  const existing = new Set(m.proposals.filter(x => x.status === 'pending').map(x => String(x.playerId)));
+  const proposedPlayers = new Set(existing);
   const proposals = [];
   const clubs = mkClubs();
-  // AI chỉ tạo đề xuất tham khảo; tuyệt đối không cập nhật cầu thủ, CLB hay ngân sách.
-  const candidates = [...PLAYERS].sort((a,b) => Number(b.ovr || 0) - Number(a.ovr || 0));
-  for (const p of candidates) {
-    if (proposals.length >= 5 || existing.has(p.id) || !clubs.includes(p.club) || mkSquad(p.club).length <= 7) continue;
-    const destinations = clubs.filter(c => c !== p.club && mkSquad(c).length < 14 && Number(SEASON.budgets[c] || 0) >= Math.max(1, Math.round(Number(p.valueNum || 1))));
-    if (!destinations.length) continue;
-    const to = destinations.sort((a,b) => {
-      const sa = mkSquad(a).reduce((v,x) => v + Number(x.ovr || 0),0) / mkSquad(a).length;
-      const sb = mkSquad(b).reduce((v,x) => v + Number(x.ovr || 0),0) / mkSquad(b).length;
-      return sa - sb;
-    })[0];
+  const tacticState = CLUBS.map(club => ({
+    club,
+    had: Object.prototype.hasOwnProperty.call(club, 'tactic'),
+    value: club.tactic
+  }));
+  const teamRatings = Object.fromEntries(clubs.map(name => {
+    const rating = typeof getTeamPowerRating === 'function' ? Number(getTeamPowerRating(name)) : NaN;
+    return [name, Number.isFinite(rating) ? rating : null];
+  }));
+  // Ranking recruitment targets must not initialize or mutate club tactics.
+  tacticState.forEach(item => {
+    if (item.had) item.club.tactic = item.value;
+    else delete item.club.tactic;
+  });
+  const scout = window.FOOTMOTScoutTactics?.create({
+    players: PLAYERS, clubs: CLUBS, season: SEASON, teamRatings
+  });
+  const targets = scout?.recruitmentTargets({
+    minAge: 16, maxAge: 24, minRating: 7, minMatches: 5, limit: 50
+  }) || [];
+
+  // Verified young standouts from weaker clubs are offered first to stronger
+  // destinations. OVR >84 receives a stronger priority than OVR 80–84.
+  for (const target of targets) {
+    if (proposals.length >= 5) break;
+    const p = PLAYERS.find(player => String(player.id) === String(target.playerId));
+    const to = target.targetClub;
+    if (!p || proposedPlayers.has(String(p.id)) || p.club !== target.currentClub ||
+        !clubs.includes(to) || to === p.club || mkSquad(p.club).length <= 7 ||
+        mkSquad(to).length >= 24) continue;
     const fee = Math.max(1, Math.round(Number(p.valueNum || 1)));
-    proposals.push({ id: `proposal-${p.id}-${Date.now()}-${proposals.length}`, playerId: p.id, playerName: p.name, from: p.club, to, fee, reason: `${to} có thể tăng cường chất lượng đội hình; đây chỉ là gợi ý dựa trên OVR và giá trị hiện tại.`, status: 'pending' });
+    if (Number(SEASON.budgets[to] || 0) < fee) continue;
+    const tier = target.clubTier === 'ELITE_85_PLUS' ? 'Lợi thế rất mạnh của CLB OVR trên 84' :
+      'Lợi thế của CLB OVR trên 80';
+    proposals.push({
+      id: `proposal-${p.id}-${Date.now()}-${proposals.length}`,
+      playerId: p.id, playerName: p.name, from: p.club, to, fee,
+      reason: `Phong độ nổi bật: rating ${target.ratingAverage}/10 qua ${target.ratingSampleSize} trận, ${target.goals} bàn và ${target.assists} kiến tạo. ${tier}; độ sâu vị trí hiện tại của CLB nhận là ${target.targetPositionDepth} cầu thủ.`,
+      recruitmentPriority: target.recruitmentPriority,
+      recruitmentTier: target.clubTier,
+      status: 'pending'
+    });
+    proposedPlayers.add(String(p.id));
   }
+
+  // Keep a conservative fallback for markets with too few rated prospects,
+  // but never let the fallback displace evidence-backed young-talent targets.
+  if (proposals.length < 5) {
+    const candidates = [...PLAYERS].sort((a,b) => Number(b.ovr || 0) - Number(a.ovr || 0));
+    for (const p of candidates) {
+      if (proposals.length >= 5 || proposedPlayers.has(String(p.id)) ||
+          !clubs.includes(p.club) || mkSquad(p.club).length <= 7) continue;
+      const destinations = clubs.filter(c => c !== p.club && mkSquad(c).length < 24 &&
+        Number(SEASON.budgets[c] || 0) >= Math.max(1, Math.round(Number(p.valueNum || 1))));
+      if (!destinations.length) continue;
+      const to = destinations.sort((a,b) => {
+        const aOVR = teamRatings[a] ?? 0, bOVR = teamRatings[b] ?? 0;
+        const aTier = aOVR > 84 ? 2 : aOVR > 80 ? 1 : 0;
+        const bTier = bOVR > 84 ? 2 : bOVR > 80 ? 1 : 0;
+        if (aTier !== bTier) return bTier-aTier;
+        return (mkSquad(a).reduce((v,x) => v + Number(x.ovr || 0),0) / mkSquad(a).length) -
+          (mkSquad(b).reduce((v,x) => v + Number(x.ovr || 0),0) / mkSquad(b).length);
+      })[0];
+      const fee = Math.max(1, Math.round(Number(p.valueNum || 1)));
+      proposals.push({
+        id: `proposal-${p.id}-${Date.now()}-${proposals.length}`,
+        playerId: p.id, playerName: p.name, from: p.club, to, fee,
+        reason: `${to} có thể tăng cường chất lượng và chiều sâu đội hình; đây là gợi ý tham khảo từ OVR, ngân sách và lợi thế tuyển mộ của CLB mạnh.`,
+        status: 'pending'
+      });
+      proposedPlayers.add(String(p.id));
+    }
+  }
+
   m.proposals = [...m.proposals.filter(x => x.status !== 'pending'), ...proposals];
   if (!await persistMutationOrRollback(
     { season: rollbackSnapshot },
@@ -8824,7 +9155,7 @@ async function mkGenerateProposals() {
     'Không thể lưu đề xuất chuyển nhượng'
   )) return;
   uvOpen('window');
-  if (!proposals.length) alert('Chưa tìm được đề xuất phù hợp với đội hình và ngân sách hiện tại.');
+  if (!proposals.length) alert('Chưa tìm được đề xuất phù hợp với phong độ, đội hình và ngân sách hiện tại.');
 }
 async function mkConfirmProposal(id) {
   const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id && x.status === 'pending');
@@ -9295,7 +9626,7 @@ function draw(msg=''){
   const money=k=>deals.filter(d=>d[k]===club).reduce((s,d)=>s+Number(d.fee||0),0);
   const tile=(k,v)=>`<div class="fmC"><small>${k}</small><b>${esc(v)}</b></div>`;
   const pRow=p=>`<button type="button" class="fmC ${sel===p.id?'sel':''}" data-p="${esc(p.id)}" draggable="true"><b>${esc(p.flag)} ${esc(p.name)}</b><small>${esc(p.position)}, OVR ${p.ovr}, ${p.age} tuổi, ${p.valueNum}M, ${esc(p.nationality)}</small></button>`;
-  $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><div class="pitch">${rows}</div>
+  $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><p style="color:var(--muted);font-size:12px">Đội hình đã lưu sẽ được dùng cho mô phỏng VĐQG và knock-out; cầu thủ vắng mặt được thay bằng người dự bị phù hợp vị trí.</p><div class="pitch">${rows}</div>
   <div class="fmG">${tile('Tổng OVR',have.reduce((s,p)=>s+p.ovr,0))+tile('OVR trung bình',av(have))+tile('Hàng công',line(3))+tile('Tuyến giữa',line(2))+tile('Hàng thủ',line(1))+tile('Độ phù hợp vị trí',suit+'%')}</div></div>
   <div class="box"><h2>Đội hình chính</h2><div class="fmG">${have.map(pRow).join('')}</div><h2>Dự bị</h2><div class="fmG">${squad().filter(p=>!xi.includes(p.id)).map(pRow).join('')||'<p>Không có cầu thủ dự bị.</p>'}</div></div>
   <div class="box"><h2>Ngân sách</h2><div class="fmG">${tile('Ngân sách hiện tại',SEASON.budgets?.[club]!==undefined?SEASON.budgets[club]+'M':'chưa mở kỳ chuyển nhượng')+tile('Giá trị đội hình',Math.round(squad().reduce((s,p)=>s+Number(p.valueNum),0))+'M')+tile('Đã chi',money('to')+'M')+tile('Đã thu',money('from')+'M')}</div><p>${deals.map(d=>esc(d.text)).join('<br>')||'Chưa có thương vụ nào.'}</p><button class="btn" data-a="market">Mở chuyển nhượng</button></div>`;
@@ -9567,6 +9898,7 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-scout-tactical-analyst.js"></script>
 <script src="ai/ai-match-integrity.js"></script>
 <script src="ai/ai-match-event-engine.js"></script>
+<script src="ai/ai-squad-match-engine.js"></script>
 <script src="ai/ai-world-intelligence.js"></script>
 <script src="ai/ai-operations-tasks.js"></script>
 <script src="ai/ai-operations-ui.js"></script>

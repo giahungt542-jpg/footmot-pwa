@@ -8,6 +8,7 @@
  const n=v=>{if(v===null||v===undefined||typeof v==='boolean'||(typeof v==='string'&&!v.trim()))return null;const x=Number(v);return Number.isFinite(x)?x:null;};
  const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
  const r=(v,d=2)=>v===null?null:Number(v.toFixed(d));
+ const text=value=>typeof value==='string'?value.trim():'';
  const POS=['GK','CB','LB','RB','LWB','RWB','CDM','CM','CAM','LM','RM','LW','RW','ST','CF','SS'];
  function create(snapshot){
   snapshot=snapshot&&typeof snapshot==='object'?snapshot:{};
@@ -48,6 +49,83 @@
     .sort((a,b)=>b.averageRating-a.averageRating||(b.ovr??-Infinity)-(a.ovr??-Infinity))
     .map((p,i)=>({rank:i+1,...p,interpretation:'Ứng viên trẻ có rating trung bình tốt trong mẫu trận hiện có; không phải dự báo tiềm năng.'}));
   }
+  const teamRatings=snapshot.teamRatings&&typeof snapshot.teamRatings==='object'&&!Array.isArray(snapshot.teamRatings)?snapshot.teamRatings:{};
+  const clubPower=name=>{
+   const supplied=n(teamRatings[name]);
+   if(supplied!==null)return supplied;
+   const club=clubs.find(row=>row.name===name);
+   const saved=n(club?.powerRating);
+   if(saved!==null)return saved;
+   const roster=players.filter(player=>player.club===name);
+   const keeper=roster.filter(player=>String(player.position||'').split('/').map(x=>x.trim().toUpperCase()).includes('GK')).sort((a,b)=>(n(b.ovr)??0)-(n(a.ovr)??0))[0];
+   const outfield=roster.filter(player=>player!==keeper).sort((a,b)=>(n(b.ovr)??0)-(n(a.ovr)??0)).slice(0,keeper?10:11);
+   const xi=[...(keeper?[keeper]:[]),...outfield];
+   return xi.length?xi.reduce((sum,player)=>sum+(n(player.ovr)??60),0)/xi.length:null;
+  };
+  const playerGroup=player=>{
+   const p=String(player?.position||'').split('/')[0].trim().toUpperCase();
+   if(p==='GK')return 'GK';
+   if(['CB','LCB','RCB','LB','RB','LWB','RWB'].includes(p))return 'DEF';
+   if(['CDM','CM','CAM','LM','RM'].includes(p))return 'MID';
+   return 'FWD';
+  };
+  function recruitmentTargets(options={}){
+   const maxAge=n(options.maxAge)??24,minAge=n(options.minAge)??16;
+   const minRating=n(options.minRating)??7,minMatches=n(options.minMatches)??5;
+   const minBigClubOvr=n(options.minBigClubOvr)??80;
+   const eliteClubOvr=n(options.eliteClubOvr)??84;
+   const maxPerPlayer=Math.max(1,Math.min(5,Math.floor(n(options.maxPerPlayer)??3)));
+   const rosterByClub=new Map();
+   for(const player of players){
+    if(!player||typeof player!=='object'||!text(player.club))continue;
+    if(!rosterByClub.has(player.club))rosterByClub.set(player.club,[]);
+    rosterByClub.get(player.club).push(player);
+   }
+   const targets=[];
+   for(const [key,player] of playerById){
+    const age=n(player.age),ovr=n(player.ovr),sourceClub=text(player.club);
+    if(age===null||age<minAge||age>maxAge||ovr===null||!sourceClub)continue;
+    const sourceOvr=clubPower(sourceClub);
+    if(sourceOvr===null||sourceOvr>=minBigClubOvr)continue;
+    const stat=statFor(key),ratings=arr(stat.ratings).map(n).filter(value=>value!==null&&value>=0&&value<=10);
+    if(ratings.length<minMatches)continue;
+    const average=avg(ratings);
+    if(average===null||average<minRating)continue;
+    const appearances=n(stat.matches)??ratings.length;
+    const contributions=(n(stat.goals)??0)+(n(stat.assists)??0);
+    const performance=Math.min(12,Math.max(0,(average-6.7)*12));
+    const ageBonus=Math.max(0,(25-age)*0.8);
+    const contributionBonus=Math.min(6,contributions/Math.max(1,appearances)*12);
+    const group=playerGroup(player);
+    const suitors=clubs.filter(club=>club&&text(club.name)&&club.name!==sourceClub).map(club=>{
+     const clubOvr=clubPower(club.name);
+     if(clubOvr===null||clubOvr<=minBigClubOvr||clubOvr<sourceOvr+3)return null;
+     const roster=rosterByClub.get(club.name)||[];
+     const depth=roster.filter(row=>playerGroup(row)===group).length;
+     const depthBonus=depth<=1?9:depth===2?6:depth===3?2:-3;
+     const sizeAdvantage=clubOvr>eliteClubOvr?18+(clubOvr-eliteClubOvr)*1.3:8+(clubOvr-minBigClubOvr)*1.2;
+     const gapBonus=Math.min(10,Math.max(0,clubOvr-sourceOvr)*1.15);
+     const priority=Math.max(0,Math.min(99,Math.round(42+performance+ageBonus+contributionBonus+depthBonus+sizeAdvantage+gapBonus)));
+     return {
+      playerId:player.id,playerName:player.name,age,ovr,position:player.position,
+      currentClub:sourceClub,sourceClubOverall:Number(sourceOvr.toFixed(1)),
+      targetClub:club.name,targetClubOverall:Number(clubOvr.toFixed(1)),
+      ratingAverage:r(average),ratingSampleSize:ratings.length,
+      appearances,goals:n(stat.goals)??0,assists:n(stat.assists)??0,
+      positionGroup:group,targetPositionDepth:depth,
+      clubTier:clubOvr>eliteClubOvr?'ELITE_85_PLUS':'BIG_80_PLUS',
+      advantage:clubOvr>eliteClubOvr?'Lợi thế tuyển mộ rất mạnh':'Lợi thế tuyển mộ của CLB lớn',
+      recruitmentPriority:priority,
+      explanation:clubOvr>eliteClubOvr
+       ?'CLB có OVR trên 84, phong độ ứng viên tốt và có lợi thế rõ rệt về sức hút tuyển mộ.'
+       :'CLB có OVR trên 80, có lợi thế tiếp cận ứng viên trẻ đang nổi bật ở đội yếu hơn.'
+     };
+    }).filter(Boolean).sort((a,b)=>b.recruitmentPriority-a.recruitmentPriority||b.targetClubOverall-a.targetClubOverall).slice(0,maxPerPlayer);
+    targets.push(...suitors);
+   }
+   return targets.sort((a,b)=>b.recruitmentPriority-a.recruitmentPriority||
+    b.ratingAverage-a.ratingAverage||a.age-b.age||a.playerName.localeCompare(b.playerName)).slice(0,Number(options.limit)||20);
+  }
   function clubTactics(name){
    const club=clubs.find(c=>c.name===name);if(!club)return null;
    const seenMatchIds=new Set();
@@ -71,7 +149,7 @@
    return {club:name,currentTactic:club.tactic||null,matchSample:rows.length,tactics,positionTags:firstChoice,warning:'Vị trí là các nhãn đa năng trong hồ sơ cầu thủ, không phải đội hình xuất phát. Thống kê chiến thuật chỉ mô tả các trận đã lưu; không chứng minh quan hệ nhân quả.'};
   }
   function compareTactics(name){const x=clubTactics(name);return x?x.tactics:[];}
-  return Object.freeze({scout,clubTactics,compareTactics,counts:{players:players.length,clubs:clubs.length,matches:matches.length,ambiguousPlayerIds:ambiguousPlayerIds.size}});
+  return Object.freeze({scout,recruitmentTargets,clubTactics,compareTactics,counts:{players:players.length,clubs:clubs.length,matches:matches.length,ambiguousPlayerIds:ambiguousPlayerIds.size}});
  }
  const api=Object.freeze({create});if(typeof module!=='undefined'&&module.exports)module.exports=api;root.FOOTMOTScoutTactics=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

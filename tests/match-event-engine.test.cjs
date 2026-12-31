@@ -259,3 +259,81 @@ test('zero-valued scorer IDs survive red-card chance conversion and cannot assis
   assert.equal(converted.scorerId, 0);
   assert.equal(converted.assistId, 1);
 });
+
+
+test('trait highlight allocator emits bounded, typed events for both trait roles', () => {
+  const traits = {
+    'Nhạc trưởng': {},
+    'Sát thủ vòng cấm': {},
+    'Nỗ lực đến cùng': {},
+    'Cao thủ tắc bóng': {},
+    'Bậc thầy chạy chỗ': {},
+    'Bậc thầy không chiến': {}
+  };
+  const defenseTraits = new Set(['Cao thủ tắc bóng', 'Bậc thầy không chiến']);
+  const events = [];
+  const added = Engine.appendTraitHighlightEvents(events, {
+    homePlayers: [
+      { id: 'playmaker', name: 'Playmaker', trait: 'Nhạc trưởng' },
+      { id: 'finisher', name: 'Finisher', trait: 'Sát thủ vòng cấm' },
+      { id: 'worker', name: 'Worker', trait: 'Nỗ lực đến cùng' },
+      { id: 'tackler', name: 'Tackler', trait: 'Cao thủ tắc bóng' },
+      { id: 'runner', name: 'Runner', trait: 'Bậc thầy chạy chỗ' },
+      { id: 'aerial', name: 'Aerial', trait: 'Bậc thầy không chiến' }
+    ],
+    awayPlayers: [],
+    traits,
+    isDefenseTrait: trait => defenseTraits.has(trait),
+    buildHighlight: (trait, player) => ({ desc: player + ' tạo dấu ấn ' + trait, isGoal: false, isAssist: false }),
+    pickPartner: () => null,
+    random: () => 0
+  });
+
+  assert.equal(added, 4);
+  assert.equal(events.length, 4);
+  assert.ok(events.every(event => event.team === 'home' && event.type === 'trait'));
+  assert.ok(events.every(event => event.playerId && event.traitName && event.traitDesc));
+  assert.equal(events.filter(event => ['Nhạc trưởng', 'Sát thủ vòng cấm', 'Nỗ lực đến cùng', 'Bậc thầy không chiến'].includes(event.traitName)).length, 2);
+  assert.equal(events.filter(event => ['Cao thủ tắc bóng', 'Bậc thầy chạy chỗ'].includes(event.traitName)).length, 2);
+  const lateWorker = events.find(event => event.traitName === 'Nỗ lực đến cùng');
+  assert.ok(lateWorker && lateWorker.minute >= 70 && lateWorker.minute <= 90);
+});
+
+test('trait highlight allocator passes the correct team side to its partner selector', () => {
+  const calls = [];
+  const events = [];
+  const added = Engine.appendTraitHighlightEvents(events, {
+    homePlayers: [{ id: 'home-creator', name: 'Home Creator', trait: 'Nhạc trưởng' }],
+    awayPlayers: [{ id: 'away-creator', name: 'Away Creator', trait: 'Nhạc trưởng' }],
+    traits: { 'Nhạc trưởng': {} },
+    buildHighlight: (trait, player) => ({
+      desc: player + ' tạo dấu ấn ' + trait,
+      isGoal: false,
+      isAssist: false
+    }),
+    pickPartner: (pool, playerId, side) => {
+      calls.push({ playerId, side });
+      return null;
+    },
+    maxPerSide: 1,
+    random: () => 0
+  });
+
+  assert.equal(added, 2);
+  assert.deepEqual(calls, [
+    { playerId: 'home-creator', side: 'home' },
+    { playerId: 'away-creator', side: 'away' }
+  ]);
+  assert.deepEqual(events.map(event => event.team), ['home', 'away']);
+});
+
+test('league and knockout entry points use match-available trait rosters and shared trait highlights', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(source, /function getTeamTraitProfile\(clubName, opponentClubName = '', playersOverride = null, opponentOverride = null\)/);
+  assert.match(source, /getTeamTraitProfile\(homeClub, awayClub, homePlayers, awayPlayers\)/);
+  assert.match(source, /getTeamTraitProfile\(awayClub, homeClub, awayPlayers, homePlayers\)/);
+  assert.match(source, /FOOTMOTMatchEventEngine\.appendTraitHighlightEvents\(events/);
+  assert.ok((source.match(/appendTraitHighlightEvents\(events/g) || []).length >= 2);
+});

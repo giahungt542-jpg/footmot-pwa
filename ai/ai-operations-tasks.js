@@ -25,6 +25,7 @@
    const source={matchId:typeof e.matchId==='string'&&e.matchId.trim()?e.matchId.trim():null,competition:typeof e.competition==='string'?e.competition.trim():'',round:typeof e.round==='string'?e.round.trim():''};
    if(e.type==='red_card') out.push({id:'task:'+e.id,type:'review_discipline',priority:'high',title:'Rà soát trận đấu có thẻ đỏ',detail,sourceEventId:e.id,createdFrom:'match-history',...source});
    if(e.type==='hat_trick') out.push({id:'task:'+e.id,type:'review_player_performance',priority:'high',title:'Đánh giá màn trình diễn lập hat-trick',detail,sourceEventId:e.id,createdFrom:'match-history',...source});
+   if(e.type==='trait_spotlight') out.push({id:'task:'+e.id,type:'review_player_performance',priority:'normal',title:'Đánh giá đóng góp từ trait cầu thủ',detail,sourceEventId:e.id,createdFrom:'match-history',...source});
   }
   return out;
  }

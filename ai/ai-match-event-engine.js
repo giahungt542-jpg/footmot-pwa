@@ -335,6 +335,87 @@
     return { ...state, addedEvents };
   }
 
+
+  function appendTraitHighlightEvents(events, options = {}) {
+    if (!Array.isArray(events)) return 0;
+    const traits = options.traits && typeof options.traits === 'object' ? options.traits : {};
+    const isDefenseTrait = typeof options.isDefenseTrait === 'function' ? options.isDefenseTrait : () => false;
+    const buildHighlight = typeof options.buildHighlight === 'function' ? options.buildHighlight : null;
+    if (!buildHighlight) return 0;
+
+    const randomSource = typeof options.random === 'function' ? options.random : Math.random;
+    const random = () => {
+      const value = Number(randomSource());
+      return Number.isFinite(value) ? Math.max(0, Math.min(0.999999999, value)) : 0;
+    };
+    const shuffle = list => {
+      const copy = [...list];
+      for (let index = copy.length - 1; index > 0; index--) {
+        const next = Math.floor(random() * (index + 1));
+        [copy[index], copy[next]] = [copy[next], copy[index]];
+      }
+      return copy;
+    };
+    const maxPerSide = Number.isFinite(Number(options.maxPerSide))
+      ? Math.max(0, Math.floor(Number(options.maxPerSide)))
+      : 2;
+    const pickPartner = typeof options.pickPartner === 'function'
+      ? options.pickPartner
+      : (pool, playerId) => {
+          const mates = pool.filter(player => player && player.id != null && String(player.id) !== String(playerId));
+          return mates.length ? mates[Math.floor(random() * mates.length)] : null;
+        };
+
+    let added = 0;
+    for (const side of ['home', 'away']) {
+      const pool = Array.isArray(options[side + 'Players']) ? options[side + 'Players'].filter(Boolean) : [];
+      const emitCategory = (category, eligible) => {
+        let count = 0;
+        for (const player of shuffle(pool)) {
+          if (count >= maxPerSide) break;
+          if (player.id == null || !player.trait || !Object.prototype.hasOwnProperty.call(traits, player.trait) ||
+              !eligible(player)) continue;
+
+          const chance = category === 'defense' || player.trait === 'Nỗ lực đến cùng' ? 0.35 : 0.30;
+          if (random() >= chance) continue;
+          const minute = category === 'attack' && player.trait === 'Nỗ lực đến cùng'
+            ? 70 + Math.floor(random() * 21)
+            : 1 + Math.floor(random() * 90);
+          const partner = pickPartner(pool, player.id, side);
+          let action;
+          try {
+            action = buildHighlight(player.trait, player.name || 'Cầu thủ', partner && partner.name || '', minute);
+          } catch (_) {
+            continue;
+          }
+          if (!action || typeof action.desc !== 'string' || !action.desc.trim() || action.isGoal || action.isAssist) continue;
+
+          events.push({
+            minute,
+            team: side,
+            type: 'trait',
+            player: player.name || 'Cầu thủ',
+            playerId: player.id,
+            traitName: player.trait,
+            traitDesc: action.desc.trim()
+          });
+          count++;
+          added++;
+        }
+      };
+
+      emitCategory('attack', player =>
+        (!isDefenseTrait(player.trait) || player.trait === 'Bậc thầy không chiến') &&
+        player.trait !== 'Bậc thầy chạy chỗ'
+      );
+      emitCategory('defense', player =>
+        (isDefenseTrait(player.trait) && player.trait !== 'Bậc thầy không chiến') ||
+        player.trait === 'Bậc thầy chạy chỗ'
+      );
+    }
+    return added;
+  }
+
   root.FOOTMOTMatchEventEngine = Object.freeze({
     chooseCardSide,
     redCardProbabilities,
@@ -342,6 +423,7 @@
     applyRedCardTacticalEffects,
     enforceRedCardDiscipline,
     chooseGoalScorer,
+    appendTraitHighlightEvents,
     spaceCardEvents
   });
   if (typeof module !== 'undefined' && module.exports) {

@@ -184,6 +184,18 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   await page.waitForFunction(name => PLAYERS.some(player => player.name === name), editedName, { timeout: 20000 });
   assert.equal(await page.evaluate(name => PLAYERS.find(player => player.name === name)?.name, editedName), editedName);
 
+  // Registered roster sizes are authoritative: startup must not silently
+  // seed generated reserve players or rewrite the saved squad composition.
+  await page.waitForFunction(() => {
+    const stored = JSON.parse(localStorage.getItem('footmot_v5_bundle') || 'null');
+    if (!stored || !Array.isArray(stored.players)) return false;
+    if (stored.players.length !== PLAYERS.length) return false;
+    return CLUBS.every(club =>
+      stored.players.filter(player => player.club === club.name).length ===
+      PLAYERS.filter(player => player.club === club.name).length
+    );
+  }, undefined, { timeout: 5000 });
+
   // Exercise the real Operations Center route and confirm its read-only
   // modules load without mutating the football-data snapshot.
   const coreBeforeOperations = await page.evaluate(() => JSON.stringify({
@@ -224,7 +236,13 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       throw new Error('The seed season must contain at least one populated league');
     }
     state.league = league;
-    const rows = SEASON.standings[league];
+    // Keep two real clubs in this isolated integration scenario. The real
+    // schedule still fills the league to LEAGUE_SIZE and advances through
+    // 7 -> 24 matches per club, while exercising far fewer real match-engine
+    // simulations than a full 20-club league. Full-size scheduling is covered
+    // by the dedicated schedule and match-engine regression tests.
+    const rows = SEASON.standings[league].slice(0, 2);
+    SEASON.standings[league] = rows;
     rows.forEach(row => {
       row.played = 0;
       row.win = 0;
@@ -275,12 +293,14 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
         index === 0 || Number(event.minute) - Number(cards[index - 1].minute) >= 2
       );
     });
-    const cardBalanceValid = newMatches.every(match => {
+    const cardBalanceIssues = newMatches.map(match => {
       const cards = primaryCards(match);
       const homeCards = cards.filter(event => event.team === match.home || event.team === 'home').length;
       const awayCards = cards.filter(event => event.team === match.away || event.team === 'away').length;
-      return Math.abs(homeCards - awayCards) <= 2;
-    });
+      return { id: match.id, home: match.home, away: match.away, homeCards, awayCards,
+        cards: cards.map(event => ({ minute: event.minute, type: event.type, team: event.team })) };
+    }).filter(result => Math.abs(result.homeCards - result.awayCards) > 2);
+    const cardBalanceValid = cardBalanceIssues.length === 0;
     return {
       phase: SEASON.phaseByLeague[league],
       played: rows.map(row => Number(row.played || 0)),
@@ -298,6 +318,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       }]),
       cardSpacingValid,
       cardBalanceValid,
+      cardBalanceIssues,
       noPostDismissalActions: ![
         'EVENT_AFTER_RED_CARD',
         'ASSIST_AFTER_RED_CARD',
@@ -314,7 +335,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.deepEqual(phaseResult.savedPlayed, Array(phaseSetup.rows).fill(7));
   assert.equal(phaseResult.matchEngineAuditValid, true, 'generated match scores and event logs should agree: ' + JSON.stringify(phaseResult.auditIssueDetails));
   assert.equal(phaseResult.cardSpacingValid, true, 'independent card incidents should not be consecutive-minute events');
-  assert.equal(phaseResult.cardBalanceValid, true, 'card incidents should not be heavily concentrated on one team');
+  assert.equal(phaseResult.cardBalanceValid, true, 'card incidents should not be heavily concentrated on one team: ' + JSON.stringify(phaseResult.cardBalanceIssues));
   assert.equal(phaseResult.noPostDismissalActions, true, 'dismissed players must not receive later goal or assist credit');
 
   // Close the phase-one success dialog before opening phase two; the app
@@ -528,7 +549,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     const manifestLink = document.querySelector('link[rel="manifest"]');
     const manifestResponse = await fetch(manifestLink.href);
     const manifest = await manifestResponse.json();
-    const cache = await caches.open('footmot-v7');
+    const cache = await caches.open('footmot-v10');
     const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
     const workerResponse = await fetch('./sw.js');
     const workerText = await workerResponse.text();
@@ -536,7 +557,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v7'"),
+      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v10'"),
       localScriptPaths: [...document.querySelectorAll('script[src]')]
         .map(script => new URL(script.src, location.href))
         .filter(scriptUrl => scriptUrl.origin === location.origin)
@@ -553,7 +574,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     'footmot-sync.js',
     'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-intelligence.js', 'ai/ai-world-news.js', 'ai/ai-world-news-storage.js',
     'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
-    'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
+    'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-squad-match-engine.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
   ];
   for (const asset of shellAssets) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');

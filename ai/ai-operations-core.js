@@ -6,6 +6,7 @@
   'use strict';
 
   function asArray(value) { return Array.isArray(value) ? value : []; }
+  function isRecord(value) { return !!value && typeof value === 'object' && !Array.isArray(value); }
   function numeric(value) {
     if (value === null || value === undefined || typeof value === 'boolean' || (typeof value === 'string' && !value.trim())) return null;
     const n = Number(value);
@@ -63,6 +64,40 @@
     }).length;
     if (invalidRatings) issues.push({ severity: 'medium', code: 'PLAYER_OVR_INVALID', count: invalidRatings });
 
+    // Review, do not auto-rewrite, elite player labels when OVR and age suggest a superstar profile.
+    const superstarStatusSamples = players.filter(p => {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+      const ovr = numeric(p.ovr), age = numeric(p.age);
+      const status = typeof p.status === 'string' ? p.status.trim() : '';
+      const trait = typeof p.trait === 'string' ? p.trait.trim() : '';
+      // A meaningful assigned trait is an accepted elite-profile signal, even without the superstar label.
+      return ovr !== null && ovr >= 88 && age !== null && age >= 23 && age < 35 &&
+        !trait && (status === '' || status === 'Trụ cột' || status === 'Đá chính');
+    }).map(p => (typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Cầu thủ không rõ') +
+      ' (OVR ' + numeric(p.ovr) + ')');
+    if (superstarStatusSamples.length) issues.push({
+      severity: 'medium',
+      code: 'PLAYER_SUPERSTAR_STATUS_REVIEW',
+      count: superstarStatusSamples.length,
+      samples: superstarStatusSamples.slice(0, 10)
+    });
+
+    // OVR 88 is a consistency-review threshold, not a mandatory status rule.
+    // Preserve existing labels because reputation, age and career context may matter.
+    const superstarOvrSamples = players.filter(p => {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+      const ovr = numeric(p.ovr);
+      return typeof p.status === 'string' && p.status.trim() === 'Siêu sao' &&
+        ovr !== null && ovr < 88;
+    }).map(p => (typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Cầu thủ không rõ') +
+      ' (OVR ' + numeric(p.ovr) + ')');
+    if (superstarOvrSamples.length) issues.push({
+      severity: 'medium',
+      code: 'PLAYER_SUPERSTAR_OVR_REVIEW',
+      count: superstarOvrSamples.length,
+      samples: superstarOvrSamples.slice(0, 10)
+    });
+
     const negativeStats = players.filter(p =>
       ['matches', 'goals', 'assists'].some(k => p && p[k] != null && (numeric(p[k]) === null || numeric(p[k]) < 0))
     ).length;
@@ -83,6 +118,86 @@
       return id === null || id === undefined || !String(id).trim() ? null : String(id).trim();
     });
     if (matchIds.length) issues.push({ severity: 'critical', code: 'DUPLICATE_MATCH_ID', count: matchIds.length, samples: matchIds.slice(0, 10) });
+
+
+    // Compare saved assist totals with the complete event evidence available in
+    // league and ghost history. Only report rows whose recorded appearances are
+    // fully represented by rating samples in both sources; otherwise coverage
+    // is incomplete and a difference could be a false positive.
+    if (Array.isArray(season.matchHistory) && matchIds.length === 0 &&
+        (season.ghostHistory === undefined || season.ghostHistory === null || Array.isArray(season.ghostHistory)) &&
+        isRecord(season.playerSeasonStats)) {
+      const playerRows = new Map();
+      const ambiguousPlayerIds = new Set();
+      for (const player of players) {
+        if (!player || typeof player !== 'object' || Array.isArray(player)) continue;
+        const id = player.id;
+        if (!((typeof id === 'string' && id.trim()) ||
+              (typeof id === 'number' && Number.isSafeInteger(id)))) continue;
+        if (typeof id === 'string' && id.trim().startsWith('gen-')) continue;
+        const key = String(id);
+        if (playerRows.has(key)) ambiguousPlayerIds.add(key);
+        else playerRows.set(key, player);
+      }
+
+      const evidence = new Map();
+      const readHistory = [...season.matchHistory, ...asArray(season.ghostHistory)];
+      for (const match of readHistory) {
+        if (!isRecord(match) || !isRecord(match.ratings) || !Array.isArray(match.events)) continue;
+        for (const id of Object.keys(match.ratings)) {
+          if (!id.trim() || id.startsWith('gen-') || ambiguousPlayerIds.has(id)) continue;
+          const row = evidence.get(id) || { appearances: 0, assists: 0 };
+          row.appearances++;
+          evidence.set(id, row);
+        }
+        for (const event of match.events) {
+          if (!isRecord(event) || event.type !== 'goal') continue;
+          const rawId = event.assistId;
+          const key = typeof rawId === 'number' && Number.isSafeInteger(rawId)
+            ? String(rawId)
+            : (typeof rawId === 'string' && rawId.trim() ? rawId : null);
+          if (key === null || key.startsWith('gen-') || ambiguousPlayerIds.has(key)) continue;
+          const row = evidence.get(key) || { appearances: 0, assists: 0 };
+          row.assists++;
+          evidence.set(key, row);
+        }
+      }
+
+      const mismatchSamples = [];
+      let mismatchCount = 0;
+      for (const [id, row] of evidence) {
+        if (ambiguousPlayerIds.has(id)) continue;
+        const saved = Object.prototype.hasOwnProperty.call(season.playerSeasonStats, id)
+          ? season.playerSeasonStats[id] : null;
+        if (!isRecord(saved)) continue;
+        const matches = numeric(saved.matches);
+        const assists = numeric(saved.assists);
+        // Skip non-integer, invalid, or partially covered player-season rows.
+        if (matches === null || !Number.isSafeInteger(matches) || matches < 0 ||
+            assists === null || !Number.isSafeInteger(assists) || assists < 0 ||
+            row.appearances !== matches) continue;
+        if (row.assists === assists) continue;
+        mismatchCount++;
+        if (mismatchSamples.length < 10) {
+          const player = playerRows.get(id);
+          mismatchSamples.push({
+            playerId: id,
+            playerName: typeof player?.name === 'string' && player.name.trim() ? player.name.trim() : id,
+            appearances: row.appearances,
+            savedAssists: assists,
+            historyAssists: row.assists,
+            delta: row.assists - assists
+          });
+        }
+      }
+      if (mismatchCount) issues.push({
+        severity: 'medium',
+        code: 'PLAYER_ASSIST_HISTORY_MISMATCH',
+        count: mismatchCount,
+        samples: mismatchSamples,
+        sources: ['season.matchHistory', 'season.ghostHistory', 'season.playerSeasonStats']
+      });
+    }
 
     const standings = season.standings && typeof season.standings === 'object' ? season.standings : {};
     const report = {

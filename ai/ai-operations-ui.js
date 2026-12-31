@@ -87,7 +87,32 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
   const newsResult=newsStorage?newsStorage.syncGenerated(window.FOOTMOTNewsroom?window.FOOTMOTNewsroom.generate(newsroomEvents):null):{ok:false,error:'Newsroom Storage chưa được tải.',drafts:[]};
   const newsDrafts=newsResult.drafts||[];
   const newsHtml=newsDrafts.slice(0,24).map(n=>'<div class="ao-issue" style="display:block"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ao-pill '+esc(n.priority)+'">'+(n.status==='EDITED'?'ĐÃ SỬA':'NHÁP')+'</span><span class="ao-muted">'+(n.matchId?'Trận: '+esc(n.matchId):'Phân tích mùa giải')+' · '+esc(n.competition)+(n.round?' · '+esc(n.round):'')+'</span></div><label class="ao-muted" for="news-title-'+esc(n.id)+'">Tiêu đề</label><input class="ao-news-field" style="margin:5px 0" id="news-title-'+esc(n.id)+'" data-news-title="'+esc(n.id)+'" maxlength="12000" value="'+esc(n.headline)+'"><label class="ao-muted" for="news-body-'+esc(n.id)+'">Nội dung</label><textarea class="ao-news-field ao-news-body" style="margin:5px 0" id="news-body-'+esc(n.id)+'" data-news-body="'+esc(n.id)+'" maxlength="12000">'+esc(n.body)+'</textarea><div class="ao-actions"><button class="btn primary sm" data-news-save="'+esc(n.id)+'">Lưu bản sửa</button><button class="btn sm" data-news-delete="'+esc(n.id)+'">Xoá bản nháp</button></div></div>').join('')||'<div class="ao-empty">Chưa có bản nháp phù hợp.</div>';
-  const scoutEngine=window.FOOTMOTScoutTactics?window.FOOTMOTScoutTactics.create({players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}}):null;
+  const scoutingSnapshot={players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}};
+  // getTeamPowerRating can initialize a missing tactic as a side effect.
+  // Preserve the exact source club state while computing read-only OVR data.
+  const tacticState=scoutingSnapshot.clubs.map(club=>({
+   club,had:Object.prototype.hasOwnProperty.call(club,'tactic'),value:club.tactic
+  }));
+  scoutingSnapshot.teamRatings=Object.fromEntries(scoutingSnapshot.clubs.map(club=>{
+   let rating=Number(club.powerRating);
+   try{if(typeof getTeamPowerRating==='function')rating=Number(getTeamPowerRating(club.name));}catch(error){}
+   return [club.name,Number.isFinite(rating)?rating:null];
+  }));
+  tacticState.forEach(item=>{
+   if(item.had)item.club.tactic=item.value;
+   else delete item.club.tactic;
+  });
+  const scoutEngine=window.FOOTMOTScoutTactics?window.FOOTMOTScoutTactics.create(scoutingSnapshot):null;
+  const recruitmentTargets=scoutEngine?.recruitmentTargets({limit:10})||[];
+  const recruitmentHtml=recruitmentTargets.length?recruitmentTargets.map(target=>
+   '<div class="ao-issue"><span class="ao-pill '+(target.clubTier==='ELITE_85_PLUS'?'high':'medium')+'">'+
+    (target.clubTier==='ELITE_85_PLUS'?'OVR >84':'OVR >80')+'</span><div style="min-width:0;flex:1"><b>'+esc(target.targetClub)+' theo sát '+esc(target.playerName)+'</b>'+
+    '<div class="ao-muted">'+esc(target.currentClub)+' · '+esc(target.position)+' · '+esc(target.age)+' tuổi · OVR cầu thủ '+esc(target.ovr)+
+    ' · Rating '+esc(target.ratingAverage)+' ('+esc(target.ratingSampleSize)+' trận) · '+esc(target.goals)+' bàn / '+esc(target.assists)+' kiến tạo</div>'+
+    '<div class="ao-muted">OVR đội mua '+esc(target.targetClubOverall)+' · OVR đội hiện tại '+esc(target.sourceClubOverall)+
+    ' · Chiều sâu vị trí '+esc(target.targetPositionDepth)+' người · Ưu tiên tuyển mộ '+esc(target.recruitmentPriority)+'</div>'+
+    '<div class="ao-muted">'+esc(target.explanation)+'</div></div></div>'
+  ).join(''):'<div class="ao-empty">Chưa có ứng viên đủ bằng chứng phong độ và điều kiện OVR. Radar chỉ đưa cầu thủ trẻ có tối thiểu 5 lần chấm rating và rating trung bình từ 7.0 lên danh sách.</div>';
   host.innerHTML=`
    <div class="ao-grid">
     <div class="ao-stat"><b>${s.clubs}</b><span>CLB đang theo dõi</span></div>
@@ -105,7 +130,8 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
    <div class="ao-panel"><h2>📋 Task Center · ${taskList.filter(t=>t.status==='NEW').length} tác vụ mới</h2><div class="ao-muted">Tác vụ được tạo từ sự kiện có thật trong lịch sử. Duyệt chỉ ghi nhận quyết định của m; không tự thực hiện chuyển nhượng, chỉnh sửa cầu thủ hay thay đổi dữ liệu mùa giải.</div>${taskResult.ok?'': '<div class="ao-empty">Không thể lưu trạng thái tác vụ trên thiết bị này. '+esc(taskResult.error||'')+'</div>'}${taskFeed}</div>
    <div class="ao-panel"><h2>📰 AI World · Newsroom</h2><div class="ao-muted">Bản nháp được lưu trên thiết bị này và có thể mở lại, chỉnh sửa sau khi khởi động lại ứng dụng. Nội dung chưa được xuất bản ra bên ngoài.</div>${newsResult.ok?'':'<div class="ao-empty">'+esc(newsResult.error||'Không thể đọc bản nháp.')+' Dữ liệu hiện có không bị ghi đè.</div>'}${newsHtml}</div>
    <div class="ao-panel"><h2>📊 AI Analyst · Phong độ & sức mạnh</h2><div class="ao-muted">Phân tích định lượng dựa trên rating theo trận, thống kê mùa, OVR và bảng xếp hạng. Mọi nhận định đều kèm dữ liệu chứng minh; đây là phân tích quy tắc, chưa phải LLM.</div><div class="ao-actions"><input id="ao-assistant-query" class="btn" style="flex:1;min-width:220px;text-align:left" placeholder="Nhập tên cầu thủ hoặc CLB…"><button class="btn primary sm" id="ao-assistant-search">Tra cứu</button></div><div id="ao-assistant-results" class="ao-muted" style="margin-top:12px">Nhập tên để bắt đầu tra cứu.</div></div>
-   <div class="ao-panel"><h2>🔎 Scout Analyst & Tactical Analyst</h2><div class="ao-muted">Scout lọc cầu thủ trẻ theo tuổi, rating trung bình và số trận có dữ liệu. Tactical Analyst tổng hợp kết quả theo chiến thuật được lưu trong lịch sử và nhãn vị trí trong hồ sơ đội hình. Không dự báo tiềm năng hoặc khẳng định chiến thuật gây ra kết quả.</div><div class="ao-actions"><input id="ao-scout-club" class="btn" style="flex:1;min-width:190px;text-align:left" placeholder="Tên CLB để phân tích chiến thuật…"><button class="btn primary sm" id="ao-scout-run">Phân tích</button></div><div id="ao-scout-results" class="ao-muted" style="margin-top:12px">Nhập tên CLB để xem mẫu chiến thuật đã lưu và danh sách cầu thủ trẻ có rating nổi bật.</div></div>
+   <div class="ao-panel"><h2>🧭 AI World · Recruitment Radar</h2><div class="ao-muted">CLB có OVR trên 80 được tăng sức hút khi tiếp cận cầu thủ trẻ chơi nổi bật ở đội yếu hơn; nhóm OVR trên 84 có lợi thế mạnh hơn. Ưu tiên dựa trên rating đã lưu, tuổi, đóng góp và chiều sâu vị trí hiện tại. Đây là danh sách mục tiêu tuyển mộ, chưa tự động chuyển nhượng hoặc thay đổi CLB cầu thủ.</div>${recruitmentHtml}</div>
+   <div class="ao-panel"><h2>🔎 Scout Analyst & Tactical Analyst</h2><div class="ao-muted">Scout lọc cầu thủ trẻ theo tuổi, rating trung bình và số trận có dữ liệu; Recruitment Radar xếp ưu tiên tiếp cận của CLB lớn theo OVR và nhu cầu chiều sâu. Tactical Analyst tổng hợp kết quả theo chiến thuật được lưu trong lịch sử và nhãn vị trí trong hồ sơ đội hình. Không dự báo tiềm năng hoặc khẳng định chiến thuật gây ra kết quả.</div><div class="ao-actions"><input id="ao-scout-club" class="btn" style="flex:1;min-width:190px;text-align:left" placeholder="Tên CLB để phân tích chiến thuật…"><button class="btn primary sm" id="ao-scout-run">Phân tích</button></div><div id="ao-scout-results" class="ao-muted" style="margin-top:12px">Nhập tên CLB để xem mẫu chiến thuật đã lưu và danh sách cầu thủ trẻ có rating nổi bật.</div></div>
    <div class="ao-panel"><h2>🧠 AI Operations Center</h2><div class="ao-empty"><b>Chưa kết nối AI phân tích.</b><br>Giai đoạn này mới cung cấp bộ kiểm tra dữ liệu xác định. Chưa có mô hình AI, lịch chạy nền hay hệ thống tin tức tự động. Các tác vụ quan trọng vẫn cần người dùng phê duyệt.</div></div>
    <div class="ao-panel"><h2>🔒 Quyền kiểm soát</h2><div class="ao-muted">Module hiện tại không sửa cầu thủ, CLB, kết quả trận đấu, bảng xếp hạng hoặc dữ liệu mùa giải. Báo cáo được tạo từ snapshot đang nạp trong ứng dụng.</div></div>`;
   host.querySelectorAll('[data-news-save]').forEach(button=>button.onclick=()=>{
