@@ -7,12 +7,14 @@ function memory(initial=null,fail=false){
  return {getItem(){return value;},setItem(key,next){if(fail)throw new Error('quota');value=next;},raw(){return value;}};
 }
 const event={id:'news:event-1',sourceEventId:'event-1',type:'match_result',headline:'North thắng',body:'North 2–0 South.',competition:'League',round:'Vòng 8',matchId:'m1',priority:'normal',status:'DRAFT'};
-test('Newsroom draft storage starts empty and saves generated drafts once',()=>{
+test('Newsroom draft storage starts empty and refreshes generated content when its source changes',()=>{
  const db=memory(),api=Storage.create(db);
  assert.deepEqual(api.read().drafts,[]);
  const first=api.syncGenerated([event]);assert.equal(first.ok,true);assert.equal(first.drafts.length,1);
  const second=api.syncGenerated([{...event,headline:'Regenerated headline'}]);
- assert.equal(second.drafts.length,1);assert.equal(second.drafts[0].headline,'North thắng');
+ assert.equal(second.drafts.length,1);assert.equal(second.drafts[0].headline,'Regenerated headline');
+ assert.equal(second.drafts[0].status,'DRAFT');
+ assert.equal(second.drafts[0].sourceChanged,false);
 });
 test('Newsroom edits survive generated refresh and can be recovered after reload',()=>{
  const db=memory(),api=Storage.create(db);api.syncGenerated([event]);
@@ -111,4 +113,93 @@ test('Newsroom keeps optional round metadata backwards-compatible with older dra
  assert.equal(result.ok,true);
  assert.equal(result.drafts.find(d=>d.id===event.id).round,'');
  assert.equal(result.drafts.find(d=>d.id==='news:event-2').round,'Vòng 8');
+});
+
+
+test('generated Newsroom drafts refresh when a saved match is replayed with new source data',()=>{
+ const db=memory(),api=Storage.create(db);
+ api.syncGenerated([event]);
+ const replayed={...event,headline:'South thắng',body:'South 3–1 North.',competition:'Cup',round:'Bán kết'};
+ const result=api.syncGenerated([replayed]);
+ assert.equal(result.ok,true);
+ assert.equal(result.drafts[0].headline,'South thắng');
+ assert.equal(result.drafts[0].body,'South 3–1 North.');
+ assert.equal(result.drafts[0].competition,'Cup');
+ assert.equal(result.drafts[0].round,'Bán kết');
+ assert.equal(result.drafts[0].status,'DRAFT');
+ assert.equal(result.drafts[0].sourceChanged,false);
+ assert.equal(result.drafts[0].sourceUnavailable,false);
+});
+
+test('edited Newsroom drafts are preserved and flagged when the source match changes',()=>{
+ const db=memory(),api=Storage.create(db);
+ api.syncGenerated([event]);
+ api.save(event.id,'Biên tập riêng','Nội dung do người dùng viết');
+ const before=api.read().drafts[0].sourceFingerprint;
+ const result=api.syncGenerated([{...event,headline:'Kết quả mới',body:'Tỷ số đã thay đổi.'}]);
+ const draft=result.drafts[0];
+ assert.equal(draft.headline,'Biên tập riêng');
+ assert.equal(draft.body,'Nội dung do người dùng viết');
+ assert.equal(draft.status,'EDITED');
+ assert.equal(draft.sourceFingerprint,before);
+ assert.equal(draft.sourceChanged,true);
+ assert.equal(draft.sourceUnavailable,false);
+});
+
+test('Newsroom drafts remain available but are marked when their source event disappears',()=>{
+ const db=memory(),api=Storage.create(db);
+ api.syncGenerated([event]);
+ api.save(event.id,'Bản biên tập','Nội dung được giữ lại');
+ const missing=api.syncGenerated([]);
+ assert.equal(missing.ok,true);
+ assert.equal(missing.drafts.length,1);
+ assert.equal(missing.drafts[0].sourceUnavailable,true);
+ assert.equal(missing.drafts[0].headline,'Bản biên tập');
+ const restored=api.syncGenerated([event]);
+ assert.equal(restored.ok,true);
+ assert.equal(restored.drafts[0].sourceUnavailable,false);
+ assert.equal(restored.drafts[0].sourceChanged,false);
+});
+
+test('legacy edited drafts without source fingerprints are backfilled without losing editorial text',()=>{
+ const legacyDraft={...event,headline:'Tiêu đề đã biên tập từ bản cũ',body:'Nội dung đã biên tập từ bản cũ',status:'EDITED',updatedAt:new Date().toISOString()};
+ const legacy={version:2,drafts:[legacyDraft],removedIds:[]};
+ const db=memory(JSON.stringify(legacy)),api=Storage.create(db);
+ const result=api.syncGenerated([event]);
+ assert.equal(result.ok,true);
+ assert.equal(result.drafts[0].headline,legacyDraft.headline);
+ assert.equal(result.drafts[0].body,legacyDraft.body);
+ assert.equal(result.drafts[0].status,'EDITED');
+ assert.equal(typeof result.drafts[0].sourceFingerprint,'string');
+ assert.equal(result.drafts[0].sourceUnavailable,false);
+ assert.equal(result.drafts[0].sourceChanged,false);
+});
+
+test('Newsroom UI explains missing or changed source data without removing saved drafts',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/n\.sourceUnavailable/);
+ assert.match(ui,/n\.sourceChanged/);
+ assert.match(ui,/Bản nháp được giữ nguyên/);
+ assert.match(ui,/Nội dung biên tập được giữ nguyên/);
+});
+
+
+test('Newsroom storage refuses invalid source snapshots without marking saved drafts unavailable',()=>{
+ const db=memory(),api=Storage.create(db);
+ api.syncGenerated([event]);
+ for(const invalid of [null,undefined,{},'not-an-array']){
+  const result=api.syncGenerated(invalid);
+  assert.equal(result.ok,false);
+  assert.equal(result.drafts.length,1);
+  assert.equal(result.drafts[0].sourceUnavailable,false);
+  assert.equal(result.drafts[0].headline,event.headline);
+ }
+ assert.equal(JSON.parse(db.raw()).drafts[0].sourceUnavailable,false);
+});
+
+test('Newsroom UI passes a missing generator as invalid input rather than an empty event list',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/FOOTMOTNewsroom\.generate\(worldEvents\):null/);
 });
