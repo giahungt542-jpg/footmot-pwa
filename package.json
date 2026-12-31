@@ -10,8 +10,9 @@
     "dist:win": "node scripts/create-win-icon.cjs && electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
-    "electron": "35.7.5",
-    "electron-builder": "26.0.12"
+    "electron": "45.8.3",
+    "electron-builder": "26.18.1",
+    "playwright": "1.66.0"
   },
   "build": {
     "appId": "vn.footmot.desktop",
