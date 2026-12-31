@@ -87,8 +87,7 @@
    for(const [key,v] of scorerCounts)if(v.count>=3){
     const firstGoal=goals.find(g=>scorerIdentity(g)?.key===key);
     const team=clean(firstGoal?.team)||'đội bóng';
-    const identity=key.startsWith('id:')?key.slice(3):key.slice(5);
-    out.push({id:'match:'+matchId+':hat-trick:'+encodeURIComponent(identity),type:'hat_trick',priority:'high',title:'Hat-trick trong trận',summary:v.name+' ghi '+v.count+' bàn cho '+team+'.',playerId:v.playerId,goals:v.count,...base});
+    out.push({id:'match:'+matchId+':hat-trick:'+key,type:'hat_trick',priority:'high',title:'Hat-trick trong trận',summary:v.name+' ghi '+v.count+' bàn cho '+team+'.',playerId:v.playerId,goals:v.count,...base});
    }
    if(scoreHome+scoreAway>=5)out.push({id:'match:'+matchId+':high-scoring',type:'high_scoring',priority:'normal',title:'Trận đấu nhiều bàn thắng giữa '+home+' và '+away,summary:'Có '+(scoreHome+scoreAway)+' bàn thắng được ghi trong '+home+' – '+away+'.',totalGoals:scoreHome+scoreAway,...base});
   }
