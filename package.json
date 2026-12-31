@@ -56,5 +56,18 @@
   "engines": {
     "node": ">=24"
   },
-  "author": "FOOTMOT"
+  "author": "FOOTMOT",
+  "overrides": {
+    "@electron/universal": {
+      "minimatch": "11.0.31"
+    },
+    "app-builder-lib": {
+      "minimatch": "11.0.31",
+      "semver": "7.8.6",
+      "tar": "8.2.3"
+    },
+    "@electron/rebuild": {
+      "node-gyp": "13.2.0"
+    }
+  }
 }
