@@ -132,6 +132,30 @@ test('assist history audit combines league and ghost history only when appearanc
   assert.equal(issue.samples[0].historyAssists, 2);
 });
 
+
+test('assist history audit stays silent when match IDs are duplicated', () => {
+  const snapshot = validSnapshot();
+  snapshot.players = [{ id: 'p1', name: 'Player One', ovr: 80 }];
+  snapshot.season.matchHistory = [
+    {
+      id: 'duplicate-assist-source',
+      ratings: { p1: 8 },
+      events: [{ type: 'goal', scorerId: 'gen-temp', assistId: 'p1' }]
+    },
+    {
+      id: 'duplicate-assist-source',
+      ratings: { p1: 7 },
+      events: []
+    }
+  ];
+  snapshot.season.playerSeasonStats = {
+    p1: { matches: 2, assists: 0 }
+  };
+  const report = audit(snapshot);
+  assert.ok(report.issues.some(row => row.code === 'DUPLICATE_MATCH_ID'));
+  assert.equal(report.issues.some(row => row.code === 'PLAYER_ASSIST_HISTORY_MISMATCH'), false);
+});
+
 test('assist history audit skips players whose saved appearance coverage is incomplete', () => {
   const snapshot = validSnapshot();
   snapshot.players = [{ id: 'p1', name: 'Player One', ovr: 80 }];
