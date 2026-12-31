@@ -4383,7 +4383,9 @@ function getTeamPowerRating(clubName){
 // This prevents injured/suspended stars from boosting a team while unavailable.
 function computeMatchPowerRating(clubName, eligiblePlayers) {
   const squad = Array.isArray(eligiblePlayers) ? eligiblePlayers.filter(Boolean) : [];
-  if (!squad.length) return getTeamPowerRating(clubName);
+  if (squad.length < 7) {
+    throw new Error(clubName + ' không đủ 7 cầu thủ sẵn sàng thi đấu trong trận.');
+  }
   const top11 = [...squad]
     .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))
     .slice(0, 11);
