@@ -453,7 +453,8 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
  const snapshot={
   players:[
    {id:0,name:'Star Forward',club:'North FC',ovr:90,status:'Siêu sao',trait:'Sát thủ vòng cấm'},
-   {id:'p2',name:'Support Midfielder',club:'North FC',ovr:84,status:'Trụ cột',trait:'Nhạc trưởng'}
+   {id:'p2',name:'Support Midfielder',club:'North FC',ovr:84,status:'Trụ cột',trait:'Nhạc trưởng'},
+   {id:'opp',name:'Opposition Player',club:'South FC',ovr:82,status:'Trụ cột',trait:''}
   ],
   season:{
    matchHistory:[
@@ -465,15 +466,18 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
       {legs:[
        {
         id:'qf-leg-1',home:'North FC',away:'South FC',scoreHome:2,scoreAway:1,
+        homePlayers:[0,'p2'],awayPlayers:['opp'],
         events:[
-         {type:'goal',team:'home',scorerId:0,player:'Star Forward',traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm sở trường'},
+         {type:'goal',team:'home',scorerId:0,player:'Star Forward',assistId:'opp',traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm sở trường'},
          {type:'goal',team:'home',scorerId:'p2',player:'Support Midfielder',assistId:0,assist:'Star Forward'},
-         {type:'trait',team:'home',playerId:0,traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm sở trường'}
+         {type:'trait',team:'home',playerId:0,traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm sở trường'},
+         {type:'goal',team:'away',scorerId:'p2',player:'Support Midfielder'}
         ],
         ratings:{'0':8.8,p2:8.2,'gen-temporary':9.9}
        },
        {
         id:'qf-leg-2',home:'South FC',away:'North FC',scoreHome:0,scoreAway:1,
+        homePlayers:['opp'],awayPlayers:[0,'p2'],
         events:[{type:'goal',team:'away',scorerId:0,player:'Star Forward',traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm chính xác'}],
         ratings:{'0':9.0,p2:7.9}
        }
@@ -499,6 +503,7 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
      final:{
       detail:{
        id:'final-match',home:'North FC',away:'East FC',scoreHome:1,scoreAway:0,
+       homePlayers:[0,'p2'],awayPlayers:['opp'],
        events:[{type:'goal',team:'home',scorerId:0,player:'Star Forward'}],
        ratings:{'0':8.5,p2:8.0}
       }
@@ -530,6 +535,7 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
  assert.equal(impact.evidence.leaders[0].goals,3);
  assert.equal(impact.evidence.leaders[0].assists,1);
  assert.equal(impact.evidence.leaders[0].matches,3);
+ assert.equal(impact.evidence.leaders[0].goals,3,'a player event attributed to the other team must be ignored');
  assert.equal(scorer.evidence.leaderValue,3);
  assert.equal(assister.playerId,0);
  assert.equal(rated.playerId,0);
