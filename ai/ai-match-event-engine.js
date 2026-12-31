@@ -135,9 +135,12 @@
   }
 
 
+  // These are per-match incident chances, not per-booking chances. The
+  // combined likelihood stays modest (about 12.6% in leagues and 13.5% in
+  // knockouts), keeping dismissals uncommon beside roughly four yellows.
   const RED_CARD_PROBABILITIES = Object.freeze({
-    league: Object.freeze({ direct: 0.018, secondYellow: 0.012 }),
-    knockout: Object.freeze({ direct: 0.020, secondYellow: 0.018 })
+    league: Object.freeze({ direct: 0.07, secondYellow: 0.06 }),
+    knockout: Object.freeze({ direct: 0.08, secondYellow: 0.06 })
   });
 
   function redCardProbabilities(mode = 'league') {
