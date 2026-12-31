@@ -135,3 +135,75 @@ test('status alone does not inflate assist selection, while press resistance mat
   assert.ok(underPressure.resistant > 0.52 && underPressure.resistant < 0.54,
     'press-resistant players should retain a larger share of assist selection under an active press');
 });
+
+
+const strongestElevenSource = sourceBlock(
+  'function strongestEleven(pool) {',
+  '\\n\\nfunction buildPlayingPool'
+);
+const knockoutSetupSource = sourceBlock(
+  'function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts = {}) {',
+  '\\n  const initialTactics ='
+) + `
+  return {
+    homePlayers, awayPlayers,
+    homeProfile: tH.totals, awayProfile: tA.totals,
+    effectiveHomeStrength: effH, effectiveAwayStrength: effA,
+    homeTraitIds: homePlayers.filter(player => player.trait).map(player => player.id),
+    awayTraitIds: awayPlayers.filter(player => player.trait).map(player => player.id)
+  };
+}`;
+
+test('knockout strength modifiers are calculated after the actual starting XI trait profiles', () => {
+  const rosterFor = (club, includeBenchStar) => {
+    const positions = ['GK','CB','CB','LB','RB','CDM','CM','CAM','LW','RW','ST'];
+    const players = positions.map((position, index) => ({
+      id: club + '-' + index, club, position, name: club + ' ' + index,
+      ovr: position === 'GK' ? 75 : 91 - index, trait: ''
+    }));
+    if (includeBenchStar) players.push({
+      id: club + '-bench-trait', club, position: 'ST',
+      name: club + ' Bench Trait', ovr: 50, trait: 'Sát thủ vòng cấm'
+    });
+    return players;
+  };
+  const rosters = {
+    'Home FC': rosterFor('Home FC', true),
+    'Away FC': rosterFor('Away FC', false)
+  };
+  rosters['Away FC'][1].trait = 'Cao thủ tắc bóng';
+  const profileCalls = [];
+  const context = {
+    teamStrength: club => club === 'Home FC' ? 82 : 80,
+    buildKnockoutAvailablePool: club => ({ available: rosters[club], unavailable: [] }),
+    getTeamTraitProfile: (club, opponent, players, opponentPlayers) => {
+      profileCalls.push({ club, ids: players.map(player => player.id) });
+      return {
+        totals: {
+          goal: players.some(player => player.trait === 'Sát thủ vòng cấm') ? 4 : 0,
+          win: 0,
+          prevent: players.some(player => player.trait === 'Cao thủ tắc bóng') ? 2 : 0,
+          press: 0
+        },
+        oppHasPress: opponentPlayers.some(player => player.trait === 'Áp đảo'),
+        oppHasTackle: opponentPlayers.some(player => player.trait === 'Cao thủ tắc bóng')
+      };
+    }
+  };
+  vm.runInNewContext(strongestElevenSource + '\\n' + knockoutSetupSource, context);
+  const report = context.simulateKnockoutMatch('Home FC', 'Away FC', 'Champions League', 'Tứ kết');
+
+  assert.equal(report.homePlayers.length, 11);
+  assert.equal(report.awayPlayers.length, 11);
+  assert.equal(report.homeTraitIds.includes('Home FC-bench-trait'), false,
+    'a high-impact trait on a non-selected substitute must not buff the knockout XI');
+  assert.deepEqual(Array.from(report.homeTraitIds), []);
+  assert.deepEqual(Array.from(report.awayTraitIds), ['Away FC-1']);
+  assert.equal(report.homeProfile.goal, 0);
+  assert.equal(report.awayProfile.prevent, 2);
+  assert.equal(report.effectiveHomeStrength, 81.5,
+    'home effective strength should include the selected opponent XI defensive trait');
+  assert.equal(report.effectiveAwayStrength, 80,
+    'the unselected home bench trait must not inflate away opposition strength');
+  assert.deepEqual(profileCalls.map(call => call.club), ['Home FC', 'Away FC']);
+});
