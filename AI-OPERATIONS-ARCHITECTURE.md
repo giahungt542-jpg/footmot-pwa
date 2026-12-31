@@ -68,6 +68,12 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The Operations Center Analyst panel displays these reports from the currently loaded snapshot. It is deterministic and read-only; recommendations remain evidence-led and no player/club attributes are changed.
 - Limitations: the stored player season stats may include generated squad IDs that do not map to named players; these are not silently converted into named-player claims. Club power rating is shown as a stored value, not independently validated. A club's top scorers are based on season-stat records joined to the current roster.
 
+## Weighted scorer distribution checks
+
+- Goal attribution uses a position baseline, an OVR multiplier of `1.12^(OVR-82)`, the existing status multiplier and compatible attacking-trait multipliers. Opponent defensive traits and the player's existing season-goal count also adjust the weight.
+- A deterministic 100,000-trial regression check samples the production scorer-selection function and compares the observed elite-profile odds to the exact production weight ratio. The test also checks that a non-elite striker retains a meaningful share of selections.
+- This is a validation of event attribution, not a promise that a player will score a fixed number of goals; team score generation and available match squads still determine the number of goal events.
+
 ## Active trait eligibility in match simulation
 
 - The shared team-trait profile now excludes players with a positive saved injury or suspension counter before calculating team bonuses, trait synergies and opponent counters.
