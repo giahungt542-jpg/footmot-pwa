@@ -342,6 +342,23 @@ function availabilityChange(playerId, before, after, existedBefore) {
   };
 }
 
+test('knockout cup contribution ledger retains numeric player ID zero', () => {
+  const ctx = knockoutHarness({ playerSeasonStats: {} }, []);
+  const contribution = ctx.cupDetailContribution({
+    ratings: { 0: 8 },
+    events: [
+      { type: 'goal', playerId: 0, minute: 10 },
+      { type: 'goal', playerId: 7, assistId: 0, minute: 20 },
+      { type: 'yellow', playerId: 0, minute: 30 },
+      { type: 'red', playerId: 0, minute: 80 }
+    ],
+    minutes: { 0: 90 }
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(contribution['0'])), {
+    matches: 1, goals: 1, assists: 1, yellow: 1, red: 1, ratings: [8], minutes: 90
+  });
+});
+
 test('two-leg cup rollback reverses availability and player contributions in reverse order', () => {
   const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
   const season = { brackets: {}, playerSeasonStats: {} };
