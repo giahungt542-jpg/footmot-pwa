@@ -104,10 +104,10 @@ function sampledDistribution(engine, players, role, oppHasPress = false, count =
 test('actual scorer selection weights give meaningful OVR, superstar-status and goal-trait advantages', () => {
   const engine = scorerHarness();
   const candidates = [
-    { id: 'base', name: 'Baseline ST', position: 'ST', ovr: 82, status: 'Trụ cột', trait: '' },
+    { id: 'base', name: 'Baseline ST', position: 'ST', ovr: 82, status: 'Lão tướng', trait: '' },
     { id: 'star', name: 'Superstar ST', position: 'ST', ovr: 82, status: 'Siêu sao', trait: '' },
-    { id: 'elite', name: 'High OVR ST', position: 'ST', ovr: 88, status: 'Trụ cột', trait: '' },
-    { id: 'trait', name: 'Trait ST', position: 'ST', ovr: 82, status: 'Trụ cột', trait: 'Sát thủ vòng cấm' }
+    { id: 'elite', name: 'High OVR ST', position: 'ST', ovr: 88, status: 'Lão tướng', trait: '' },
+    { id: 'trait', name: 'Trait ST', position: 'ST', ovr: 82, status: 'Lão tướng', trait: 'Sát thủ vòng cấm' }
   ];
   const distribution = sampledDistribution(engine, candidates, 'goal');
   assert.ok(Math.abs(distribution.star / distribution.base - (1.15 / 1.07)) < 0.01);
