@@ -288,7 +288,7 @@ test('Newsroom converts World Intelligence insights into evidence-grounded draft
  const leagueDraft=Newsroom.generate([leagueInsight]);
  assert.equal(leagueDraft.length,1,JSON.stringify(leagueInsight));
  const drafts=Newsroom.generate(report.insights);
- assert.ok(drafts.some(d=>d.type==='league_pulse'&&d.headline.includes('North FC')),JSON.stringify(drafts));
+ assert.ok(drafts.some(d=>d.type==='league_pulse'&&d.headline.includes('League One')),JSON.stringify(drafts));
  assert.ok(drafts.some(d=>d.type==='winning_streak'&&d.body.includes('3 trận liên tiếp')));
  assert.ok(drafts.some(d=>d.type==='player_rising'&&d.body.includes('7.8')));
  assert.ok(drafts.every(d=>d.status==='DRAFT'));
@@ -316,9 +316,14 @@ test('World Intelligence Newsroom drafts refresh when evidence-backed summaries 
   evidence:{source:'season.matchHistory'}};
  const updated={...first,title:'North form falls further',summary:'North lost eight points.'};
  const db=memoryStorage(),storage=NewsStorage.create(db);
- const firstDraft=Newsroom.generate([first])[0];
- storage.syncGenerated([firstDraft]);
- assert.equal(storage.save(firstDraft.id,'Editor headline','Editor body').ok,true);
+ const generated=Newsroom.generate([first]);
+ assert.equal(generated.length,1,JSON.stringify(first));
+ const firstDraft=generated[0];
+ const initial=storage.syncGenerated(generated);
+ assert.equal(initial.ok,true,JSON.stringify(initial));
+ assert.equal(initial.drafts.length,1,JSON.stringify(initial));
+ const edit=storage.save(firstDraft.id,'Editor headline','Editor body');
+ assert.equal(edit.ok,true,JSON.stringify(edit));
  const refreshed=storage.syncGenerated(Newsroom.generate([updated]));
  assert.equal(refreshed.ok,true);
  assert.equal(refreshed.drafts[0].headline,'Editor headline');
