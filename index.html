@@ -7705,89 +7705,244 @@ function cloneFootmotValue(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
-function cupDetailContribution(detail) {
-  const people = {};
-  const real = id => id && !String(id).startsWith('gen-');
-  const row = pid => {
-    if (!real(pid)) return null;
-    return people[pid] || (people[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
-  };
-  Object.entries(detail?.ratings || {}).forEach(([pid, rating]) => {
-    const st = row(pid);
-    if (st) { st.matches++; st.ratings.push(Number(rating)); }
+function isCupRecord(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function cupPlayerIdKey(id) {
+  if (typeof id === 'string') return id.trim() ? id : null;
+  if (typeof id === 'number' && Number.isFinite(id)) return String(id);
+  return null;
+}
+
+function setCupOwn(object, key, value) {
+  Object.defineProperty(object, String(key), {
+    configurable:true, enumerable:true, writable:true, value
   });
-  (detail?.events || []).forEach(e => {
-    if (e.type === 'goal') {
-      const scorer = row(e.scorerId || e.playerId);
+  return value;
+}
+
+function isValidCupStatContribution(contribution) {
+  if (!isCupRecord(contribution)) return false;
+  const fields = ['matches', 'goals', 'assists', 'yellow', 'red'];
+  return Object.entries(contribution).every(([pid, row]) => {
+    if (!pid.trim() || !isCupRecord(row)) return false;
+    for (const field of fields) {
+      if (!Object.prototype.hasOwnProperty.call(row, field)) continue;
+      const value = row[field];
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return false;
+    }
+    if (!Object.prototype.hasOwnProperty.call(row, 'ratings')) return true;
+    return Array.isArray(row.ratings) && Array.from(row.ratings).every(rating =>
+      typeof rating === 'number' && Number.isFinite(rating) && rating >= 0 && rating <= 10
+    );
+  });
+}
+
+function isValidCupMatchDetail(detail) {
+  if (!isCupRecord(detail)) return false;
+  if (detail.ratings != null) {
+    if (!isCupRecord(detail.ratings)) return false;
+    for (const [pid, rating] of Object.entries(detail.ratings)) {
+      if (cupPlayerIdKey(pid) === null ||
+          typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10) return false;
+    }
+  }
+  if (detail.events != null && !Array.isArray(detail.events)) return false;
+  for (const event of detail.events || []) {
+    if (!isCupRecord(event)) return false;
+    let playerId = null;
+    if (event.type === 'goal') {
+      playerId = event.scorerId ?? event.playerId;
+      if (cupPlayerIdKey(playerId) === null) return false;
+      if (event.assistId !== undefined && event.assistId !== null &&
+          cupPlayerIdKey(event.assistId) === null) return false;
+    } else if (event.type === 'yellow' || event.type === 'red') {
+      playerId = event.playerId;
+      if (cupPlayerIdKey(playerId) === null) return false;
+    }
+  }
+  return true;
+}
+
+function cupDetailContribution(detail) {
+  if (!isValidCupMatchDetail(detail)) return null;
+  const people = Object.create(null);
+  const row = pid => {
+    const key = cupPlayerIdKey(pid);
+    if (key === null || key.startsWith('gen-')) return null;
+    if (!Object.prototype.hasOwnProperty.call(people, key)) {
+      setCupOwn(people, key, { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
+    }
+    return people[key];
+  };
+  Object.entries(detail.ratings || {}).forEach(([pid, rating]) => {
+    const st = row(pid);
+    if (st) { st.matches++; st.ratings.push(rating); }
+  });
+  (detail.events || []).forEach(event => {
+    if (event.type === 'goal') {
+      const scorer = row(event.scorerId ?? event.playerId);
       if (scorer) scorer.goals++;
-      const assister = row(e.assistId);
+      const assister = row(event.assistId);
       if (assister) assister.assists++;
-    } else if (e.type === 'yellow') {
-      const st = row(e.playerId); if (st) st.yellow++;
-    } else if (e.type === 'red') {
-      const st = row(e.playerId); if (st) st.red++;
+    } else if (event.type === 'yellow') {
+      const st = row(event.playerId);
+      if (st) st.yellow++;
+    } else if (event.type === 'red') {
+      const st = row(event.playerId);
+      if (st) st.red++;
     }
   });
   return people;
 }
 
-function applyCupContribution(competition, contribution, sign) {
-  if (!SEASON.cupStats) SEASON.cupStats = {};
-  if (!SEASON.cupStats[competition]) SEASON.cupStats[competition] = {};
-  const cs = SEASON.cupStats[competition];
+function getCupStatLedger(competition, create = true) {
+  if (!isCupRecord(SEASON)) {
+    throw new Error('Không có mùa giải hợp lệ để ghi nhận thống kê cúp.');
+  }
+  const competitionKey = String(competition ?? '').trim();
+  if (!competitionKey) throw new Error('Giải đấu không có định danh hợp lệ.');
+  if (SEASON.cupStatLedger == null) {
+    if (!create) return null;
+    SEASON.cupStatLedger = Object.create(null);
+  }
+  if (!isCupRecord(SEASON.cupStatLedger)) {
+    throw new Error('Sổ thống kê cúp không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
+  const root = SEASON.cupStatLedger;
+  if (!Object.prototype.hasOwnProperty.call(root, competitionKey)) {
+    if (!create) return null;
+    setCupOwn(root, competitionKey, Object.create(null));
+  }
+  const ledger = root[competitionKey];
+  if (!isCupRecord(ledger)) {
+    throw new Error('Sổ thống kê cúp của giải không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
+  for (const [id, contribution] of Object.entries(ledger)) {
+    if (!id.trim() || !isValidCupStatContribution(contribution)) {
+      throw new Error('Bản ghi đóng góp thống kê cúp bị lỗi; từ chối thay đổi dữ liệu.');
+    }
+  }
+  return ledger;
+}
 
-  // Validate the full reversal before mutating any player row.
-  if (sign < 0) {
-    for (const [pid, delta] of Object.entries(contribution || {})) {
-      const st = cs[pid];
-      if (!st) throw new Error('Không tìm thấy thống kê cúp của cầu thủ ' + pid);
-      const player = PLAYERS.find(p => p.id === pid);
-      if (player && !inSandbox()) {
-        for (const field of ['matches','goals','assists']) {
-          if (Number(player[field] || 0) < Number(delta[field] || 0)) {
-            throw new Error('Thống kê sự nghiệp không đủ để hoàn tác: ' + pid + ' · ' + field);
-          }
-        }
+function applyCupContribution(competition, contribution, sign) {
+  if (sign !== 1 && sign !== -1) return false;
+  if (!isValidCupStatContribution(contribution)) {
+    throw new Error('Dữ liệu đóng góp thống kê cúp không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
+  const competitionKey = String(competition ?? '').trim();
+  if (!competitionKey) throw new Error('Giải đấu không có định danh hợp lệ.');
+
+  const currentRoot = SEASON.cupStats;
+  if (currentRoot != null && !isCupRecord(currentRoot)) {
+    throw new Error('Tổng thống kê cúp không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
+  const currentCompetition = isCupRecord(currentRoot) &&
+    Object.prototype.hasOwnProperty.call(currentRoot, competitionKey)
+      ? currentRoot[competitionKey] : null;
+  if (currentCompetition != null && !isCupRecord(currentCompetition)) {
+    throw new Error('Bảng thống kê của giải không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
+  if (sign < 0 && !currentCompetition) {
+    throw new Error('Không tìm thấy tổng thống kê của giải để hoàn tác.');
+  }
+
+  const staged = [];
+  for (const [pid, delta] of Object.entries(contribution)) {
+    const exists = !!currentCompetition && Object.prototype.hasOwnProperty.call(currentCompetition, pid);
+    const current = exists ? currentCompetition[pid] : null;
+    if (exists && !isValidCupStatContribution(Object.assign(Object.create(null), { [pid]: current }))) {
+      throw new Error('Tổng thống kê cúp của cầu thủ bị lỗi: ' + pid);
+    }
+    if (sign < 0 && !exists) {
+      throw new Error('Không tìm thấy thống kê cúp của cầu thủ ' + pid);
+    }
+    const row = current || { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] };
+    const next = {};
+    for (const field of ['matches','goals','assists','yellow','red']) {
+      const oldValue = row[field] === undefined ? 0 : row[field];
+      const deltaValue = delta[field] === undefined ? 0 : delta[field];
+      if (typeof oldValue !== 'number' || !Number.isSafeInteger(oldValue) || oldValue < 0 ||
+          typeof deltaValue !== 'number' || !Number.isSafeInteger(deltaValue) || deltaValue < 0) {
+        throw new Error('Bộ đếm thống kê cúp không hợp lệ: ' + pid + ' · ' + field);
       }
-      for (const field of ['matches','goals','assists','yellow','red']) {
-        if (Number(st[field] || 0) < Number(delta[field] || 0)) {
-          throw new Error('Thống kê cúp không đủ để hoàn tác: ' + pid + ' · ' + field);
-        }
+      const result = oldValue + sign * deltaValue;
+      if (!Number.isSafeInteger(result) || result < 0) {
+        throw new Error('Không đủ thống kê cúp để hoàn tác hoặc vượt giới hạn số an toàn: ' + pid + ' · ' + field);
       }
-      const ratings = Array.isArray(st.ratings) ? [...st.ratings] : [];
-      for (const rating of delta.ratings || []) {
-        const at = ratings.indexOf(rating);
+      next[field] = result;
+    }
+    const ratings = row.ratings === undefined ? [] : row.ratings;
+    if (!Array.isArray(ratings) || !Array.from(ratings).every(value =>
+      typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10
+    )) {
+      throw new Error('Danh sách rating cúp không hợp lệ: ' + pid);
+    }
+    next.ratings = [...ratings];
+    for (const rating of delta.ratings || []) {
+      if (sign > 0) next.ratings.push(rating);
+      else {
+        const at = next.ratings.indexOf(rating);
         if (at < 0) throw new Error('Không tìm thấy rating cúp để hoàn tác: ' + pid);
-        ratings.splice(at, 1);
+        next.ratings.splice(at, 1);
       }
+    }
+
+    const player = findSeasonArchivePlayerById(pid);
+    if (player && !inSandbox()) {
+      const career = {};
+      for (const field of ['matches','goals','assists']) {
+        const oldValue = player[field] === undefined || player[field] === null ? 0 : player[field];
+        const deltaValue = delta[field] === undefined ? 0 : delta[field];
+        if (typeof oldValue !== 'number' || !Number.isSafeInteger(oldValue) || oldValue < 0) {
+          throw new Error('Thống kê sự nghiệp của cầu thủ không hợp lệ: ' + pid + ' · ' + field);
+        }
+        const result = oldValue + sign * deltaValue;
+        if (!Number.isSafeInteger(result) || result < 0) {
+          throw new Error('Thống kê sự nghiệp không đủ để hoàn tác hoặc vượt giới hạn số an toàn: ' + pid + ' · ' + field);
+        }
+        career[field] = result;
+      }
+      staged.push({ pid, delta, next, player, career });
+    } else {
+      staged.push({ pid, delta, next, player:null, career:null });
     }
   }
 
-  for (const [pid, delta] of Object.entries(contribution || {})) {
-    const st = cs[pid] || (cs[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
-    ['matches','goals','assists','yellow','red'].forEach(field => {
-      st[field] = Math.max(0, Number(st[field] || 0) + sign * Number(delta[field] || 0));
-    });
-    if (!Array.isArray(st.ratings)) st.ratings = [];
-    if (sign > 0) st.ratings.push(...(delta.ratings || []));
-    else for (const rating of delta.ratings || []) {
-      const at = st.ratings.indexOf(rating);
-      if (at >= 0) st.ratings.splice(at, 1);
+  // No state is changed until every aggregate, rating and career counter passes validation.
+  if (!isCupRecord(SEASON.cupStats)) SEASON.cupStats = Object.create(null);
+  let cs = Object.prototype.hasOwnProperty.call(SEASON.cupStats, competitionKey)
+    ? SEASON.cupStats[competitionKey] : null;
+  if (!cs) {
+    cs = Object.create(null);
+    setCupOwn(SEASON.cupStats, competitionKey, cs);
+  }
+  for (const entry of staged) {
+    const { pid, next, player, career } = entry;
+    if (!Object.prototype.hasOwnProperty.call(cs, pid)) {
+      setCupOwn(cs, pid, { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
     }
-    addCareer(pid, 'matches', sign * Number(delta.matches || 0));
-    addCareer(pid, 'goals', sign * Number(delta.goals || 0));
-    addCareer(pid, 'assists', sign * Number(delta.assists || 0));
+    const target = cs[pid];
+    ['matches','goals','assists','yellow','red'].forEach(field => { target[field] = next[field]; });
+    target.ratings = next.ratings;
     if (sign < 0 &&
-        ['matches','goals','assists','yellow','red'].every(field => Number(st[field] || 0) === 0) &&
-        st.ratings.length === 0) {
+        ['matches','goals','assists','yellow','red'].every(field => Number(target[field] || 0) === 0) &&
+        target.ratings.length === 0) {
       delete cs[pid];
     }
+    if (player && career) {
+      player.matches = career.matches;
+      player.goals = career.goals;
+      player.assists = career.assists;
+    }
   }
+  return true;
 }
 
 function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) {
-  if (!SEASON.cupStatLedger || typeof SEASON.cupStatLedger !== 'object') SEASON.cupStatLedger = {};
-  const ledger = SEASON.cupStatLedger[competition] || (SEASON.cupStatLedger[competition] = {});
+  const ledger = getCupStatLedger(competition);
   if (!br) return ledger;
   const nodes = [];
   ['qf','sf'].forEach(round => (br[round] || []).forEach((node, index) => nodes.push({ node, round, index })));
@@ -7797,37 +7952,55 @@ function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) 
       ? node.legs.filter(Boolean)
       : node?.detail ? [node.detail] : [];
     details.forEach((detail, legIndex) => {
-      if (!detail || typeof detail !== 'object') return;
-      if (!detail.id) detail.id = ['ko-legacy', competition, round, index, legIndex].join('|');
-      const id = String(detail.id);
-      if (!ledger[id]) ledger[id] = cupDetailContribution(detail);
+      if (!isCupRecord(detail)) return;
+      const previousId = typeof detail.id === 'string' ? detail.id.trim() : '';
+      const id = previousId || ['ko-legacy', competition, round, index, legIndex].join('|');
+      const contribution = cupDetailContribution(detail);
+      if (!isValidCupStatContribution(contribution)) {
+        throw new Error('Dữ liệu đóng góp của trận cúp không hợp lệ; từ chối khôi phục sổ thống kê.');
+      }
+      if (Object.prototype.hasOwnProperty.call(ledger, id)) {
+        if (JSON.stringify(ledger[id]) !== JSON.stringify(contribution)) {
+          throw new Error('ID trận cúp bị trùng nhưng dữ liệu đóng góp khác nhau: ' + id);
+        }
+      } else {
+        setCupOwn(ledger, id, contribution);
+      }
+      if (detail.id !== id) detail.id = id;
     });
   });
   return ledger;
 }
 
 function updateCupStats(competition, detail, sign = 1) {
-  if (!detail || (sign !== 1 && sign !== -1)) return false;
-  // Seeding is an explicit pre-transaction step. Do not rescan live bracket
-  // nodes here: during a multi-match rollback that would re-add a just-removed
-  // ledger entry while its node is still waiting to be cleared.
-  if (!SEASON.cupStatLedger || typeof SEASON.cupStatLedger !== 'object') SEASON.cupStatLedger = {};
-  const ledger = SEASON.cupStatLedger[competition] || (SEASON.cupStatLedger[competition] = {});
-  if (!detail.id) throw new Error('Trận cúp chưa có ID ổn định, từ chối cập nhật thống kê.');
-  const id = String(detail.id);
+  if (!isCupRecord(detail) || (sign !== 1 && sign !== -1)) return false;
+  if (typeof detail.id !== 'string' || !detail.id.trim()) {
+    throw new Error('Trận cúp chưa có ID ổn định, từ chối cập nhật thống kê.');
+  }
+  const id = detail.id.trim();
+  const existingLedger = getCupStatLedger(competition, false);
 
   if (sign > 0) {
-    if (ledger[id]) return false;
     const contribution = cupDetailContribution(detail);
+    if (!isValidCupStatContribution(contribution)) {
+      throw new Error('Dữ liệu thống kê của trận cúp không hợp lệ; từ chối cộng thống kê.');
+    }
+    if (existingLedger && Object.prototype.hasOwnProperty.call(existingLedger, id)) {
+      if (JSON.stringify(existingLedger[id]) !== JSON.stringify(contribution)) {
+        throw new Error('ID trận cúp đã tồn tại với dữ liệu đóng góp khác nhau: ' + id);
+      }
+      return false;
+    }
     applyCupContribution(competition, contribution, 1);
-    ledger[id] = contribution;
+    const ledger = getCupStatLedger(competition, true);
+    setCupOwn(ledger, id, contribution);
     return true;
   }
 
-  const contribution = ledger[id];
-  if (!contribution) return false;
+  if (!existingLedger || !Object.prototype.hasOwnProperty.call(existingLedger, id)) return false;
+  const contribution = existingLedger[id];
   applyCupContribution(competition, contribution, -1);
-  delete ledger[id];
+  delete existingLedger[id];
   return true;
 }
 
