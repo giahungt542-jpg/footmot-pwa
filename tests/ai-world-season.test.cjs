@@ -95,3 +95,17 @@ test('AI World season intelligence is loaded and cached by the offline applicati
  assert.match(sw,/const C='footmot-v6'/);
  assert.match(sw,/'ai\/ai-world-season\.js'/);
 });
+
+
+test('real FOOTMOT season data produces grounded intelligence for its five leagues',()=>{
+ const events=WorldSeason.detect(defaultData);
+ const leaders=events.filter(e=>e.type==='league_leader');
+ const scorers=events.filter(e=>e.type==='league_top_scorer');
+ assert.equal(leaders.length,5);
+ assert.equal(scorers.length,5);
+ assert.ok(leaders.every(e=>e.points>0&&e.played>0&&e.competition));
+ assert.ok(scorers.every(e=>e.goals>0&&e.playerName&&e.competition));
+ assert.ok(events.some(e=>e.type==='player_form'));
+ const drafts=Newsroom.generate(events);
+ assert.equal(drafts.length,events.length);
+});
