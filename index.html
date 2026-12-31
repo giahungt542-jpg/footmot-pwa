@@ -1694,6 +1694,8 @@ async function persistMutationOrRollback(snapshot, restore, label) {
 
 async function resetDefaultData() {
   if (blockedInSandbox()) return;
+  if (!beginSeasonMutation('default-reset', 'Đang khôi phục toàn bộ dữ liệu gốc…')) return;
+  try {
   if (!await askConfirm('Khôi phục lại toàn bộ 15 CLB (kèm lore) và 165 cầu thủ gốc? Mọi thay đổi tự thêm sẽ mất.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Toàn bộ dữ liệu bạn tự thêm sẽ mất.')) return;
 
@@ -1735,6 +1737,9 @@ async function resetDefaultData() {
   render();
   closeOverlay();
   alert('Đã khôi phục dữ liệu gốc v5 và lưu thành công!');
+  } finally {
+    endSeasonMutation('default-reset');
+  }
 }
 
 /* ============================================================
@@ -5239,14 +5244,22 @@ function beginSeasonMutation(owner, label) {
   overlay.setAttribute('aria-live', 'polite');
   overlay.style.cssText = 'position:fixed;inset:0;z-index:8000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(3,7,12,.42);backdrop-filter:blur(2px);cursor:wait';
   overlay.innerHTML = '<div style="max-width:360px;padding:18px 22px;border:1px solid rgba(201,255,61,.35);border-radius:14px;background:#141c28;color:#eef3f8;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.45)"><b style="display:block;color:#c8ff3c;margin-bottom:6px">FOOTMOT đang xử lý</b><span style="font-size:13px;line-height:1.5">' + escapeAttr(label || 'Đang cập nhật dữ liệu mùa giải…') + '<br>Vui lòng không thao tác thêm cho đến khi hoàn tất.</span></div>';
+  const inertSnapshot = [...document.body.children].map(element => ({
+    element,
+    wasInert: Boolean(element.inert)
+  }));
+  inertSnapshot.forEach(entry => { entry.element.inert = true; });
   document.body.appendChild(overlay);
   overlay.focus();
-  activeSeasonMutation = { owner, overlay };
+  activeSeasonMutation = { owner, overlay, inertSnapshot };
   return true;
 }
 function endSeasonMutation(owner) {
   if (!activeSeasonMutation || activeSeasonMutation.owner !== owner) return false;
   activeSeasonMutation.overlay?.remove();
+  activeSeasonMutation.inertSnapshot.forEach(entry => {
+    entry.element.inert = entry.wasInert;
+  });
   activeSeasonMutation = null;
   return true;
 }
