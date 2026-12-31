@@ -554,7 +554,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v10'"),
+      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v11'"),
       localScriptPaths: [...document.querySelectorAll('script[src]')]
         .map(script => new URL(script.src, location.href))
         .filter(scriptUrl => scriptUrl.origin === location.origin)
