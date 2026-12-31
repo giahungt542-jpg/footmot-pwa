@@ -7,12 +7,14 @@ function memory(initial=null,fail=false){
  return {getItem(){return value;},setItem(key,next){if(fail)throw new Error('quota');value=next;},raw(){return value;}};
 }
 const event={id:'news:event-1',sourceEventId:'event-1',type:'match_result',headline:'North thắng',body:'North 2–0 South.',competition:'League',round:'Vòng 8',matchId:'m1',priority:'normal',status:'DRAFT'};
-test('Newsroom draft storage starts empty and saves generated drafts once',()=>{
+test('Newsroom draft storage starts empty and refreshes generated content when its source changes',()=>{
  const db=memory(),api=Storage.create(db);
  assert.deepEqual(api.read().drafts,[]);
  const first=api.syncGenerated([event]);assert.equal(first.ok,true);assert.equal(first.drafts.length,1);
  const second=api.syncGenerated([{...event,headline:'Regenerated headline'}]);
- assert.equal(second.drafts.length,1);assert.equal(second.drafts[0].headline,'North thắng');
+ assert.equal(second.drafts.length,1);assert.equal(second.drafts[0].headline,'Regenerated headline');
+ assert.equal(second.drafts[0].status,'DRAFT');
+ assert.equal(second.drafts[0].sourceChanged,false);
 });
 test('Newsroom edits survive generated refresh and can be recovered after reload',()=>{
  const db=memory(),api=Storage.create(db);api.syncGenerated([event]);
