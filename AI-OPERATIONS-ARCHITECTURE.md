@@ -369,3 +369,12 @@ The current application frequently mutates shared objects in place before callin
 - Tactical summaries suppress duplicate saved match IDs and do not count malformed, negative, or fractional scores as valid results. Missing score fields remain missing instead of becoming zero. Positional coverage excludes ambiguous player identities.
 - AI Analyst search safely skips null/non-object roster or club rows. Club analytics safely ignores malformed table rows and form values.
 - These checks are read-only and do not modify player cards, season ledgers, match history, standings, or club records.
+
+
+## Player contribution analytics 1.1
+
+- Player reports expose the raw goal-contribution total only when both goals and assists are valid non-negative safe integers; a missing counter remains unknown rather than being treated as zero.
+- Per-90 contribution rates use the validated combined count and are suppressed when either counter is missing or the combined value exceeds the safe-integer range.
+- Player rankings support combined goal contributions and use deterministic tie-breaking by name and stable ID.
+- Club reports expose a top-contributors list. Duplicate normalized club names are treated as ambiguous and do not produce a potentially misattributed report.
+- All results remain read-only and grounded in the saved player-season ledger.
