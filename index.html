@@ -2094,11 +2094,33 @@ function renderLeagueTable(){
 /* ============================================================
    PLAYER SEASON STATS & MATCH RATINGS
    ============================================================ */
+function footmotPlayerIdKey(id) {
+  if (typeof id === 'string' && id.trim()) return id;
+  if (typeof id === 'number' && Number.isFinite(id)) return String(id);
+  return null;
+}
+function footmotHasOwn(object, key) {
+  return !!object && Object.prototype.hasOwnProperty.call(object, String(key));
+}
+function footmotSetOwn(object, key, value) {
+  Object.defineProperty(object, String(key), {
+    configurable:true, enumerable:true, writable:true, value
+  });
+  return value;
+}
+
 function getSeasonPlayerStats(pid) {
-  if (!SEASON) return { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 };
-  if (!SEASON.playerSeasonStats) SEASON.playerSeasonStats = {};
-  const s = SEASON.playerSeasonStats[pid];
-  if (!s) return { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 };
+  const empty = {
+    matches:0, minutes:0, goals:0, assists:0, ratings:[],
+    injured:0, suspended:0, yellowCards:0, redCards:0
+  };
+  if (!SEASON || typeof SEASON !== 'object' || Array.isArray(SEASON)) return empty;
+  const root = SEASON.playerSeasonStats;
+  const key = footmotPlayerIdKey(pid);
+  if (!root || typeof root !== 'object' || Array.isArray(root) ||
+      key === null || !footmotHasOwn(root, key)) return empty;
+  const s = root[key];
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return empty;
   return {
     matches: Number(s.matches || 0),
     minutes: Number(s.minutes || 0),
@@ -2113,12 +2135,27 @@ function getSeasonPlayerStats(pid) {
 }
 
 function ensureSeasonPlayerStats(pid) {
-  if (!SEASON) return null;
-  if (!SEASON.playerSeasonStats) SEASON.playerSeasonStats = {};
-  if (!SEASON.playerSeasonStats[pid]) {
-    SEASON.playerSeasonStats[pid] = { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 };
+  if (!SEASON || typeof SEASON !== 'object' || Array.isArray(SEASON)) return null;
+  const key = footmotPlayerIdKey(pid);
+  if (key === null) return null;
+
+  if (SEASON.playerSeasonStats == null) {
+    SEASON.playerSeasonStats = Object.create(null);
   }
-  const s = SEASON.playerSeasonStats[pid];
+  const root = SEASON.playerSeasonStats;
+  if (!root || typeof root !== 'object' || Array.isArray(root)) {
+    throw new Error('Sổ thống kê cầu thủ theo mùa không hợp lệ; từ chối ghi dữ liệu.');
+  }
+  if (!footmotHasOwn(root, key)) {
+    footmotSetOwn(root, key, {
+      matches:0, minutes:0, goals:0, assists:0, ratings:[],
+      injured:0, suspended:0, yellowCards:0, redCards:0
+    });
+  }
+  const s = root[key];
+  if (!s || typeof s !== 'object' || Array.isArray(s)) {
+    throw new Error('Bản ghi thống kê cầu thủ theo mùa không hợp lệ: ' + key);
+  }
   if (!Array.isArray(s.ratings)) s.ratings = [];
   if (typeof s.injured !== 'number') s.injured = 0;
   if (typeof s.suspended !== 'number') s.suspended = 0;
