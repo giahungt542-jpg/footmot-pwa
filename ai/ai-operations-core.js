@@ -45,6 +45,25 @@
       if (!season.standings || typeof season.standings !== 'object' || Array.isArray(season.standings)) {
         issues.push({ severity: 'high', code: 'STANDINGS_INVALID', count: 1 });
       }
+      if (season.history != null) {
+        if (!Array.isArray(season.history)) {
+          issues.push({ severity: 'high', code: 'SEASON_HISTORY_INVALID', count: 1 });
+        } else {
+          const duplicateSeasonLabels = duplicateValues(season.history, archive => {
+            if (!archive || typeof archive !== 'object' || Array.isArray(archive)) return null;
+            const label = archive.seasonId ?? archive.id;
+            return typeof label === 'string' && label.trim() ? label.trim() : null;
+          });
+          if (duplicateSeasonLabels.length) {
+            issues.push({
+              severity: 'medium',
+              code: 'DUPLICATE_SEASON_ARCHIVE_LABEL',
+              count: duplicateSeasonLabels.length,
+              samples: duplicateSeasonLabels.slice(0, 10)
+            });
+          }
+        }
+      }
     }
 
     const duplicatePlayerIds = duplicateValues(players, p => p && p.id);
