@@ -363,3 +363,10 @@ The current application frequently mutates shared objects in place before callin
 - The pure `ai/ai-season-history.js` helper deep-copies archive data and never mutates the active season or roster. Optional domains remain absent when reading older saves; explicit null values remain null rather than being represented as fabricated empty statistics.
 - The PWA cache was advanced to `footmot-v5` and the helper was added to the offline shell. Regression coverage verifies deep-copy isolation, numeric player ID 0, unknown age/OVR values, legacy field compatibility, and offline service-worker loading.
 - Existing historical archive entries are not rewritten or deduplicated. Their repeated season labels remain preserved because the stored league summaries differ and cannot safely be treated as duplicate content.
+
+
+## Repeated season archive label diagnostic (31 December 2026)
+
+- The read-only data audit now reports `DUPLICATE_SEASON_ARCHIVE_LABEL` (medium severity) when multiple saved history records share the same `seasonId`/legacy `id` label.
+- This is a label warning only. The audit does not assume that matching labels represent identical data, and does not merge, reorder, or delete any archive. Unlabelled legacy records remain compatible.
+- The current checked-in history contains repeated season labels whose league summaries differ, so they are intentionally retained for manual review.
