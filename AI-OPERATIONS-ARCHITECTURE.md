@@ -53,6 +53,11 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Newsroom drafts are rendered in the Operations Center as drafts, not as published news.
 
 
+- The draft-only Newsroom also accepts validated knockout performance insights: top scorer, top assist, goal-contribution leader, top-rated player, elite-profile performance and trait-event spotlight.
+- Knockout insight validation checks the bracket-detail source, unique roster identities, sample sizes, competition context, score/evidence counters and trait-event samples before drafting. Missing historical trait names remain missing; the current player profile is not used to invent past trait activations.
+- Each generated story keeps a stable World Intelligence source ID, competition and draft status. Aggregated knockout reports have no single match ID and are not assigned a fabricated one.
+- Newsroom storage preserves user-edited headlines/bodies and never publishes automatically. These additions do not call an external model or mutate football data.
+
 ## AI Assistant context foundation
 
 - `ai/ai-assistant-context.js` provides read-only player and club lookup plus player comparison data from the currently loaded snapshot.
