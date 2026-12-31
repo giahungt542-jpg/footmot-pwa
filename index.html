@@ -4571,9 +4571,9 @@ const seasonGoals = p => getSeasonPlayerStats(p.id).goals;
 
 // Sau trận: bàn nào làm vượt trần thì chuyển cho đồng đội
 function capGoals(events, playing) {
-  const count = {};
+  const count = Object.create(null);
   events.filter(e => e.type === 'goal').forEach(e => {
-    const p = playing.find(x => x.id === (e.scorerId || e.playerId));
+    const p = playing.find(x => x.id === (e.scorerId ?? e.playerId));
     if (!p) return;
     count[p.id] = (count[p.id] || 0) + 1;
     if (seasonGoals(p) + count[p.id] <= GOAL_CAP) return;
@@ -4762,11 +4762,11 @@ function rateSquad(players, gf, ga, events) {
   const weight = new Map();
   let diff = 0;
   ev.filter(e => e.type === 'goal').sort((a, b) => a.minute - b.minute).forEach(e => {
-    const own = ids.has(e.scorerId || e.playerId), before = own ? diff : -diff;
+    const own = ids.has(e.scorerId ?? e.playerId), before = own ? diff : -diff;
     weight.set(e, (before <= -2 ? 0.8 : before === -1 || before === 0 ? 1.15 + (e.minute >= 80 ? 0.25 : 0) : before === 1 ? 0.85 : 0.65));
     diff += own ? 1 : -1;
   });
-  const fault = {};
+  const fault = Object.create(null);
   for (let n = 0; n < ga; n++) {
     if (Math.random() > 0.3) continue;
     const pool = players.filter(p => groupOf(p) !== 'fwd');
@@ -7305,7 +7305,7 @@ function getSquad(name) {
 
 // Chia sự kiện phụ cho nhiều cầu thủ hơn; bàn thắng, kiến tạo và thẻ đỏ giữ nguyên
 function diversifyEvents(events, pools) {
-  const used = {}, use = id => { if (id) used[id] = (used[id] || 0) + 1; };
+  const used = Object.create(null), use = id => { if (id !== null && id !== undefined && id !== '') used[id] = (used[id] || 0) + 1; };
   const out = new Set(events.filter(e => e.type === 'red' || e.type === 'injury').map(e => e.playerId));
   const fixed = e => e.type === 'goal' || e.type === 'red' || e.type === 'injury' || e.type === 'penmiss' || e.set || out.has(e.playerId);
   events.filter(fixed).forEach(e => { use(e.playerId); use(e.assistId); });
@@ -8795,7 +8795,7 @@ function renderRatingsHtml(d) {
     const list = all.filter(x => x.p.club === team || x.p.nationality === team);
     const avg = list.length ? (list.reduce((t, x) => t + x.r, 0) / list.length).toFixed(2) : '—';
     const rows = list.map(x => {
-      const count = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === x.p.id).length;
+      const count = type => ev.filter(e => e.type === type && (e.scorerId ?? e.playerId) === x.p.id).length;
       const assists = ev.filter(e => e.type === 'goal' && (e.assistId !== null && e.assistId !== undefined && e.assistId !== '' ? e.assistId === x.p.id : e.assist === x.p.name)).length;
       const icons = '⚽'.repeat(count('goal')) + '👟'.repeat(assists) + '🟨'.repeat(count('yellow')) + '🟥'.repeat(count('red')) + (count('injury') ? '🤕' : '');
       return `<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.18);font-size:12.5px">
