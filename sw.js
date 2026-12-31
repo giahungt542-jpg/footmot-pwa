@@ -1,5 +1,5 @@
 // FOOTMOT PWA cache - v4 precaches the complete local application shell.
-const C='footmot-v4';
+const C='footmot-v5';
 const SHELL=[
   './',
   'index.html',
@@ -11,6 +11,7 @@ const SHELL=[
   'ai/ai-operations-core.js',
   'ai/ai-world-events.js',
   'ai/ai-world-news.js',
+  'ai/ai-world-news-storage.js',
   'ai/ai-assistant-context.js',
   'ai/ai-analytics-engine.js',
   'ai/ai-scout-tactical-analyst.js',
