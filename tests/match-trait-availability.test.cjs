@@ -325,3 +325,45 @@ test('knockout match engine builds the actual starting XIs before calculating tr
   assert.equal(engine.slice(0, homeXI).includes('getTeamTraitProfile('), false,
     'the knockout path must not compute squad-wide trait effects before it selects the XI');
 });
+
+
+test('knockout red cards and injuries never persist against temporary generated players', () => {
+  const matchStart = source.indexOf('function simulateKnockoutMatch(');
+  const persistStart = source.indexOf(
+    '  tickUnavailableForMatch([...homeStatus.unavailable, ...awayStatus.unavailable]);',
+    matchStart
+  );
+  const persistEnd = source.indexOf('\n\n  addStoppage(events, stoppage);', persistStart);
+  assert.ok(matchStart >= 0 && persistStart > matchStart && persistEnd > persistStart,
+    'knockout availability persistence source markers must exist');
+
+  const stats = Object.create(null);
+  const context = {
+    events: [
+      { type: 'red', playerId: 'gen-home-emergency-0' },
+      { type: 'injury', playerId: 'gen-away-emergency-0' },
+      { type: 'red', playerId: 'real-red-player' },
+      { type: 'injury', playerId: 'real-injured-player' }
+    ],
+    homeStatus: { unavailable: [] },
+    awayStatus: { unavailable: [] },
+    tickUnavailableForMatch: () => {},
+    Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    ensureSeasonPlayerStats: id => {
+      const key = String(id);
+      if (!Object.prototype.hasOwnProperty.call(stats, key)) {
+        stats[key] = { injured: 0, suspended: 0 };
+      }
+      return stats[key];
+    }
+  };
+
+  vm.runInNewContext(source.slice(persistStart, persistEnd), context);
+
+  assert.deepEqual(Object.keys(stats).sort(), ['real-injured-player', 'real-red-player']);
+  assert.equal(stats['real-red-player'].suspended, 1);
+  assert.equal(stats['real-red-player'].injured, 0);
+  assert.equal(stats['real-injured-player'].injured, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(stats, 'gen-home-emergency-0'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(stats, 'gen-away-emergency-0'), false);
+});

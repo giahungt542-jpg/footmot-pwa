@@ -7550,7 +7550,10 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   tickUnavailableForMatch([...homeStatus.unavailable, ...awayStatus.unavailable]);
   events.forEach(e => {
     if (e.type !== 'red' && e.type !== 'injury') return;
-    const st = ensureSeasonPlayerStats(e.playerId);
+    const playerId = e.playerId ?? e.scorerId;
+    // Emergency generated players exist for one match only; do not persist their availability.
+    if (playerId == null || String(playerId).startsWith('gen-')) return;
+    const st = ensureSeasonPlayerStats(playerId);
     if (!st) return;
     if (e.type === 'red') st.suspended = 1;
     else st.injured = 1 + Math.floor(Math.random() * 3);
