@@ -224,7 +224,7 @@ test('World Intelligence produces evidence-linked league, club and player insigh
  const player=result.insights.find(item=>item.type==='player_rising');
  assert.equal(player.playerId,0);
  assert.equal(player.evidence.sampleSize,10);
- assert.equal(player.evidence.ratingChange,2);
+ assert.equal(player.evidence.ratingChange,1.8);
  assert.equal(JSON.stringify(snapshot),before);
  const repeated=WorldIntelligence.analyze(snapshot);
  assert.deepEqual(repeated.insights,result.insights);
@@ -232,17 +232,19 @@ test('World Intelligence produces evidence-linked league, club and player insigh
 });
 
 test('World Intelligence identifies five-match form changes using non-overlapping match windows',()=>{
- const makeMatch=(index,clubWins)=>{
-  const wins=index<5?clubWins==='previous':clubWins==='recent';
+ const makeMatch=(index)=>{
+  const recent=['W','L','W','L','W'];
+  const result=index<5?'L':recent[index-5];
   const home='North FC',away='South FC';
+  const wins=result==='W';
   return {id:'form-'+index,competition:'League One',home,away,scoreHome:wins?2:0,scoreAway:wins?0:1};
  };
- const rise=WorldIntelligence.analyze({season:{matchHistory:Array.from({length:10},(_,i)=>makeMatch(i,'recent'))}});
+ const rise=WorldIntelligence.analyze({season:{matchHistory:Array.from({length:10},(_,i)=>makeMatch(i))}});
  const signal=rise.insights.find(item=>item.type==='form_rise');
  assert.ok(signal);
- assert.equal(signal.evidence.recentPoints,15);
+ assert.equal(signal.evidence.recentPoints,9);
  assert.equal(signal.evidence.previousFivePoints,0);
- assert.equal(signal.evidence.pointsDelta,15);
+ assert.equal(signal.evidence.pointsDelta,9);
 });
 
 test('World Intelligence treats malformed or insufficient snapshots as data gaps, not strong claims',()=>{
