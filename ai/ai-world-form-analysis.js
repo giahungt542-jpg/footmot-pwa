@@ -63,7 +63,8 @@
    const rows=group.rows,latest=rows[rows.length-1];
    const addStory=(kind,run,title,summary)=>{
     if(run.length<3)return;
-    const sourceKey=JSON.stringify([group.competition,group.team,kind]);
+    const streakStartMatchId=run[run.length-1]?.matchId||latest.matchId;
+    const sourceKey=JSON.stringify([group.competition,group.team,kind,streakStartMatchId]);
     storylines.push({
      id:'trend:'+kind+':'+hash(sourceKey),
      type:'team_trend',trendType:kind,priority:run.length>=5?'high':'normal',
