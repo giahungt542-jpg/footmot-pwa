@@ -92,6 +92,19 @@
   const historyView = document.getElementById('view-his');
   if (historyView?.onclick) trackMutationWorkflow(historyView, 'onclick');
 
+  // A high-impact season workflow may start while another asynchronous edit
+  // is already saving. Let the caller (which is itself counted once) wait for
+  // all other tracked workflows to settle before it mutates the shared data.
+  window.__footmotWaitForMutationWorkflows = async function (ownWorkflowCount = 1) {
+    const ownCount = Number.isSafeInteger(ownWorkflowCount) && ownWorkflowCount >= 0
+      ? ownWorkflowCount
+      : 1;
+    const deadline = Date.now() + 30000;
+    while (activeMutationWorkflows > ownCount && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return activeMutationWorkflows <= ownCount;
+  };
 
   try {
     await new Promise((ok, fail) => {
