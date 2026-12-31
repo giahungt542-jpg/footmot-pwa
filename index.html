@@ -7830,6 +7830,23 @@ function cupDetailContribution(detail) {
   return people;
 }
 
+function sameCupContribution(left, right) {
+  if (!isValidCupStatContribution(left) || !isValidCupStatContribution(right)) return false;
+  const leftIds = Object.keys(left).sort();
+  const rightIds = Object.keys(right).sort();
+  if (leftIds.length !== rightIds.length || leftIds.some((id, index) => id !== rightIds[index])) return false;
+  for (const pid of leftIds) {
+    const a = left[pid], b = right[pid];
+    for (const field of ['matches','goals','assists','yellow','red']) {
+      if ((a[field] === undefined ? 0 : a[field]) !== (b[field] === undefined ? 0 : b[field])) return false;
+    }
+    const ar = a.ratings === undefined ? [] : a.ratings;
+    const br = b.ratings === undefined ? [] : b.ratings;
+    if (ar.length !== br.length || ar.some((value, index) => value !== br[index])) return false;
+  }
+  return true;
+}
+
 function getCupStatLedger(competition, create = true) {
   if (!isCupRecord(SEASON)) {
     throw new Error('Không có mùa giải hợp lệ để ghi nhận thống kê cúp.');
@@ -7872,13 +7889,13 @@ function applyCupContribution(competition, contribution, sign) {
   if (currentRoot != null && !isCupRecord(currentRoot)) {
     throw new Error('Tổng thống kê cúp không hợp lệ; từ chối thay đổi dữ liệu.');
   }
-  const currentCompetition = isCupRecord(currentRoot) &&
-    Object.prototype.hasOwnProperty.call(currentRoot, competitionKey)
-      ? currentRoot[competitionKey] : null;
-  if (currentCompetition != null && !isCupRecord(currentCompetition)) {
+  const hasCompetition = isCupRecord(currentRoot) &&
+    Object.prototype.hasOwnProperty.call(currentRoot, competitionKey);
+  const currentCompetition = hasCompetition ? currentRoot[competitionKey] : null;
+  if (hasCompetition && !isCupRecord(currentCompetition)) {
     throw new Error('Bảng thống kê của giải không hợp lệ; từ chối thay đổi dữ liệu.');
   }
-  if (sign < 0 && !currentCompetition) {
+  if (sign < 0 && !hasCompetition) {
     throw new Error('Không tìm thấy tổng thống kê của giải để hoàn tác.');
   }
 
@@ -7993,7 +8010,7 @@ function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) 
         throw new Error('Dữ liệu đóng góp của trận cúp không hợp lệ; từ chối khôi phục sổ thống kê.');
       }
       if (Object.prototype.hasOwnProperty.call(ledger, id)) {
-        if (JSON.stringify(ledger[id]) !== JSON.stringify(contribution)) {
+        if (!sameCupContribution(ledger[id], contribution)) {
           throw new Error('ID trận cúp bị trùng nhưng dữ liệu đóng góp khác nhau: ' + id);
         }
       } else {
@@ -8019,7 +8036,7 @@ function updateCupStats(competition, detail, sign = 1) {
       throw new Error('Dữ liệu thống kê của trận cúp không hợp lệ; từ chối cộng thống kê.');
     }
     if (existingLedger && Object.prototype.hasOwnProperty.call(existingLedger, id)) {
-      if (JSON.stringify(existingLedger[id]) !== JSON.stringify(contribution)) {
+      if (!sameCupContribution(existingLedger[id], contribution)) {
         throw new Error('ID trận cúp đã tồn tại với dữ liệu đóng góp khác nhau: ' + id);
       }
       return false;
