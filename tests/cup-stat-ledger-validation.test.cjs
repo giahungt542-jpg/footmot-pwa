@@ -38,7 +38,9 @@ test('cup ledger rejects malformed saved contributions before reversing or mutat
     },
     cupStatLedger: {
       'Test Cup': {
-        'cup-corrupt': { matches: 1, goals: 'not-a-number', assists: 0, yellow: 0, red: 0, ratings: [8] }
+        'cup-corrupt': {
+          p1: { matches: 1, goals: 'not-a-number', assists: 0, yellow: 0, red: 0, ratings: [8] }
+        }
       }
     }
   };
