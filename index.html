@@ -8257,7 +8257,7 @@ function applyKnockoutAvailability(detail, direction = 'forward') {
   const seen = new Set();
   for (const change of journal.changes) {
     const pid = change?.playerId;
-    if (!pid || seen.has(pid)) return false;
+    if (pid === null || pid === undefined || pid === '' || seen.has(pid)) return false;
     seen.add(pid);
     const current = readAvailability(pid);
     const expectedExists = reverse ? true : Boolean(change.existedBefore);
