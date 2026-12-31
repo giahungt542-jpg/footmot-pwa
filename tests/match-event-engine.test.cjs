@@ -299,6 +299,8 @@ test('match trait profiles exclude injured and suspended players on both teams',
     normClub: value => String(value || '').trim().toLowerCase(),
     roleOf: () => 'field'
   };
+  context.getSeasonPlayerStats = id =>
+    context.SEASON.playerSeasonStats[String(id)] || {};
   const profileSource = source.slice(start, end) +
     '\nthis.getTeamTraitProfile = getTeamTraitProfile;';
   vm.runInNewContext(profileSource, context);
