@@ -509,7 +509,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     const manifestLink = document.querySelector('link[rel="manifest"]');
     const manifestResponse = await fetch(manifestLink.href);
     const manifest = await manifestResponse.json();
-    const cache = await caches.open('footmot-v4');
+    const cache = await caches.open('footmot-v5');
     const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
     const workerResponse = await fetch('./sw.js');
     const workerText = await workerResponse.text();
@@ -517,7 +517,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v4'"),
+      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v5'"),
       cachedPaths
     };
   });
@@ -528,7 +528,7 @@ test('PWA manifest and service worker install the shell for offline use', {
   const shellAssets = [
     'index.html', 'manifest.webmanifest', 'footmot-data.json', 'icon-192.png', 'icon-512.png',
     'footmot-sync.js',
-    'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-news.js',
+    'ai/ai-season-history.js', 'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-news.js',
     'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
     'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
   ];
@@ -538,25 +538,27 @@ test('PWA manifest and service worker install the shell for offline use', {
 
   await context.setOffline(true);
   const offline = await page.evaluate(async () => {
-    const [pageResponse, coreResponse, syncResponse, eventEngineResponse] = await Promise.all([
+    const [pageResponse, seasonHistoryResponse, coreResponse, syncResponse, eventEngineResponse] = await Promise.all([
       fetch('./index.html'),
+      fetch('./ai/ai-season-history.js'),
       fetch('./ai/ai-operations-core.js'),
       fetch('./footmot-sync.js'),
       fetch('./ai/ai-match-event-engine.js')
     ]);
-    const [html, core, sync, eventEngine] = await Promise.all([
-      pageResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text()
+    const [html, seasonHistory, core, sync, eventEngine] = await Promise.all([
+      pageResponse.text(), seasonHistoryResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text()
     ]);
     return {
       pageOk: pageResponse.ok,
       hasFootmotTitle: html.includes('<title>FOOTMOT'),
+      seasonHistoryOk: seasonHistoryResponse.ok && seasonHistory.includes('createArchiveSnapshot'),
       coreOk: coreResponse.ok && core.includes('FOOTMOT'),
       syncOk: syncResponse.ok && sync.includes('footmot_save'),
       eventEngineOk: eventEngineResponse.ok && eventEngine.includes('chooseGoalScorer')
     };
   });
   assert.deepEqual(offline, {
-    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true, eventEngineOk: true
+    pageOk: true, hasFootmotTitle: true, seasonHistoryOk: true, coreOk: true, syncOk: true, eventEngineOk: true
   });
 
   // Verify the entire app can cold-start from its cached shell with the
@@ -571,12 +573,14 @@ test('PWA manifest and service worker install the shell for offline use', {
     title: document.title,
     players: PLAYERS.length,
     clubs: CLUBS.length,
-    hasPlayerTab: Boolean(document.querySelector('button.tab[data-view="players"]'))
+    hasPlayerTab: Boolean(document.querySelector('button.tab[data-view="players"]')),
+    hasSeasonHistoryHelper: Boolean(window.FOOTMOTSeasonHistory?.createArchiveSnapshot)
   }));
   assert.ok(offlineBoot.title.includes('FOOTMOT'));
   assert.ok(offlineBoot.players > 0);
   assert.ok(offlineBoot.clubs > 0);
   assert.equal(offlineBoot.hasPlayerTab, true);
+  assert.equal(offlineBoot.hasSeasonHistoryHelper, true);
 
   await context.setOffline(false);
   assert.deepEqual(pageErrors, []);
