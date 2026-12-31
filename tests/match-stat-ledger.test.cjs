@@ -115,6 +115,60 @@ test('legacy playerId-only league goal events count for string and numeric-zero 
   assert.equal(season.playerSeasonStats['0'].matches, 1);
 });
 
+
+test('player league statistics remain attached to the same ID across a confirmed transfer and later match', () => {
+  const players = [
+    { id: 'p1', name: 'Transferred Player', club: 'Alpha', matches: 5, goals: 4, assists: 2, transfers: [] },
+    ...Array.from({ length: 7 }, (_, index) => ({
+      id: 'alpha-' + index, name: 'Alpha ' + index, club: 'Alpha', matches: 0, goals: 0, assists: 0
+    })),
+    ...Array.from({ length: 7 }, (_, index) => ({
+      id: 'beta-' + index, name: 'Beta ' + index, club: 'Beta', matches: 0, goals: 0, assists: 0
+    }))
+  ];
+  const season = {
+    seasonId: '2036/37',
+    matchHistory: [],
+    playerSeasonStats: { p1: { matches: 5, minutes: 450, goals: 4, assists: 2, ratings: [7, 8, 8, 7, 8], injured: 0, suspended: 0, yellowCards: 0, redCards: 0 } },
+    budgets: { Alpha: 100, Beta: 100 }
+  };
+  const ctx = leagueHarness(season);
+  ctx.PLAYERS = players;
+  ctx.CLUBS = [{ name: 'Alpha' }, { name: 'Beta' }];
+  ctx.MK_MAX_DEALS = 5;
+  ctx.mkSquad = club => ctx.PLAYERS.filter(player => player.club === club);
+  ctx.mkClubs = () => ctx.CLUBS.map(club => club.name);
+  ctx.mkStartYear = () => 2036;
+
+  const transferSource = [
+    section('const mkSquad = c => PLAYERS.filter(p => p.club === c);', '\nfunction mkEnsureMarket()'),
+    section('function mkEnsureMarket() {', '\nasync function mkGenerateProposals()')
+  ].join('\\n');
+  vm.runInNewContext(transferSource, ctx);
+
+  const player = players[0];
+  const careerBefore = { matches: player.matches, goals: player.goals, assists: player.assists };
+  const seasonBefore = JSON.stringify(season.playerSeasonStats.p1);
+  const deal = ctx.mkMove(player, 'Beta', 15, 'ai-approved');
+
+  assert.equal(deal.from, 'Alpha');
+  assert.equal(deal.to, 'Beta');
+  assert.equal(player.club, 'Beta');
+  assert.deepEqual(careerBefore, { matches: player.matches, goals: player.goals, assists: player.assists });
+  assert.equal(JSON.stringify(season.playerSeasonStats.p1), seasonBefore);
+
+  const nextMatch = {
+    id: 'after-transfer-match',
+    ratings: { p1: 8.5 },
+    events: [{ type: 'goal', scorerId: 'p1' }]
+  };
+  assert.equal(ctx.applyDetailToPlayerStats(nextMatch), true);
+  assert.equal(ctx.applyDetailToPlayerStats(nextMatch), false);
+  assert.equal(season.playerSeasonStats.p1.matches, 6);
+  assert.equal(season.playerSeasonStats.p1.goals, 5);
+  assert.equal(player.club, 'Beta');
+});
+
 test('league stats reject missing match IDs and malformed persisted ledgers before changing player data', () => {
   const season = { matchHistory: [], playerSeasonStats: {} };
   const ctx = leagueHarness(season);
