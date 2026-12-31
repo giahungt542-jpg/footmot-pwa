@@ -448,6 +448,21 @@ test('corrupt bundle fails closed instead of falling back to valid legacy files'
   assert.throws(() => handlers.get('load-data')({}), /JSON|position|property/i);
 });
 
+test('Electron load rejects non-object records in an otherwise valid JSON bundle', t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  const dataDir = path.join(root, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'bundle.json'), JSON.stringify({
+    ...bundle('damaged'),
+    players: [null]
+  }));
+  fs.writeFileSync(path.join(dataDir, 'players.json'), JSON.stringify(bundle('legacy').players));
+  fs.writeFileSync(path.join(dataDir, 'clubs.json'), JSON.stringify(bundle('legacy').clubs));
+
+  assert.throws(() => handlers.get('load-data')({}), /Bundle dữ liệu không hợp lệ/);
+});
+
 test('failed atomic bundle rename preserves the previous bundle and removes temp file', t => {
   const root = makeTempRoot(t);
   let failBundleRename = false;
