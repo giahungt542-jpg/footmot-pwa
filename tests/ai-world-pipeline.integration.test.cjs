@@ -219,11 +219,16 @@ test('AI World suppresses a duplicate match ID shared by league and knockout his
 });
 
 
-test('Operations Center shows source match, competition and round on World, Task and Newsroom rows', () => {
+test('Operations Center shows readable match context without exposing internal match IDs', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'ai', 'ai-operations-ui.js'), 'utf8');
-  assert.ok(ui.includes("${e.matchId?'Trận: '+esc(e.matchId):'Tổng hợp mùa giải'}"));
-  assert.match(ui, /t\.round\?' · '\+esc\(t\.round\)/);
-  assert.match(ui, /n\.round\?' · '\+esc\(n\.round\)/);
+  assert.match(ui, /const eventContext=e=>\[e\.competition,e\.round\]/);
+  assert.match(ui, /const taskContext=\[t\.competition,t\.round\]/);
+  assert.ok(ui.includes("n.matchId?'Trận đã lưu':'Phân tích mùa giải'"));
+  assert.match(ui, /esc\(n\.competition\)/);
+  assert.match(ui, /esc\(n\.round\)/);
+  assert.ok(!ui.includes("Trận: '+esc(e.matchId)"));
+  assert.ok(!ui.includes("Trận: '+esc(t.matchId"));
+  assert.ok(!ui.includes("Trận: '+esc(n.matchId"));
 });
 
 
