@@ -109,6 +109,48 @@ test('league stats reject missing match IDs and malformed persisted ledgers befo
   assert.deepEqual(JSON.parse(JSON.stringify(season.playerSeasonStats)), {});
 });
 
+test('cup ledger rejects malformed saved contributions before reversing or mutating stats', () => {
+  const players = [{ id: 'p1', matches: 1, goals: 1, assists: 0 }];
+  const season = {
+    brackets: {},
+    cupStats: {
+      'Test Cup': { p1: { matches: 1, goals: 1, assists: 0, yellow: 0, red: 0, ratings: [8] } }
+    },
+    cupStatLedger: {
+      'Test Cup': {
+        'cup-corrupt': { matches: 1, goals: 'not-a-number', assists: 0, yellow: 0, red: 0, ratings: [8] }
+      }
+    }
+  };
+  const ctx = cupHarness(season, players);
+  const before = JSON.stringify({ season, players });
+
+  assert.throws(
+    () => ctx.updateCupStats('Test Cup', { id: 'cup-corrupt' }, -1),
+    /Bản ghi đóng góp thống kê cúp bị lỗi/
+  );
+  assert.equal(JSON.stringify({ season, players }), before);
+});
+
+test('cup ledger rejects malformed competition containers and invalid new match contributions', () => {
+  const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
+  const malformedSeason = { brackets: {}, cupStatLedger: { 'Test Cup': [] } };
+  const malformedCtx = cupHarness(malformedSeason, players);
+  assert.throws(
+    () => malformedCtx.updateCupStats('Test Cup', { id: 'cup-1' }, 1),
+    /Sổ thống kê cúp của giải không hợp lệ/
+  );
+
+  const season = { brackets: {} };
+  const ctx = cupHarness(season, players);
+  const before = JSON.stringify({ season, players });
+  assert.throws(
+    () => ctx.updateCupStats('Test Cup', { id: 'cup-invalid-rating', ratings: { p1: NaN }, events: [] }, 1),
+    /Dữ liệu thống kê của trận cúp không hợp lệ/
+  );
+  assert.equal(JSON.stringify({ season, players }), before);
+});
+
 test('cup match ledger makes stat application idempotent and reverses exactly once', () => {
   const players = [
     { id: 'p1', matches: 0, goals: 0, assists: 0 },
