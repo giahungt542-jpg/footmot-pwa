@@ -43,7 +43,10 @@
       typeof t.type!=='string'||typeof t.title!=='string'||typeof t.sourceEventId!=='string'||
       (t.matchId!==undefined&&t.matchId!==null&&typeof t.matchId!=='string')||
       (t.competition!==undefined&&typeof t.competition!=='string')||
-      (t.round!==undefined&&typeof t.round!=='string')){
+      (t.round!==undefined&&typeof t.round!=='string')||
+      (t.sourceFingerprint!==undefined&&(typeof t.sourceFingerprint!=='string'||t.sourceFingerprint.length>64))||
+      (t.sourceChanged!==undefined&&typeof t.sourceChanged!=='boolean')||
+      (t.sourceUnavailable!==undefined&&typeof t.sourceUnavailable!=='boolean')){
     return {ok:false,error:'Có bản ghi tác vụ không hợp lệ; dữ liệu gốc được giữ nguyên để tránh mất dữ liệu.',store:Object.create(null)};
    }
    store[id]={...t,matchId:typeof t.matchId==='string'?t.matchId:null,competition:typeof t.competition==='string'?t.competition:'',round:typeof t.round==='string'?t.round:''};
@@ -61,22 +64,62 @@
    return {ok:true};
   }catch(e){return {ok:false,error:String(e&&e.message||e)};}
  }
+ function sourceFingerprint(task){
+  const payload=JSON.stringify({
+   sourceEventId:task.sourceEventId,type:task.type,title:task.title,
+   detail:task.detail,priority:task.priority,matchId:task.matchId,
+   competition:task.competition,round:task.round
+  });
+  // FNV-1a is a compact source-change marker, not a security hash.
+  let hash=2166136261;
+  for(let i=0;i<payload.length;i++){hash^=payload.charCodeAt(i);hash=Math.imul(hash,16777619);}
+  return 'fnv1a-'+(hash>>>0).toString(16).padStart(8,'0');
+ }
  function sync(events){
   const loaded=load();
   if(!loaded.ok)return {ok:false,error:loaded.error,tasks:[]};
-  const store=loaded.store,now=new Date().toISOString();
+  if(!Array.isArray(events))return {ok:false,error:'Danh sách sự kiện nguồn không hợp lệ; tác vụ hiện có được giữ nguyên.',tasks:tasksArray(loaded.store)};
+  const store=loaded.store,now=new Date().toISOString(),sourceIds=new Set();
   let changed=false;
-  for(const t of build(events)){
-   if(!Object.prototype.hasOwnProperty.call(store,t.id)){
-    store[t.id]={...t,status:'NEW',createdAt:now,updatedAt:now};
+  const processed=new Set();
+  for(const task of build(events)){
+   if(processed.has(task.id))continue;
+   processed.add(task.id);
+   sourceIds.add(task.sourceEventId);
+   const fingerprint=sourceFingerprint(task);
+   if(!Object.prototype.hasOwnProperty.call(store,task.id)){
+    store[task.id]={...task,status:'NEW',sourceFingerprint:fingerprint,
+     sourceChanged:false,sourceUnavailable:false,createdAt:now,updatedAt:now};
     changed=true;
+    continue;
+   }
+   const current=store[task.id];
+   if(current.sourceEventId!==task.sourceEventId)continue;
+   let next;
+   if(current.status==='NEW'){
+    // No user decision exists yet: keep the task aligned with the latest source event.
+    next={...current,type:task.type,priority:task.priority,title:task.title,
+     detail:task.detail,matchId:task.matchId,competition:task.competition,
+     round:task.round,sourceFingerprint:fingerprint,sourceChanged:false,
+     sourceUnavailable:false};
    }else{
-    const current=store[t.id];
-    // Backfill source linkage for tasks created by older versions without resetting user state.
-    if((!current.matchId&&t.matchId)||(!current.competition&&t.competition)||(!current.round&&t.round)){
-     store[t.id]={...current,matchId:current.matchId||t.matchId,competition:current.competition||t.competition,round:current.round||t.round};
-     changed=true;
-    }
+    // Approved or closed tasks are historical decisions; flag drift but never rewrite them.
+    const baseline=typeof current.sourceFingerprint==='string'
+     ?current.sourceFingerprint:fingerprint;
+    next={...current,sourceFingerprint:baseline,
+     sourceChanged:baseline!==fingerprint,sourceUnavailable:false};
+   }
+   if(JSON.stringify(next)!==JSON.stringify(current)){
+    store[task.id]=next;
+    changed=true;
+   }
+  }
+  // Keep historical tasks, but show when their source is no longer in saved match events.
+  for(const [id,task] of Object.entries(store)){
+   const unavailable=!sourceIds.has(task.sourceEventId);
+   if(Boolean(task.sourceUnavailable)!==unavailable){
+    store[id]={...task,sourceUnavailable:unavailable};
+    changed=true;
    }
   }
   if(!changed)return {ok:true,tasks:tasksArray(store),unchanged:true};
