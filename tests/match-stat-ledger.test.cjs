@@ -191,6 +191,46 @@ test('cup match ledger makes stat application idempotent and reverses exactly on
   assert.equal(players[1].assists, 0);
 });
 
+test('cup statistics count numeric zero IDs and reverse their contributions exactly', () => {
+  const players = [
+    { id: 0, matches: 0, goals: 0, assists: 0 },
+    { id: 'p1', matches: 0, goals: 0, assists: 0 }
+  ];
+  const season = { brackets: {} };
+  const ctx = cupHarness(season, players);
+  const detail = {
+    id: 'cup-zero-player-id',
+    ratings: { '0': 7.5, p1: 8 },
+    events: [
+      { type: 'goal', scorerId: 'p1', assistId: 0 },
+      { type: 'goal', scorerId: 0 },
+      { type: 'yellow', playerId: 0 },
+      { type: 'red', playerId: 0 },
+      { type: 'goal', assistId: 'p1' },
+      null
+    ]
+  };
+
+  assert.equal(ctx.updateCupStats('Test Cup', detail, 1), true);
+  assert.equal(season.cupStats['Test Cup']['0'].matches, 1);
+  assert.equal(season.cupStats['Test Cup']['0'].goals, 1);
+  assert.equal(season.cupStats['Test Cup']['0'].assists, 1);
+  assert.equal(season.cupStats['Test Cup']['0'].yellow, 1);
+  assert.equal(season.cupStats['Test Cup']['0'].red, 1);
+  assert.equal(season.cupStats['Test Cup'].p1.goals, 1);
+  assert.equal(season.cupStats['Test Cup'].p1.assists, 0);
+  assert.equal(players[0].matches, 1);
+  assert.equal(players[0].goals, 1);
+  assert.equal(players[0].assists, 1);
+
+  assert.equal(ctx.updateCupStats('Test Cup', detail, -1), true);
+  assert.equal(ctx.updateCupStats('Test Cup', detail, -1), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(season.cupStats['Test Cup'])), {});
+  assert.equal(players[0].matches, 0);
+  assert.equal(players[0].goals, 0);
+  assert.equal(players[0].assists, 0);
+});
+
 test('cup reversal validates every contributor before mutating any statistics', () => {
   const players = [
     { id: 'p1', matches: 0, goals: 0, assists: 0 },
