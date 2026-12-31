@@ -19,6 +19,18 @@
    return {headline:scorer+' lập hat-trick',body:(summary||scorer+' ghi ít nhất ba bàn trong trận đấu.')+' Tình huống được ghi nhận trong dữ liệu trận đấu.'};
   },
   trait_spotlight:e=>({headline:e.playerName+' tạo dấu ấn với trait '+e.traitName,body:e.summary+' Dữ liệu được trích từ sự kiện đã lưu trong '+e.competition+(e.round?' · '+e.round:'')+'.'}),
+  substitute_impact:e=>({
+   headline:e.playerName+' tạo dấu ấn sau khi vào sân từ ghế dự bị',
+   body:e.summary+' Tác động được xác nhận từ log bàn thắng và thay người đã lưu.'
+  }),
+  young_substitute_impact:e=>({
+   headline:'Cầu thủ trẻ '+e.playerName+' tạo dấu ấn khi vào sân',
+   body:e.summary+' Độ tuổi được đối chiếu từ hồ sơ cầu thủ; đóng góp được xác nhận từ log trận đấu.'
+  }),
+  super_sub:e=>({
+   headline:'Siêu dự bị: '+e.playerName+' thường xuyên tạo khác biệt',
+   body:e.summary+' Đây là thống kê tổng hợp từ các lần vào sân thay người trong mùa giải đã lưu.'
+  }),
   high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),
   league_pulse:e=>({headline:e.title,body:e.summary}),
   winning_streak:e=>({headline:e.title,body:e.summary}),
@@ -41,6 +53,11 @@
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const text=v=>typeof v==='string'?v.trim():'';
  const score=v=>Number.isInteger(v)&&v>=0;
+ const validPlayerId=id=>(typeof id==='string'&&!!id.trim()&&!id.trim().startsWith('gen-'))||
+  (typeof id==='number'&&Number.isSafeInteger(id));
+ const uniqueStrings=values=>Array.isArray(values)&&values.every(value=>typeof value==='string'&&!!value.trim())&&
+  new Set(values).size===values.length;
+
  function validEvent(e){
   if(!isRecord(e)||typeof e.id!=='string'||!e.id.trim()||
      !Object.prototype.hasOwnProperty.call(templates,e.type)) return false;
@@ -57,6 +74,54 @@
     isRecord(e.evidence)&&e.evidence.source==='match.events'&&
     e.evidence.actionCount===e.actionCount&&Array.isArray(e.evidence.eventTypes)&&
     e.evidence.eventTypes.length>0&&e.evidence.eventTypes.every(type=>type==='trait'||type==='goal');
+  }
+  if(e.type==='substitute_impact'||e.type==='young_substitute_impact'){
+   const evidence=e.evidence;
+   const goals=e.goals,assists=e.assists;
+   const validCounts=Number.isSafeInteger(goals)&&goals>=0&&
+    Number.isSafeInteger(assists)&&assists>=0&&
+    Number.isSafeInteger(e.goalContributions)&&e.goalContributions>0&&
+    e.goalContributions===goals+assists;
+   if(!validPlayerId(e.playerId)||!text(e.playerName)||!text(e.matchId)||
+      !text(e.competition)||!text(e.home)||!text(e.away)||
+      !Number.isSafeInteger(e.substitutionMinute)||e.substitutionMinute<0||e.substitutionMinute>130||
+      !validCounts||!isRecord(evidence)||evidence.source!=='match.events'||
+      evidence.matchId!==e.matchId||evidence.playerId!==e.playerId||
+      evidence.substitutionMinute!==e.substitutionMinute||
+      evidence.goals!==goals||evidence.assists!==assists||
+      evidence.goalContributions!==e.goalContributions||
+      !Array.isArray(evidence.contributionMinutes)||
+      evidence.contributionMinutes.length!==e.goalContributions||
+      !evidence.contributionMinutes.every(minute=>Number.isSafeInteger(minute)&&
+       minute>=e.substitutionMinute&&minute<=130)||
+      !Array.isArray(evidence.contributionTypes)||
+      evidence.contributionTypes.length!==e.goalContributions||
+      !evidence.contributionTypes.every(type=>type==='goal'||type==='assist')||
+      evidence.contributionTypes.filter(type=>type==='goal').length!==goals||
+      evidence.contributionTypes.filter(type=>type==='assist').length!==assists) return false;
+   if(e.type==='young_substitute_impact'){
+    return Number.isSafeInteger(e.age)&&e.age>=16&&e.age<=21&&evidence.age===e.age;
+   }
+   return (e.age===null||e.age===undefined)&&(evidence.age===null||evidence.age===undefined);
+  }
+  if(e.type==='super_sub'){
+   const evidence=e.evidence;
+   if(!validPlayerId(e.playerId)||!text(e.playerName)||e.matchId!==null||
+      !text(e.seasonId)||e.competition!=='Mùa giải hiện tại'||!isRecord(evidence)||
+      evidence.source!=='match.events'||evidence.playerId!==e.playerId||evidence.seasonId!==e.seasonId||
+      !Number.isSafeInteger(evidence.substitutionAppearances)||evidence.substitutionAppearances<3||
+      !Number.isSafeInteger(evidence.matchesWithContribution)||evidence.matchesWithContribution<2||
+      evidence.matchesWithContribution>evidence.substitutionAppearances||
+      !Number.isSafeInteger(evidence.goals)||evidence.goals<0||
+      !Number.isSafeInteger(evidence.assists)||evidence.assists<0||
+      !Number.isSafeInteger(evidence.goalContributions)||
+      evidence.goalContributions!==evidence.goals+evidence.assists||
+      evidence.goalContributions<3||
+      !uniqueStrings(evidence.matchIds)||evidence.matchIds.length!==evidence.substitutionAppearances||
+      !uniqueStrings(evidence.contributionMatchIds)||
+      evidence.contributionMatchIds.length!==evidence.matchesWithContribution||
+      !evidence.contributionMatchIds.every(id=>evidence.matchIds.includes(id))) return false;
+   return !!text(e.summary);
   }
   if(['league_pulse','winning_streak','unbeaten_run','clean_sheet_run','form_rise','form_drop','player_rising','player_falling'].includes(e.type)){
    return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&

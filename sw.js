@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v7 precaches the complete local application shell.
-const C='footmot-v10';
+// FOOTMOT PWA cache - v11 refreshes the match and AI World modules.
+const C='footmot-v11';
 const SHELL=[
   './',
   'index.html',

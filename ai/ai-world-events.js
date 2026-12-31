@@ -54,6 +54,134 @@
   }
   return out;
  }
+ function stablePlayerId(raw){
+  if(typeof raw==='string'&&raw.trim()&&!raw.trim().startsWith('gen-')){
+   const id=raw.trim();return {key:'id:'+id,id};
+  }
+  if(typeof raw==='number'&&Number.isSafeInteger(raw))return {key:'id:'+String(raw),id:raw};
+  return null;
+ }
+ function validEventMinute(value){
+  if(value===null||value===undefined||typeof value==='boolean'||(typeof value==='string'&&!value.trim()))return null;
+  const raw=String(value).trim();
+  const stoppage=raw.match(/^(\d{1,3})\s*\+\s*(\d{1,2})$/);
+  const minute=stoppage?Number(stoppage[1])+Number(stoppage[2]):Number(raw);
+  return Number.isSafeInteger(minute)&&minute>=0&&minute<=130?minute:null;
+ }
+ function buildSubstituteEvidence(match,base,snapshotPlayers){
+  const events=arr(match.events).filter(isRecord);
+  const substitutions=events.filter(event=>event.type==='substitution');
+  if(!substitutions.length)return {impacts:[],appearances:[]};
+  const rosterCounts=new Map();
+  const rosterRows=new Map();
+  for(const player of arr(snapshotPlayers)){
+   if(!isRecord(player))continue;
+   const identity=stablePlayerId(player.id);
+   if(!identity)continue;
+   const count=(rosterCounts.get(identity.key)||0)+1;
+   rosterCounts.set(identity.key,count);
+   rosterRows.set(identity.key,player);
+  }
+  const appearances=[];
+  const impactGroups=new Map();
+  for(const sub of substitutions){
+   const identity=stablePlayerId(sub.playerOnId??sub.playerId);
+   const entryMinute=validEventMinute(sub.minute);
+   if(!identity||entryMinute===null)continue;
+   const team=clean(sub.team);
+   if(!team||rosterCounts.get(identity.key)>1)continue;
+   const profile=rosterCounts.get(identity.key)===1?rosterRows.get(identity.key):null;
+   const playerName=clean(sub.playerOn)||clean(sub.player)||clean(profile?.name);
+   if(!playerName)continue;
+   const groupKey=identity.key+'|'+team;
+   const exitMinutes=[];
+   for(const event of events){
+    if(validEventMinute(event.minute)===null||validEventMinute(event.minute)<entryMinute)continue;
+    if(clean(event.team)!==team&&team)continue;
+    if(event.type==='substitution'&&String(event.playerOffId??'')===String(identity.id)){
+     exitMinutes.push(validEventMinute(event.minute));
+    }
+    if((event.type==='injury'||event.type==='red')&&
+       String(event.playerId??event.scorerId??'')===String(identity.id)){
+     exitMinutes.push(validEventMinute(event.minute));
+    }
+   }
+   const exitMinute=exitMinutes.length?Math.min(...exitMinutes):Infinity;
+   const appearance={
+    identity,groupKey,team,playerName,entryMinute,exitMinute,
+    age:Number.isSafeInteger(Number(profile?.age))?Number(profile.age):null,
+    profileUnique:rosterCounts.get(identity.key)===1
+   };
+   appearances.push(appearance);
+   const current=impactGroups.get(groupKey)||{
+    ...appearance,goals:0,assists:0,contributionMinutes:[],contributionKeys:[],contributionTypes:[]
+   };
+   // Multiple substitute rows for one ID/team are retained as separate intervals;
+   // the earliest entry and each eligible action form one evidence-backed record.
+   current.entryMinute=Math.min(current.entryMinute,entryMinute);
+   current.exitMinute=Math.min(current.exitMinute,exitMinute);
+   if(!current.age&&appearance.age)current.age=appearance.age;
+   impactGroups.set(groupKey,current);
+  }
+
+  const goalEvents=events.filter(event=>event.type==='goal');
+  for(const group of impactGroups.values()){
+   const intervals=appearances.filter(item=>item.groupKey===group.groupKey);
+   for(const goal of goalEvents){
+    const minute=validEventMinute(goal.minute);
+    if(minute===null)continue;
+    const goalTeam=clean(goal.team);
+    if(group.team&&goalTeam&&group.team!==goalTeam)continue;
+    const activeAtMinute=intervals.some(item=>
+     minute>=item.entryMinute&&minute<item.exitMinute
+    );
+    if(!activeAtMinute)continue;
+    const scorer=stablePlayerId(goal.scorerId??goal.playerId);
+    const assister=stablePlayerId(goal.assistId);
+    if(scorer&&scorer.key===group.identity.key){
+     group.goals++;
+     group.contributionMinutes.push(minute);
+     group.contributionKeys.push('goal:'+minute+':'+String(goal.team||''));
+     group.contributionTypes.push('goal');
+    }else if(assister&&assister.key===group.identity.key){
+     group.assists++;
+     group.contributionMinutes.push(minute);
+     group.contributionKeys.push('assist:'+minute+':'+String(goal.team||''));
+     group.contributionTypes.push('assist');
+    }
+   }
+  }
+  const impacts=[];
+  for(const group of impactGroups.values()){
+   const goalContributions=group.goals+group.assists;
+   if(!goalContributions)continue;
+   const young=group.profileUnique&&group.age!==null&&group.age>=16&&group.age<=21;
+   const subject=group.playerName;
+   const actionLabel=group.goals+' bàn, '+group.assists+' kiến tạo';
+   impacts.push({
+    id:'match:'+base.matchId+':substitute-impact:'+stableHash(group.groupKey),
+    type:young?'young_substitute_impact':'substitute_impact',
+    priority:goalContributions>=2?'high':'normal',
+    title:young?subject+' tạo dấu ấn khi vào sân từ ghế dự bị':'Cầu thủ dự bị tạo khác biệt',
+    summary:subject+' vào sân từ phút '+group.entryMinute+' và đóng góp '+goalContributions+
+     ' lần trực tiếp vào bàn thắng ('+actionLabel+')'+(group.team?' cho '+group.team:'')+
+     ' trong trận '+base.home+' – '+base.away+'.',
+    playerId:group.identity.id,playerName:subject,age:young?group.age:null,
+    team:group.team,substitutionMinute:group.entryMinute,
+    goals:group.goals,assists:group.assists,goalContributions,
+    evidence:{
+     source:'match.events',matchId:base.matchId,
+     substitutionMinute:group.entryMinute,playerId:group.identity.id,
+     age:young?group.age:null,
+     goals:group.goals,assists:group.assists,goalContributions,
+     contributionMinutes:[...group.contributionMinutes],
+     contributionTypes:[...group.contributionTypes]
+    },
+    ...base
+   });
+  }
+  return {impacts,appearances};
+ }
  function detect(snapshot){
   const season=isRecord(snapshot?.season)?snapshot.season:{};
   const records=collectMatches(season);
@@ -65,6 +193,7 @@
   }
   const duplicateIds=new Set([...idCounts].filter(([,count])=>count>1).map(([id])=>id));
   const out=[];
+  const seasonSubstitutes=new Map();
   for(const row of records){
    const m=row.match;
    if(!isRecord(m)||typeof m.id!=='string'||!m.id.trim())continue;
@@ -79,6 +208,31 @@
    const round=clean(m.round)||clean(row.roundFallback);
    const base={matchId,competition,round,home,away,scoreHome,scoreAway};
    out.push({id:'match:'+matchId+':result',type:'match_result',priority:'normal',title:scoreHome===scoreAway?'Hai đội chia điểm':winner+' giành chiến thắng',summary:home+' '+scoreHome+'–'+scoreAway+' '+away+' · '+competition+(round?' · '+round:''),...base});
+   const substituteEvidence=buildSubstituteEvidence(m,base,snapshot?.players);
+   for(const impact of substituteEvidence.impacts)out.push(impact);
+   const matchAppearanceKeys=new Set();
+   for(const appearance of substituteEvidence.appearances){
+    const key=appearance.identity.key;
+    if(matchAppearanceKeys.has(key))continue;
+    matchAppearanceKeys.add(key);
+    const current=seasonSubstitutes.get(key)||{
+     playerId:appearance.identity.id,playerName:appearance.playerName,
+     substitutionAppearances:0,matchIds:new Set(),contributionMatchIds:new Set(),
+     goals:0,assists:0
+    };
+    current.substitutionAppearances++;
+    current.matchIds.add(base.matchId);
+    const impact=substituteEvidence.impacts.find(item=>
+     String(item.playerId)===String(appearance.identity.id)&&item.team===appearance.team
+    );
+    if(impact){
+     current.contributionMatchIds.add(base.matchId);
+     current.goals+=impact.goals;
+     current.assists+=impact.assists;
+    }
+    if(!current.playerName&&appearance.playerName)current.playerName=appearance.playerName;
+    seasonSubstitutes.set(key,current);
+   }
    const events=arr(m.events).filter(isRecord);
    const reds=events.filter(e=>e.type==='red');
    if(reds.length)out.push({id:'match:'+matchId+':red-cards',type:'red_card',priority:'high',title:'Trận đấu có thẻ đỏ',summary:reds.length+' thẻ đỏ được ghi nhận trong trận '+home+' – '+away+'.',count:reds.length,...base});
@@ -146,6 +300,29 @@
     });
    }
    if(scoreHome+scoreAway>=5)out.push({id:'match:'+matchId+':high-scoring',type:'high_scoring',priority:'normal',title:'Trận đấu nhiều bàn thắng giữa '+home+' và '+away,summary:'Có '+(scoreHome+scoreAway)+' bàn thắng được ghi trong '+home+' – '+away+'.',totalGoals:scoreHome+scoreAway,...base});
+  }
+  const seasonId=clean(season.seasonId)||'current';
+  for(const [key,value] of seasonSubstitutes){
+   const goalContributions=value.goals+value.assists;
+   if(value.substitutionAppearances<3||value.contributionMatchIds.size<2||goalContributions<3)continue;
+   const matchIds=[...value.matchIds];
+   const contributionMatchIds=[...value.contributionMatchIds];
+   out.push({
+    id:'season:'+stableHash(seasonId)+':super-sub:'+stableHash(key),type:'super_sub',priority:'high',
+    title:value.playerName+' nổi bật trong vai trò siêu dự bị',
+    summary:value.playerName+' đã vào sân từ ghế dự bị '+value.substitutionAppearances+
+     ' lần và có đóng góp trực tiếp vào bàn thắng ở '+value.contributionMatchIds.size+
+     ' trận khác nhau ('+value.goals+' bàn, '+value.assists+' kiến tạo) theo dữ liệu mùa giải đã lưu.',
+    playerId:value.playerId,playerName:value.playerName,seasonId,
+    competition:'Mùa giải hiện tại',round:'',matchId:null,
+    evidence:{
+     source:'match.events',playerId:value.playerId,seasonId,
+     substitutionAppearances:value.substitutionAppearances,
+     matchesWithContribution:value.contributionMatchIds.size,
+     goalContributions,goals:value.goals,assists:value.assists,
+     matchIds,contributionMatchIds
+    }
+   });
   }
   return out.reverse();
  }
