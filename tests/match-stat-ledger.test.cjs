@@ -597,8 +597,8 @@ test('season-close league career totals stage valid rows and preserve numeric pl
     [5, 5, 1],
     [6, 4, 4]
   ]);
-  assert.deepEqual(players[0].trophies, []);
-  assert.deepEqual(players[1].trophies, ['Existing']);
+  assert.deepEqual(JSON.parse(JSON.stringify(players[0].trophies)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(players[1].trophies)), ['Existing']);
 });
 
 test('season-close league career totals reject malformed or overflowing rows without partial mutation', () => {
