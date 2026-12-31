@@ -582,6 +582,30 @@ test('PWA manifest and service worker install the shell for offline use', {
   assert.equal(offlineBoot.hasPlayerTab, true);
   assert.equal(offlineBoot.hasSeasonHistoryHelper, true);
 
+  const archiveSmoke = await page.evaluate(() => {
+    const before = JSON.stringify(SEASON);
+    const archive = createSeasonArchive(
+      SEASON.seasonId,
+      SEASON.brackets,
+      SEASON.matchHistory,
+      SEASON.ghostHistory
+    );
+    return {
+      seasonId: archive.seasonId,
+      playerSnapshots: archive.playerSnapshots.length,
+      expectedPlayers: PLAYERS.length,
+      archivedPlayerStats: Object.keys(archive.playerSeasonStats || {}).length,
+      activePlayerStats: Object.keys(SEASON.playerSeasonStats || {}).length,
+      detachedPlayerStats: archive.playerSeasonStats !== SEASON.playerSeasonStats,
+      readOnly: JSON.stringify(SEASON) === before
+    };
+  });
+  assert.equal(archiveSmoke.seasonId, '2035/36');
+  assert.equal(archiveSmoke.playerSnapshots, archiveSmoke.expectedPlayers);
+  assert.equal(archiveSmoke.archivedPlayerStats, archiveSmoke.activePlayerStats);
+  assert.equal(archiveSmoke.detachedPlayerStats, true);
+  assert.equal(archiveSmoke.readOnly, true);
+
   await context.setOffline(false);
   assert.deepEqual(pageErrors, []);
   await context.close();
