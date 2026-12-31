@@ -7652,7 +7652,7 @@ function cloneFootmotValue(value) {
 
 function cupDetailContribution(detail) {
   const people = {};
-  const real = id => id && !String(id).startsWith('gen-');
+  const real = id => hasMatchPlayerId(id) && !String(id).startsWith('gen-');
   const row = pid => {
     if (!real(pid)) return null;
     return people[pid] || (people[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
@@ -7661,9 +7661,11 @@ function cupDetailContribution(detail) {
     const st = row(pid);
     if (st) { st.matches++; st.ratings.push(Number(rating)); }
   });
-  (detail?.events || []).forEach(e => {
+  (Array.isArray(detail?.events) ? detail.events : []).forEach(e => {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return;
     if (e.type === 'goal') {
-      const scorer = row(e.scorerId || e.playerId);
+      const scorerId = hasMatchPlayerId(e.scorerId) ? e.scorerId : e.playerId;
+      const scorer = row(scorerId);
       if (scorer) scorer.goals++;
       const assister = row(e.assistId);
       if (assister) assister.assists++;
@@ -7675,7 +7677,6 @@ function cupDetailContribution(detail) {
   });
   return people;
 }
-
 function applyCupContribution(competition, contribution, sign) {
   if (!SEASON.cupStats) SEASON.cupStats = {};
   if (!SEASON.cupStats[competition]) SEASON.cupStats[competition] = {};
