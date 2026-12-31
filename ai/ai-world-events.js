@@ -87,6 +87,7 @@
    const entryMinute=validEventMinute(sub.minute);
    if(!identity||entryMinute===null)continue;
    const team=clean(sub.team);
+   if(!team||rosterCounts.get(identity.key)>1)continue;
    const profile=rosterCounts.get(identity.key)===1?rosterRows.get(identity.key):null;
    const playerName=clean(sub.playerOn)||clean(sub.player)||clean(profile?.name);
    if(!playerName)continue;
