@@ -293,12 +293,14 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
         index === 0 || Number(event.minute) - Number(cards[index - 1].minute) >= 2
       );
     });
-    const cardBalanceValid = newMatches.every(match => {
+    const cardBalanceIssues = newMatches.map(match => {
       const cards = primaryCards(match);
       const homeCards = cards.filter(event => event.team === match.home || event.team === 'home').length;
       const awayCards = cards.filter(event => event.team === match.away || event.team === 'away').length;
-      return Math.abs(homeCards - awayCards) <= 2;
-    });
+      return { id: match.id, home: match.home, away: match.away, homeCards, awayCards,
+        cards: cards.map(event => ({ minute: event.minute, type: event.type, team: event.team })) };
+    }).filter(result => Math.abs(result.homeCards - result.awayCards) > 2);
+    const cardBalanceValid = cardBalanceIssues.length === 0;
     return {
       phase: SEASON.phaseByLeague[league],
       played: rows.map(row => Number(row.played || 0)),
@@ -316,6 +318,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       }]),
       cardSpacingValid,
       cardBalanceValid,
+      cardBalanceIssues,
       noPostDismissalActions: ![
         'EVENT_AFTER_RED_CARD',
         'ASSIST_AFTER_RED_CARD',
@@ -332,7 +335,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.deepEqual(phaseResult.savedPlayed, Array(phaseSetup.rows).fill(7));
   assert.equal(phaseResult.matchEngineAuditValid, true, 'generated match scores and event logs should agree: ' + JSON.stringify(phaseResult.auditIssueDetails));
   assert.equal(phaseResult.cardSpacingValid, true, 'independent card incidents should not be consecutive-minute events');
-  assert.equal(phaseResult.cardBalanceValid, true, 'card incidents should not be heavily concentrated on one team');
+  assert.equal(phaseResult.cardBalanceValid, true, 'card incidents should not be heavily concentrated on one team: ' + JSON.stringify(phaseResult.cardBalanceIssues));
   assert.equal(phaseResult.noPostDismissalActions, true, 'dismissed players must not receive later goal or assist credit');
 
   // Close the phase-one success dialog before opening phase two; the app
