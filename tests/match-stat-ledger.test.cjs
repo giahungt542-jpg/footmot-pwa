@@ -132,6 +132,13 @@ test('cup ledger rejects malformed saved contributions before reversing or mutat
   assert.equal(JSON.stringify({ season, players }), before);
 });
 
+test('missing cup reversal is a no-op and does not create a ledger', () => {
+  const season = { brackets: {} };
+  const ctx = cupHarness(season, []);
+  assert.equal(ctx.updateCupStats('Test Cup', { id: 'missing-cup-match' }, -1), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(season, 'cupStatLedger'), false);
+});
+
 test('cup ledger rejects malformed competition containers and invalid new match contributions', () => {
   const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
   const malformedSeason = { brackets: {}, cupStatLedger: { 'Test Cup': [] } };
