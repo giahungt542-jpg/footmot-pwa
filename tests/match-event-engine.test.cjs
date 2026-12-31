@@ -299,6 +299,34 @@ test('trait highlight allocator emits bounded, typed events for both trait roles
   assert.ok(lateWorker && lateWorker.minute >= 70 && lateWorker.minute <= 90);
 });
 
+test('trait highlight allocator passes the correct team side to its partner selector', () => {
+  const calls = [];
+  const events = [];
+  const added = Engine.appendTraitHighlightEvents(events, {
+    homePlayers: [{ id: 'home-creator', name: 'Home Creator', trait: 'Nhạc trưởng' }],
+    awayPlayers: [{ id: 'away-creator', name: 'Away Creator', trait: 'Nhạc trưởng' }],
+    traits: { 'Nhạc trưởng': {} },
+    buildHighlight: (trait, player) => ({
+      desc: player + ' tạo dấu ấn ' + trait,
+      isGoal: false,
+      isAssist: false
+    }),
+    pickPartner: (pool, playerId, side) => {
+      calls.push({ playerId, side });
+      return null;
+    },
+    maxPerSide: 1,
+    random: () => 0
+  });
+
+  assert.equal(added, 2);
+  assert.deepEqual(calls, [
+    { playerId: 'home-creator', side: 'home' },
+    { playerId: 'away-creator', side: 'away' }
+  ]);
+  assert.deepEqual(events.map(event => event.team), ['home', 'away']);
+});
+
 test('league and knockout entry points use match-available trait rosters and shared trait highlights', () => {
   const fs = require('node:fs');
   const path = require('node:path');
