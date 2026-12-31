@@ -592,6 +592,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     );
     return {
       seasonId: archive.seasonId,
+      expectedSeasonId: SEASON.seasonId,
       playerSnapshots: archive.playerSnapshots.length,
       expectedPlayers: PLAYERS.length,
       archivedPlayerStats: Object.keys(archive.playerSeasonStats || {}).length,
@@ -600,7 +601,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       readOnly: JSON.stringify(SEASON) === before
     };
   });
-  assert.equal(archiveSmoke.seasonId, '2035/36');
+  assert.equal(archiveSmoke.seasonId, archiveSmoke.expectedSeasonId);
   assert.equal(archiveSmoke.playerSnapshots, archiveSmoke.expectedPlayers);
   assert.equal(archiveSmoke.archivedPlayerStats, archiveSmoke.activePlayerStats);
   assert.equal(archiveSmoke.detachedPlayerStats, true);
