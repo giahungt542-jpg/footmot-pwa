@@ -78,8 +78,9 @@
       team === String(side.teamName ?? '');
   }
 
-  function scoreDifference(events, side, opposingSide, minute) {
-    let own = 0, opponent = 0;
+  function scoreDifference(events, side, opposingSide, minute, scoreContext = {}) {
+    let own = Number(scoreContext?.[side.sideKey] || 0);
+    let opponent = Number(scoreContext?.[opposingSide?.sideKey] || 0);
     (Array.isArray(events) ? events : []).forEach(event => {
       if (event?.type !== 'goal' || Number(event.minute || 0) > minute) return;
       if (sameSide(event, side)) own++;
@@ -165,7 +166,9 @@
         return;
       }
       if (event.type === 'red' || event.type === 'injury') {
-        remove(event.playerId ?? event.scorerId);
+        const dismissedOrInjured = event.playerId ?? event.scorerId;
+        if (!active.some(player => idKey(player) === String(dismissedOrInjured ?? ''))) return;
+        remove(dismissedOrInjured);
         output.push(event);
         return;
       }
@@ -227,6 +230,8 @@
     const random = typeof options.random === 'function' ? options.random : Math.random;
     const substitutionEvents = [];
     const sideResults = {};
+    const scoreContext = options.scoreContext && typeof options.scoreContext === 'object'
+      ? options.scoreContext : {};
 
     sides.forEach(side => {
       const active = [...side.starters];
@@ -299,7 +304,7 @@
         }
 
         if (!bench.length || used >= maxSubs || !active.length) return;
-        const difference = scoreDifference(events, side, sides.find(other => other !== side), item.minute);
+        const difference = scoreDifference(events, side, sides.find(other => other !== side), item.minute, scoreContext);
         let intent = null, count = 0;
 
         if (item.minute === 60) {
