@@ -48,6 +48,16 @@ jobs:
           node-version: 22
       - name: Install pinned desktop build dependencies and generate an npm lockfile
         run: npm install
+      - name: Export resolved npm lockfile for repository pinning
+        shell: bash
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const encoded = fs.readFileSync('package-lock.json').toString('base64');
+          for (let offset = 0, part = 0; offset < encoded.length; offset += 5000, part++) {
+            console.log('FOOTMOT_LOCKFILE_CHUNK_' + String(part).padStart(3, '0') + ':' + encoded.slice(offset, offset + 5000));
+          }
+          NODE
       - name: Audit the resolved dependency tree
         shell: bash
         run: |
@@ -60,6 +70,10 @@ jobs:
           const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
           const meta = report.metadata?.vulnerabilities || {};
           console.log('npm audit summary:', JSON.stringify(meta));
+          if ((meta.total || 0) > 0) {
+            console.error('Dependency audit is not clean; resolve all findings before accepting this upgrade.');
+            process.exitCode = 1;
+          }
           for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
             console.log(JSON.stringify({
               name,
