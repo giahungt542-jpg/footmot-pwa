@@ -5562,7 +5562,9 @@ function openSeasonSummaryModal() {
 }
 
 function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
-  const sourceSeason = Object.assign({}, SEASON || {}, {
+  const activeSeason = typeof SEASON !== 'undefined' && SEASON && typeof SEASON === 'object' ? SEASON : {};
+  const activePlayers = typeof PLAYERS !== 'undefined' && Array.isArray(PLAYERS) ? PLAYERS : [];
+  const sourceSeason = Object.assign({}, activeSeason, {
     seasonId,
     brackets: brackets || {},
     matchHistory: Array.isArray(matchHistory) ? matchHistory : [],
@@ -5573,7 +5575,7 @@ function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
   }
   return window.FOOTMOTSeasonHistory.createArchiveSnapshot({
     season: sourceSeason,
-    players: PLAYERS
+    players: activePlayers
   });
 }
 
