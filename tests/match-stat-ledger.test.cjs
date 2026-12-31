@@ -705,3 +705,74 @@ test('league season stat storage treats prototype-sensitive player IDs as own ID
   assert.equal(ctx.getSeasonPlayerStats('toString').matches, 0);
   assert.equal(Object.prototype.hasOwnProperty.call(Object.prototype, 'ratings'), false);
 });
+
+
+test('goal-cap redistribution resolves numeric zero scorer IDs without falling back to another player', () => {
+  const statsHelpers = section('function footmotPlayerIdKey(id) {', '\nfunction calcRatingAvg');
+  const capEngine = section('const GOAL_CAP = 35;', '\n// Xoay tua nhẹ');
+  const season = {
+    playerSeasonStats: {
+      '0': { matches: 10, minutes: 900, goals: 35, assists: 0, ratings: [] },
+      mate: { matches: 10, minutes: 900, goals: 0, assists: 0, ratings: [] }
+    }
+  };
+  const context = { SEASON: season };
+  vm.runInNewContext(statsHelpers + '\n' + capEngine +
+    '\nthis.capGoals = capGoals;', context);
+  const zero = { id: 0, name: 'Zero', club: 'North FC', position: 'ST' };
+  const mate = { id: 'mate', name: 'Mate', club: 'North FC', position: 'ST' };
+  const events = [{
+    type: 'goal', scorerId: 0, playerId: 'fallback-player',
+    scorer: 'Zero', player: 'Zero', assistId: null
+  }];
+
+  context.capGoals(events, [zero, mate]);
+  assert.equal(events[0].scorerId, 'mate');
+  assert.equal(events[0].playerId, 'mate');
+});
+
+test('match ratings use numeric zero as a valid scorer when weighting goal impact', () => {
+  const source = section(
+    'function rateSquad(players, gf, ga, events) {',
+    '\n/* ============================================================\n   TRAIT ENGINE EFFECTS'
+  );
+  const math = Object.create(Math);
+  math.random = () => 0.5;
+  const context = {
+    Math: math,
+    RATE_ACTIONS: { gk: [], cb: [], fb: [], mid: [], fwd: [] },
+    rollCount: mean => mean
+  };
+  vm.runInNewContext(source + '\nthis.rateSquad = rateSquad;', context);
+  const zero = { id: 0, name: 'Zero', position: 'ST', ovr: 80 };
+  const mate = { id: 'mate', name: 'Mate', position: 'CM', ovr: 80 };
+  const ratings = context.rateSquad([zero, mate], 1, 1, [
+    { type: 'goal', scorerId: 0, playerId: 'fallback-player', assistId: 'mate', minute: 10 },
+    { type: 'goal', scorerId: 'opponent', playerId: 'opponent', minute: 20 }
+  ]);
+
+  assert.ok(ratings['0'] > 7.4, 'zero-ID scorer should receive the higher-impact goal weighting');
+  assert.ok(ratings['0'] > ratings.mate);
+});
+
+test('event diversification reserves numeric zero IDs before assigning repeated events', () => {
+  const source = section('function diversifyEvents(events, pools) {', '\nfunction');
+  const math = Object.create(Math);
+  math.random = () => 0.5;
+  const context = {
+    Math: math,
+    pickCardPlayer: pool => pool[0]
+  };
+  vm.runInNewContext(source + '\nthis.diversifyEvents = diversifyEvents;', context);
+  const zeroGoal = { type: 'goal', playerId: 0, scorerId: 0, team: 'home' };
+  const repeatedYellow = { type: 'yellow', playerId: 0, team: 'home' };
+  const events = [zeroGoal, repeatedYellow];
+
+  context.diversifyEvents(events, {
+    home: [{ id: 'mate', name: 'Mate', position: 'CM' }],
+    away: []
+  });
+
+  assert.equal(zeroGoal.playerId, 0);
+  assert.equal(repeatedYellow.playerId, 'mate');
+});
