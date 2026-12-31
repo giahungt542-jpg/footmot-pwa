@@ -559,3 +559,68 @@ test('Newsroom rejects player leaderboard stories with incomplete or inconsisten
   assert.deepEqual(Newsroom.generate([event]),[]);
  }
 });
+
+
+
+test('Newsroom drafts factual brace and multi-assist stories from saved league and knockout match events',()=>{
+ const snapshot={season:{
+  matchHistory:[{
+   id:'player-milestone-league',competition:'League One',round:'Vòng 12',
+   home:'North FC',away:'South FC',scoreHome:2,scoreAway:0,
+   events:[
+    {type:'goal',team:'North FC',scorerId:0,scorer:'Star Forward',assistId:55,assist:'Creative Midfielder'},
+    {type:'goal',team:'North FC',scorerId:0,scorer:'Star Forward',assistId:55,assist:'Creative Midfielder'}
+   ]
+  }],
+  brackets:{
+   'Champions League':{
+    qf:[{legs:[{
+     id:'player-milestone-knockout',home:'North FC',away:'East FC',scoreHome:2,scoreAway:1,
+     events:[
+      {type:'goal',team:'home',scorerId:'p3',scorer:'Cup Striker',assistId:77,assist:'Cup Creator'},
+      {type:'goal',team:'home',scorerId:'p4',scorer:'Second Striker',assistId:77,assist:'Cup Creator'}
+     ]
+    }]}],
+    sf:[],final:null
+   }
+  }
+ }};
+ const before=JSON.stringify(snapshot);
+ const events=WorldEvents.detect(snapshot);
+ const leagueBrace=events.find(event=>event.type==='brace'&&event.matchId==='player-milestone-league');
+ const leagueAssists=events.find(event=>event.type==='multi_assist'&&event.matchId==='player-milestone-league');
+ const cupAssists=events.find(event=>event.type==='multi_assist'&&event.matchId==='player-milestone-knockout');
+ assert.ok(leagueBrace);
+ assert.ok(leagueAssists);
+ assert.ok(cupAssists);
+ assert.equal(leagueBrace.playerId,0);
+ assert.equal(leagueAssists.playerId,55);
+ assert.equal(cupAssists.playerId,77);
+ assert.equal(leagueBrace.competition,'League One');
+ assert.equal(cupAssists.competition,'Champions League');
+ assert.equal(events.some(event=>event.type==='hat_trick'&&event.matchId==='player-milestone-league'),false);
+
+ const drafts=Newsroom.generate(events);
+ const braceDraft=drafts.find(draft=>draft.sourceEventId===leagueBrace.id);
+ const assistDraft=drafts.find(draft=>draft.sourceEventId===leagueAssists.id);
+ const cupDraft=drafts.find(draft=>draft.sourceEventId===cupAssists.id);
+ assert.ok(braceDraft&&braceDraft.status==='DRAFT');
+ assert.match(braceDraft.headline,/Star Forward.*cú đúp/);
+ assert.ok(assistDraft&&assistDraft.status==='DRAFT');
+ assert.match(assistDraft.headline,/Creative Midfielder.*kiến tạo/);
+ assert.ok(cupDraft&&cupDraft.status==='DRAFT');
+ assert.equal(cupDraft.competition,'Champions League');
+ assert.equal(cupDraft.round,'Tứ kết · Lượt đi');
+ assert.equal(JSON.stringify(snapshot),before);
+});
+
+test('AI World Events ignores invalid or unlinked assist records when making multi-assist stories',()=>{
+ const events=WorldEvents.detect({season:{matchHistory:[{
+  id:'invalid-assist-match',competition:'League One',home:'North FC',away:'South FC',scoreHome:2,scoreAway:0,
+  events:[
+   {type:'goal',team:'North FC',scorerId:'p1',scorer:'Scorer',assist:'Unlinked Name'},
+   {type:'goal',team:'North FC',scorerId:'p2',scorer:'Second Scorer',assistId:null,assist:' '}
+  ]
+ }] }});
+ assert.equal(events.some(event=>event.type==='multi_assist'),false);
+});
