@@ -354,3 +354,35 @@ test('Task Center UI displays source drift without deleting historical tasks',()
  assert.match(ui,/Tác vụ cũ được giữ nguyên/);
  assert.match(ui,/Quyết định và nội dung cũ được giữ nguyên/);
 });
+
+
+test('Task Center blocks approval while a NEW task has no current source event',()=>{
+ const h=createHarness();
+ h.api.sync([redCard]);
+ const id='task:'+redCard.id;
+ h.api.sync([]);
+ const blocked=h.api.setStatus(id,'APPROVED');
+ assert.equal(blocked.ok,false);
+ assert.match(blocked.error,/sự kiện nguồn không còn/);
+ assert.equal(h.api.read()[id].status,'NEW');
+ assert.equal(h.api.setStatus(id,'IGNORED').ok,true,
+  'a stale task may be explicitly ignored rather than approved');
+});
+
+test('Task Center allows approval again after the source event is restored',()=>{
+ const h=createHarness();
+ h.api.sync([redCard]);
+ const id='task:'+redCard.id;
+ h.api.sync([]);
+ h.api.sync([redCard]);
+ const approved=h.api.setStatus(id,'APPROVED');
+ assert.equal(approved.ok,true);
+ assert.equal(approved.task.status,'APPROVED');
+});
+
+test('Task Center UI does not offer approval for a task whose source disappeared',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/const availableActions=t\.sourceUnavailable/);
+ assert.match(ui,/\[\['REJECTED','Từ chối'\],\['IGNORED','Bỏ qua'\]\]/);
+});
