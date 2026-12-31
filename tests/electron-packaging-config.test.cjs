@@ -27,8 +27,8 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
 
 test('Windows installer build and install smoke test runs for pull requests that change packaged assets', () => {
   const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'package-windows.yml'), 'utf8');
-  const normalizedWorkflow = workflow.replaceAll('\\r', '');
-  const workflowLines = normalizedWorkflow.split('\\n');
+  const normalizedWorkflow = workflow.replaceAll('\r', '');
+  const workflowLines = normalizedWorkflow.split('\n');
   const triggerStart = normalizedWorkflow.indexOf('  pull_request:');
   const triggerEnd = normalizedWorkflow.indexOf('  push:', triggerStart);
   assert.ok(triggerStart >= 0 && triggerEnd > triggerStart, 'the Windows package workflow must run for pull requests');
