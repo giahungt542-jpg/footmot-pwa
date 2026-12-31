@@ -107,6 +107,37 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
 });
 
 
+
+test('AI World does not publish individual milestones for generated match fillers', () => {
+  const snapshot = {
+    season: {
+      matchHistory: [{
+        id: 'generated-filler-milestones',
+        home: 'North FC', away: 'South FC',
+        competition: 'League One', round: 'Vòng 9',
+        scoreHome: 6, scoreAway: 0,
+        events: [
+          { type: 'goal', team: 'North FC', scorerId: 'gen-North FC-0', scorer: 'North FC #1' },
+          { type: 'goal', team: 'North FC', scorerId: 'gen-North FC-0', scorer: 'North FC #1' },
+          { type: 'goal', team: 'North FC', scorerId: 'gen-North FC-0', scorer: 'North FC #1' },
+          { type: 'trait', team: 'North FC', playerId: 'gen-North FC-0', player: 'North FC #1', traitName: 'Sát thủ vòng cấm', traitDesc: 'Cầu thủ tạm tạo dấu ấn.' },
+          { type: 'goal', team: 'North FC', scorerId: 'real-player', scorer: 'Real Player' },
+          { type: 'goal', team: 'North FC', scorerId: 'real-player', scorer: 'Real Player' },
+          { type: 'goal', team: 'North FC', scorerId: 'real-player', scorer: 'Real Player' }
+        ]
+      }]
+    }
+  };
+
+  const events = WorldEvents.detect(snapshot);
+  const milestones = events.filter(event => ['hat_trick', 'trait_spotlight'].includes(event.type));
+  assert.equal(milestones.length, 1);
+  assert.equal(milestones[0].type, 'hat_trick');
+  assert.equal(milestones[0].playerId, 'real-player');
+  assert.equal(milestones.some(event => String(event.playerId).startsWith('gen-')), false);
+  assert.ok(events.some(event => event.type === 'match_result'));
+});
+
 test('AI World includes saved knockout legs, trait spotlights and leg-specific provenance', () => {
   const firstLeg = {
     id: 'ko-first-leg-001', home: 'North FC', away: 'South FC',
