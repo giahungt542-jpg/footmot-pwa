@@ -220,17 +220,28 @@
 
   // Player contribution leaders are derived only from valid season counters
   // and current, unambiguous roster identities for each domestic league.
-  const clubLeagueByName=new Map();
+  const clubRowsByName=new Map();
   for(const club of clubs){
    const name=text(club.name),league=text(club.domesticLeague);
-   if(name&&league&&!clubLeagueByName.has(name))clubLeagueByName.set(name,league);
+   if(!name)continue;
+   const key=name.toLowerCase();
+   if(!clubRowsByName.has(key))clubRowsByName.set(key,[]);
+   clubRowsByName.get(key).push(league);
+  }
+  const clubLeagueByName=new Map(),ambiguousClubNames=new Set();
+  for(const [key,leagues] of clubRowsByName){
+   if(leagues.length!==1||!leagues[0]){
+    ambiguousClubNames.add(key);
+    continue;
+   }
+   clubLeagueByName.set(key,leagues[0]);
   }
   let playerLeaderboardSamples=0;
   for(const league of Object.keys(standings).sort((a,b)=>a.localeCompare(b))){
    const leaguePlayers=[];
    for(const [id,player] of playerById){
     const club=text(player.club);
-    if(clubLeagueByName.get(club)!==league)continue;
+    if(clubLeagueByName.get(club.toLowerCase())!==league)continue;
     const stat=Object.prototype.hasOwnProperty.call(playerStats,id)?playerStats[id]:null;
     if(!record(stat))continue;
     if(stat.matches!==undefined&&stat.matches!==null&&count(stat.matches)===null)continue;
@@ -238,7 +249,7 @@
     leaguePlayers.push({
      id:player.id,name:text(player.name),club,
      goals,assists,
-     goalContributions:goals!==null&&assists!==null?goals+assists:null
+     goalContributions:goals!==null&&assists!==null&&Number.isSafeInteger(goals+assists)?goals+assists:null
     });
    }
    playerLeaderboardSamples+=leaguePlayers.length;
@@ -285,6 +296,7 @@
     playersCompared,
     playerLeaderboardSamples,
     ambiguousRosterIds:ambiguousPlayerIds.size,
+    ambiguousClubNames:ambiguousClubNames.size,
     insightCount:insights.length,
     playersInRoster:players.length,
     clubsInRoster:clubs.length
