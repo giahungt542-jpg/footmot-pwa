@@ -157,3 +157,52 @@ test('simulated substitution volume remains close to the observed five-substitut
   const average = total / samples;
   assert.ok(average >= 3.8 && average <= 4.7, 'average substitute count was ' + average);
 });
+
+
+test('half-time selection uses its baseline rate and rises for pressing or a two-goal deficit', () => {
+  const firstSubMinute = (tactic, events, randomValue) => {
+    const result = Squad.runSubstitutionEngine({
+      events,
+      home: side('home', makeSquad('home'), tactic),
+      away: side('away', makeSquad('away')),
+      random: () => randomValue
+    });
+    return result.sides.home.substitutions[0]?.minute;
+  };
+
+  assert.equal(firstSubMinute('balanced', [], 0.23), 46,
+    'a draw below the baseline 24% threshold selects the half-time wave');
+  assert.equal(firstSubMinute('balanced', [], 0.25), 57,
+    'a draw above the baseline threshold keeps the first wave near 57 minutes');
+  assert.equal(firstSubMinute('press', [], 0.27), 46,
+    'pressing adds four percentage points to the half-time chance');
+  assert.equal(firstSubMinute('balanced', [], 0.27), 57,
+    'the same draw does not trigger half-time for a balanced team');
+  const twoGoalDeficit = [
+    { minute: 18, team: 'away', type: 'goal' },
+    { minute: 41, team: 'away', type: 'goal' }
+  ];
+  assert.equal(firstSubMinute('balanced', twoGoalDeficit, 0.29), 46,
+    'a two-goal deficit increases the chance to 30%');
+  assert.equal(firstSubMinute('balanced', twoGoalDeficit, 0.31), 57);
+});
+
+test('extra-time knockouts can use a fourth window and a sixth substitution', () => {
+  const values = [0.5, 0.1, 0.5, 0.4, 0.5, 0.9, 0.5, 0.9, 0.5];
+  let cursor = 0;
+  const result = Squad.runSubstitutionEngine({
+    events: [],
+    home: side('home', makeSquad('home')),
+    away: side('away', makeSquad('away')),
+    duration: 120,
+    maxSubstitutions: 6,
+    maxWindows: 4,
+    random: () => values[cursor++] ?? 0.9
+  });
+
+  const home = result.sides.home;
+  assert.equal(home.substitutionCount, 6);
+  assert.ok(home.substitutions.some(event => event.minute === 105));
+  assert.ok(home.substitutionWindows.includes(105));
+  assert.equal(home.substitutionWindows.length, 4);
+});
