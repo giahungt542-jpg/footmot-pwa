@@ -357,3 +357,13 @@ The current application frequently mutates shared objects in place before callin
 - Player momentum compares two non-overlapping samples of five valid ratings. A signal is created only when at least ten rating values exist and the average changes by at least 0.6 points. Player identity must exist in the current roster; unknown generated IDs are not assigned guessed names.
 - Each insight has a stable ID and evidence fields identifying its source table, relevant match IDs, score sequence or rating samples. The UI displays the finding and its data provenance.
 - This module is not a language model, does not make predictions or causal claims, does not call external services, and never writes to player, club, table, match, or season records. Its findings are bounded by the saved data and match-history ordering.
+
+
+## World Intelligence Newsroom integration 1.1
+
+- The Newsroom accepts a bounded allowlist of World Intelligence finding types: league pulse, winning streak, unbeaten run, clean sheets, form rise/drop, and player rating rise/fall.
+- Each draft uses the stable World Intelligence insight ID as its source event ID. The headline and body are taken directly from the deterministic insight title and summary; a finding is rejected unless it includes a recognized FOOTMOT source-table marker.
+- Drafts are stored through the existing device-local Newsroom store. Existing edit-preservation, source-drift warnings, deletion tombstones, and read-back verification remain in place.
+- The Operations Center combines match events and intelligence findings into the draft-only Newsroom. League/player insights are labelled as season-analysis sources rather than being assigned a fabricated match ID.
+- The Newsroom does not publish externally, infer causes, call an LLM, or alter match/season data. Users must review/edit a draft before any use outside the app.
+- The service-worker shell is version 7 so existing offline clients receive the updated Newsroom template code on activation.
