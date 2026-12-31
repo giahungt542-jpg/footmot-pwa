@@ -235,7 +235,9 @@
    if(!rows.has(key))rows.set(key,{
     playerId:player.id,playerName:text(player.name),club:text(player.club),
     ovr:number(player.ovr),status:text(player.status)||null,trait:text(player.trait)||null,
-    goals:0,assists:0,traitHighlights:0,traitEventCounts:{},ratings:[],matchIds:new Set(),rounds:new Set()
+    goals:0,assists:0,traitHighlights:0,traitGoals:0,
+    traitEventCounts:{},traitGoalCounts:{},traitEventSamples:[],
+    ratings:[],matchIds:new Set(),rounds:new Set()
    });
    return rows.get(key);
   };
@@ -262,8 +264,14 @@
      if(actor){
       const aggregate=getKnockoutPlayerRow(row.competition,actor);
       aggregate.traitHighlights++;
-      const traitName=text(event.traitName)||text(actor.trait);
+      // Only the trait name saved on the historical event is evidence.
+      // Do not backfill it from the player's current profile.
+      const traitName=text(event.traitName);
       if(traitName)aggregate.traitEventCounts[traitName]=(aggregate.traitEventCounts[traitName]||0)+1;
+      if(aggregate.traitEventSamples.length<6)aggregate.traitEventSamples.push({
+       matchId:row.id,round:row.round,eventType:'trait',traitName:traitName||null,
+       description:text(event.traitDesc)||null
+      });
       aggregate.matchIds.add(row.id);
       aggregate.rounds.add(row.round);
      }
@@ -275,6 +283,15 @@
     if(scorer){
      const aggregate=getKnockoutPlayerRow(row.competition,scorer);
      aggregate.goals++;
+     const goalTrait=text(event.traitName);
+     if(goalTrait){
+      aggregate.traitGoals++;
+      aggregate.traitGoalCounts[goalTrait]=(aggregate.traitGoalCounts[goalTrait]||0)+1;
+     }
+     if(goalTrait&&aggregate.traitEventSamples.length<6)aggregate.traitEventSamples.push({
+      matchId:row.id,round:row.round,eventType:'goal',traitName:goalTrait,
+      description:text(event.traitDesc)||null
+     });
      aggregate.matchIds.add(row.id);
      aggregate.rounds.add(row.round);
     }
@@ -323,8 +340,8 @@
       leaders:leaders.map(player=>({
        playerId:player.playerId,playerName:player.playerName,club:player.club,
        ovr:player.ovr,status:player.status,trait:player.trait,
-       goals:player.goals,assists:player.assists,traitHighlights:player.traitHighlights,
-       traitEventCounts:player.traitEventCounts,matches:player.matches,
+       goals:player.goals,assists:player.assists,traitHighlights:player.traitHighlights,traitGoals:player.traitGoals,
+       traitEventCounts:player.traitEventCounts,traitGoalCounts:player.traitGoalCounts,traitEventSamples:player.traitEventSamples,matches:player.matches,
        averageRating:player.averageRating,ratingSampleSize:player.ratingSampleSize,
        rounds:player.rounds,value:player[field]
       })),
@@ -336,6 +353,43 @@
    addKnockoutLeaderboard('goals','knockout_top_scorer','vua phá lưới','bàn thắng');
    addKnockoutLeaderboard('assists','knockout_top_assist','kiến tạo','kiến tạo');
    addKnockoutLeaderboard('goalContributions','knockout_player_impact','đóng góp bàn thắng','bàn thắng + kiến tạo');
+   const traitSpots=rows.filter(player=>player.traitHighlights+player.traitGoals>=2)
+    .sort((a,b)=>
+     (b.traitHighlights+b.traitGoals)-(a.traitHighlights+a.traitGoals)||
+     b.traitGoals-a.traitGoals||
+     (b.averageRating??-1)-(a.averageRating??-1)||
+     a.playerName.localeCompare(b.playerName)
+    );
+   if(traitSpots.length){
+    const leaders=traitSpots.slice(0,3);
+    const names=leaders.map(player=>player.playerName).join(', ');
+    insights.push({
+     id:'world:knockout-trait-spotlight:'+stableHash(competition+'|'+leaders.map(player=>String(player.playerId)).sort().join('|')),
+     type:'knockout_trait_spotlight',priority:'normal',
+     title:'Những dấu ấn trait được ghi nhận tại '+competition,
+     summary:leaders.map(player=>{
+      const labels=[...new Set([...Object.keys(player.traitEventCounts),...Object.keys(player.traitGoalCounts)])];
+      return player.playerName+' có '+player.traitHighlights+' tình huống highlight trait và '+
+       player.traitGoals+' bàn thắng có gắn nhãn trait'+
+       (labels.length?' ('+labels.join(', ')+')':'')+' qua '+player.matches+' trận.';
+     }).join('; ')+'.',
+     competition,playerId:leaders[0].playerId,playerName:names,
+     club:leaders.length===1?leaders[0].club:'',
+     evidence:{
+      competition,minimumRecordedTraitEvents:2,
+      leaders:leaders.map(player=>({
+       playerId:player.playerId,playerName:player.playerName,club:player.club,
+       currentOvr:player.ovr,currentStatus:player.status,currentTrait:player.trait,
+       traitHighlights:player.traitHighlights,traitGoals:player.traitGoals,
+       traitEventCounts:player.traitEventCounts,traitGoalCounts:player.traitGoalCounts,
+       traitEventSamples:player.traitEventSamples,
+       matches:player.matches,rounds:player.rounds
+      })),
+      matchesAnalyzed,source:'season.brackets.matchDetails'
+     }
+    });
+   }
+
    const rated=rows.filter(player=>player.ratingSampleSize>=2&&player.averageRating!==null)
     .sort((a,b)=>b.averageRating-a.averageRating||b.matches-a.matches||a.playerName.localeCompare(b.playerName));
    if(rated.length&&rated[0].averageRating>=7.5){
@@ -396,8 +450,9 @@
        goals:player.goals,assists:player.assists,
        goalContributions:player.goalContributions,
        averageRating:player.averageRating,ratingSampleSize:player.ratingSampleSize,
-       traitHighlights:player.traitHighlights,traitEventCounts:player.traitEventCounts,
-       matches:player.matches,rounds:player.rounds
+       traitHighlights:player.traitHighlights,traitGoals:player.traitGoals,
+       traitEventCounts:player.traitEventCounts,traitGoalCounts:player.traitGoalCounts,
+       traitEventSamples:player.traitEventSamples,matches:player.matches,rounds:player.rounds
       }))
      }
     });
