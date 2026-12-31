@@ -25,6 +25,35 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
   assert.equal(pkg.build.nsis.include, undefined);
 });
 
+test('Windows installer build and install smoke test runs for pull requests that change packaged assets', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'package-windows.yml'), 'utf8');
+  const trigger = workflow.match(/^  pull_request:\\n([\\s\\S]*?)(?=^  push:)/m)?.[1];
+  assert.ok(trigger, 'the Windows package workflow must run for pull requests');
+  assert.match(trigger, /branches:\\n\\s+- "feat\\/footmot-autonomous-world"/);
+  const paths = [...trigger.matchAll(/^      - "([^"]+)"$/gm)].map(match => match[1]);
+  for (const file of [
+    'package.json',
+    'main.js',
+    'preload.js',
+    'index.html',
+    'footmot-sync.js',
+    'footmot-data.json',
+    'manifest.webmanifest',
+    'icon-*.png',
+    'scripts/create-win-icon.cjs',
+    'ai/**',
+    'tests/electron-packaging-config.test.cjs',
+    '.github/workflows/package-windows.yml'
+  ]) {
+    assert.ok(paths.includes(file), 'Windows package PR trigger must cover ' + file);
+  }
+  assert.match(workflow, /permissions:\\n  contents: read/);
+  assert.match(workflow, /Build Windows x64 NSIS installer/);
+  assert.match(workflow, /Install and smoke-test packaged Windows app/);
+  assert.doesNotMatch(workflow, /pull_request_target:/,
+    'packaging must use the unprivileged pull_request event');
+});
+
 test('Windows icon generator uses the existing 512x512 PWA icon', () => {
   const generator = path.join(root, 'scripts', 'create-win-icon.cjs');
   assert.ok(fs.existsSync(generator));
