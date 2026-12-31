@@ -53,6 +53,11 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Newsroom drafts are rendered in the Operations Center as drafts, not as published news.
 
 
+- The draft-only Newsroom also accepts validated knockout performance insights: top scorer, top assist, goal-contribution leader, top-rated player, elite-profile performance and trait-event spotlight.
+- Knockout insight validation checks the bracket-detail source, unique roster identities, sample sizes, competition context, score/evidence counters and trait-event samples before drafting. Missing historical trait names remain missing; the current player profile is not used to invent past trait activations.
+- Each generated story keeps a stable World Intelligence source ID, competition and draft status. Aggregated knockout reports have no single match ID and are not assigned a fabricated one.
+- Newsroom storage preserves user-edited headlines/bodies and never publishes automatically. These additions do not call an external model or mutate football data.
+
 ## AI Assistant context foundation
 
 - `ai/ai-assistant-context.js` provides read-only player and club lookup plus player comparison data from the currently loaded snapshot.
@@ -359,13 +364,22 @@ The current application frequently mutates shared objects in place before callin
 - This module is not a language model, does not make predictions or causal claims, does not call external services, and never writes to player, club, table, match, or season records. Its findings are bounded by the saved data and match-history ordering.
 
 
+## World Intelligence Newsroom integration 1.1
 
-## Player Analytics & Scout integrity 1.0
+- The Newsroom accepts a bounded allowlist of World Intelligence finding types: league pulse, winning streak, unbeaten run, clean sheets, form rise/drop, and player rating rise/fall.
+- Each draft uses the stable World Intelligence insight ID as its source event ID. The headline and body are taken directly from the deterministic insight title and summary; a finding is rejected unless it includes a recognized FOOTMOT source-table marker.
+- Drafts are stored through the existing device-local Newsroom store. Existing edit-preservation, source-drift warnings, deletion tombstones, and read-back verification remain in place.
+- The Operations Center combines match events and intelligence findings into the draft-only Newsroom. League/player insights are labelled as season-analysis sources rather than being assigned a fabricated match ID.
+- The Newsroom does not publish externally, infer causes, call an LLM, or alter match/season data. Users must review/edit a draft before any use outside the app.
+- The service-worker shell is version 7 so existing offline clients receive the updated Newsroom template code on activation.
 
-- Player IDs are treated as stable identities. When a roster contains duplicate normalized IDs, Analytics and Scout mark that ID ambiguous and omit every conflicting row from player reports, rankings, comparisons, scout shortlists, and position counts rather than silently picking one record.
-- Numeric player ID 0 and special string IDs are supported through own-property stat lookup; inherited object properties are never treated as player statistics.
-- Long-term rating averages use only valid 0–10 entries. Short-term form uses exactly the latest ten consecutive rating entries, split into two non-overlapping groups of five. A missing, sparse, or invalid entry in that trailing window is shown as a data gap; older values are not shifted forward to replace it.
-- Scout shortlists require a non-negative age in the selected age range, a valid 0–10 rating sample meeting the requested count, and the chosen position when one is specified. This is a filter over recorded performance, not a projection of player potential.
-- Tactical summaries suppress duplicate saved match IDs and do not count malformed, negative, or fractional scores as valid results. Missing score fields remain missing instead of becoming zero. Positional coverage excludes ambiguous player identities.
-- AI Analyst search safely skips null/non-object roster or club rows. Club analytics safely ignores malformed table rows and form values.
-- These checks are read-only and do not modify player cards, season ledgers, match history, standings, or club records.
+
+
+## AI World player contribution stories 1.2
+
+- World Intelligence adds league-level player goal and assist leaders from current roster records whose club maps to the domestic league and whose saved season counters are valid non-negative integers.
+- A leader story includes the statistic type, positive leader value, tied player identities, club names, and the number of player profiles with usable data. Missing counters are not silently treated as zero.
+- Player rating momentum uses exactly the latest ten consecutive rating entries. Any missing, sparse, out-of-range, or otherwise invalid value in that ten-entry window suppresses the trend; duplicate roster IDs are treated as ambiguous and are not used for player momentum.
+- Repeated match IDs are suppressed before club form analysis. A new streak after a break receives a fresh source ID so a deleted or old Newsroom draft cannot block a genuinely new storyline.
+- Newsroom accepts player goal/assist leader stories only when the evidence source is the saved player-season ledger, the leader value is a positive integer, and a non-empty leader evidence list is supplied.
+- These findings remain deterministic, read-only, and draft-only. They do not edit player records, award statistics, or publish stories outside the device.

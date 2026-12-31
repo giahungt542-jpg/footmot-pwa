@@ -18,7 +18,24 @@
    const summary=typeof e.summary==='string'?e.summary.trim():'';
    return {headline:scorer+' lập hat-trick',body:(summary||scorer+' ghi ít nhất ba bàn trong trận đấu.')+' Tình huống được ghi nhận trong dữ liệu trận đấu.'};
   },
-  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary})
+  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),
+  league_pulse:e=>({headline:e.title,body:e.summary}),
+  winning_streak:e=>({headline:e.title,body:e.summary}),
+  unbeaten_run:e=>({headline:e.title,body:e.summary}),
+  clean_sheet_run:e=>({headline:e.title,body:e.summary}),
+  form_rise:e=>({headline:e.title,body:e.summary}),
+  form_drop:e=>({headline:e.title,body:e.summary}),
+  player_rising:e=>({headline:e.title,body:e.summary}),
+  player_falling:e=>({headline:e.title,body:e.summary}),
+  player_top_scorer:e=>({headline:e.title,body:e.summary}),
+  player_top_assist:e=>({headline:e.title,body:e.summary}),
+  player_top_contributions:e=>({headline:e.title,body:e.summary}),
+  knockout_top_scorer:e=>({headline:e.title,body:e.summary}),
+  knockout_top_assist:e=>({headline:e.title,body:e.summary}),
+  knockout_player_impact:e=>({headline:e.title,body:e.summary}),
+  knockout_top_rated:e=>({headline:e.title,body:e.summary}),
+  knockout_elite_performance:e=>({headline:e.title,body:e.summary}),
+  knockout_trait_spotlight:e=>({headline:e.title,body:e.summary})
  });
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const text=v=>typeof v==='string'?v.trim():'';
@@ -29,7 +46,128 @@
   if(e.type==='match_result') return !!text(e.home)&&!!text(e.away)&&score(e.scoreHome)&&score(e.scoreAway);
   if(e.type==='red_card'||e.type==='high_scoring') return !!text(e.home)&&!!text(e.away)&&!!text(e.summary);
   if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);
+  if(['league_pulse','winning_streak','unbeaten_run','clean_sheet_run','form_rise','form_drop','player_rising','player_falling'].includes(e.type)){
+   return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
+    ['season.standings','season.matchHistory','season.playerSeasonStats.ratings'].includes(e.evidence.source);
+  }
+  if(e.type==='knockout_top_scorer')return validKnockoutLeaderboard(e,'goals');
+  if(e.type==='knockout_top_assist')return validKnockoutLeaderboard(e,'assists');
+  if(e.type==='knockout_player_impact')return validKnockoutLeaderboard(e,'goalContributions');
+  if(e.type==='knockout_top_rated')return validKnockoutRating(e);
+  if(e.type==='knockout_elite_performance')return validKnockoutElite(e);
+  if(e.type==='knockout_trait_spotlight')return validKnockoutTraitSpotlight(e);
+  if(e.type==='player_top_scorer'||e.type==='player_top_assist'||e.type==='player_top_contributions'){
+   const evidence=e.evidence;
+   if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+      evidence.source!=='season.playerSeasonStats'||
+      (e.type==='player_top_scorer'?evidence.statistic!=='goals':
+       e.type==='player_top_assist'?evidence.statistic!=='assists':evidence.statistic!=='goalContributions')||
+      !Number.isSafeInteger(evidence.leaderValue)||evidence.leaderValue<=0||
+      !Number.isSafeInteger(evidence.trackedPlayers)||evidence.trackedPlayers<=0||
+      !Array.isArray(evidence.leaders)||!evidence.leaders.length||
+      evidence.leaders.length>evidence.trackedPlayers) return false;
+   const seenPlayerIds=new Set();
+   for(const leader of evidence.leaders){
+    if(!isRecord(leader)||
+       !((typeof leader.playerId==='string'&&!!leader.playerId.trim())||
+         (typeof leader.playerId==='number'&&Number.isSafeInteger(leader.playerId)))||
+       !text(leader.playerName)||!text(leader.club)||leader.value!==evidence.leaderValue) return false;
+    const playerKey=String(leader.playerId);
+    if(seenPlayerIds.has(playerKey)) return false;
+    seenPlayerIds.add(playerKey);
+   }
+   return true;
+  }
   return false;
+ }
+ const validPlayerId=id=>
+  (typeof id==='string'&&!!id.trim())||
+  (typeof id==='number'&&Number.isSafeInteger(id));
+ function validKnockoutLeaderboard(e,expectedStatistic){
+  const evidence=e.evidence;
+  if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+     evidence.source!=='season.brackets.matchDetails'||
+     evidence.statistic!==expectedStatistic||
+     !Number.isSafeInteger(evidence.leaderValue)||evidence.leaderValue<=0||
+     !Number.isSafeInteger(evidence.trackedPlayers)||evidence.trackedPlayers<=0||
+     !Number.isSafeInteger(evidence.matchesAnalyzed)||evidence.matchesAnalyzed<=0||
+     !Array.isArray(evidence.leaders)||!evidence.leaders.length||
+     evidence.leaders.length>evidence.trackedPlayers||evidence.leaders.length>3)return false;
+  const seen=new Set();
+  for(const leader of evidence.leaders){
+   if(!isRecord(leader)||!validPlayerId(leader.playerId)||!text(leader.playerName)||
+      !text(leader.club)||leader.value!==evidence.leaderValue||
+      !Number.isSafeInteger(leader.matches)||leader.matches<1||
+      leader.matches>evidence.matchesAnalyzed)return false;
+   const key=String(leader.playerId);
+   if(seen.has(key))return false;
+   seen.add(key);
+  }
+  return true;
+ }
+ function validKnockoutRating(e){
+  const evidence=e.evidence;
+  if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+     evidence.source!=='season.brackets.matchDetails.ratings'||
+     !Number.isFinite(evidence.averageRating)||evidence.averageRating<0||evidence.averageRating>10||
+     !Number.isSafeInteger(evidence.matchesAnalyzed)||evidence.matchesAnalyzed<=0||
+     !Array.isArray(evidence.leaders)||!evidence.leaders.length||evidence.leaders.length>3)return false;
+  const seen=new Set();
+  for(const leader of evidence.leaders){
+   if(!isRecord(leader)||!validPlayerId(leader.playerId)||!text(leader.playerName)||
+      !text(leader.club)||leader.averageRating!==evidence.averageRating||
+      !Number.isSafeInteger(leader.ratingSampleSize)||leader.ratingSampleSize<2||
+      !Number.isSafeInteger(leader.matches)||leader.matches<1||
+      leader.matches>evidence.matchesAnalyzed)return false;
+   const key=String(leader.playerId);
+   if(seen.has(key))return false;
+   seen.add(key);
+  }
+  return true;
+ }
+ function validKnockoutElite(e){
+  const evidence=e.evidence;
+  if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+     evidence.source!=='season.brackets.matchDetails'||
+     evidence.minimumAppearances!==2||
+     !Array.isArray(evidence.leaders)||!evidence.leaders.length||evidence.leaders.length>3)return false;
+  const seen=new Set();
+  for(const leader of evidence.leaders){
+   if(!isRecord(leader)||!validPlayerId(leader.playerId)||!text(leader.playerName)||
+      !text(leader.club)||!Number.isSafeInteger(leader.matches)||leader.matches<evidence.minimumAppearances||
+      !Number.isSafeInteger(leader.goalContributions)||leader.goalContributions<0||
+      !((leader.goalContributions>0)||(Number.isFinite(leader.averageRating)&&leader.averageRating>=7.5&&leader.averageRating<=10)))return false;
+   const key=String(leader.playerId);
+   if(seen.has(key))return false;
+   seen.add(key);
+  }
+  return true;
+ }
+ function validKnockoutTraitSpotlight(e){
+  const evidence=e.evidence;
+  if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+     evidence.source!=='season.brackets.matchDetails'||
+     evidence.minimumRecordedTraitEvents!==2||
+     !Number.isSafeInteger(evidence.matchesAnalyzed)||evidence.matchesAnalyzed<=0||
+     !Array.isArray(evidence.leaders)||!evidence.leaders.length||evidence.leaders.length>3)return false;
+  const seen=new Set();
+  for(const leader of evidence.leaders){
+   if(!isRecord(leader)||!validPlayerId(leader.playerId)||!text(leader.playerName)||
+      !text(leader.club)||!Number.isSafeInteger(leader.traitHighlights)||leader.traitHighlights<0||
+      !Number.isSafeInteger(leader.traitGoals)||leader.traitGoals<0||
+      leader.traitHighlights+leader.traitGoals<evidence.minimumRecordedTraitEvents||
+      !isRecord(leader.traitEventCounts)||!isRecord(leader.traitGoalCounts)||
+      !Array.isArray(leader.traitEventSamples)||leader.traitEventSamples.length>6)return false;
+   const key=String(leader.playerId);
+   if(seen.has(key))return false;
+   seen.add(key);
+   for(const sample of leader.traitEventSamples){
+    if(!isRecord(sample)||!text(sample.matchId)||!text(sample.round)||
+       !['trait','goal'].includes(sample.eventType)||
+       (sample.traitName!==null&&sample.traitName!==undefined&&!text(sample.traitName)))return false;
+   }
+  }
+  return true;
  }
  function generate(events){
   const out=[];

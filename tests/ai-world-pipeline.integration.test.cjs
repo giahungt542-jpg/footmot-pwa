@@ -424,3 +424,214 @@ test('World Intelligence does not overflow goal-contribution totals beyond safe 
  assert.equal(result.insights.some(item=>item.type==='player_top_contributions'),false);
 });
 
+test('Newsroom converts World Intelligence insights into evidence-grounded drafts',()=>{
+ const snapshot={
+  players:[{id:0,name:'Rising Player',club:'North FC',position:'CM'}],
+  clubs:[{name:'North FC'},{name:'South FC'}],
+  season:{
+   matchHistory:[
+    {id:'pulse-1',competition:'League One',home:'North FC',away:'South FC',scoreHome:2,scoreAway:0},
+    {id:'pulse-2',competition:'League One',home:'North FC',away:'East FC',scoreHome:1,scoreAway:0},
+    {id:'pulse-3',competition:'League One',home:'West FC',away:'North FC',scoreHome:0,scoreAway:3}
+   ],
+   standings:{'League One':[
+    {rank:1,club:'North FC',played:3,win:3,draw:0,loss:0,gf:6,ga:0,form:['W','W','W']},
+    {rank:2,club:'South FC',played:3,win:2,draw:0,loss:1,gf:4,ga:2,form:['W','L','W']}
+   ]},
+   playerSeasonStats:{0:{ratings:[6,6,6,6,6,7,7,8,8,9]}}
+  }
+ };
+ const report=WorldIntelligence.analyze(snapshot);
+ const leagueInsight=report.insights.find(item=>item.type==='league_pulse');
+ assert.ok(leagueInsight,JSON.stringify(report.insights));
+ assert.equal(Newsroom.validEvent(leagueInsight),true,JSON.stringify(leagueInsight));
+ const leagueDraft=Newsroom.generate([leagueInsight]);
+ assert.equal(leagueDraft.length,1,JSON.stringify(leagueInsight));
+ const drafts=Newsroom.generate(report.insights);
+ assert.ok(drafts.some(d=>d.type==='league_pulse'&&d.headline.includes('League One')),JSON.stringify(drafts));
+ assert.ok(drafts.some(d=>d.type==='winning_streak'&&d.body.includes('3 trận liên tiếp')));
+ assert.ok(drafts.some(d=>d.type==='player_rising'&&d.body.includes('7.8')));
+ assert.ok(drafts.every(d=>d.status==='DRAFT'));
+ assert.ok(drafts.every(d=>d.sourceEventId.startsWith('world:')));
+ assert.ok(drafts.every(d=>d.matchId===null));
+ const db=memoryStorage(),storage=NewsStorage.create(db);
+ const saved=storage.syncGenerated(drafts);
+ assert.equal(saved.ok,true);
+ assert.equal(saved.drafts.length,drafts.length);
+ assert.ok(saved.drafts.every(d=>d.status==='DRAFT'));
+});
+
+test('Newsroom rejects World Intelligence records without a recognized evidence source',()=>{
+ const valid={
+  id:'world:fake:1',type:'form_drop',title:'Form drops',
+  summary:'A team lost points.',evidence:{source:'external-model'}
+ };
+ assert.equal(Newsroom.validEvent(valid),false);
+ assert.deepEqual(Newsroom.generate([valid]),[]);
+});
+
+test('World Intelligence Newsroom drafts refresh when evidence-backed summaries change and preserve edits',()=>{
+ const first={id:'world:form:test',type:'form_drop',title:'North form drops',
+  summary:'North lost five points.',competition:'League One',
+  evidence:{source:'season.matchHistory'}};
+ const updated={...first,title:'North form falls further',summary:'North lost eight points.'};
+ const db=memoryStorage(),storage=NewsStorage.create(db);
+ const generated=Newsroom.generate([first]);
+ assert.equal(generated.length,1,JSON.stringify(first));
+ const firstDraft=generated[0];
+ const initial=storage.syncGenerated(generated);
+ assert.equal(initial.ok,true,JSON.stringify(initial));
+ assert.equal(initial.drafts.length,1,JSON.stringify(initial));
+ const edit=storage.save(firstDraft.id,'Editor headline','Editor body');
+ assert.equal(edit.ok,true,JSON.stringify(edit));
+ const refreshed=storage.syncGenerated(Newsroom.generate([updated]));
+ assert.equal(refreshed.ok,true);
+ assert.equal(refreshed.drafts[0].headline,'Editor headline');
+ assert.equal(refreshed.drafts[0].body,'Editor body');
+ assert.equal(refreshed.drafts[0].status,'EDITED');
+});
+
+
+test('Newsroom converts player goal and assist leaders into factual season-analysis drafts',()=>{
+ const snapshot={
+  players:[
+   {id:0,name:'Zero Scorer',club:'North FC'},
+   {id:'maker',name:'Assist Maker',club:'North FC'},
+   {id:'rival',name:'Rival Scorer',club:'South FC'}
+  ],
+  clubs:[
+   {name:'North FC',domesticLeague:'League One'},
+   {name:'South FC',domesticLeague:'League One'}
+  ],
+  season:{
+   standings:{'League One':[
+    {rank:1,club:'North FC',played:3,win:3,draw:0,loss:0,gf:7,ga:1},
+    {rank:2,club:'South FC',played:3,win:2,draw:0,loss:1,gf:4,ga:3}
+   ]},
+   playerSeasonStats:{
+    0:{matches:3,goals:7,assists:1},
+    maker:{matches:3,goals:1,assists:8},
+    rival:{matches:3,goals:5,assists:0}
+   }
+  }
+ };
+ const report=WorldIntelligence.analyze(snapshot);
+ const scorer=report.insights.find(item=>item.type==='player_top_scorer');
+ const assist=report.insights.find(item=>item.type==='player_top_assist');
+ const contributions=report.insights.find(item=>item.type==='player_top_contributions');
+ assert.ok(scorer);
+ assert.ok(assist);
+ assert.ok(contributions);
+ assert.equal(Newsroom.validEvent(scorer),true);
+ assert.equal(Newsroom.validEvent(assist),true);
+ assert.equal(Newsroom.validEvent(contributions),true);
+ const drafts=Newsroom.generate([scorer,assist,contributions]);
+ assert.equal(drafts.length,3);
+ assert.ok(drafts.every(draft=>draft.status==='DRAFT'&&draft.matchId===null));
+ assert.ok(drafts.every(draft=>draft.competition==='League One'));
+ assert.ok(drafts.some(draft=>draft.headline.includes('vua phá lưới')));
+ assert.ok(drafts.some(draft=>draft.headline.includes('kiến tạo')));
+ assert.ok(drafts.every(draft=>draft.body.includes('hồ sơ cầu thủ có thống kê hợp lệ')));
+ assert.equal(Newsroom.validEvent({...scorer,evidence:{...scorer.evidence,source:'external-model'}}),false);
+});
+
+test('Newsroom rejects player leaderboard stories with incomplete or inconsistent leader evidence',()=>{
+ const source={
+  players:[{id:0,name:'Zero Scorer',club:'North FC'}],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{
+   standings:{'League One':[{rank:1,club:'North FC',played:2,points:6}]},
+   playerSeasonStats:{0:{matches:2,goals:4,assists:2}}
+  }
+ };
+ const insight=WorldIntelligence.analyze(source).insights.find(item=>item.type==='player_top_contributions');
+ assert.ok(insight);
+ assert.equal(Newsroom.validEvent(insight),true);
+ const invalid=[
+  {...insight,evidence:{...insight.evidence,leaders:[{...insight.evidence.leaders[0],playerName:' ' }]}},
+  {...insight,evidence:{...insight.evidence,leaders:[{...insight.evidence.leaders[0],value:insight.evidence.leaderValue+1}]}},
+  {...insight,evidence:{...insight.evidence,leaders:[insight.evidence.leaders[0],{...insight.evidence.leaders[0]}]}},
+  {...insight,evidence:{...insight.evidence,trackedPlayers:0}},
+  {...insight,competition:''}
+ ];
+ for(const event of invalid){
+  assert.equal(Newsroom.validEvent(event),false,JSON.stringify(event));
+  assert.deepEqual(Newsroom.generate([event]),[]);
+ }
+});
+
+
+test('Newsroom turns validated knockout leaders, elite output and trait spotlights into draft-only stories',()=>{
+ const common={
+  playerId:0,playerName:'Knockout Star',club:'North FC',value:3,matches:2,
+  goals:2,assists:1,averageRating:8.7,ratingSampleSize:2,rounds:['Tứ kết · Lượt đi','Tứ kết · Lượt về']
+ };
+ const leaderInsight=(type,statistic)=>({
+  id:'world:'+type,type,priority:'high',title:'Knockout Star dẫn đầu '+statistic,
+  summary:'Knockout Star dẫn đầu với ba đóng góp trong các trận knock-out.',competition:'Champions League',
+  evidence:{source:'season.brackets.matchDetails',statistic,leaderValue:3,trackedPlayers:5,matchesAnalyzed:4,
+   leaders:[{...common,value:3}]}
+ });
+ const insights=[
+  leaderInsight('knockout_top_scorer','goals'),
+  leaderInsight('knockout_top_assist','assists'),
+  leaderInsight('knockout_player_impact','goalContributions'),
+  {
+   id:'world:knockout-rating:1',type:'knockout_top_rated',priority:'normal',
+   title:'Knockout Star có rating nổi bật',summary:'Rating trung bình 8.7 qua hai trận knock-out.',competition:'Champions League',
+   evidence:{source:'season.brackets.matchDetails.ratings',averageRating:8.7,matchesAnalyzed:4,
+    leaders:[{playerId:0,playerName:'Knockout Star',club:'North FC',averageRating:8.7,ratingSampleSize:2,matches:2,goals:2,assists:1,rounds:common.rounds}]}
+  },
+  {
+   id:'world:knockout-elite:1',type:'knockout_elite_performance',priority:'normal',
+   title:'Hồ sơ cầu thủ nổi bật ở Champions League',summary:'Knockout Star đóng góp bàn thắng qua hai trận.',competition:'Champions League',
+   evidence:{source:'season.brackets.matchDetails',minimumAppearances:2,
+    leaders:[{playerId:0,playerName:'Knockout Star',club:'North FC',ovr:90,status:'Siêu sao',trait:'Sát thủ vòng cấm',
+     goals:2,assists:1,goalContributions:3,averageRating:8.7,ratingSampleSize:2,traitHighlights:1,traitGoals:2,matches:2,rounds:common.rounds}]}
+  },
+  {
+   id:'world:knockout-trait:1',type:'knockout_trait_spotlight',priority:'normal',
+   title:'Những dấu ấn trait được ghi nhận tại Champions League',summary:'Knockout Star có ba tình huống trait được lưu.',competition:'Champions League',
+   evidence:{source:'season.brackets.matchDetails',minimumRecordedTraitEvents:2,matchesAnalyzed:4,
+    leaders:[{playerId:0,playerName:'Knockout Star',club:'North FC',currentOvr:90,currentStatus:'Siêu sao',currentTrait:'Sát thủ vòng cấm',
+     traitHighlights:1,traitGoals:2,traitEventCounts:{'Sát thủ vòng cấm':1},traitGoalCounts:{'Sát thủ vòng cấm':2},
+     traitEventSamples:[
+      {matchId:'qf-leg-1',round:'Tứ kết · Lượt đi',eventType:'trait',traitName:'Sát thủ vòng cấm',description:'Dứt điểm sở trường'},
+      {matchId:'qf-leg-1',round:'Tứ kết · Lượt đi',eventType:'goal',traitName:'Sát thủ vòng cấm',description:'Ghi bàn'}
+     ],matches:2,rounds:common.rounds}]}
+  }
+ ];
+ assert.ok(insights.every(event=>Newsroom.validEvent(event)),insights.filter(event=>!Newsroom.validEvent(event)).map(event=>event.type).join(','));
+ const drafts=Newsroom.generate(insights);
+ assert.equal(drafts.length,insights.length);
+ assert.ok(drafts.every(draft=>draft.status==='DRAFT'&&draft.matchId===null));
+ assert.ok(drafts.every(draft=>draft.competition==='Champions League'));
+ assert.ok(drafts.every(draft=>draft.headline&&draft.body));
+ const storage=NewsStorage.create(memoryStorage());
+ const stored=storage.syncGenerated(drafts);
+ assert.equal(stored.ok,true);
+ assert.equal(stored.drafts.length,6);
+ assert.ok(stored.drafts.every(draft=>draft.status==='DRAFT'));
+});
+
+test('Newsroom rejects knockout stories with fabricated, duplicate or weak evidence',()=>{
+ const valid={
+  id:'world:knockout-trait:valid',type:'knockout_trait_spotlight',priority:'normal',
+  title:'Trait spotlight',summary:'Two trait events recorded.',competition:'Champions League',
+  evidence:{source:'season.brackets.matchDetails',minimumRecordedTraitEvents:2,matchesAnalyzed:2,
+   leaders:[{playerId:'p1',playerName:'Trait Player',club:'North FC',traitHighlights:2,traitGoals:0,
+    traitEventCounts:{'Nhạc trưởng':2},traitGoalCounts:{},matches:2,rounds:['Tứ kết'],
+    traitEventSamples:[{matchId:'qf-1',round:'Tứ kết',eventType:'trait',traitName:'Nhạc trưởng',description:'Chọc khe'}]}]}
+ };
+ assert.equal(Newsroom.validEvent(valid),true);
+ const invalid=[
+  {...valid,evidence:{...valid.evidence,source:'external-model'}},
+  {...valid,evidence:{...valid.evidence,leaders:[valid.evidence.leaders[0],valid.evidence.leaders[0]]}},
+  {...valid,evidence:{...valid.evidence,leaders:[{...valid.evidence.leaders[0],traitHighlights:1,traitGoals:0}]}},
+  {...valid,evidence:{...valid.evidence,leaders:[{...valid.evidence.leaders[0],traitEventSamples:[{matchId:'qf-1',round:'',eventType:'unknown',traitName:null}]}]}}
+ ];
+ for(const event of invalid){
+  assert.equal(Newsroom.validEvent(event),false);
+  assert.deepEqual(Newsroom.generate([event]),[]);
+ }
+});
