@@ -467,7 +467,8 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
         id:'qf-leg-1',home:'North FC',away:'South FC',scoreHome:2,scoreAway:1,
         events:[
          {type:'goal',team:'home',scorerId:0,player:'Star Forward'},
-         {type:'goal',team:'home',scorerId:'p2',player:'Support Midfielder',assistId:0,assist:'Star Forward'}
+         {type:'goal',team:'home',scorerId:'p2',player:'Support Midfielder',assistId:0,assist:'Star Forward'},
+         {type:'trait',team:'home',playerId:0,traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm sở trường'}
         ],
         ratings:{'0':8.8,p2:8.2,'gen-temporary':9.9}
        },
@@ -512,11 +513,13 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
  const scorer=result.insights.find(item=>item.type==='knockout_top_scorer');
  const assister=result.insights.find(item=>item.type==='knockout_top_assist');
  const rated=result.insights.find(item=>item.type==='knockout_top_rated');
+ const elite=result.insights.find(item=>item.type==='knockout_elite_performance');
 
  assert.ok(impact);
  assert.ok(scorer);
  assert.ok(assister);
  assert.ok(rated);
+ assert.ok(elite);
  assert.equal(result.summary.knockoutMatchesInspected,3);
  assert.equal(result.summary.knockoutCompetitionsInspected,1);
  assert.equal(result.summary.knockoutPlayersWithContributions,2);
@@ -529,6 +532,12 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
  assert.equal(assister.playerId,0);
  assert.equal(rated.playerId,0);
  assert.equal(rated.evidence.leaders[0].ratingSampleSize,3);
+ assert.equal(elite.playerId,0);
+ assert.equal(elite.evidence.leaders[0].ovr,90);
+ assert.equal(elite.evidence.leaders[0].status,'Siêu sao');
+ assert.equal(elite.evidence.leaders[0].trait,'Sát thủ vòng cấm');
+ assert.equal(elite.evidence.leaders[0].traitHighlights,1);
+ assert.equal(elite.evidence.leaders[0].traitEventCounts['Sát thủ vòng cấm'],1);
  assert.equal(impact.evidence.source,'season.brackets.matchDetails');
  assert.equal(JSON.stringify(snapshot),before);
 });
