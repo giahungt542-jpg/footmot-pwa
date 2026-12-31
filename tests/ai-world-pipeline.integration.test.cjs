@@ -369,3 +369,19 @@ test('World Intelligence refuses fractional standing counters and falls back to 
  assert.equal(pulse.evidence.leader.points,7);
  assert.equal(pulse.evidence.pointsGap,1);
 });
+
+test('World Intelligence skips incomplete table rows before deduplicating repeated club entries',()=>{
+ const result=WorldIntelligence.analyze({season:{
+  standings:{'League One':[
+   {rank:1,club:'North FC',played:1,win:null,draw:null,loss:0,points:null,gf:null,ga:null},
+   {rank:2,club:'North FC',played:10,win:8,draw:1,loss:1,points:25,gf:22,ga:6},
+   {rank:3,club:'South FC',played:10,win:5,draw:2,loss:3,points:17,gf:15,ga:10}
+  ]}
+ }});
+ const pulse=result.insights.find(item=>item.type==='league_pulse');
+ assert.ok(pulse);
+ assert.equal(pulse.evidence.leader.club,'North FC');
+ assert.equal(pulse.evidence.leader.points,25);
+ assert.equal(pulse.evidence.tableRows,2);
+ assert.equal(pulse.evidence.runnerUp.club,'South FC');
+});
