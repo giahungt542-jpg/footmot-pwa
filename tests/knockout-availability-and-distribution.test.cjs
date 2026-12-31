@@ -1,0 +1,137 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+
+function sourceBlock(startMarker, endMarker) {
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start);
+  assert.ok(start >= 0 && end > start, 'expected production source markers to exist');
+  return source.slice(start, end);
+}
+
+const availabilitySource = sourceBlock(
+  'function buildKnockoutAvailablePool(clubName) {',
+  '\n// Chia sự kiện phụ'
+);
+
+function availabilityHarness(roster, stats) {
+  const context = {
+    getSquad: () => roster.map(player => ({ ...player })),
+    ensureSeasonPlayerStats: id => stats[String(id)] || null
+  };
+  vm.runInNewContext(availabilitySource, context);
+  return context;
+}
+
+test('knockout availability never restores unavailable players and fills the seven-player minimum', () => {
+  const roster = Array.from({ length: 11 }, (_, index) => ({
+    id: 'p' + index,
+    name: 'Player ' + index,
+    club: 'North FC',
+    position: ['GK', 'CB', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'][index],
+    ovr: 80 - index,
+    trait: ''
+  }));
+  const stats = Object.fromEntries(roster.slice(0, 5).map(player => [
+    player.id,
+    { injured: player.id === 'p1' ? 0 : 2, suspended: player.id === 'p1' ? 1 : 0 }
+  ]));
+  const result = availabilityHarness(roster, stats).buildKnockoutAvailablePool('North FC');
+
+  assert.equal(result.unavailable.length, 5);
+  assert.equal(result.available.length, 7);
+  assert.equal(result.emergencyCount, 1, 'a replacement goalkeeper is required when the only goalkeeper is unavailable');
+  assert.ok(result.available.every(player => !result.unavailable.some(row => row.id === player.id)));
+  assert.ok(result.available.some(player => player.emergencyReplacement && player.position === 'GK'));
+  assert.equal(result.available.filter(player => !player.emergencyReplacement).length, 6);
+  assert.equal(result.rosterCount, 11);
+});
+
+test('knockout availability supplies enough emergency players without reusing suspended squad members', () => {
+  const roster = Array.from({ length: 11 }, (_, index) => ({
+    id: 'p' + index,
+    name: 'Player ' + index,
+    club: 'South FC',
+    position: ['GK', 'CB', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'][index],
+    ovr: 80 - index,
+    trait: ''
+  }));
+  const stats = Object.fromEntries(roster.slice(0, 8).map(player => [
+    player.id, { injured: 0, suspended: 2 }
+  ]));
+  const result = availabilityHarness(roster, stats).buildKnockoutAvailablePool('South FC');
+
+  assert.equal(result.unavailable.length, 8);
+  assert.equal(result.available.length, 7);
+  assert.equal(result.emergencyCount, 4);
+  assert.equal(result.available.filter(player => player.emergencyReplacement).length, 4);
+  assert.ok(result.available.every(player => !result.unavailable.some(row => row.id === player.id)));
+  assert.equal(new Set(result.available.map(player => player.id)).size, result.available.length);
+});
+
+const scorerSource = sourceBlock(
+  'function pickScorerWeighted(players, role = \'goal\', oppHasPress = false, oppHasTackle = false) {',
+  '\n\n/* ============================================================\n   INJURY'
+);
+function scorerHarness() {
+  const math = Object.create(Math);
+  math.random = () => 0;
+  const context = {
+    Math: math,
+    SEASON: { playerSeasonStats: {} },
+    seasonGoals: player => Number(context.SEASON.playerSeasonStats?.[player.id]?.goals || 0)
+  };
+  vm.runInNewContext(scorerSource, context);
+  return context;
+}
+
+function sampledDistribution(engine, players, role, oppHasPress = false, count = 20000) {
+  const hits = Object.fromEntries(players.map(player => [player.id, 0]));
+  for (let index = 0; index < count; index++) {
+    engine.Math.random = () => (index + 0.5) / count;
+    const selected = engine.pickScorerWeighted(players, role, oppHasPress, false);
+    hits[selected.id]++;
+  }
+  return Object.fromEntries(Object.entries(hits).map(([id, value]) => [id, value / count]));
+}
+
+test('actual scorer selection weights give meaningful OVR, superstar-status and goal-trait advantages', () => {
+  const engine = scorerHarness();
+  const candidates = [
+    { id: 'base', name: 'Baseline ST', position: 'ST', ovr: 82, status: 'Trụ cột', trait: '' },
+    { id: 'star', name: 'Superstar ST', position: 'ST', ovr: 82, status: 'Siêu sao', trait: '' },
+    { id: 'elite', name: 'High OVR ST', position: 'ST', ovr: 88, status: 'Trụ cột', trait: '' },
+    { id: 'trait', name: 'Trait ST', position: 'ST', ovr: 82, status: 'Trụ cột', trait: 'Sát thủ vòng cấm' }
+  ];
+  const distribution = sampledDistribution(engine, candidates, 'goal');
+  assert.ok(Math.abs(distribution.star / distribution.base - 1.15) < 0.01);
+  assert.ok(Math.abs(distribution.elite / distribution.base - Math.pow(1.12, 6)) < 0.02);
+  assert.ok(Math.abs(distribution.trait / distribution.base - 1.55) < 0.02);
+});
+
+test('status alone does not inflate assist selection, while press resistance matters against Áp đảo', () => {
+  const engine = scorerHarness();
+  const starPair = [
+    { id: 'base', name: 'Baseline CM', position: 'CM', ovr: 82, status: 'Trụ cột', trait: '' },
+    { id: 'star', name: 'Superstar CM', position: 'CM', ovr: 82, status: 'Siêu sao', trait: '' }
+  ];
+  const statusDistribution = sampledDistribution(engine, starPair, 'assist');
+  assert.ok(Math.abs(statusDistribution.star - 0.5) < 0.002,
+    'superstar label should not add a hidden assist multiplier');
+
+  const pressPair = [
+    { id: 'ordinary', name: 'Ordinary CM', position: 'CM', ovr: 82, status: 'Trụ cột', trait: '' },
+    { id: 'resistant', name: 'Press-resistant CM', position: 'CM', ovr: 82, status: 'Trụ cột', trait: 'Thánh thoát pressing' }
+  ];
+  const openPlay = sampledDistribution(engine, pressPair, 'assist', false);
+  const underPressure = sampledDistribution(engine, pressPair, 'assist', true);
+  assert.ok(Math.abs(openPlay.resistant - 0.5) < 0.002);
+  assert.ok(underPressure.resistant > 0.52 && underPressure.resistant < 0.54,
+    'press-resistant players should retain a larger share of assist selection under an active press');
+});
