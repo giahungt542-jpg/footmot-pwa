@@ -554,3 +554,26 @@ test('data audit flags likely elite-player status mismatches without rewriting p
   assert.deepEqual(issue.samples, ['Elite Striker (OVR 89)', 'Elite Defender (OVR 88)']);
   assert.equal(JSON.stringify(snapshot), before);
 });
+
+
+test('data audit flags lower-OVR superstar labels for review without changing their status', () => {
+  const snapshot = {
+    players: [
+      { id: 'star-below', name: 'Below Threshold Star', ovr: 87, age: 28, status: 'Siêu sao' },
+      { id: 'star-at', name: 'At Threshold Star', ovr: 88, age: 27, status: 'Siêu sao' },
+      { id: 'star-unknown', name: 'Unknown Rating Star', ovr: null, age: 26, status: 'Siêu sao' }
+    ],
+    clubs: [{ name: 'North FC' }],
+    season: { matchHistory: [], standings: {} }
+  };
+  const before = JSON.stringify(snapshot);
+  const report = Audit.audit(snapshot);
+  const issue = report.issues.find(item => item.code === 'PLAYER_SUPERSTAR_OVR_REVIEW');
+
+  assert.ok(issue);
+  assert.equal(issue.severity, 'medium');
+  assert.equal(issue.count, 1);
+  assert.deepEqual(issue.samples, ['Below Threshold Star (OVR 87)']);
+  assert.equal(JSON.stringify(snapshot), before,
+    'lower-OVR labels are advisory only and the audit must not rewrite player profiles');
+});
