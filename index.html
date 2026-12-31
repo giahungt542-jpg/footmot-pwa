@@ -4605,6 +4605,40 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
 /* ============================================================
    INJURY / SUSPENSION / AVAILABLE POOL
    ============================================================ */
+function addEmergencyMatchPlayers(clubName, allPlayers, availablePlayers, minimumPlayers = 7) {
+  const usedIds = new Set(allPlayers.map(player => String(player.id)));
+  const outfieldPositions = ['CB', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
+  let emergencyCount = 0;
+  const addEmergency = position => {
+    let id;
+    do {
+      emergencyCount++;
+      id = `gen-${clubName}-emergency-${emergencyCount}`;
+    } while (usedIds.has(id));
+    usedIds.add(id);
+    availablePlayers.push({
+      id,
+      name: `${clubName} · Dự bị khẩn cấp ${emergencyCount}`,
+      club: clubName,
+      position,
+      ovr: 72,
+      trait: '',
+      emergencyReplacement: true
+    });
+  };
+
+  // Both league and knockout matches need an eligible goalkeeper.
+  if (!availablePlayers.some(player => /^GK/.test(String(player.position || '')))) {
+    addEmergency('GK');
+  }
+  // The match engine will not restore an injured/suspended real player just to reach seven.
+  while (availablePlayers.length < minimumPlayers) {
+    const outfieldCount = availablePlayers.filter(player => !/^GK/.test(String(player.position || ''))).length;
+    addEmergency(outfieldPositions[outfieldCount % outfieldPositions.length]);
+  }
+  return emergencyCount;
+}
+
 function getClubAvailablePool(clubName) {
   const players = PLAYERS.filter(p => p.club === clubName);
   const pos = ['GK','CB','CB','LB','RB','CDM','CM','CAM','LW','RW','ST'];
@@ -4616,7 +4650,8 @@ function getClubAvailablePool(clubName) {
     if (Number(st.injured||0) > 0 || Number(st.suspended||0) > 0) unavailable.push(p);
     else available.push(p);
   });
-  return { available, unavailable };
+  const emergencyCount = addEmergencyMatchPlayers(clubName, players, available);
+  return { available, unavailable, emergencyCount, rosterCount: players.length };
 }
 
 function tickUnavailableForMatch(unavailable) {
@@ -7216,37 +7251,7 @@ function buildKnockoutAvailablePool(clubName) {
     else available.push(player);
   });
 
-  const usedIds = new Set(all.map(player => String(player.id)));
-  const outfieldPositions = ['CB', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
-  let emergencyCount = 0;
-  const addEmergency = position => {
-    let id;
-    do {
-      emergencyCount++;
-      id = `gen-${clubName}-emergency-${emergencyCount}`;
-    } while (usedIds.has(id));
-    usedIds.add(id);
-    available.push({
-      id,
-      name: `${clubName} · Dự bị khẩn cấp ${emergencyCount}`,
-      club: clubName,
-      position,
-      ovr: 72,
-      trait: '',
-      emergencyReplacement: true
-    });
-  };
-
-  // If no eligible goalkeeper remains, use a neutral emergency keeper.
-  if (!available.some(player => /^GK/.test(String(player.position || '')))) {
-    addEmergency('GK');
-  }
-  // Never lower the side below seven or restore an unavailable real player.
-  while (available.length < 7) {
-    const outfieldCount = available.filter(player => !/^GK/.test(String(player.position || ''))).length;
-    addEmergency(outfieldPositions[outfieldCount % outfieldPositions.length]);
-  }
-
+  const emergencyCount = addEmergencyMatchPlayers(clubName, all, available);
   return { available, unavailable, emergencyCount, rosterCount: all.length };
 }
 
