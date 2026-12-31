@@ -45,9 +45,10 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
         scoreAway: 0,
         events: [
           { type: 'red', team: 'South FC' },
-          { type: 'goal', team: 'North FC', scorerId: 'player-1', scorer: 'A. Player' },
-          { type: 'goal', team: 'North FC', scorerId: 'player-1', scorer: 'A. Player' },
-          { type: 'goal', team: 'North FC', scorerId: 'player-1', scorer: 'A. Player' }
+          { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
+          { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
+          { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
+          { type: 'trait', team: 'North FC', playerId: 0, player: 'A. Player', traitName: 'Sát thủ vòng cấm', traitDesc: 'A. Player tạo khác biệt bằng pha kết thúc sở trường.' }
         ]
       }]
     }
@@ -56,10 +57,15 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
   const events = WorldEvents.detect(snapshot);
   assert.deepEqual(
     events.map(event => event.type).sort(),
-    ['hat_trick', 'high_scoring', 'match_result', 'red_card']
+    ['hat_trick', 'high_scoring', 'match_result', 'red_card', 'trait_spotlight']
   );
   assert.equal(new Set(events.map(event => event.id)).size, events.length);
   assert.ok(events.every(event => event.matchId === 'integration-match-01'));
+  const numericHatTrick = events.find(event => event.type === 'hat_trick');
+  assert.equal(numericHatTrick.playerId, 0);
+  const traitSpotlight = events.find(event => event.type === 'trait_spotlight');
+  assert.equal(traitSpotlight.playerId, 0);
+  assert.equal(traitSpotlight.evidence.source, 'match.events');
 
   const drafts = Newsroom.generate(events);
   assert.equal(drafts.length, events.length);
@@ -89,14 +95,14 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
   assert.ok(taskResult.tasks.every(task => task.matchId === 'integration-match-01' && task.competition === 'League One' && task.round === 'Vòng 8'));
   assert.deepEqual(
     Array.from(taskResult.tasks, task => task.sourceEventId).sort(),
-    events.filter(event => event.type === 'red_card' || event.type === 'hat_trick')
+    events.filter(event => ['red_card', 'hat_trick', 'trait_spotlight'].includes(event.type))
       .map(event => event.id).sort()
   );
   assert.equal(tasks.sync(events).tasks.length, taskResult.tasks.length);
 });
 
 
-test('AI World includes saved knockout legs with competition and leg-specific provenance', () => {
+test('AI World includes saved knockout legs, trait spotlights and leg-specific provenance', () => {
   const firstLeg = {
     id: 'ko-first-leg-001', home: 'North FC', away: 'South FC',
     scoreHome: 3, scoreAway: 0,
@@ -104,7 +110,8 @@ test('AI World includes saved knockout legs with competition and leg-specific pr
       { type: 'red', team: 'South FC' },
       { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' },
       { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' },
-      { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' }
+      { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' },
+      { type: 'trait', team: 'North FC', playerId: 'cup-player', player: 'Cup Player', traitName: 'Bậc thầy không chiến', traitDesc: 'Cup Player chiếm ưu thế trong pha không chiến.' }
     ]
   };
   const secondLeg = {
@@ -126,15 +133,16 @@ test('AI World includes saved knockout legs with competition and leg-specific pr
   };
 
   const events = WorldEvents.detect(snapshot);
-  assert.equal(events.length, 5);
+  assert.equal(events.length, 6);
   assert.equal(new Set(events.map(event => event.id)).size, events.length);
   assert.ok(events.every(event => event.competition === 'Champions League'));
-  assert.equal(events.filter(event => event.matchId === firstLeg.id).length, 3);
+  assert.equal(events.filter(event => event.matchId === firstLeg.id).length, 4);
   assert.equal(events.filter(event => event.matchId === secondLeg.id).length, 2);
   assert.ok(events.filter(event => event.matchId === firstLeg.id).every(event => event.round === 'Tứ kết · Lượt đi'));
   assert.ok(events.filter(event => event.matchId === secondLeg.id).every(event => event.round === 'Tứ kết · Lượt về'));
   assert.ok(events.some(event => event.type === 'hat_trick' && event.matchId === firstLeg.id));
   assert.ok(events.some(event => event.type === 'red_card' && event.matchId === firstLeg.id));
+  assert.ok(events.some(event => event.type === 'trait_spotlight' && event.matchId === firstLeg.id && event.round === 'Tứ kết · Lượt đi'));
 
   const drafts = Newsroom.generate(events);
   assert.equal(drafts.length, events.length);
@@ -145,7 +153,7 @@ test('AI World includes saved knockout legs with competition and leg-specific pr
   const tasks = createTaskHarness();
   const result = tasks.sync(events);
   assert.equal(result.ok, true);
-  assert.equal(result.tasks.length, 2);
+  assert.equal(result.tasks.length, 3);
   assert.ok(result.tasks.every(task => task.matchId === firstLeg.id && task.competition === 'Champions League' && task.round === 'Tứ kết · Lượt đi'));
 });
 
