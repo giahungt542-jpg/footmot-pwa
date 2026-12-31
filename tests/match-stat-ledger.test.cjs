@@ -141,6 +141,7 @@ test('player league statistics remain attached to the same ID across a confirmed
   ctx.mkStartYear = () => 2036;
 
   const transferSource = [
+    section('function parseSeasonStartYear(seasonId) {', '\nfunction formatSeasonFromYear'),
     section('const mkSquad = c => PLAYERS.filter(p => p.club === c);', '\nfunction mkEnsureMarket()'),
     section('function mkEnsureMarket() {', '\nasync function mkGenerateProposals()')
   ].join('\n');
