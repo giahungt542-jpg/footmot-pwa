@@ -87,6 +87,15 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Validation: 100,000 isolated shootout runs with a fixed 72% kick-success probability produced zero mismatches between the returned score and the recorded kick log. A forced all-miss edge case also produced a recorded deciding kick and a matching 0–1 score.
 - Full end-to-end knockout match stress testing (including red-card tactical behavior, extra time, aggregate ties and penalties) has not yet been completed. Do not treat the module-level checks above as a substitute.
 
+## Match trait eligibility and event-distribution review
+
+- The shared scorer selector applies the OVR exponential multiplier to both goal and assist selection. Goal selection additionally applies the existing superstar/core-status multiplier and role/trait multipliers; assist selection applies its role and playmaker/engine multipliers.
+- Regression sampling extracts the production `pickScorerWeighted()` function and makes 120,000 seeded draws per comparison. It checks the observed ratios for OVR 90 vs 80, superstar vs unlabelled, goal-specialist trait vs no trait, and playmaker trait vs no trait. These are conditional player-selection ratios, not whole-match goal probabilities or a forecast of season totals.
+- The knockout simulator selects a strongest XI after checking injuries/suspensions. Team trait bonuses and opponent trait counters are now computed from those selected XIs, so an available substitute who is not selected cannot buff or counter a match from the bench.
+- League simulation continues to use its complete available-player pool for its match event and trait calculations, matching the pool from which it can select scorers and event participants.
+- The selected-XI test covers a bench playmaker synergy partner and a bench goalkeeper counter. The event-distribution tests exercise the production scorer-weight function rather than a duplicated formula.
+- No red-card or yellow-card probability constants are changed by this work.
+
 ## Knockout engine regression pass (development branch)
 
 - Consolidated red-card scoring effects into one post-event processing layer. The previous red-card effect in `addDrama()` was removed so it cannot stack with the later red-impact pass.
