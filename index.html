@@ -5203,7 +5203,9 @@ function applyRealStats(detail) {
   });
   (detail.events || []).forEach(e => {
     if (e.type === 'goal') {
-      const st = ensureSeasonPlayerStats(e.scorerId);
+      // Legacy saved goal events may only have playerId; keep the ID-0 case valid.
+      const scorerId = e.scorerId ?? e.playerId;
+      const st = ensureSeasonPlayerStats(scorerId);
       if (st) st.goals = Number(st.goals||0) + 1;
       if (e.assistId != null) {
         const st2 = ensureSeasonPlayerStats(e.assistId);
