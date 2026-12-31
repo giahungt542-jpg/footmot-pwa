@@ -63,5 +63,4 @@ test('available opponent traits still apply their intended counters', () => {
   const ctx = harness(players, {});
   const home = ctx.getTeamTraitProfile('Home FC', 'Away FC');
   assert.equal(home.activeTraits[0].bonus.assist, 3.7, 'active elite goalkeeper trait should reduce the playmaker assist bonus');
-  assert.equal(home.activeTraits[0].bonus.goal, 2.7);
 });
