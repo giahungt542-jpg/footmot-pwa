@@ -681,5 +681,5 @@ test('World Intelligence warns about active clubs with fewer than eleven saved p
 test('Operations Center exposes the active-club roster-gap warning and source provenance',()=>{
  const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
  assert.match(ui,/squad_roster_gaps:'CẢNH BÁO THIẾU HỒ SƠ ĐỘI HÌNH'/);
- assert.match(ui,/players\\.club\\/season\\.standings\\/season\\.brackets/);
+ assert.ok(ui.includes('players\\.club\\/season\\.standings\\/season\\.brackets'));
 });
