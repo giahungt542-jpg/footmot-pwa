@@ -227,6 +227,39 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.ok(operationsState.headings.some(text => text.includes('Match Integrity')));
   assert.ok(operationsState.headings.some(text => text.includes('World Intelligence')));
   assert.equal(operationsState.coreSnapshot, coreBeforeOperations, 'opening Operations Center must not mutate players, clubs or season data');
+
+  // Verify the real Operations Center at a narrow phone viewport, not just CSS source strings.
+  await page.setViewportSize({ width: 360, height: 800 });
+  const mobileLayout = await page.evaluate(() => {
+    const view = document.getElementById('view-aiops');
+    const host = document.getElementById('ao-content');
+    return {
+      viewport: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      viewRight: view.getBoundingClientRect().right,
+      hostClientWidth: host.clientWidth,
+      hostScrollWidth: host.scrollWidth,
+      panels: [...host.querySelectorAll('.ao-panel')].map(panel => ({
+        clientWidth: panel.clientWidth,
+        scrollWidth: panel.scrollWidth
+      }))
+    };
+  });
+  assert.ok(mobileLayout.viewRight <= mobileLayout.viewport + 1, 'Operations Center must stay within the phone viewport');
+  assert.ok(mobileLayout.documentWidth <= mobileLayout.viewport + 1, 'the page must not gain horizontal overflow at phone width');
+  assert.ok(mobileLayout.hostScrollWidth <= mobileLayout.hostClientWidth + 1, 'Operations Center content must wrap instead of forcing horizontal scrolling');
+  assert.ok(mobileLayout.panels.every(panel => panel.scrollWidth <= panel.clientWidth + 1), 'no Operations Center panel may overflow horizontally');
+
+  const auditStatus = page.locator('#ao-content [role="status"]');
+  const beforeRefresh = await auditStatus.textContent();
+  await page.waitForTimeout(1100);
+  await page.locator('#ao-refresh').click();
+  await page.waitForFunction(previous => {
+    const status = document.querySelector('#ao-content [role="status"]');
+    return status && status.textContent !== previous;
+  }, beforeRefresh, { timeout: 5000 });
+  assert.match(await page.locator('#ao-refresh').textContent(), /Chạy lại rà soát/);
+
   // Exercise one real league phase in the isolated Chromium profile. This
   // covers the production match engine, standings, match-history ledger and
   // strict local persistence together, without touching any user data.
