@@ -619,7 +619,7 @@ test('AI World Events ignores invalid or unlinked assist records when making mul
   id:'invalid-assist-match',competition:'League One',home:'North FC',away:'South FC',scoreHome:2,scoreAway:0,
   events:[
    {type:'goal',team:'North FC',scorerId:'p1',scorer:'Scorer',assist:'Unlinked Name'},
-   {type:'goal',team:'North FC',scorerId:'p2',scorer:'Second Scorer',assistId:null,assist:' '}
+   {type:'goal',team:'North FC',scorerId:'p2',scorer:'Second Scorer',assistId:null,assist:'Unlinked Name'}
   ]
  }] }});
  assert.equal(events.some(event=>event.type==='multi_assist'),false);
