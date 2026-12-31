@@ -124,7 +124,7 @@
     return Number.isFinite(age) && age >= 16 && age <= 21 &&
       Number.isFinite(ovr) && Number.isFinite(potential) &&
       potential >= ovr + 4 &&
-      Number(outgoing.ovr || 0) - ovr <= 6 &&
+      Math.abs(Number(outgoing.ovr || 0) - ovr) <= 6 &&
       positionFit(player, primaryPosition(outgoing)) >= 0.72;
   }
 
@@ -480,9 +480,11 @@
 
         // Tactical changes should be frequent but not mechanically guaranteed.
         if (random() > 0.98) return;
+        const enteredThisWindow = new Set();
         for (let index = 0; index < count && used < maxSubs && bench.length; index++) {
           const context = { tactic: side.tactic, minute: item.minute, difference };
-          const outgoing = chooseOutgoingPlayer(active, intent, context);
+          const candidates = active.filter(player => !enteredThisWindow.has(idKey(player)));
+          const outgoing = chooseOutgoingPlayer(candidates, intent, context);
           const incoming = outgoing ? chooseBenchPlayer(bench, outgoing, intent, context) : null;
           if (!outgoing || !incoming || !addSubstitution(
             item.minute,
@@ -494,6 +496,7 @@
             intent,
             item.phase
           )) break;
+          enteredThisWindow.add(idKey(incoming));
         }
       });
 
