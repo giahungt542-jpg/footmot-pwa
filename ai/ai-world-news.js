@@ -18,7 +18,15 @@
    const summary=typeof e.summary==='string'?e.summary.trim():'';
    return {headline:scorer+' lập hat-trick',body:(summary||scorer+' ghi ít nhất ba bàn trong trận đấu.')+' Tình huống được ghi nhận trong dữ liệu trận đấu.'};
   },
-  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary})
+  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),
+  league_pulse:e=>({headline:e.title,body:e.summary}),
+  winning_streak:e=>({headline:e.title,body:e.summary}),
+  unbeaten_run:e=>({headline:e.title,body:e.summary}),
+  clean_sheet_run:e=>({headline:e.title,body:e.summary}),
+  form_rise:e=>({headline:e.title,body:e.summary}),
+  form_drop:e=>({headline:e.title,body:e.summary}),
+  player_rising:e=>({headline:e.title,body:e.summary}),
+  player_falling:e=>({headline:e.title,body:e.summary})
  });
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const text=v=>typeof v==='string'?v.trim():'';
@@ -29,6 +37,10 @@
   if(e.type==='match_result') return !!text(e.home)&&!!text(e.away)&&score(e.scoreHome)&&score(e.scoreAway);
   if(e.type==='red_card'||e.type==='high_scoring') return !!text(e.home)&&!!text(e.away)&&!!text(e.summary);
   if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);
+  if(['league_pulse','winning_streak','unbeaten_run','clean_sheet_run','form_rise','form_drop','player_rising','player_falling'].includes(e.type)){
+   return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
+    ['season.standings','season.matchHistory','season.playerSeasonStats.ratings'].includes(e.evidence.source);
+  }
   return false;
  }
  function generate(events){
