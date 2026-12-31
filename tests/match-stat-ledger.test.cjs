@@ -408,6 +408,13 @@ test('standings reject malformed existing counters and same-row updates atomical
     /Từ chối cập nhật BXH/
   );
   assert.equal(JSON.stringify([home, badAway]), before);
+  const badFormAway = { played: 3, win: 1, draw: 0, loss: 2, gf: 3, ga: 5, form: { invalid: true } };
+  const beforeBadForm = JSON.stringify([home, badFormAway]);
+  assert.throws(
+    () => ctx.applyDetailToStandings(home, badFormAway, { scoreHome: 2, scoreAway: 1 }),
+    /Từ chối cập nhật BXH/
+  );
+  assert.equal(JSON.stringify([home, badFormAway]), beforeBadForm);
   assert.throws(
     () => ctx.applyDetailToStandings(home, home, { scoreHome: 1, scoreAway: 0 }),
     /Từ chối cập nhật BXH/
@@ -420,12 +427,12 @@ test('valid standings result updates both teams with consistent match and goal t
   const home = { played: 3, win: 2, draw: 0, loss: 1, gf: 5, ga: 3, form: ['W', 'W', 'L'] };
   const away = { played: 3, win: 1, draw: 0, loss: 2, gf: 3, ga: 5, form: ['L', 'L', 'W'] };
   assert.doesNotThrow(() => ctx.applyDetailToStandings(home, away, { scoreHome: 2, scoreAway: 2 }));
-  assert.deepEqual(
-    { played: home.played, win: home.win, draw: home.draw, loss: home.loss, gf: home.gf, ga: home.ga, form: home.form },
-    { played: 4, win: 2, draw: 1, loss: 1, gf: 7, ga: 5, form: ['W', 'W', 'L', 'D'] }
+  assert.equal(
+    JSON.stringify({ played: home.played, win: home.win, draw: home.draw, loss: home.loss, gf: home.gf, ga: home.ga, form: home.form }),
+    JSON.stringify({ played: 4, win: 2, draw: 1, loss: 1, gf: 7, ga: 5, form: ['W', 'W', 'L', 'D'] })
   );
-  assert.deepEqual(
-    { played: away.played, win: away.win, draw: away.draw, loss: away.loss, gf: away.gf, ga: away.ga, form: away.form },
-    { played: 4, win: 1, draw: 1, loss: 2, gf: 5, ga: 7, form: ['L', 'L', 'W', 'D'] }
+  assert.equal(
+    JSON.stringify({ played: away.played, win: away.win, draw: away.draw, loss: away.loss, gf: away.gf, ga: away.ga, form: away.form }),
+    JSON.stringify({ played: 4, win: 1, draw: 1, loss: 2, gf: 5, ga: 7, form: ['L', 'L', 'W', 'D'] })
   );
 });
