@@ -403,27 +403,28 @@
 
       // UEFA's 2023/24 profile places the three main substitution waves near
       // minutes 57, 73 and 83. An extra-time match gets one additional window.
+      const halfTimeDifference = scoreDifference(
+        events, side, sides.find(other => other !== side), 45, scoreContext
+      );
+      const intenseTactic = ['press', 'total'].includes(side.tactic);
+      // A quarter of teams use their first substitution wave at half-time;
+      // that replaces, rather than adds to, the later first wave around minute 57.
+      const halftimeChance = Math.min(0.40,
+        0.24 + (intenseTactic ? 0.04 : 0) + (Math.abs(halfTimeDifference) >= 2 ? 0.06 : 0)
+      );
+      const firstWaveAtHalfTime = random() < halftimeChance;
       const checkpoints = duration > 90
         ? [
-            { minute: 57, phase: 'first' },
+            { minute: firstWaveAtHalfTime ? 46 : 57, phase: firstWaveAtHalfTime ? 'halftime' : 'first' },
             { minute: 73, phase: 'second' },
             { minute: 83, phase: 'third' },
             { minute: 105, phase: 'extra_time' }
           ]
         : [
-            { minute: 57, phase: 'first' },
+            { minute: firstWaveAtHalfTime ? 46 : 57, phase: firstWaveAtHalfTime ? 'halftime' : 'first' },
             { minute: 73, phase: 'second' },
             { minute: 83, phase: 'third' }
           ];
-      const halfTimeDifference = scoreDifference(
-        events, side, sides.find(other => other !== side), 45, scoreContext
-      );
-      const intenseTactic = ['press', 'total'].includes(side.tactic);
-      // Around one quarter of first substitutions are made at half-time in
-      // the UEFA profile; intense teams and clear score states slightly raise it.
-      const halftimeChance = Math.min(0.40,
-        0.24 + (intenseTactic ? 0.04 : 0) + (Math.abs(halfTimeDifference) >= 2 ? 0.06 : 0)
-      );
       const timeline = [
         ...exitEvents.map(event => ({
           type: 'exit',
@@ -431,9 +432,6 @@
           event,
           phase: Number(event.minute) >= 45 && Number(event.minute) <= 46 ? 'halftime' : 'injury'
         })),
-        ...(random() < halftimeChance
-          ? [{ type: 'tactical', minute: 46, phase: 'halftime' }]
-          : []),
         ...checkpoints.filter(item => item.minute < duration).map(item => ({
           type: 'tactical',
           minute: item.minute,
@@ -474,16 +472,11 @@
         if (difference < 0) intent = 'attack';
         else if (difference > 0) intent = 'defend';
 
-        let count = 1;
-        if (item.phase === 'halftime') {
-          count = Math.abs(difference) >= 2 ? 2 : 1;
-        } else {
-          const twoSubProbability = item.phase === 'first' ? 0.60
-            : item.phase === 'second' ? 0.50
-              : item.phase === 'third' ? 0.40 : 0.50;
-          count = random() < twoSubProbability ? 2 : 1;
-          if (Math.abs(difference) >= 2 && item.phase !== 'extra_time') count = 2;
-        }
+        const twoSubProbability = item.phase === 'first' || item.phase === 'halftime' ? 0.60
+          : item.phase === 'second' ? 0.50
+            : item.phase === 'third' ? 0.40 : 0.50;
+        let count = random() < twoSubProbability ? 2 : 1;
+        if (Math.abs(difference) >= 2 && item.phase !== 'extra_time') count = 2;
 
         // Tactical changes should be frequent but not mechanically guaranteed.
         if (random() > 0.98) return;
