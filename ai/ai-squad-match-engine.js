@@ -234,8 +234,11 @@
   }
 
   function sortMatchEvents(events) {
-    const priority = event => event?.type === 'red' || event?.type === 'injury' ? 0
-      : event?.type === 'substitution' ? 1 : 2;
+    // Keep the yellow card that triggers a second-yellow dismissal ahead of
+    // its linked red event when both occur in the same match minute.
+    const priority = event => event?.type === 'yellow' ? 0
+      : event?.type === 'red' || event?.type === 'injury' ? 1
+        : event?.type === 'substitution' ? 2 : 3;
     return events.sort((a, b) =>
       Number(a?.minute || 0) - Number(b?.minute || 0) ||
       priority(a) - priority(b)
@@ -397,9 +400,9 @@
 
       const exitEvents = events
         .filter(event => sameSide(event, side) &&
-          (event.type === 'injury' || event.type === 'red') &&
-          (event.type !== 'red' || !event.of))
+          (event.type === 'injury' || event.type === 'red'))
         .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
+      const hasRedDismissal = exitEvents.some(event => event.type === 'red');
 
       // UEFA's 2023/24 profile places the three main substitution waves near
       // minutes 57, 73 and 83. An extra-time match gets one additional window.
@@ -471,6 +474,9 @@
         let intent = 'fresh';
         if (difference < 0) intent = 'attack';
         else if (difference > 0) intent = 'defend';
+        // A side playing with ten normally protects its shape; only a deficit
+        // of two or more justifies prioritising extra attack over that response.
+        if (hasRedDismissal && difference >= -1) intent = 'defend';
 
         const twoSubProbability = item.phase === 'first' || item.phase === 'halftime' ? 0.60
           : item.phase === 'second' ? 0.50
