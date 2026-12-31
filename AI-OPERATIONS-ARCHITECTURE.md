@@ -367,3 +367,14 @@ The current application frequently mutates shared objects in place before callin
 - The Operations Center combines match events and intelligence findings into the draft-only Newsroom. League/player insights are labelled as season-analysis sources rather than being assigned a fabricated match ID.
 - The Newsroom does not publish externally, infer causes, call an LLM, or alter match/season data. Users must review/edit a draft before any use outside the app.
 - The service-worker shell is version 7 so existing offline clients receive the updated Newsroom template code on activation.
+
+
+
+## AI World player contribution stories 1.2
+
+- World Intelligence adds league-level player goal and assist leaders from current roster records whose club maps to the domestic league and whose saved season counters are valid non-negative integers.
+- A leader story includes the statistic type, positive leader value, tied player identities, club names, and the number of player profiles with usable data. Missing counters are not silently treated as zero.
+- Player rating momentum uses exactly the latest ten consecutive rating entries. Any missing, sparse, out-of-range, or otherwise invalid value in that ten-entry window suppresses the trend; duplicate roster IDs are treated as ambiguous and are not used for player momentum.
+- Repeated match IDs are suppressed before club form analysis. A new streak after a break receives a fresh source ID so a deleted or old Newsroom draft cannot block a genuinely new storyline.
+- Newsroom accepts player goal/assist leader stories only when the evidence source is the saved player-season ledger, the leader value is a positive integer, and a non-empty leader evidence list is supplied.
+- These findings remain deterministic, read-only, and draft-only. They do not edit player records, award statistics, or publish stories outside the device.
