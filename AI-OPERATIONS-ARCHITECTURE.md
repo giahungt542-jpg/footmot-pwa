@@ -378,3 +378,13 @@ The current application frequently mutates shared objects in place before callin
 - Player rankings support combined goal contributions and use deterministic tie-breaking by name and stable ID.
 - Club reports expose a top-contributors list. Duplicate normalized club names are treated as ambiguous and do not produce a potentially misattributed report.
 - All results remain read-only and grounded in the saved player-season ledger.
+
+
+## Player / cup / career ledger integrity
+
+- Player IDs are normalized consistently across numeric and string representations; ID `0` is valid, while generated `gen-*` IDs remain excluded from real-player aggregates.
+- Match goals use `scorerId` with the saved `playerId` as a legacy fallback. Match application remains idempotent by stable match ID.
+- Cup contributions use a prototype-safe per-match ledger and prototype-safe aggregate rows. A duplicate application or duplicate reversal is a no-op.
+- Cup updates and reversals adjust aggregate cup totals and the corresponding career matches/goals/assists in the same transaction.
+- Legacy cup-career backfill is one-shot via `cupCareerDone`; current match updates use incremental career accounting after startup migration.
+- These changes do not infer career totals from a partial legacy cup ledger and do not rewrite archived user data.
