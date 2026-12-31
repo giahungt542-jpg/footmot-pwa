@@ -180,3 +180,20 @@ test('red-card effects do not alter a match that has no dismissal', () => {
   assert.equal(state.tacticalShifts.length, 0);
   assert.equal(events.length, 1);
 });
+
+test('red-card discipline recognizes scorerId-only dismissals and normalizes player IDs', () => {
+  const events = [
+    { type: 'red', team: 'away', minute: 38, scorerId: 77 },
+    { type: 'goal', team: 'home', minute: 51, scorerId: '77' },
+    { type: 'goal', team: 'home', minute: 62, scorerId: 88, assistId: 77, assist: 'Dismissed player' },
+    { type: 'goal', team: 'home', minute: 25, scorerId: 77 }
+  ];
+
+  const clean = Engine.enforceRedCardDiscipline(events);
+  assert.equal(clean.some(event => event.type === 'goal' && event.minute === 51), false);
+  const assisted = clean.find(event => event.type === 'goal' && event.minute === 62);
+  assert.ok(assisted);
+  assert.equal(assisted.assistId, null);
+  assert.equal(assisted.assist, null);
+  assert.equal(clean.some(event => event.type === 'goal' && event.minute === 25), true);
+});
