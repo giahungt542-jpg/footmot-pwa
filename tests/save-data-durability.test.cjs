@@ -11,6 +11,10 @@ const start = html.indexOf('async function saveData(options = {})');
 const end = html.indexOf('\nasync function rollbackMutationSnapshot', start);
 assert.ok(start >= 0 && end > start, 'saveData source boundaries must exist');
 const saveDataSource = html.slice(start, end);
+const validatorStart = html.indexOf('function isFootmotBundleShapeValid(data) {');
+const validatorEnd = html.indexOf('\\nasync function loadData()', validatorStart);
+assert.ok(validatorStart >= 0 && validatorEnd > validatorStart, 'bundle validator source boundaries must exist');
+const validatorSource = html.slice(validatorStart, validatorEnd);
 
 function createSaveData({ desktopSave, localStorageError } = {}) {
   const calls = { desktop: [], local: [] };
@@ -33,8 +37,8 @@ function createSaveData({ desktopSave, localStorageError } = {}) {
     },
     console: { error() {} }
   };
-  const fn = vm.runInNewContext('(' + saveDataSource + ')', context);
-  return { saveData: fn, calls };
+  const fn = vm.runInNewContext(validatorSource + '\\n(' + saveDataSource + ')', context);
+  return { saveData: fn, calls, context };
 }
 
 test('strict Electron save succeeds when browser cache is full but desktop bundle is committed', async () => {
@@ -73,6 +77,32 @@ test('strict browser save commits a serialized bundle when localStorage succeeds
   assert.equal(bundle.season.seasonId, '2035/36');
 });
 
+
+test('saveData rejects malformed and sparse player/club records before either persistence backend', async () => {
+  const malformedCases = [
+    ['players', [null]],
+    ['players', ['not-an-object']],
+    ['players', [[]]],
+    ['players', new Array(1)],
+    ['clubs', [null]],
+    ['clubs', ['not-an-object']],
+    ['clubs', [[]]],
+    ['clubs', new Array(1)]
+  ];
+
+  for (const [field, rows] of malformedCases) {
+    const desktop = createSaveData({ desktopSave: async () => ({ ok: true }) });
+    desktop.context[field === 'players' ? 'PLAYERS' : 'CLUBS'] = rows;
+    await assert.rejects(desktop.saveData({ strict: true }), /Không thể lưu bundle/);
+    assert.equal(desktop.calls.local.length, 0, 'malformed data must not enter localStorage');
+    assert.equal(desktop.calls.desktop.length, 0, 'malformed data must not reach Electron IPC');
+
+    const browser = createSaveData();
+    browser.context[field === 'players' ? 'PLAYERS' : 'CLUBS'] = rows;
+    await assert.rejects(browser.saveData({ strict: true }), /Không thể lưu bundle/);
+    assert.equal(browser.calls.local.length, 0, 'malformed data must not enter browser persistence');
+  }
+});
 
 test('every application saveData call site explicitly requests strict durability', () => {
   const calls = /(?<![\w.$])saveData\s*\(/g;
