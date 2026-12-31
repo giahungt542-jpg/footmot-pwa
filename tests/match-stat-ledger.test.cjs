@@ -36,7 +36,7 @@ function cupHarness(season, players) {
     section('function findSeasonArchivePlayerById(id) {', '\nfunction createSeasonArchive'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function backfillCupCareer() {', '\n// Giải mô phỏng'),
-    section('function cupDetailContribution(detail) {', '\nfunction readAvailability')
+    section('function isCupRecord(value) {', '\nfunction readAvailability')
   ].join('\n');
   vm.runInNewContext(code, context);
   return context;
@@ -217,7 +217,7 @@ function knockoutHarness(season, players) {
     section('function findSeasonArchivePlayerById(id) {', '\nfunction createSeasonArchive'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function backfillCupCareer() {', '\n// Giải mô phỏng'),
-    section('function cupDetailContribution(detail) {', '\nfunction readAvailability'),
+    section('function isCupRecord(value) {', '\nfunction readAvailability'),
     section('function readAvailability(pid) {', '\n// Stage injury/suspension'),
     section("function applyKnockoutAvailability(detail, direction = 'forward') {", '\nfunction bracketNodeDetails'),
     section('function bracketNodeDetails(node) {', '\nfunction clearBracketNodeResult'),
