@@ -49,7 +49,7 @@
   const totalAudited=(matchAudit?.total||0)+(bracketAudit?.length||0);
   const totalValid=(matchAudit?.valid||0)+(bracketAudit||[]).filter(x=>x.valid).length;
   const totalInvalid=(matchAudit?.invalid||0)+(bracketAudit||[]).filter(x=>!x.valid).length;
-  const worldEvents=window.FOOTMOTWorldEvents?window.FOOTMOTWorldEvents.detect({season:typeof SEASON!=='undefined'?SEASON:{}}):[];
+  const worldEvents=window.FOOTMOTWorldEvents?window.FOOTMOTWorldEvents.detect({players:typeof PLAYERS!=='undefined'?PLAYERS:[],season:typeof SEASON!=='undefined'?SEASON:{}}):[];
   const eventFeed=worldEvents.length?worldEvents.slice(0,12).map(e=>`<div class="ao-issue"><span class="ao-pill ${e.priority==='high'?'high':''}">${esc(e.type.replaceAll('_',' ').toUpperCase())}</span><div><b>${esc(e.title)}</b><div class="ao-muted">${esc(e.summary)}</div><div class="ao-muted">${e.matchId?'Trận: '+esc(e.matchId):'Tổng hợp mùa giải'} · ${esc(e.competition)}${e.round?' · '+esc(e.round):''}</div></div></div>`).join(''):'<div class="ao-empty">Chưa có sự kiện phù hợp trong lịch sử trận đấu.</div>';
     const worldSnapshot={players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}};
   const intelligenceResult=window.FOOTMOTWorldIntelligence
