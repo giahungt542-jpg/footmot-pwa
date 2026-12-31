@@ -386,46 +386,49 @@ test('tactic changes are read dynamically and alter match goal multipliers', () 
   assert.equal(Object.keys(context.TACTICS).length, 6);
 });
 
-test('manager formation presets are persisted locally but are not yet consumed by match simulation', () => {
+test('saved manager formations now drive league and knockout XI selection and are recorded in match details', () => {
   const managerStart = source.indexOf('<!-- FOOTMOT 2.0 · GĐ5: Manager');
   const managerEnd = source.indexOf('<!-- FOOTMOT 2.0 · GĐ6:', managerStart);
   assert.ok(managerStart >= 0 && managerEnd > managerStart,
     'the manager formation module should remain present');
   const managerSource = source.slice(managerStart, managerEnd);
+  const lineupSource = sliceBetween(
+    'function getClubMatchLineup(',
+    '\\nfunction buildPlayingPool',
+    'shared matchday lineup selector'
+  );
   const leagueMatch = sliceBetween(
     'function simulateMatchDetail(',
-    '\nfunction simulateGhostMatchForClub',
+    '\\nfunction simulateGhostMatchForClub',
     'league match'
   );
   const knockoutMatch = sliceBetween(
     'function simulateKnockoutMatch(',
-    '\nfunction simulateKnockoutMatchStaged',
+    '\\nfunction simulateKnockoutMatchStaged',
     'knockout match'
   );
 
   assert.match(managerSource, /const KEY='footmot-squads-v1'/);
-  assert.match(managerSource, /const F=\{/,
-    'the manager should expose its selectable formation slot presets');
-  assert.match(managerSource, /function auto\(\)/,
-    'the manager should auto-select players against positional slots');
-  assert.match(managerSource, /localStorage\.setItem\(KEY,JSON\.stringify\(s\)\)/,
-    'the selected formation and XI are currently saved in localStorage');
-  assert.match(managerSource, /chưa được dùng để chọn cầu thủ cho mô phỏng VĐQG\/knock-out/,
-    'the manager should disclose that saved local formations do not drive the match engine yet');
+  assert.match(managerSource, /const F=\\{/);
+  assert.match(managerSource, /localStorage\\.setItem\\(KEY,JSON\\.stringify\\(s\\)\\)/);
+  assert.match(lineupSource, /footmot-squads-v1/);
+  assert.match(lineupSource, /engine\\.selectStartingXI/);
+  assert.match(lineupSource, /selected\\.bench\\.filter/);
 
-  assert.match(leagueMatch, /const homePlayers = homeStatus\.available/);
-  assert.match(leagueMatch, /const awayPlayers = awayStatus\.available/);
-  assert.match(knockoutMatch, /strongestEleven\(homeAvail\)/);
-  assert.match(knockoutMatch, /strongestEleven\(awayAvail\)/);
-  assert.doesNotMatch(leagueMatch + knockoutMatch, /footmot-squads-v1|saved\(\)\[club\]/,
-    'neither league nor knockout simulation reads the manager saved XI yet');
+  assert.match(leagueMatch, /getClubMatchLineup\\(homeClub, homeStatus\\.available\\)/);
+  assert.match(leagueMatch, /getClubMatchLineup\\(awayClub, awayStatus\\.available\\)/);
+  assert.match(leagueMatch, /runSubstitutionEngine/);
+  assert.match(leagueMatch, /formation: \\{ home: homeLineup\\.formation, away: awayLineup\\.formation \\}/);
+
+  assert.match(knockoutMatch, /getClubMatchLineup\\(homeClub, homeAvail\\)/);
+  assert.match(knockoutMatch, /getClubMatchLineup\\(awayClub, awayAvail\\)/);
+  assert.match(knockoutMatch, /runSubstitutionEngine/);
+  assert.match(knockoutMatch, /formation: \\{ home: homeLineup\\.formation, away: awayLineup\\.formation \\}/);
 
   console.log('[formation-audit] ' + JSON.stringify({
     availableManagerFormations: ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '3-4-3', '4-1-4-1'],
-    savesManualXI: true,
-    persistence: 'device-local localStorage',
-    leagueUsesSavedXI: false,
-    knockoutUsesSavedXI: false,
-    knockoutFallback: 'goalkeeper plus ten highest-OVR outfield players'
+    leagueUsesSavedXI: true,
+    knockoutUsesSavedXI: true,
+    substitutions: 'shared injury, red-card and score-aware engine'
   }));
 });
