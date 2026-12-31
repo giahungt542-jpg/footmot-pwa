@@ -96,13 +96,13 @@
    if(e.type==='young_substitute_impact'){
     return Number.isSafeInteger(e.age)&&e.age>=16&&e.age<=21&&evidence.age===e.age;
    }
-   return e.age===null||e.age===undefined;
+   return (e.age===null||e.age===undefined)&&(evidence.age===null||evidence.age===undefined);
   }
   if(e.type==='super_sub'){
    const evidence=e.evidence;
    if(!validPlayerId(e.playerId)||!text(e.playerName)||e.matchId!==null||
-      e.competition!=='Mùa giải hiện tại'||!isRecord(evidence)||
-      evidence.source!=='match.events'||evidence.playerId!==e.playerId||
+      !text(e.seasonId)||e.competition!=='Mùa giải hiện tại'||!isRecord(evidence)||
+      evidence.source!=='match.events'||evidence.playerId!==e.playerId||evidence.seasonId!==e.seasonId||
       !Number.isSafeInteger(evidence.substitutionAppearances)||evidence.substitutionAppearances<3||
       !Number.isSafeInteger(evidence.matchesWithContribution)||evidence.matchesWithContribution<2||
       evidence.matchesWithContribution>evidence.substitutionAppearances||
