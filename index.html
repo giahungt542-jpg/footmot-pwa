@@ -4399,6 +4399,17 @@ function computeMatchPowerRating(clubName, eligiblePlayers) {
   }
   return Math.round(Math.max(60, Math.min(90, base)) * 10) / 10;
 }
+
+// Keep caller-supplied form/swing adjustments while replacing only the
+// registered-squad baseline with the currently eligible match roster.
+function matchPowerWithExistingAdjustments(clubName, eligiblePlayers, suppliedStrength) {
+  const eligiblePower = computeMatchPowerRating(clubName, eligiblePlayers);
+  if (suppliedStrength === undefined) return eligiblePower;
+  const supplied = Number(suppliedStrength);
+  const registeredBaseline = teamStrength(clubName);
+  if (!Number.isFinite(supplied) || !Number.isFinite(registeredBaseline)) return eligiblePower;
+  return eligiblePower + (supplied - registeredBaseline);
+}
 // Đòn bẩy trong trận: sao tấn công tăng bàn mình, sao thủ giảm bàn đối phương (cùng 1 bể 1-2 người)
 function starFactor(club, opp, clubPlayers = null, opponentPlayers = null) {
   if (!club || !opp) return 1;
@@ -4911,8 +4922,8 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   const awayStatus = getClubAvailablePool(awayClub);
   const homePlayers = homeStatus.available;
   const awayPlayers = awayStatus.available;
-  const baseH = overrideStrH !== undefined ? overrideStrH : computeMatchPowerRating(homeClub, homePlayers);
-  const baseA = overrideStrA !== undefined ? overrideStrA : computeMatchPowerRating(awayClub, awayPlayers);
+  const baseH = matchPowerWithExistingAdjustments(homeClub, homePlayers, overrideStrH);
+  const baseA = matchPowerWithExistingAdjustments(awayClub, awayPlayers, overrideStrA);
 
   // Chỉ trait của cầu thủ thực sự sẵn sàng ra sân mới buff/khắc chế trong trận.
   const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
@@ -6700,7 +6711,20 @@ function buildNextBracketsFromStandings() {
   const log = [], losers = [];
   // một trận loại trực tiếp; hoà thì luân lưu
   const playoff = (a, b) => {
-    const r = simulateScore(teamStrength(a.club), teamStrength(b.club), { isKnockout: true, clubA: a.club, clubB: b.club, tacticA: getTactic(a.club), tacticB: getTactic(b.club) });
+    const homePlayers = getClubAvailablePool(a.club).available;
+    const awayPlayers = getClubAvailablePool(b.club).available;
+    if (!homePlayers.length || !awayPlayers.length) {
+      throw new Error('Không đủ cầu thủ sẵn sàng để mô phỏng play-off: ' + a.club + ' / ' + b.club);
+    }
+    const r = simulateScore(
+      computeMatchPowerRating(a.club, homePlayers),
+      computeMatchPowerRating(b.club, awayPlayers),
+      {
+        isKnockout: true, clubA: a.club, clubB: b.club,
+        tacticA: getTactic(a.club), tacticB: getTactic(b.club),
+        playersA: homePlayers, playersB: awayPlayers
+      }
+    );
     const aWins = r.goalsA === r.goalsB ? Math.random() < 0.5 : r.goalsA > r.goalsB;
     log.push(`${a.club} ${r.goalsA}-${r.goalsB} ${b.club}${r.goalsA === r.goalsB ? ` (luân lưu: ${(aWins ? a : b).club})` : ''}`);
     losers.push(aWins ? b : a);
