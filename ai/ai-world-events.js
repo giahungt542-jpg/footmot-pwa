@@ -299,21 +299,22 @@
    }
    if(scoreHome+scoreAway>=5)out.push({id:'match:'+matchId+':high-scoring',type:'high_scoring',priority:'normal',title:'Trận đấu nhiều bàn thắng giữa '+home+' và '+away,summary:'Có '+(scoreHome+scoreAway)+' bàn thắng được ghi trong '+home+' – '+away+'.',totalGoals:scoreHome+scoreAway,...base});
   }
+  const seasonId=clean(season.seasonId)||'current';
   for(const [key,value] of seasonSubstitutes){
    const goalContributions=value.goals+value.assists;
    if(value.substitutionAppearances<3||value.contributionMatchIds.size<2||goalContributions<3)continue;
    const matchIds=[...value.matchIds];
    const contributionMatchIds=[...value.contributionMatchIds];
    out.push({
-    id:'season:super-sub:'+stableHash(key),type:'super_sub',priority:'high',
+    id:'season:'+stableHash(seasonId)+':super-sub:'+stableHash(key),type:'super_sub',priority:'high',
     title:value.playerName+' nổi bật trong vai trò siêu dự bị',
     summary:value.playerName+' đã vào sân từ ghế dự bị '+value.substitutionAppearances+
      ' lần và có đóng góp trực tiếp vào bàn thắng ở '+value.contributionMatchIds.size+
      ' trận khác nhau ('+value.goals+' bàn, '+value.assists+' kiến tạo) theo dữ liệu mùa giải đã lưu.',
-    playerId:value.playerId,playerName:value.playerName,
+    playerId:value.playerId,playerName:value.playerName,seasonId,
     competition:'Mùa giải hiện tại',round:'',matchId:null,
     evidence:{
-     source:'match.events',playerId:value.playerId,
+     source:'match.events',playerId:value.playerId,seasonId,
      substitutionAppearances:value.substitutionAppearances,
      matchesWithContribution:value.contributionMatchIds.size,
      goalContributions,goals:value.goals,assists:value.assists,
