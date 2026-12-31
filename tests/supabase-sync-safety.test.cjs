@@ -62,3 +62,39 @@ test('proposed RPC explicitly rejects unauthenticated and malformed payloads', (
   assert.match(sql, /jsonb_array_length\(p_payload->'players'\) = 0/);
   assert.match(sql, /jsonb_typeof\(p_payload->'clubs'\) is distinct from 'array'/);
 });
+
+test('first cloud save uses an insert-once compare-and-swap path when no head row exists', () => {
+  const sql = read('supabase/diagnostics/proposed-footmot-save-timestamp-fix.sql').toLowerCase();
+  const missingRow = sql.indexOf('if not found then');
+  const expectedGuard = sql.indexOf('if p_expected is not null then', missingRow);
+  const insert = sql.indexOf('insert into public.footmot_data(owner_id, payload, updated_at)');
+  const insertConflict = sql.indexOf('on conflict do nothing;', insert);
+  const insertResultGuard = sql.indexOf('if not found then', insertConflict);
+
+  assert.ok(missingRow >= 0);
+  assert.ok(expectedGuard > missingRow,
+    'a missing cloud head must reject a stale non-null expected revision');
+  assert.ok(insert > expectedGuard,
+    'the first row may be inserted only when the expected revision is null');
+  assert.ok(insertConflict > insert,
+    'concurrent first writers must use conflict-safe insert semantics');
+  assert.ok(insertResultGuard > insertConflict,
+    'a writer that loses the insert race must return no revision, not success');
+  assert.match(sql, /if not found then\\s+return null;\\s+end if;/);
+});
+
+test('existing cloud revisions generate a monotonic timestamp only after row lock and CAS validation', () => {
+  const sql = read('supabase/diagnostics/proposed-footmot-save-timestamp-fix.sql').toLowerCase();
+  const rowLock = sql.indexOf('for update;');
+  const revisionCheck = sql.indexOf('cur.updated_at is distinct from p_expected');
+  const stamp = sql.indexOf('stamp := greatest(clock_timestamp(), cur.updated_at + interval \'1 microsecond\')');
+  const backup = sql.indexOf('insert into public.footmot_backups');
+  const update = sql.indexOf('update public.footmot_data');
+
+  assert.ok(rowLock >= 0);
+  assert.ok(revisionCheck > rowLock);
+  assert.ok(stamp > revisionCheck,
+    'timestamp must be assigned after the transaction acquires the row lock and verifies its expected revision');
+  assert.ok(backup > stamp, 'the previous payload must be backed up before the row changes');
+  assert.ok(update > backup, 'the compare-and-swap update must follow backup insertion');
+});
