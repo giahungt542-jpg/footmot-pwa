@@ -383,3 +383,21 @@ test('season rollover snapshots both match-history collections before clearing t
   assert.match(rollover, /SEASON\.matchHistory\s*,/);
   assert.match(rollover, /SEASON\.ghostHistory\s*\)/);
 });
+
+
+test('season archive append is covered by the full-domain close-season rollback checkpoint', () => {
+  const rollover = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
+  const checkpointAt = rollover.indexOf('const rollbackSnapshot = {');
+  const archiveAt = rollover.indexOf('createSeasonArchive(');
+  const appendAt = rollover.indexOf('SEASON.history.push(archived)');
+  const commitAt = rollover.indexOf('await saveData({ strict:true });');
+  const catchAt = rollover.indexOf('} catch (error) {', commitAt);
+  assert.ok(checkpointAt >= 0 && checkpointAt < archiveAt, 'rollback checkpoint must precede archive creation');
+  assert.ok(archiveAt < appendAt && appendAt < commitAt, 'archive must be appended before the strict season commit');
+  assert.ok(catchAt > commitAt, 'the rollover must catch a failed strict commit');
+  const rollback = rollover.slice(catchAt);
+  assert.match(rollback, /PLAYERS = rollbackSnapshot\.players;/);
+  assert.match(rollback, /CLUBS = rollbackSnapshot\.clubs;/);
+  assert.match(rollback, /SEASON = rollbackSnapshot\.season;/);
+  assert.match(rollback, /await saveData\(\{ strict:true \}\);/);
+});
