@@ -83,6 +83,8 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - Player goals and assists are attributed only through valid roster player IDs and goal events assigned to one of the participating teams. Generated IDs and ambiguous duplicate roster identities are excluded from named-player claims.
 - Saved match ratings are included only when numeric and within the 0–10 range. Reports can identify knockout top scorers, assist leaders, goal-contribution leaders, and rating leaders with at least two rating samples.
 - Each insight carries competition, source match count, player match count, round labels, goal/assist totals, rating sample size and source provenance. It describes observed performance only; it does not infer potential, declare a player MVP, or mutate data.
+- Knockout summaries now retain the player's OVR, current status label and assigned trait, plus counts of explicit trait-highlight events found in saved match details. A separate elite-profile performance signal requires at least two appearances and either a recorded goal contribution or a rating average of at least 7.5; it lists the profile evidence beside the observed output.
+- A trait highlight is counted only when the saved match event explicitly contains `type: 'trait'` and a valid roster player ID. It does not assume that merely owning a trait means a player activated it in that match.
 - Integration tests cover two-leg ties, finals, numeric player ID zero, duplicate match IDs, league/bracket duplicate IDs, malformed scores, ambiguous roster IDs and immutable source snapshots.
 
 ## Match integrity and knockout shootout validation
