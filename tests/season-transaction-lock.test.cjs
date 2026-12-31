@@ -243,7 +243,7 @@ test('season lock stays held while an earlier edit drains and then releases norm
       alert: () => {}
     }
   };
-  vm.runInNewContext(gate + '\\nthis.begin = beginSeasonMutation; this.end = endSeasonMutation;', context);
+  vm.runInNewContext(gate + '\nthis.begin = beginSeasonMutation; this.end = endSeasonMutation;', context);
   const beginPromise = context.begin('season-close', 'Wait for an earlier edit');
   assert.equal(drainStarted, true, 'the gate must ask the sync tracker to drain earlier edits');
   assert.equal(dom.children.length, 2, 'the lock overlay must stay visible while waiting');
