@@ -172,7 +172,7 @@ test('player career timeline supports numeric player ID zero and surfaces malfor
 test('player profile timeline labels duplicate archives and escapes saved club names', () => {
   const htmlSource = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const start = htmlSource.indexOf('function playerSeasonHistoryHtml(p) {');
-  const end = htmlSource.indexOf('\\nlet currentOverlay', start);
+  const end = htmlSource.indexOf('\nlet currentOverlay', start);
   assert.ok(start >= 0 && end > start, 'player career timeline renderer must exist');
   const context = {
     window: { FOOTMOTSeasonHistory: SeasonHistory },
@@ -197,14 +197,14 @@ test('player profile timeline labels duplicate archives and escapes saved club n
     },
     escapeAttr: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   };
-  vm.runInNewContext(htmlSource.slice(start, end) + '\\nthis.playerSeasonHistoryHtml = playerSeasonHistoryHtml;', context);
+  vm.runInNewContext(htmlSource.slice(start, end) + '\nthis.playerSeasonHistoryHtml = playerSeasonHistoryHtml;', context);
   const html = context.playerSeasonHistoryHtml({ id: 'p1' });
 
-  assert.match(html, /2036\\/37 · Bản lưu 1\\/2/);
-  assert.match(html, /2036\\/37 · Bản lưu 2\\/2/);
+  assert.match(html, /2036\/37 · Bản lưu 1\\/2/);
+  assert.match(html, /2036\/37 · Bản lưu 2\\/2/);
   assert.match(html, /North &lt;FC&gt;/);
   assert.match(html, /10 trận · 4 bàn · 2 kiến tạo/);
   assert.match(html, /1 trận · 1 bàn · 0 kiến tạo · Cup/);
   assert.match(html, /3 bản lưu cũ không có thống kê theo từng cầu thủ/);
-  assert.match(html, /2037\\/38 · Đang diễn ra/);
+  assert.match(html, /2037\/38 · Đang diễn ra/);
 });
