@@ -29,7 +29,8 @@
      !Object.prototype.hasOwnProperty.call(templates,e.type)) return false;
   if(e.type==='match_result') return !!text(e.home)&&!!text(e.away)&&score(e.scoreHome)&&score(e.scoreAway);
   if(e.type==='red_card'||e.type==='high_scoring') return !!text(e.home)&&!!text(e.away)&&!!text(e.summary);
-  if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);\n  if(e.type==='team_trend') return !!text(e.team)&&!!text(e.competition)&&!!text(e.summary)&&Number.isInteger(e.runLength)&&e.runLength>=3;
+  if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);
+  if(e.type==='team_trend') return !!text(e.team)&&!!text(e.competition)&&!!text(e.summary)&&Number.isInteger(e.runLength)&&e.runLength>=3;
   return false;
  }
  function generate(events){
