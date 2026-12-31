@@ -1333,9 +1333,16 @@ function getTeamTraitProfile(clubName, opponentClubName = '') {
   const cNorm = normClub(clubName);
   const oNorm = normClub(opponentClubName);
 
-  const players = PLAYERS.filter(p => normClub(p.club) === cNorm);
+  // Chỉ tính trait của cầu thủ đủ điều kiện ra sân; chấn thương/treo giò
+  // phải vô hiệu hoá cả buff lẫn khắc chế trong trận đấu hiện tại.
+  const isMatchAvailable = player => {
+    const availability = SEASON?.playerSeasonStats?.[player.id];
+    return !(availability &&
+      (Number(availability.injured || 0) > 0 || Number(availability.suspended || 0) > 0));
+  };
+  const players = PLAYERS.filter(p => normClub(p.club) === cNorm && isMatchAvailable(p));
   const oppPlayers = (oNorm && oNorm !== cNorm)
-    ? PLAYERS.filter(p => normClub(p.club) === oNorm)
+    ? PLAYERS.filter(p => normClub(p.club) === oNorm && isMatchAvailable(p))
     : [];
 
   const oppHasRhino  = oppPlayers.some(p => p.trait === 'Áp đảo');
