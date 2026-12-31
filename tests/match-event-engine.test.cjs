@@ -280,7 +280,7 @@ test('weighted scorer selection gives elite OVR and compatible trait profiles a 
   const context = { Math: math, seasonGoals: () => 0 };
   vm.runInNewContext(pickerSource, context);
 
-  const baseline = { id: 'baseline', position: 'ST', ovr: 80, status: 'Trụ cột', trait: '' };
+  const baseline = { id: 'baseline', position: 'ST', ovr: 80, status: '', trait: '' };
   const elite = { id: 'elite', position: 'ST', ovr: 90, status: 'Siêu sao', trait: 'Sát thủ' };
   const pool = [baseline, elite];
   const counts = { baseline: 0, elite: 0 };
