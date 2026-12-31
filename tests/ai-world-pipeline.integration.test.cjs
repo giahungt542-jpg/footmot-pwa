@@ -345,14 +345,20 @@ test('World Intelligence reports league player goal and assist leaders with sour
  const result=WorldIntelligence.analyze(snapshot);
  const scorer=result.insights.find(item=>item.type==='player_top_scorer');
  const assist=result.insights.find(item=>item.type==='player_top_assist');
+ const contributions=result.insights.find(item=>item.type==='player_top_contributions');
  assert.ok(scorer);
  assert.ok(assist);
+ assert.ok(contributions);
  assert.equal(scorer.playerId,0);
  assert.equal(scorer.evidence.leaderValue,7);
  assert.equal(scorer.evidence.source,'season.playerSeasonStats');
  assert.equal(assist.playerId,'p2');
  assert.equal(assist.evidence.leaderValue,8);
  assert.equal(assist.evidence.leaders[0].playerName,'Assist Maker');
+ assert.equal(contributions.playerId,'p2');
+ assert.equal(contributions.evidence.leaderValue,9);
+ assert.equal(contributions.evidence.leaders[0].value,9);
+ assert.equal(contributions.evidence.source,'season.playerSeasonStats');
  assert.equal(JSON.stringify(snapshot),before);
 });
 
@@ -385,6 +391,39 @@ test('World Intelligence skips incomplete table rows before deduplicating repeat
  assert.equal(pulse.evidence.tableRows,2);
  assert.equal(pulse.evidence.runnerUp.club,'South FC');
 });
+
+test('World Intelligence skips player league leaderboards when club identity is ambiguous',()=>{
+ const result=WorldIntelligence.analyze({
+  players:[{id:'p1',name:'North Player',club:'North FC'}],
+  clubs:[
+   {name:'North FC',domesticLeague:'League One'},
+   {name:' north fc ',domesticLeague:'La Liga'}
+  ],
+  season:{
+   standings:{
+    'League One':[{rank:1,club:'North FC',played:3,points:9}],
+    'La Liga':[{rank:1,club:'Other FC',played:3,points:9}]
+   },
+   playerSeasonStats:{p1:{matches:3,goals:10,assists:3}}
+  }
+ });
+ assert.equal(result.summary.ambiguousClubNames,1);
+ assert.equal(result.insights.some(item=>item.type.startsWith('player_top_')),false);
+});
+
+test('World Intelligence does not overflow goal-contribution totals beyond safe integers',()=>{
+ const result=WorldIntelligence.analyze({
+  players:[{id:'p1',name:'Large Counter Player',club:'North FC'}],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{
+   standings:{'League One':[{rank:1,club:'North FC',played:3,points:9}]},
+   playerSeasonStats:{p1:{matches:3,goals:Number.MAX_SAFE_INTEGER,assists:1}}
+  }
+ });
+ assert.ok(result.insights.some(item=>item.type==='player_top_scorer'));
+ assert.equal(result.insights.some(item=>item.type==='player_top_contributions'),false);
+});
+
 test('Newsroom converts World Intelligence insights into evidence-grounded drafts',()=>{
  const snapshot={
   players:[{id:0,name:'Rising Player',club:'North FC',position:'CM'}],
@@ -520,4 +559,3 @@ test('Newsroom rejects player leaderboard stories with incomplete or inconsisten
   assert.deepEqual(Newsroom.generate([event]),[]);
  }
 });
-
