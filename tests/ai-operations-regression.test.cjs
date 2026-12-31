@@ -31,31 +31,31 @@ test('data audit reports malformed identity and numeric fields without throwing'
   assert.ok(codes.has('DUPLICATE_MATCH_ID'));
 });
 
-test('data audit validates cup aggregates and per-match contribution ledgers without mutation', () => {
+test('data audit validates player-season counter rows and ratings without mutating the snapshot', () => {
   const valid = {
     players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
     clubs: [{ name: 'North FC' }],
     season: {
       matchHistory: [],
       standings: {},
-      cupStats: {
-        'Champions League': {
-          p1: { matches: 1, goals: 2, assists: 0, yellow: 1, red: 0, ratings: [8.1] }
-        }
-      },
-      cupStatLedger: {
-        'Champions League': {
-          'match-1': {
-            p1: { matches: 1, goals: 2, assists: 0, yellow: 1, red: 0, ratings: [8.1] }
-          }
+      playerSeasonStats: {
+        p1: {
+          matches: 2, minutes: 180, goals: 1, assists: 0,
+          injured: 0, suspended: 0, yellowCards: 1, redCards: 0,
+          ratings: [7.5, 8]
+        },
+        'gen-academy-0': {
+          matches: 1, minutes: 90, goals: 0, assists: 0,
+          ratings: [7.1]
         }
       }
     }
   };
   const before = structuredClone(valid);
   const report = Audit.audit(valid);
-  assert.equal(report.issues.some(issue => issue.code.startsWith('CUP_')), false);
-  assert.deepEqual(valid, before, 'cup audit must be read-only');
+  assert.equal(report.issues.some(issue => issue.code.startsWith('PLAYER_SEASON_')), false,
+    'valid rows and historical/generated IDs need no roster match to be accepted');
+  assert.deepEqual(valid, before, 'the audit must not mutate season statistics');
 
   const malformed = {
     players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
@@ -63,83 +63,60 @@ test('data audit validates cup aggregates and per-match contribution ledgers wit
     season: {
       matchHistory: [],
       standings: {},
-      cupStats: {
-        '': {},
-        'Bad competition': [],
-        'Champions League': {
-          '': { matches: 1 },
-          nullRow: null,
-          badCounter: { matches: -1, yellow: 'not-a-number', ratings: [7] },
-          stringCounter: { matches: '1', goals: 1 },
-          badRatings: { matches: 1, ratings: [11] },
-          stringRating: { matches: 1, ratings: ['8'] },
-          sparseRatings: { matches: 2, ratings: new Array(2) },
-          countMismatch: { matches: 1, ratings: [7, 8] }
-        }
-      },
-      cupStatLedger: {
-        '': {},
-        'Champions League': {
-          '': {},
-          'bad-match': [],
-          'match-1': {
-            '': { matches: 1 },
-            nullRow: [],
-            badCounter: { red: -1 },
-            stringCounter: { red: '1' },
-            badRatings: { matches: 1, ratings: [null] },
-            stringRating: { matches: 1, ratings: ['8'] },
-            countMismatch: { matches: 0, ratings: [8] }
-          }
-        }
+      playerSeasonStats: {
+        nullRow: null,
+        arrayRow: [],
+        badCounters: {
+          matches: -1, minutes: 90, goals: 'not-a-number', assists: 0,
+          injured: 0, suspended: 0, yellowCards: 0, redCards: 0,
+          ratings: [7, 8]
+        },
+        badRatings: { matches: 2, ratings: [7, 11] },
+        sparseRatings: { matches: 2, ratings: new Array(2) },
+        countMismatch: { matches: 1, ratings: [7, 8] }
       }
     }
   };
-  const codes = new Map(Audit.audit(malformed).issues.map(issue => [issue.code, issue.count]));
-  assert.equal(codes.get('CUP_STATS_COMPETITION_INVALID'), 2);
-  assert.equal(codes.get('CUP_STATS_ROW_INVALID'), 2);
-  assert.equal(codes.get('CUP_STATS_COUNTER_INVALID'), 2);
-  assert.equal(codes.get('CUP_STATS_RATINGS_INVALID'), 3);
-  assert.equal(codes.get('CUP_STATS_RATING_COUNT_MISMATCH'), 1);
-  assert.equal(codes.get('CUP_STAT_LEDGER_COMPETITION_INVALID'), 1);
-  assert.equal(codes.get('CUP_STAT_LEDGER_CONTRIBUTION_INVALID'), 2);
-  assert.equal(codes.get('CUP_STAT_LEDGER_ROW_INVALID'), 2);
-  assert.equal(codes.get('CUP_STAT_LEDGER_COUNTER_INVALID'), 2);
-  assert.equal(codes.get('CUP_STAT_LEDGER_RATINGS_INVALID'), 2);
-  assert.equal(codes.get('CUP_STAT_LEDGER_RATING_COUNT_MISMATCH'), 1);
+  const issues = Audit.audit(malformed).issues;
+  const byCode = new Map(issues.map(issue => [issue.code, issue.count]));
+  assert.equal(byCode.get('PLAYER_SEASON_STATS_ROW_INVALID'), 2);
+  assert.equal(byCode.get('PLAYER_SEASON_COUNTER_INVALID'), 1);
+  assert.equal(byCode.get('PLAYER_SEASON_RATINGS_INVALID'), 2);
+  assert.equal(byCode.get('PLAYER_SEASON_RATING_COUNT_MISMATCH'), 1);
+  assert.equal(malformed.season.playerSeasonStats.sparseRatings.ratings.length, 2,
+    'sparse rating entries must not be rewritten during auditing');
 });
 
-test('data audit accepts the checked-in default cup aggregates and legacy missing ledger', () => {
+test('data audit accepts the checked-in player-season ledger without false positives', () => {
   const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'footmot-data.json'), 'utf8'));
+  const rows = snapshot.season?.playerSeasonStats || {};
+  assert.ok(Object.keys(rows).length > 0, 'the default FOOTMOT dataset should exercise persisted season statistics');
   const report = Audit.audit(snapshot);
   assert.deepEqual(
-    report.issues.filter(issue => issue.code.startsWith('CUP_')),
+    report.issues.filter(issue => issue.code.startsWith('PLAYER_SEASON_')),
     [],
-    'default cup statistics must not trigger cup-ledger warnings'
+    'valid first-team and generated-player history must not trigger player-season ledger warnings'
   );
 });
 
-test('data audit flags malformed cup roots but accepts legacy seasons without cup ledgers', () => {
+test('data audit rejects a malformed player-season stats root but remains compatible with legacy seasons', () => {
   const base = {
     players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
     clubs: [{ name: 'North FC' }],
     season: { matchHistory: [], standings: {} }
   };
   const legacy = Audit.audit(base);
-  assert.equal(legacy.issues.some(issue => issue.code.startsWith('CUP_')), false);
+  assert.equal(legacy.issues.some(issue => issue.code.startsWith('PLAYER_SEASON_')), false);
 
-  const nullLegacy = Audit.audit({
-    ...base,
-    season: { ...base.season, cupStats: null, cupStatLedger: null }
-  });
-  assert.equal(nullLegacy.issues.some(issue => issue.code.startsWith('CUP_')), false);
+  const nullLegacy = Audit.audit({ ...base, season: { ...base.season, playerSeasonStats: null } });
+  assert.equal(nullLegacy.issues.some(issue => issue.code.startsWith('PLAYER_SEASON_')), false);
 
   const malformed = Audit.audit({
     ...base,
-    season: { ...base.season, cupStats: [], cupStatLedger: [] }
+    season: { ...base.season, playerSeasonStats: [] }
   });
-  assert.ok(malformed.issues.some(issue => issue.code === 'CUP_STATS_INVALID'));
-  assert.ok(malformed.issues.some(issue => issue.code === 'CUP_STAT_LEDGER_INVALID'));
+  assert.ok(malformed.issues.some(issue => issue.code === 'PLAYER_SEASON_STATS_INVALID'));
+  assert.equal(malformed.summary.status, 'review-required');
 });
 
 test('analytics preserves missing values instead of treating them as zero', () => {
@@ -553,3 +530,133 @@ test('match integrity rejects a red event whose second-yellow link is inconsiste
   });
   assert.ok(report.issues.some(issue => issue.code === 'SECOND_YELLOW_SEQUENCE_INVALID'));
 });
+
+test('data audit validates cup aggregates and per-match contribution ledgers without mutation', () => {
+  const valid = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      cupStats: {
+        'Champions League': {
+          p1: { matches: 1, goals: 2, assists: 0, yellow: 1, red: 0, ratings: [8.1] }
+        }
+      },
+      cupStatLedger: {
+        'Champions League': {
+          'match-1': {
+            p1: { matches: 1, goals: 2, assists: 0, yellow: 1, red: 0, ratings: [8.1] }
+          }
+        }
+      }
+    }
+  };
+  const before = structuredClone(valid);
+  const report = Audit.audit(valid);
+  assert.equal(report.issues.some(issue => issue.code.startsWith('CUP_')), false);
+  assert.deepEqual(valid, before, 'cup audit must be read-only');
+
+  const malformed = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      cupStats: {
+        '': {},
+        'Bad competition': [],
+        'Champions League': {
+          '': { matches: 1 },
+          nullRow: null,
+          badCounter: { matches: -1, yellow: 'not-a-number', ratings: [7] },
+          stringCounter: { matches: '1', goals: 1 },
+          badRatings: { matches: 1, ratings: [11] },
+          stringRating: { matches: 1, ratings: ['8'] },
+          sparseRatings: { matches: 2, ratings: new Array(2) },
+          countMismatch: { matches: 1, ratings: [7, 8] }
+        }
+      },
+      cupStatLedger: {
+        '': {},
+        'Champions League': {
+          '': {},
+          'bad-match': [],
+          'match-1': {
+            '': { matches: 1 },
+            nullRow: [],
+            badCounter: { red: -1 },
+            stringCounter: { red: '1' },
+            badRatings: { matches: 1, ratings: [null] },
+            stringRating: { matches: 1, ratings: ['8'] },
+            countMismatch: { matches: 0, ratings: [8] }
+          }
+        }
+      }
+    }
+  };
+  const codes = new Map(Audit.audit(malformed).issues.map(issue => [issue.code, issue.count]));
+  assert.equal(codes.get('CUP_STATS_COMPETITION_INVALID'), 2);
+  assert.equal(codes.get('CUP_STATS_ROW_INVALID'), 2);
+  assert.equal(codes.get('CUP_STATS_COUNTER_INVALID'), 2);
+  assert.equal(codes.get('CUP_STATS_RATINGS_INVALID'), 3);
+  assert.equal(codes.get('CUP_STATS_RATING_COUNT_MISMATCH'), 1);
+  assert.equal(codes.get('CUP_STAT_LEDGER_COMPETITION_INVALID'), 1);
+  assert.equal(codes.get('CUP_STAT_LEDGER_CONTRIBUTION_INVALID'), 2);
+  assert.equal(codes.get('CUP_STAT_LEDGER_ROW_INVALID'), 2);
+  assert.equal(codes.get('CUP_STAT_LEDGER_COUNTER_INVALID'), 2);
+  assert.equal(codes.get('CUP_STAT_LEDGER_RATINGS_INVALID'), 2);
+  assert.equal(codes.get('CUP_STAT_LEDGER_RATING_COUNT_MISMATCH'), 1);
+});
+
+test('data audit accepts the checked-in default cup aggregates and legacy missing ledger', () => {
+  const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'footmot-data.json'), 'utf8'));
+  const report = Audit.audit(snapshot);
+  assert.deepEqual(
+    report.issues.filter(issue => issue.code.startsWith('CUP_')),
+    [],
+    'default cup statistics must not trigger cup-ledger warnings'
+  );
+});
+
+test('data audit flags malformed cup roots but accepts legacy seasons without cup ledgers', () => {
+  const base = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: { matchHistory: [], standings: {} }
+  };
+  const legacy = Audit.audit(base);
+  assert.equal(legacy.issues.some(issue => issue.code.startsWith('CUP_')), false);
+
+  const nullLegacy = Audit.audit({
+    ...base,
+    season: { ...base.season, cupStats: null, cupStatLedger: null }
+  });
+  assert.equal(nullLegacy.issues.some(issue => issue.code.startsWith('CUP_')), false);
+
+  const malformed = Audit.audit({
+    ...base,
+    season: { ...base.season, cupStats: [], cupStatLedger: [] }
+  });
+  assert.ok(malformed.issues.some(issue => issue.code === 'CUP_STATS_INVALID'));
+  assert.ok(malformed.issues.some(issue => issue.code === 'CUP_STAT_LEDGER_INVALID'));
+});
+
+test('data audit rejects string-valued player season counters and rating entries',()=>{
+ const report=Audit.audit({
+  players:[{id:'p1',name:'Player One',ovr:80}],
+  clubs:[{name:'North FC'}],
+  season:{
+   matchHistory:[],
+   standings:{},
+   playerSeasonStats:{
+    p1:{matches:'2',goals:2,assists:0},
+    p2:{matches:1,ratings:['8']}
+   }
+  }
+ });
+ const counts=new Map(report.issues.map(issue=>[issue.code,issue.count]));
+ assert.equal(counts.get('PLAYER_SEASON_COUNTER_INVALID'),1);
+ assert.equal(counts.get('PLAYER_SEASON_RATINGS_INVALID'),1);
+});
+
