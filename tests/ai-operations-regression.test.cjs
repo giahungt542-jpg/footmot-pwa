@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const Audit = require('../ai/ai-operations-core.js');
 const Analytics = require('../ai/ai-analytics-engine.js');
@@ -101,6 +103,16 @@ test('data audit validates cup aggregates and per-match contribution ledgers wit
   assert.equal(codes.get('CUP_STAT_LEDGER_COUNTER_INVALID'), 1);
   assert.equal(codes.get('CUP_STAT_LEDGER_RATINGS_INVALID'), 1);
   assert.equal(codes.get('CUP_STAT_LEDGER_RATING_COUNT_MISMATCH'), 1);
+});
+
+test('data audit accepts the checked-in default cup aggregates and legacy missing ledger', () => {
+  const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'footmot-data.json'), 'utf8'));
+  const report = Audit.audit(snapshot);
+  assert.deepEqual(
+    report.issues.filter(issue => issue.code.startsWith('CUP_')),
+    [],
+    'default cup statistics must not trigger cup-ledger warnings'
+  );
 });
 
 test('data audit flags malformed cup roots but accepts legacy seasons without cup ledgers', () => {
