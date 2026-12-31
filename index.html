@@ -5032,17 +5032,30 @@ function simulateGhostMatchForClub(clubName, goalsFor, goalsAgainst, league, pha
       : null;
     events.push({ team: clubName, type:'goal', minute: Math.floor(Math.random()*90)+1, scorer: scorer.name, scorerId: scorer.id, assist: assister ? assister.name : null, assistId: assister ? assister.id : null });
   }
-  // khoảng 1,7 thẻ vàng mỗi đội, không ai 2 thẻ; thẻ đỏ khoảng 1 lần trong 25 trận
+  // Khoảng 1,7 thẻ vàng mỗi đội; thẻ đỏ dùng cùng xác suất hiếm như trận VĐQG.
   const r = Math.random(), yellowCount = r < 0.14 ? 0 : r < 0.46 ? 1 : r < 0.76 ? 2 : r < 0.93 ? 3 : 4;
+  const ghostRedRates = FOOTMOTMatchEventEngine.redCardProbabilities('league');
   let bookable = [...playing];
   for (let i = 0; i < yellowCount && bookable.length; i++) {
     const p = pickCardPlayer(bookable, false);
     bookable = bookable.filter(x => x !== p);
     events.push({ team: clubName, type: 'yellow', minute: Math.floor(Math.random()*90)+1, player: p.name, playerId: p.id });
   }
-  if (Math.random() < 0.04 && bookable.length) {
+  if (Math.random() < ghostRedRates.direct && bookable.length) {
     const p = pickCardPlayer(bookable, true);
     events.push({ team: clubName, type: 'red', minute: Math.floor(Math.random()*90)+1, player: p.name, playerId: p.id });
+    bookable = bookable.filter(x => x.id !== p.id);
+  }
+  if (Math.random() < ghostRedRates.secondYellow) {
+    const cautions = events.filter(event => event.type === 'yellow' && Number(event.minute) <= 75);
+    const first = cautions.length ? cautions[Math.floor(Math.random() * cautions.length)] : null;
+    if (first) {
+      const secondMinute = Math.min(90, Number(first.minute) + 5 + Math.floor(Math.random() * 16));
+      if (secondMinute > Number(first.minute)) {
+        const secondYellow = { ...first, type: 'yellow', minute: secondMinute };
+        events.push(secondYellow, { ...secondYellow, type: 'red', of: secondYellow });
+      }
+    }
   }
 
   capGoals(events, playing);
