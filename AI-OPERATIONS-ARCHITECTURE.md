@@ -370,3 +370,11 @@ The current application frequently mutates shared objects in place before callin
 - The read-only data audit now reports `DUPLICATE_SEASON_ARCHIVE_LABEL` (medium severity) when multiple saved history records share the same `seasonId`/legacy `id` label.
 - This is a label warning only. The audit does not assume that matching labels represent identical data, and does not merge, reorder, or delete any archive. Unlabelled legacy records remain compatible.
 - The current checked-in history contains repeated season labels whose league summaries differ, so they are intentionally retained for manual review.
+
+
+## Completed-season archive integrity checks (31 December 2026)
+
+- The read-only Data Audit now validates archive records when `season.history` is present: archive object shape, optional standings shape, player snapshot arrays and identities, duplicate player snapshot IDs, player-season statistic roots/rows/counters/ratings, and optional archived cup aggregate/ledger structures.
+- Legacy archive rows that do not contain the newer snapshot fields remain compatible. The audit does not infer missing statistics or mutate, merge, reorder, repair, or delete historical records.
+- Structural problems are reported with `SEASON_ARCHIVE_*` issue codes. Repeated season labels remain a separate medium-severity warning because a repeated label does not prove that two archive records contain the same data.
+- Regression tests cover a valid mixed legacy/new history, numeric player ID 0, malformed archived rows and snapshots, invalid counters/ratings, invalid cup roots, and read-only behavior.
