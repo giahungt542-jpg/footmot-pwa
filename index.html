@@ -5658,7 +5658,8 @@ function applySeasonLeagueCareerTotals(playerSeasonStats) {
     const delta = {};
     for (const field of ['matches','goals','assists']) {
       const raw = stats[field];
-      const value = raw === undefined || raw === null || raw === '' ? 0 : Number(raw);
+      const value = raw === undefined || raw === null || raw === '' ? 0
+        : (typeof raw === 'boolean' ? NaN : Number(raw));
       if (!Number.isSafeInteger(value) || value < 0) {
         throw new Error('Bộ đếm thống kê VĐQG không hợp lệ: ' + pid + ' · ' + field);
       }
@@ -5670,7 +5671,8 @@ function applySeasonLeagueCareerTotals(playerSeasonStats) {
     const totals = {};
     for (const field of ['matches','goals','assists']) {
       const raw = player[field];
-      const current = raw === undefined || raw === null || raw === '' ? 0 : Number(raw);
+      const current = raw === undefined || raw === null || raw === '' ? 0
+        : (typeof raw === 'boolean' ? NaN : Number(raw));
       if (!Number.isSafeInteger(current) || current < 0 ||
           !Number.isSafeInteger(current + delta[field])) {
         throw new Error('Thống kê sự nghiệp không hợp lệ khi chốt mùa: ' + pid + ' · ' + field);
