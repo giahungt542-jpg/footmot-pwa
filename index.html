@@ -7516,6 +7516,14 @@ for (const p of traitCandidates) {
 
   addStoppage(events, stoppage);
   FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
+  // Keep the displayed tactical shift on the same stoppage-adjusted minute
+  // as the earliest dismissal that triggered it.
+  redTacticalState.tacticalShifts.forEach(shift => {
+    const firstDismissal = events
+      .filter(event => event.type === 'red' && event.team === shift.side)
+      .sort((a, b) => Number(a.minute) - Number(b.minute))[0];
+    if (firstDismissal) shift.minute = Number(firstDismissal.minute) || shift.minute;
+  });
   events.sort((a, b) => a.minute - b.minute);
 
   return {
