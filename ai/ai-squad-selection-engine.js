@@ -129,8 +129,9 @@
   if(!candidates.length)return null;
   candidates.sort((a,b)=>{
    const ga=role(positions(a.player)[0]||''),gb=role(positions(b.player)[0]||'');
-   const sa=groupPriority(ga,intent)*3-ovr(a.player)*0.18-(a.enteredAt||0)*0.02;
-   const sb=groupPriority(gb,intent)*3-ovr(b.player)*0.18-(b.enteredAt||0)*0.02;
+   const outgoingIntent=intent==='attack'?'protect-lead':intent==='protect-lead'?'attack':'fresh-legs';
+   const sa=groupPriority(ga,outgoingIntent)*3-ovr(a.player)*0.18-(a.enteredAt||0)*0.02;
+   const sb=groupPriority(gb,outgoingIntent)*3-ovr(b.player)*0.18-(b.enteredAt||0)*0.02;
    return sb-sa||String(a.player.id).localeCompare(String(b.player.id));
   });
   return candidates[0]?.player||null;
@@ -141,7 +142,7 @@
   const desired=bench.map(player=>{
    const list=positions(player),group=role(list[0]||'');
    let fit=outPositions.reduce((best,slot)=>Math.max(best,slotFit(player,slot)), -30);
-   let score=ovr(player)+groupPriority(group,intent)*0.55+fit*0.32;
+   let score=ovr(player)+groupPriority(group,intent)*1.5+fit*0.25;
    if(intent==='injury'&&group===outGroup)score+=18;
    if(intent==='injury'&&list.some(pos=>outPositions.includes(pos)))score+=18;
    return {player,score};
