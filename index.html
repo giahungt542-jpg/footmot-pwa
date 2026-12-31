@@ -7278,7 +7278,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     }
   });
 
-  // Thẻ theo số liệu C1: Tứ kết/Bán kết ~4,75 vàng, Chung kết ~3,75; đỏ 0,12-0,18/trận
+  // Thẻ vàng theo mật độ của giải; thẻ đỏ được cấu hình riêng ở mức hiếm hơn nhiều.
   const isFinal = /Chung kết/.test(roundLabel);
   const redRates = FOOTMOTMatchEventEngine.redCardProbabilities('knockout');
   const meanY = (isFinal ? 3.75 : /Tứ kết|Bán kết/.test(roundLabel) ? 4.75 : 4.3) - (competition === 'Champions League' ? 0 : 0.3);
@@ -8357,7 +8357,15 @@ function switchMatchTab(btn, i) {
 }
 
 function renderMatchDetailHtml(d) {
-  const allEvents = d.events || [];
+  const tacticalEvents = (d.tacticalShifts || []).map(shift => ({
+    minute: shift.minute,
+    team: shift.side || shift.team,
+    type: 'tactical',
+    player: '',
+    note: `${shift.team === 'home' ? d.home : shift.team === 'away' ? d.away : shift.team} chuyển sang khối thấp, ưu tiên phòng ngự; đối thủ tăng sức ép`
+  }));
+  const allEvents = [...(d.events || []), ...tacticalEvents]
+    .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
   let insertedH2 = false;
   let insertedEt = false;
 
@@ -8382,6 +8390,7 @@ function renderMatchDetailHtml(d) {
       : e.type === 'penmiss' ? '❌'
       : e.type === 'var' ? '📺'
       : e.type === 'foul' ? '✋'
+      : e.type === 'tactical' ? '🛡️'
       : (isDef ? '🛡️' : '💎');
 
     const traitClick = e.traitDesc
