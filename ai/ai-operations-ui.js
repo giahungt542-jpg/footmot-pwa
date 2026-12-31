@@ -96,8 +96,8 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
   const scoutEngine=window.FOOTMOTScoutTactics?window.FOOTMOTScoutTactics.create(scoutingSnapshot):null;
   const recruitmentTargets=scoutEngine?.recruitmentTargets({limit:10})||[];
   const recruitmentHtml=recruitmentTargets.length?recruitmentTargets.map(target=>
-   '<div class="ao-issue"><span class="ao-pill '+(target.clubTier==='ELITE_84_PLUS'?'high':'medium')+'">'+
-    (target.clubTier==='ELITE_84_PLUS'?'OVR 84+':'OVR 80+')+'</span><div style="min-width:0;flex:1"><b>'+esc(target.targetClub)+' theo sát '+esc(target.playerName)+'</b>'+
+   '<div class="ao-issue"><span class="ao-pill '+(target.clubTier==='ELITE_85_PLUS'?'high':'medium')+'">'+
+    (target.clubTier==='ELITE_85_PLUS'?'OVR >84':'OVR >80')+'</span><div style="min-width:0;flex:1"><b>'+esc(target.targetClub)+' theo sát '+esc(target.playerName)+'</b>'+
     '<div class="ao-muted">'+esc(target.currentClub)+' · '+esc(target.position)+' · '+esc(target.age)+' tuổi · OVR cầu thủ '+esc(target.ovr)+
     ' · Rating '+esc(target.ratingAverage)+' ('+esc(target.ratingSampleSize)+' trận) · '+esc(target.goals)+' bàn / '+esc(target.assists)+' kiến tạo</div>'+
     '<div class="ao-muted">OVR đội mua '+esc(target.targetClubOverall)+' · OVR đội hiện tại '+esc(target.sourceClubOverall)+
