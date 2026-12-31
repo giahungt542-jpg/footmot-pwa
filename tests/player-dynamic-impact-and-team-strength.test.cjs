@@ -227,6 +227,56 @@ test('default roster trait audit has no unknown trait labels and reports elite p
   }));
 });
 
+test('elite-star selection ranks the best two outfield players after reserving the goalkeeper slot', () => {
+  const players = [
+    { id: 'keeper', name: 'Keeper', club: 'Test FC', position: 'GK', ovr: 70, status: 'Đội một' },
+    ...[90, 89, 88, 87, 86, 85, 84, 83, 82, 81, 80].map((ovr, index) => ({
+      id: 'out-' + index, name: 'Outfield ' + index, club: 'Test FC',
+      position: index === 0 ? 'ST' : 'CM', ovr, status: 'Trụ cột'
+    }))
+  ];
+  const context = makePowerContext(players);
+  const xi = context.bestRatedXI(players);
+  const stars = context.starsFromPlayers(xi);
+
+  assert.equal(xi.length, 11);
+  assert.equal(xi[0].id, 'keeper', 'the goalkeeper should remain in the XI');
+  assert.deepEqual(Array.from(stars, player => player.id), ['out-0', 'out-1'],
+    'the top two outfield stars must be selected, not goalkeeper plus one outfielder');
+});
+
+test('team power ratings update for both clubs after a player transfer', () => {
+  const alpha = [
+    { id: 'alpha-gk', name: 'Alpha GK', club: 'Alpha FC', position: 'GK', ovr: 80, status: 'Trụ cột' },
+    ...Array.from({ length: 9 }, (_, index) => ({
+      id: 'alpha-' + index, name: 'Alpha ' + index, club: 'Alpha FC',
+      position: 'CM', ovr: 85, status: 'Trụ cột'
+    })),
+    { id: 'transferred-star', name: 'Transferred Star', club: 'Alpha FC', position: 'ST', ovr: 94, status: 'Siêu sao' }
+  ];
+  const beta = [
+    { id: 'beta-gk', name: 'Beta GK', club: 'Beta FC', position: 'GK', ovr: 77, status: 'Trụ cột' },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      id: 'beta-' + index, name: 'Beta ' + index, club: 'Beta FC',
+      position: 'CM', ovr: 75, status: 'Trụ cột'
+    }))
+  ];
+  const context = makePowerContext([...alpha, ...beta]);
+  context.CLUBS = [
+    { name: 'Alpha FC', tprOffset: 0 },
+    { name: 'Beta FC', tprOffset: 0 }
+  ];
+
+  const alphaBefore = context.getTeamPowerRating('Alpha FC');
+  const betaBefore = context.getTeamPowerRating('Beta FC');
+  alpha.find(player => player.id === 'transferred-star').club = 'Beta FC';
+  const alphaAfter = context.getTeamPowerRating('Alpha FC');
+  const betaAfter = context.getTeamPowerRating('Beta FC');
+
+  assert.ok(alphaAfter < alphaBefore, 'the selling club should lose the transferred player contribution');
+  assert.ok(betaAfter > betaBefore, 'the receiving club should gain the transferred player contribution');
+});
+
 test('team OVR and match OVR use the same best-rated XI and always include an available goalkeeper', () => {
   const players = [
     { id: 'keeper', name: 'Keeper', club: 'Test FC', position: 'GK', ovr: 70, status: 'Đội một' },
@@ -360,6 +410,8 @@ test('manager formation presets are persisted locally but are not yet consumed b
     'the manager should auto-select players against positional slots');
   assert.match(managerSource, /localStorage\.setItem\(KEY,JSON\.stringify\(s\)\)/,
     'the selected formation and XI are currently saved in localStorage');
+  assert.match(managerSource, /chưa được dùng để chọn cầu thủ cho mô phỏng VĐQG\/knock-out/,
+    'the manager should disclose that saved local formations do not drive the match engine yet');
 
   assert.match(leagueMatch, /const homePlayers = homeStatus\.available/);
   assert.match(leagueMatch, /const awayPlayers = awayStatus\.available/);

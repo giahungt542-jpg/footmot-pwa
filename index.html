@@ -4358,7 +4358,8 @@ function bestRatedXI(players) {
   return goalkeeper ? [goalkeeper, ...outfield] : outfield;
 }
 function starsFromPlayers(players) {
-  const top = bestRatedXI(players);
+  const top = bestRatedXI(players)
+    .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0));
   const avg = top.reduce((total, player) => total + Number(player.ovr || 75), 0) / (top.length || 1);
   return top.slice(0, 2).filter(player => starTier(player.ovr) && Number(player.ovr) > avg + 1.5);
 }
@@ -4493,7 +4494,7 @@ async function setTactic(name, el) {
 
 function tacticDesc(key) {
   const t = TACTICS[key];
-  return `<b>Điểm mạnh:</b> ${t.plus}<br><b>Điểm yếu:</b> ${t.minus}<br><b>Sơ đồ chính:</b> ${t.shape}<br><b>Sơ đồ phụ:</b> ${t.alt}
+  return `<b>Điểm mạnh:</b> ${t.plus}<br><b>Điểm yếu:</b> ${t.minus}<br><b>Sơ đồ gợi ý:</b> ${t.shape}<br><b>Biến thể tham khảo:</b> ${t.alt}
     <div style="font-size:12px;opacity:.6;margin-top:6px">${t.desc}</div>`;
 }
 
@@ -9382,7 +9383,7 @@ function draw(msg=''){
   const money=k=>deals.filter(d=>d[k]===club).reduce((s,d)=>s+Number(d.fee||0),0);
   const tile=(k,v)=>`<div class="fmC"><small>${k}</small><b>${esc(v)}</b></div>`;
   const pRow=p=>`<button type="button" class="fmC ${sel===p.id?'sel':''}" data-p="${esc(p.id)}" draggable="true"><b>${esc(p.flag)} ${esc(p.name)}</b><small>${esc(p.position)}, OVR ${p.ovr}, ${p.age} tuổi, ${p.valueNum}M, ${esc(p.nationality)}</small></button>`;
-  $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><div class="pitch">${rows}</div>
+  $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><p style="color:var(--muted);font-size:12px">Lưu ý: đội hình này hiện chỉ là kế hoạch lưu trên thiết bị; chưa được dùng để chọn cầu thủ cho mô phỏng VĐQG/knock-out.</p><div class="pitch">${rows}</div>
   <div class="fmG">${tile('Tổng OVR',have.reduce((s,p)=>s+p.ovr,0))+tile('OVR trung bình',av(have))+tile('Hàng công',line(3))+tile('Tuyến giữa',line(2))+tile('Hàng thủ',line(1))+tile('Độ phù hợp vị trí',suit+'%')}</div></div>
   <div class="box"><h2>Đội hình chính</h2><div class="fmG">${have.map(pRow).join('')}</div><h2>Dự bị</h2><div class="fmG">${squad().filter(p=>!xi.includes(p.id)).map(pRow).join('')||'<p>Không có cầu thủ dự bị.</p>'}</div></div>
   <div class="box"><h2>Ngân sách</h2><div class="fmG">${tile('Ngân sách hiện tại',SEASON.budgets?.[club]!==undefined?SEASON.budgets[club]+'M':'chưa mở kỳ chuyển nhượng')+tile('Giá trị đội hình',Math.round(squad().reduce((s,p)=>s+Number(p.valueNum),0))+'M')+tile('Đã chi',money('to')+'M')+tile('Đã thu',money('from')+'M')}</div><p>${deals.map(d=>esc(d.text)).join('<br>')||'Chưa có thương vụ nào.'}</p><button class="btn" data-a="market">Mở chuyển nhượng</button></div>`;
