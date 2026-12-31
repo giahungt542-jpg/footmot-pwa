@@ -148,6 +148,37 @@ test('AI World includes saved knockout legs with competition and leg-specific pr
   assert.ok(result.tasks.every(task => task.matchId === firstLeg.id && task.competition === 'Champions League' && task.round === 'Tứ kết · Lượt đi'));
 });
 
+test('AI World preserves numeric and zero-valued scorer IDs without grouping different players by name', () => {
+  const goals = [
+    { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'Twin Name' },
+    { type: 'goal', team: 'North FC', scorerId: '0', scorer: 'Twin Name' },
+    { type: 'goal', team: 'North FC', playerId: 0, scorer: 'Twin Name' },
+    { type: 'goal', team: 'North FC', scorerId: 'striker-2', scorer: 'Twin Name' },
+    { type: 'goal', team: 'North FC', scorerId: 'striker-2', scorer: 'Twin Name' },
+    { type: 'goal', team: 'North FC', scorerId: 'striker-2', scorer: 'Twin Name' }
+  ];
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [{
+        id: 'numeric-scorer-match',
+        home: 'North FC',
+        away: 'South FC',
+        scoreHome: 6,
+        scoreAway: 0,
+        events: goals
+      }]
+    }
+  });
+  const hatTricks = events.filter(event => event.type === 'hat_trick');
+  assert.equal(hatTricks.length, 2, 'each player must receive a distinct hat-trick event');
+  assert.deepEqual(
+    hatTricks.map(event => event.playerId).sort((a, b) => String(a).localeCompare(String(b))),
+    [0, 'striker-2'].sort((a, b) => String(a).localeCompare(String(b)))
+  );
+  assert.ok(hatTricks.every(event => event.goals === 3));
+  assert.equal(new Set(hatTricks.map(event => event.id)).size, 2);
+});
+
 test('AI World suppresses a duplicate match ID shared by league and knockout history', () => {
   const shared = {
     id: 'shared-match-id', home: 'North FC', away: 'South FC',
