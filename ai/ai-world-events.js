@@ -112,7 +112,7 @@
    };
    appearances.push(appearance);
    const current=impactGroups.get(groupKey)||{
-    ...appearance,goals:0,assists:0,contributionMinutes:[],contributionKeys:[]
+    ...appearance,goals:0,assists:0,contributionMinutes:[],contributionKeys:[],contributionTypes:[]
    };
    // Multiple substitute rows for one ID/team are retained as separate intervals;
    // the earliest entry and each eligible action form one evidence-backed record.
@@ -140,10 +140,12 @@
      group.goals++;
      group.contributionMinutes.push(minute);
      group.contributionKeys.push('goal:'+minute+':'+String(goal.team||''));
+     group.contributionTypes.push('goal');
     }else if(assister&&assister.key===group.identity.key){
      group.assists++;
      group.contributionMinutes.push(minute);
      group.contributionKeys.push('assist:'+minute+':'+String(goal.team||''));
+     group.contributionTypes.push('assist');
     }
    }
   }
@@ -171,7 +173,7 @@
      age:young?group.age:null,
      goals:group.goals,assists:group.assists,goalContributions,
      contributionMinutes:[...group.contributionMinutes],
-     contributionTypes:[...group.contributionKeys]
+     contributionTypes:[...group.contributionTypes]
     },
     ...base
    });
