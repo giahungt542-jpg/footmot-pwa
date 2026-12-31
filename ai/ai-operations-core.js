@@ -92,7 +92,7 @@
         issues.push({ severity: 'critical', code: 'PLAYER_SEASON_STATS_INVALID', count: 1 });
       } else {
         const rows = Object.entries(playerStatsRoot);
-        const invalidRows = rows.filter(([, row]) => !row || typeof row !== 'object' || Array.isArray(row)).length;
+        const invalidRows = rows.filter(([playerId, row]) => !playerId.trim() || !row || typeof row !== 'object' || Array.isArray(row)).length;
         if (invalidRows) issues.push({ severity: 'high', code: 'PLAYER_SEASON_STATS_ROW_INVALID', count: invalidRows });
 
         const counterFields = ['matches', 'minutes', 'goals', 'assists', 'injured', 'suspended', 'yellowCards', 'redCards'];
@@ -103,14 +103,13 @@
           if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
           if (counterFields.some(field => {
             if (row[field] === undefined || row[field] === null) return false;
-            const value = numeric(row[field]);
-            return value === null || !Number.isSafeInteger(value) || value < 0;
+            const value = row[field];
+            return typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0;
           })) invalidCounters++;
 
           if (row.ratings !== undefined && row.ratings !== null) {
             if (!Array.isArray(row.ratings) || Array.from(row.ratings).some(rating => {
-              const value = numeric(rating);
-              return value === null || value < 0 || value > 10;
+              return typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10;
             })) invalidRatings++;
           }
 
