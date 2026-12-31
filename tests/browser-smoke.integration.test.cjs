@@ -582,9 +582,11 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
         changeCount:availabilityJournal.changes.length,
         functionSource:applyKnockoutAvailability.toString()
       };
-      const availabilityApplied = applyKnockoutAvailability(availabilityJournal, 'forward');
+      // The production API accepts a match detail containing its availabilityJournal.
+      const availabilityDetail = { availabilityJournal };
+      const availabilityApplied = applyKnockoutAvailability(availabilityDetail, 'forward');
       const availabilityAfterApply = getSeasonPlayerStats(0).suspended;
-      const availabilityReversed = applyKnockoutAvailability(availabilityJournal, 'reverse');
+      const availabilityReversed = applyKnockoutAvailability(availabilityDetail, 'reverse');
       const availabilityRowRemoved = !Object.prototype.hasOwnProperty.call(SEASON.playerSeasonStats, '0');
 
       SEASON = {
