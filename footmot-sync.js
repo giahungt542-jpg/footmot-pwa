@@ -155,9 +155,9 @@
   let paused = false, asking = false;
   const snap = () => JSON.parse(JSON.stringify(payload()));
   const valid = d => Array.isArray(d?.players) && d.players.length > 0 &&
-    d.players.every(player => !!player && typeof player === 'object' && !Array.isArray(player)) &&
+    Array.from(d.players).every(player => !!player && typeof player === 'object' && !Array.isArray(player)) &&
     Array.isArray(d?.clubs) &&
-    d.clubs.every(club => !!club && typeof club === 'object' && !Array.isArray(club)) &&
+    Array.from(d.clubs).every(club => !!club && typeof club === 'object' && !Array.isArray(club)) &&
     !!d.season && typeof d.season === 'object' && !Array.isArray(d.season);
   const hashOf = d => { const c = canon(JSON.parse(JSON.stringify(d))); let h = 2166136261; for (let i = 0; i < c.length; i++) h = Math.imul(h ^ c.charCodeAt(i), 16777619); return `${c.length}:${h >>> 0}`; };
 
