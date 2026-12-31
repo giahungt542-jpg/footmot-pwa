@@ -518,6 +518,10 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
       registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v5'"),
+      localScriptPaths: [...document.querySelectorAll('script[src]')]
+        .map(script => new URL(script.src, location.href))
+        .filter(scriptUrl => scriptUrl.origin === location.origin)
+        .map(scriptUrl => scriptUrl.pathname),
       cachedPaths
     };
   });
@@ -534,6 +538,10 @@ test('PWA manifest and service worker install the shell for offline use', {
   ];
   for (const asset of shellAssets) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');
+  }
+  for (const scriptPath of installed.localScriptPaths) {
+    assert.ok(installed.cachedPaths.includes(scriptPath),
+      scriptPath + ' is a local script referenced by index.html and must be precached');
   }
 
   await context.setOffline(true);
