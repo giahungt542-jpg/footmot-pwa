@@ -89,12 +89,12 @@ test('league and knockout simulations pass their eligible player pools to match 
   const league = source.slice(leagueStart, knockoutStart);
   const knockout = source.slice(knockoutStart, knockoutStart + 18000);
 
-  assert.match(league, /computeMatchPowerRating\\(homeClub, homePlayers\\)/);
-  assert.match(league, /computeMatchPowerRating\\(awayClub, awayPlayers\\)/);
-  assert.match(league, /playersA:\\s*homePlayers, playersB:\\s*awayPlayers/);
-  assert.match(knockout, /computeMatchPowerRating\\(homeClub, homePlayers\\)/);
-  assert.match(knockout, /computeMatchPowerRating\\(awayClub, awayPlayers\\)/);
-  assert.match(knockout, /playersA:\\s*homePlayers, playersB:\\s*awayPlayers/);
+  assert.match(league, /computeMatchPowerRating\(homeClub, homePlayers\)/);
+  assert.match(league, /computeMatchPowerRating\(awayClub, awayPlayers\)/);
+  assert.match(league, /playersA:\s*homePlayers, playersB:\s*awayPlayers/);
+  assert.match(knockout, /computeMatchPowerRating\(homeClub, homePlayers\)/);
+  assert.match(knockout, /computeMatchPowerRating\(awayClub, awayPlayers\)/);
+  assert.match(knockout, /playersA:\s*homePlayers, playersB:\s*awayPlayers/);
 });
 
 test('goal scorer allocation gives a meaningful weight advantage to higher OVR and superstar status', () => {
