@@ -190,6 +190,7 @@ test('red-card discipline recognizes scorerId-only dismissals and normalizes pla
   ];
 
   const clean = Engine.enforceRedCardDiscipline(events);
+  assert.equal(clean.some(event => event.type === 'red' && event.scorerId === 77), true);
   assert.equal(clean.some(event => event.type === 'goal' && event.minute === 51), false);
   const assisted = clean.find(event => event.type === 'goal' && event.minute === 62);
   assert.ok(assisted);
