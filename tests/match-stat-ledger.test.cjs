@@ -143,7 +143,7 @@ test('player league statistics remain attached to the same ID across a confirmed
   const transferSource = [
     section('const mkSquad = c => PLAYERS.filter(p => p.club === c);', '\nfunction mkEnsureMarket()'),
     section('function mkEnsureMarket() {', '\nasync function mkGenerateProposals()')
-  ].join('\\n');
+  ].join('\n');
   vm.runInNewContext(transferSource, ctx);
 
   const player = players[0];
