@@ -200,8 +200,8 @@ test('player profile timeline labels duplicate archives and escapes saved club n
   vm.runInNewContext(htmlSource.slice(start, end) + '\nthis.playerSeasonHistoryHtml = playerSeasonHistoryHtml;', context);
   const html = context.playerSeasonHistoryHtml({ id: 'p1' });
 
-  assert.match(html, /2036\/37 · Bản lưu 1\\/3/);
-  assert.match(html, /2036\/37 · Bản lưu 2\\/3/);
+  assert.match(html, /2036\/37 · Bản lưu 1\/3/);
+  assert.match(html, /2036\/37 · Bản lưu 2\/3/);
   assert.match(html, /North &lt;FC&gt;/);
   assert.match(html, /10 trận · 4 bàn · 2 kiến tạo/);
   assert.match(html, /1 trận · 1 bàn · 0 kiến tạo · Cup/);
