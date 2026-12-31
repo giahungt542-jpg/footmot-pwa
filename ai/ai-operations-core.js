@@ -80,8 +80,8 @@
       samples: superstarStatusSamples.slice(0, 10)
     });
 
-    // The player filter and profile UI define "Siêu sao" as OVR 88–90.
-    // Preserve existing labels, but surface lower-OVR labels for human review.
+    // OVR 88 is a consistency-review threshold, not a mandatory status rule.
+    // Preserve existing labels because reputation, age and career context may matter.
     const superstarOvrSamples = players.filter(p => {
       if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
       const ovr = numeric(p.ovr);
