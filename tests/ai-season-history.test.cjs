@@ -208,3 +208,51 @@ test('player profile timeline labels duplicate archives and escapes saved club n
   assert.match(html, /1 bản lưu cũ không có thống kê theo từng cầu thủ/);
   assert.match(html, /2037\/38 · Đang diễn ra/);
 });
+
+
+test('player career timeline preserves non-empty string IDs exactly like the season ledger', () => {
+  const exactId = ' player-with-spaces ';
+  const timeline = SeasonHistory.buildPlayerTimeline({
+    playerId: exactId,
+    season: {
+      seasonId: '2039/40',
+      playerSeasonStats: { [exactId]: { matches: 2, goals: 1, assists: 0 } },
+      cupStats: { Cup: { [exactId]: { matches: 1, goals: 1, ratings: [8] } } },
+      history: [{
+        seasonId: '2038/39',
+        playerSnapshots: [{ id: exactId, name: 'Exact ID Player', clubAtSeasonEnd: 'North FC' }],
+        playerSeasonStats: { [exactId]: { matches: 4, goals: 2, assists: 1 } },
+        cupStats: { Cup: { [exactId]: { matches: 2, goals: 1, ratings: [7, 8] } } }
+      }]
+    }
+  });
+
+  assert.equal(timeline.rows.length, 2);
+  assert.equal(timeline.rows[0].playerSnapshot.name, 'Exact ID Player');
+  assert.equal(timeline.rows[0].stats.goals, 2);
+  assert.equal(timeline.rows[0].cupStats.available, true);
+  assert.equal(timeline.rows[0].cupStats.goals, 1);
+  assert.equal(timeline.rows[1].stats.goals, 1);
+  assert.equal(timeline.rows[1].cupStats.goals, 1);
+});
+
+test('player career timeline rejects sparse cup rating arrays instead of counting them', () => {
+  const sparseRatings = new Array(2);
+  sparseRatings[1] = 8;
+  const timeline = SeasonHistory.buildPlayerTimeline({
+    playerId: 'p1',
+    season: {
+      seasonId: '2040/41',
+      history: [{
+        seasonId: '2039/40',
+        playerSnapshots: [{ id: 'p1', name: 'Player One' }],
+        playerSeasonStats: { p1: { matches: 1, goals: 0, assists: 0 } },
+        cupStats: { Cup: { p1: { matches: 2, goals: 0, assists: 0, ratings: sparseRatings } } }
+      }]
+    }
+  });
+
+  assert.equal(timeline.rows.length, 2);
+  assert.equal(timeline.rows[0].cupStats.available, false);
+  assert.equal(timeline.rows[0].cupStats.invalid, true);
+});
