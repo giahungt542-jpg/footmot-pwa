@@ -64,3 +64,23 @@ test('available opponent traits still apply their intended counters', () => {
   const home = ctx.getTeamTraitProfile('Home FC', 'Away FC');
   assert.equal(home.activeTraits[0].bonus.assist, 3.7, 'active elite goalkeeper trait should reduce the playmaker assist bonus');
 });
+
+
+test('knockout trait bonuses and counters are restricted to the selected match squads', () => {
+  const players = [
+    { id: 'home-starter', name: 'Starting Playmaker', club: 'Home FC', position: 'CAM', trait: 'Nhạc trưởng' },
+    { id: 'home-bench-runner', name: 'Bench Runner', club: 'Home FC', position: 'ST', trait: 'Bậc thầy chạy chỗ' },
+    { id: 'away-starter', name: 'Starting Defender', club: 'Away FC', position: 'CB', trait: '' },
+    { id: 'away-bench-keeper', name: 'Bench Keeper', club: 'Away FC', position: 'GK', trait: 'Siêu phản xạ' }
+  ];
+  const ctx = harness(players, {});
+  const homeXI = [players[0]];
+  const awayXI = [players[2]];
+  const home = ctx.getTeamTraitProfile('Home FC', 'Away FC', homeXI, awayXI);
+  const away = ctx.getTeamTraitProfile('Away FC', 'Home FC', awayXI, homeXI);
+
+  assert.deepEqual(Array.from(home.activeTraits, row => row.player.id), ['home-starter']);
+  assert.equal(home.hasDuoSynergy, false, 'a bench runner cannot activate a starting playmaker synergy');
+  assert.equal(home.activeTraits[0].bonus.assist, 4.7, 'a bench goalkeeper cannot suppress the starting playmaker');
+  assert.equal(away.activeTraits.length, 0);
+});
