@@ -48,9 +48,9 @@ test('injured and suspended players do not contribute active match traits or tea
 
   assert.deepEqual(home.activeTraits.map(row => row.player.id), ['home-runner']);
   assert.equal(home.hasDuoSynergy, false, 'an injured playmaker cannot activate a team synergy');
-  assert.equal(home.totals.goal, 3);
+  assert.equal(home.activeTraits[0].bonus.goal, 3);
+  assert.equal(home.activeTraits[0].bonus.assist, 4, 'the unavailable goalkeeper must not suppress the runner trait');
   assert.equal(away.activeTraits.map(row => row.player.id).includes('away-keeper'), false);
-  assert.equal(away.oppHasSave, false, 'a suspended goalkeeper cannot apply a counter trait');
   assert.deepEqual(away.activeTraits.map(row => row.player.id), ['away-defender']);
   assert.equal(JSON.stringify({ players, stats }), before, 'trait eligibility checks must remain read-only');
 });
@@ -62,6 +62,6 @@ test('available opponent traits still apply their intended counters', () => {
   ];
   const ctx = harness(players, {});
   const home = ctx.getTeamTraitProfile('Home FC', 'Away FC');
-  assert.equal(home.oppHasSave, true);
-  assert.equal(home.totals.assist, 3.7, 'active elite goalkeeper trait should reduce the playmaker assist bonus');
+  assert.equal(home.activeTraits[0].bonus.assist, 3.7, 'active elite goalkeeper trait should reduce the playmaker assist bonus');
+  assert.equal(home.activeTraits[0].bonus.goal, 2.7);
 });
