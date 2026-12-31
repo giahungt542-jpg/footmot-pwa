@@ -189,3 +189,19 @@ test('club depth generation fills to a realistic squad target with stable real-p
   assert.ok(added.some(p => ['CM','CDM','CAM','LM','RM'].includes(p.position)));
   assert.ok(added.some(p => ['ST','CF','SS','LW','RW'].includes(p.position)));
 });
+
+
+test('knockout substitutions use the aggregate score as well as the current leg score', () => {
+  const home = makeSquad();
+  const away = makeSquad();
+  const result = Squad.runSubstitutionEngine({
+    events: [],
+    home: side('home', home),
+    away: side('away', away),
+    scoreContext: { home: 0, away: 2 },
+    random: () => 0.5
+  });
+
+  assert.ok(result.sides.home.substitutions.some(event => event.tacticalIntent === 'attack'));
+  assert.ok(result.sides.away.substitutions.some(event => event.tacticalIntent === 'defend'));
+});
