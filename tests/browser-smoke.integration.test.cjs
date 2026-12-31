@@ -397,12 +397,29 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.deepEqual(phaseThreeResult.savedPlayed, Array(phaseSetup.rows).fill(38));
 
   const knockoutEngineResult = await page.evaluate(() => {
-    const league = Object.keys(SEASON.standings || {})[0];
-    const seedMatch = SEASON.matchHistory.find(match => match.competition === league);
-    if (!seedMatch) throw new Error('A completed league simulation should provide clubs for the knockout engine smoke test');
-    const matches = Array.from({ length: 12 }, () =>
-      simulateKnockoutMatch(seedMatch.home, seedMatch.away, 'Engine Smoke Cup', 'Tứ kết', { noET: true })
-    );
+    // Use a fixed pair of fully populated clubs so the simulation fixture
+    // does not vary with league schedule ordering or prior random results.
+    const eligibleTeams = CLUBS.map(club => club?.name)
+      .filter(name => typeof name === 'string' && PLAYERS.filter(player => player.club === name).length >= 11)
+      .sort();
+    const [home, away] = eligibleTeams;
+    if (!home || !away) throw new Error('The knockout engine smoke test needs two clubs with complete squads');
+    // Keep this smoke test deterministic: random match generation must not make
+    // the card-balance assertion pass or fail by chance between CI runs.
+    const originalRandom = Math.random;
+    let randomState = 0x00c0ffee;
+    let matches;
+    try {
+      Math.random = () => {
+        randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+        return randomState / 4294967296;
+      };
+      matches = Array.from({ length: 12 }, () =>
+        simulateKnockoutMatch(home, away, 'Engine Smoke Cup', 'Tứ kết', { noET: true })
+      );
+    } finally {
+      Math.random = originalRandom;
+    }
     const reports = matches.map(match => window.FOOTMOTMatchIntegrity.auditMatch(match));
     const primaryCards = match => match.events.filter(event =>
       event.type === 'yellow' || (event.type === 'red' && !event.of)
