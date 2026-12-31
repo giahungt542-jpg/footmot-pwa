@@ -68,6 +68,14 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The Operations Center Analyst panel displays these reports from the currently loaded snapshot. It is deterministic and read-only; recommendations remain evidence-led and no player/club attributes are changed.
 - Limitations: the stored player season stats may include generated squad IDs that do not map to named players; these are not silently converted into named-player claims. Club power rating is shown as a stored value, not independently validated. A club's top scorers are based on season-stat records joined to the current roster.
 
+## AI World elite-profile review
+
+- World Intelligence now flags only review candidates with OVR 88 or higher who have neither the existing `Siêu sao` status nor a player trait.
+- The 88 threshold follows the existing player-filter label; it is not treated as a universal football definition of superstar quality.
+- A high-OVR player with a trait is not flagged by this rule, and a player already labelled `Siêu sao` is not flagged even if their OVR is below 88. This preserves legitimate reputation/legacy exceptions and avoids silently rewriting profile metadata.
+- The insight includes player ID, name, club, OVR, current status and source provenance. It is a human-review signal only; it never assigns a trait or changes a player's status.
+- Duplicate/ambiguous roster IDs are excluded using the same identity safeguards as the other World Intelligence player reports.
+
 ## Match integrity and knockout shootout validation
 
 - `ai/ai-match-integrity.js` audits saved match-detail objects without changing them. It checks score/event consistency, participating-team references, dismissal discipline, penalty-result consistency where shootout data exists, and duplicate event identifiers.
