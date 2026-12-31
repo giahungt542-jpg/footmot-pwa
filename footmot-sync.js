@@ -451,11 +451,16 @@
         return [identity + '#' + occurrence, item];
       }));
     };
+    const comparable = item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item) ||
+          item.id === null || item.id === undefined || item.id === '') return item;
+      return { ...item, id: String(item.id) };
+    };
     const part = (x, y) => {
       const A = by(x), B = by(y), out = [];
       new Set([...A.keys(), ...B.keys()]).forEach(k => {
         const left = A.get(k) ?? null, right = B.get(k) ?? null;
-        if (canon(left) !== canon(right)) out.push((left ?? right)?.name || 'không rõ');
+        if (canon(comparable(left)) !== canon(comparable(right))) out.push((left ?? right)?.name || 'không rõ');
       });
       return out;
     };
