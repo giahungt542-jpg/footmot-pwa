@@ -119,6 +119,24 @@ test('data audit rejects a malformed player-season stats root but remains compat
   assert.equal(malformed.summary.status, 'review-required');
 });
 
+test('data audit rejects string-valued player season counters and rating entries',()=>{
+ const report=Audit.audit({
+  players:[{id:'p1',name:'Player One',ovr:80}],
+  clubs:[{name:'North FC'}],
+  season:{
+   matchHistory:[],
+   standings:{},
+   playerSeasonStats:{
+    p1:{matches:'2',goals:2,assists:0},
+    p2:{matches:1,ratings:['8']}
+   }
+  }
+ });
+ const counts=new Map(report.issues.map(issue=>[issue.code,issue.count]));
+ assert.equal(counts.get('PLAYER_SEASON_COUNTER_INVALID'),1);
+ assert.equal(counts.get('PLAYER_SEASON_RATINGS_INVALID'),1);
+});
+
 test('analytics preserves missing values instead of treating them as zero', () => {
   const engine = Analytics.create({
     players: [
