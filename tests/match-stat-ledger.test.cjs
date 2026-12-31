@@ -326,13 +326,8 @@ test('failed two-leg cup rollback can restore the complete pre-transaction snaps
 });
 
 
-test('season archive preserves complete league and ghost match history as detached snapshots', () => {
+test('season archive preserves complete league, cup and match history as detached snapshots', () => {
   const archiveSource = section('function createSeasonArchive(', '\nfunction getNextSeasonId');
-  const context = {
-    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
-  };
-  vm.runInNewContext(archiveSource + '\nthis.createSeasonArchive = createSeasonArchive;', context);
-
   const matches = [
     { id: 'league-archive-1', home: 'Alpha', away: 'Beta', scoreHome: 2, scoreAway: 1, events: [{ type: 'goal', scorerId: 'p1' }] }
   ];
@@ -340,19 +335,41 @@ test('season archive preserves complete league and ghost match history as detach
     { id: 'ghost-archive-1', club: 'Alpha', gf: 3, ga: 0 }
   ];
   const brackets = { Cup: { final: { winner: 'Alpha', detail: { id: 'cup-archive-1' } } } };
+  const season = {
+    seasonId: '2036/37',
+    playerSeasonStats: { p1: { matches: 2, goals: 1, ratings: [7, 8] } },
+    cupStats: { Cup: { p1: { matches: 1, goals: 1, ratings: [8.5] } } },
+    cupStatLedger: { Cup: { 'cup-archive-1': { p1: { matches: 1, goals: 1, ratings: [8.5] } } } }
+  };
+  const players = [{ id: 'p1', name: 'Archive Player', club: 'Alpha', age: 24, ovr: 82 }];
+  const context = {
+    SEASON: season,
+    PLAYERS: players,
+    window: { FOOTMOTSeasonHistory: require('../ai/ai-season-history.js') }
+  };
+  vm.runInNewContext(archiveSource + '\nthis.createSeasonArchive = createSeasonArchive;', context);
 
   const archive = context.createSeasonArchive('2036/37', brackets, matches, ghostMatches);
   assert.equal(archive.seasonId, '2036/37');
   assert.deepEqual(JSON.parse(JSON.stringify(archive.matchHistory)), matches);
   assert.deepEqual(JSON.parse(JSON.stringify(archive.ghostHistory)), ghostMatches);
   assert.deepEqual(JSON.parse(JSON.stringify(archive.brackets)), brackets);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.playerSeasonStats)), season.playerSeasonStats);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.cupStats)), season.cupStats);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.cupStatLedger)), season.cupStatLedger);
+  assert.equal(archive.playerSnapshots.length, 1);
+  assert.equal(archive.playerSnapshots[0].clubAtSeasonEnd, 'Alpha');
 
   matches[0].scoreHome = 9;
   ghostMatches[0].gf = 10;
   brackets.Cup.final.winner = 'Beta';
+  season.playerSeasonStats.p1.goals = 8;
+  players[0].name = 'Changed';
   assert.equal(archive.matchHistory[0].scoreHome, 2);
   assert.equal(archive.ghostHistory[0].gf, 3);
   assert.equal(archive.brackets.Cup.final.winner, 'Alpha');
+  assert.equal(archive.playerSeasonStats.p1.goals, 1);
+  assert.equal(archive.playerSnapshots[0].name, 'Archive Player');
 });
 
 test('season rollover snapshots both match-history collections before clearing the new season', () => {
