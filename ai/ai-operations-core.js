@@ -80,6 +80,22 @@
       samples: superstarStatusSamples.slice(0, 10)
     });
 
+    // The player filter and profile UI define "Siêu sao" as OVR 88–90.
+    // Preserve existing labels, but surface lower-OVR labels for human review.
+    const superstarOvrSamples = players.filter(p => {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+      const ovr = numeric(p.ovr);
+      return typeof p.status === 'string' && p.status.trim() === 'Siêu sao' &&
+        ovr !== null && ovr < 88;
+    }).map(p => (typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Cầu thủ không rõ') +
+      ' (OVR ' + numeric(p.ovr) + ')');
+    if (superstarOvrSamples.length) issues.push({
+      severity: 'medium',
+      code: 'PLAYER_SUPERSTAR_OVR_REVIEW',
+      count: superstarOvrSamples.length,
+      samples: superstarOvrSamples.slice(0, 10)
+    });
+
     const negativeStats = players.filter(p =>
       ['matches', 'goals', 'assists'].some(k => p && p[k] != null && (numeric(p[k]) === null || numeric(p[k]) < 0))
     ).length;
