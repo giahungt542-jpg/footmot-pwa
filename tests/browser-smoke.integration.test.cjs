@@ -554,11 +554,6 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
       }));
 
       delete SEASON.playerSeasonStats['0'];
-      const availabilityDebug = {
-        key:footmotPlayerIdKey(0),
-        ownRow:footmotHasOwn(SEASON.playerSeasonStats, '0'),
-        before:readAvailability(0)
-      };
       const availabilityJournal = {
         version:1,
         changes:[{
@@ -567,6 +562,23 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
           before:{ injured:0, suspended:0, hasInjured:false, hasSuspended:false },
           after:{ injured:0, suspended:1, hasInjured:false, hasSuspended:true }
         }]
+      };
+      const availabilityChange = availabilityJournal.changes[0];
+      const availabilityCurrent = readAvailability(0);
+      const availabilityExpected = {
+        exists:Boolean(availabilityChange.existedBefore),
+        injured:Number(availabilityChange.before?.injured || 0),
+        suspended:Number(availabilityChange.before?.suspended || 0),
+        hasInjured:availabilityChange.before?.hasInjured,
+        hasSuspended:availabilityChange.before?.hasSuspended,
+        journalVersion:availabilityJournal.version,
+        changesIsArray:Array.isArray(availabilityJournal.changes),
+        playerIdKey:footmotPlayerIdKey(availabilityChange.playerId)
+      };
+      const availabilityDebug = {
+        current:availabilityCurrent,
+        expected:availabilityExpected,
+        ownRow:footmotHasOwn(SEASON.playerSeasonStats, '0')
       };
       const availabilityApplied = applyKnockoutAvailability(availabilityJournal, 'forward');
       const availabilityAfterApply = getSeasonPlayerStats(0).suspended;
