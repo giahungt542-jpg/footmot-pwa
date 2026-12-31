@@ -68,6 +68,14 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The Operations Center Analyst panel displays these reports from the currently loaded snapshot. It is deterministic and read-only; recommendations remain evidence-led and no player/club attributes are changed.
 - Limitations: the stored player season stats may include generated squad IDs that do not map to named players; these are not silently converted into named-player claims. Club power rating is shown as a stored value, not independently validated. A club's top scorers are based on season-stat records joined to the current roster.
 
+## AI World knockout coverage and trait evidence
+
+- World Intelligence reads completed knockout match details from saved bracket legs, with the single-match detail fallback for legacy brackets.
+- It reports knockout scorer, assist, goal-contribution and rating leaders, plus repeated trait highlights and goals explicitly tagged with trait metadata in the historical event.
+- Historical trait labels are never reconstructed from a player's current profile. Missing event-level trait names remain missing in the evidence.
+- Operations Center shows how many saved knockout matches and competitions were actually inspected. Empty bracket history is reported as zero coverage rather than presented as a lack of standout performances.
+- Current repository data contains bracket containers for Champions League, Global Club WC and World Cup, but no completed knockout match details yet. The analytics are covered by fixtures and will populate when actual bracket match records are saved.
+
 ## AI World elite-profile review
 
 - World Intelligence now flags only review candidates with OVR 88 or higher who have neither the existing `Siêu sao` status nor a player trait.
