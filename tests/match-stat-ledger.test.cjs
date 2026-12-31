@@ -340,19 +340,37 @@ test('season archive preserves complete league and ghost match history as detach
     { id: 'ghost-archive-1', club: 'Alpha', gf: 3, ga: 0 }
   ];
   const brackets = { Cup: { final: { winner: 'Alpha', detail: { id: 'cup-archive-1' } } } };
+  const standings = { EPL: [{ club: 'Alpha', played: 38, win: 25, gf: 70 }] };
+  const schedule = { EPL: { season: '2036/37', fill: [{ club: 'EPL · Đội 1', played: 38 }] } };
+  const playerSeasonStats = { p1: { matches: 30, minutes: 2700, goals: 18, assists: 7, ratings: [8, 9], yellowCards: 2, redCards: 0 } };
+  const cupStats = { Cup: { p1: { matches: 8, goals: 5, assists: 2, ratings: [8, 8.5] } } };
 
-  const archive = context.createSeasonArchive('2036/37', brackets, matches, ghostMatches);
+  const archive = context.createSeasonArchive(
+    '2036/37', brackets, matches, ghostMatches, standings, schedule, playerSeasonStats, cupStats
+  );
   assert.equal(archive.seasonId, '2036/37');
   assert.deepEqual(JSON.parse(JSON.stringify(archive.matchHistory)), matches);
   assert.deepEqual(JSON.parse(JSON.stringify(archive.ghostHistory)), ghostMatches);
   assert.deepEqual(JSON.parse(JSON.stringify(archive.brackets)), brackets);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.standings)), standings);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.schedule)), schedule);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.playerSeasonStats)), playerSeasonStats);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.cupStats)), cupStats);
 
   matches[0].scoreHome = 9;
   ghostMatches[0].gf = 10;
   brackets.Cup.final.winner = 'Beta';
+  standings.EPL[0].played = 0;
+  schedule.EPL.fill[0].played = 0;
+  playerSeasonStats.p1.goals = 0;
+  cupStats.Cup.p1.goals = 0;
   assert.equal(archive.matchHistory[0].scoreHome, 2);
   assert.equal(archive.ghostHistory[0].gf, 3);
   assert.equal(archive.brackets.Cup.final.winner, 'Alpha');
+  assert.equal(archive.standings.EPL[0].played, 38);
+  assert.equal(archive.schedule.EPL.fill[0].played, 38);
+  assert.equal(archive.playerSeasonStats.p1.goals, 18);
+  assert.equal(archive.cupStats.Cup.p1.goals, 5);
 });
 
 test('season rollover snapshots both match-history collections before clearing the new season', () => {
@@ -364,5 +382,14 @@ test('season rollover snapshots both match-history collections before clearing t
   assert.ok(archiveAt < clearLeagueHistoryAt, 'league history must be archived before reset');
   assert.ok(archiveAt < clearGhostHistoryAt, 'ghost history must be archived before reset');
   assert.match(rollover, /SEASON\.matchHistory\s*,/);
-  assert.match(rollover, /SEASON\.ghostHistory\s*\)/);
+  assert.match(rollover, /SEASON\.ghostHistory\s*,/);
+  assert.match(rollover, /SEASON\.standings\s*,/);
+  assert.match(rollover, /SEASON\.sched\s*,/);
+  assert.match(rollover, /SEASON\.playerSeasonStats\s*,/);
+  assert.match(rollover, /SEASON\.cupStats\s*\)/);
+  for (const field of ['standings', 'sched', 'playerSeasonStats', 'cupStats']) {
+    const snapshotAt = rollover.indexOf(`SEASON.${field}`);
+    const resetAt = rollover.indexOf(`SEASON.${field} = {}`);
+    if (resetAt >= 0) assert.ok(snapshotAt < resetAt, `${field} must be archived before reset`);
+  }
 });
