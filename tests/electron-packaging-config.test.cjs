@@ -64,7 +64,7 @@ test('Windows installer build and install smoke test runs for pull requests that
   const pushStart = normalizedWorkflow.indexOf('  push:');
   assert.ok(pushStart >= 0, 'the existing push trigger must remain');
   const pushPathsStart = normalizedWorkflow.indexOf('    paths:', pushStart);
-  const pushPathsEnd = normalizedWorkflow.indexOf('\\n\\npermissions:', pushPathsStart);
+  const pushPathsEnd = normalizedWorkflow.indexOf('permissions:', pushPathsStart);
   assert.ok(pushPathsStart > pushStart && pushPathsEnd > pushPathsStart,
     'the push trigger must keep its packaging path filter');
   const pushPaths = normalizedWorkflow.slice(pushPathsStart, pushPathsEnd);
