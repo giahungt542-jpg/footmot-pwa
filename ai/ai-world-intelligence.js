@@ -220,27 +220,40 @@
 
   // Player contribution leaders are derived only from valid season counters
   // and current, unambiguous roster identities for each domestic league.
-  const clubLeagueByName=new Map();
+  const clubRowsByName=new Map();
   for(const club of clubs){
    const name=text(club.name),league=text(club.domesticLeague);
-   if(name&&league&&!clubLeagueByName.has(name))clubLeagueByName.set(name,league);
+   if(!name)continue;
+   const key=name.toLowerCase();
+   if(!clubRowsByName.has(key))clubRowsByName.set(key,[]);
+   clubRowsByName.get(key).push(league);
+  }
+  const clubLeagueByName=new Map(),ambiguousClubNames=new Set();
+  for(const [key,leagues] of clubRowsByName){
+   if(leagues.length!==1||!leagues[0]){
+    ambiguousClubNames.add(key);
+    continue;
+   }
+   clubLeagueByName.set(key,leagues[0]);
   }
   let playerLeaderboardSamples=0;
   for(const league of Object.keys(standings).sort((a,b)=>a.localeCompare(b))){
    const leaguePlayers=[];
    for(const [id,player] of playerById){
     const club=text(player.club);
-    if(clubLeagueByName.get(club)!==league)continue;
+    if(clubLeagueByName.get(club.toLowerCase())!==league)continue;
     const stat=Object.prototype.hasOwnProperty.call(playerStats,id)?playerStats[id]:null;
     if(!record(stat))continue;
     if(stat.matches!==undefined&&stat.matches!==null&&count(stat.matches)===null)continue;
+    const goals=count(stat.goals),assists=count(stat.assists);
     leaguePlayers.push({
      id:player.id,name:text(player.name),club,
-     goals:count(stat.goals),assists:count(stat.assists)
+     goals,assists,
+     goalContributions:goals!==null&&assists!==null&&Number.isSafeInteger(goals+assists)?goals+assists:null
     });
    }
    playerLeaderboardSamples+=leaguePlayers.length;
-   const addLeaderboard=(field,type,label)=>{
+   const addLeaderboard=(field,type,label,unit)=>{
     const candidates=leaguePlayers.filter(row=>row[field]!==null);
     if(!candidates.length)return;
     candidates.sort((a,b)=>b[field]-a[field]||a.name.localeCompare(b.name)||String(a.id).localeCompare(String(b.id)));
@@ -252,7 +265,7 @@
      ?'Cuộc đua '+label+' '+league+' đang có nhiều cầu thủ đồng dẫn đầu'
      :'Cầu thủ dẫn đầu '+label+' tại '+league;
     const summary='Trong '+candidates.length+' hồ sơ cầu thủ có thống kê hợp lệ, '+
-     names+' đang dẫn đầu với '+topValue+(field==='goals'?' bàn thắng.':' kiến tạo.');
+     names+' đang dẫn đầu với '+topValue+' '+unit+'.';
     insights.push({
      id:'world:player-leaderboard:'+stableHash(league+'|'+field),
      type,priority:'normal',title,summary,competition:league,
@@ -264,8 +277,9 @@
      }
     });
    };
-   addLeaderboard('goals','player_top_scorer','vua phá lưới');
-   addLeaderboard('assists','player_top_assist','kiến tạo');
+   addLeaderboard('goals','player_top_scorer','vua phá lưới','bàn thắng');
+   addLeaderboard('assists','player_top_assist','kiến tạo','kiến tạo');
+   addLeaderboard('goalContributions','player_top_contributions','đóng góp bàn thắng','bàn thắng + kiến tạo');
   }
 
   const priorityOrder={high:0,normal:1};
@@ -282,6 +296,7 @@
     playersCompared,
     playerLeaderboardSamples,
     ambiguousRosterIds:ambiguousPlayerIds.size,
+    ambiguousClubNames:ambiguousClubNames.size,
     insightCount:insights.length,
     playersInRoster:players.length,
     clubsInRoster:clubs.length
