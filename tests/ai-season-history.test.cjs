@@ -256,3 +256,49 @@ test('player career timeline rejects sparse cup rating arrays instead of countin
   assert.equal(timeline.rows[0].cupStats.available, false);
   assert.equal(timeline.rows[0].cupStats.invalid, true);
 });
+
+
+test('player career timeline marks duplicate player snapshots as unavailable instead of silently omitting them', () => {
+  const timeline = SeasonHistory.buildPlayerTimeline({
+    playerId: 'p1',
+    season: {
+      seasonId: '2041/42',
+      history: [{
+        seasonId: '2040/41',
+        playerSnapshots: [
+          { id: 'p1', name: 'First copy', clubAtSeasonEnd: 'North FC' },
+          { id: 'p1', name: 'Conflicting copy', clubAtSeasonEnd: 'South FC' }
+        ],
+        playerSeasonStats: { p1: { matches: 8, goals: 3, assists: 2 } },
+        cupStats: { Cup: { p1: { matches: 2, goals: 1, assists: 0 } } }
+      }]
+    }
+  });
+
+  assert.equal(timeline.archiveCount, 1);
+  assert.equal(timeline.unavailableArchiveCount, 1);
+  assert.equal(timeline.rows.length, 1);
+  assert.equal(timeline.rows[0].isCurrent, true);
+});
+
+test('player career timeline flags malformed cup competition roots even when another competition has valid player stats', () => {
+  const timeline = SeasonHistory.buildPlayerTimeline({
+    playerId: 'p1',
+    season: {
+      seasonId: '2042/43',
+      history: [{
+        seasonId: '2041/42',
+        playerSnapshots: [{ id: 'p1', name: 'Player One' }],
+        playerSeasonStats: { p1: { matches: 3, goals: 1, assists: 1 } },
+        cupStats: {
+          BrokenCup: [],
+          ValidCup: { p1: { matches: 1, goals: 1, assists: 0, ratings: [8] } }
+        }
+      }]
+    }
+  });
+
+  assert.equal(timeline.rows.length, 2);
+  assert.equal(timeline.rows[0].cupStats.available, false);
+  assert.equal(timeline.rows[0].cupStats.invalid, true);
+});
