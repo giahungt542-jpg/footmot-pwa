@@ -12,7 +12,7 @@ const end = html.indexOf('\nasync function rollbackMutationSnapshot', start);
 assert.ok(start >= 0 && end > start, 'saveData source boundaries must exist');
 const saveDataSource = html.slice(start, end);
 const validatorStart = html.indexOf('function isFootmotBundleShapeValid(data) {');
-const validatorEnd = html.indexOf('\\nasync function loadData()', validatorStart);
+const validatorEnd = html.indexOf('\nasync function loadData()', validatorStart);
 assert.ok(validatorStart >= 0 && validatorEnd > validatorStart, 'bundle validator source boundaries must exist');
 const validatorSource = html.slice(validatorStart, validatorEnd);
 
@@ -37,7 +37,7 @@ function createSaveData({ desktopSave, localStorageError } = {}) {
     },
     console: { error() {} }
   };
-  const fn = vm.runInNewContext(validatorSource + '\\n(' + saveDataSource + ')', context);
+  const fn = vm.runInNewContext(validatorSource + '\n(' + saveDataSource + ')', context);
   return { saveData: fn, calls, context };
 }
 
