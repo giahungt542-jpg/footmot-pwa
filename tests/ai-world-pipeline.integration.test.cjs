@@ -282,8 +282,13 @@ test('Newsroom converts World Intelligence insights into evidence-grounded draft
   }
  };
  const report=WorldIntelligence.analyze(snapshot);
+ const leagueInsight=report.insights.find(item=>item.type==='league_pulse');
+ assert.ok(leagueInsight,JSON.stringify(report.insights));
+ assert.equal(Newsroom.validEvent(leagueInsight),true,JSON.stringify(leagueInsight));
+ const leagueDraft=Newsroom.generate([leagueInsight]);
+ assert.equal(leagueDraft.length,1,JSON.stringify(leagueInsight));
  const drafts=Newsroom.generate(report.insights);
- assert.ok(drafts.some(d=>d.type==='league_pulse'&&d.headline.includes('North FC')));
+ assert.ok(drafts.some(d=>d.type==='league_pulse'&&d.headline.includes('North FC')),JSON.stringify(drafts));
  assert.ok(drafts.some(d=>d.type==='winning_streak'&&d.body.includes('3 trận liên tiếp')));
  assert.ok(drafts.some(d=>d.type==='player_rising'&&d.body.includes('7.8')));
  assert.ok(drafts.every(d=>d.status==='DRAFT'));
@@ -318,5 +323,5 @@ test('World Intelligence Newsroom drafts refresh when evidence-backed summaries 
  assert.equal(refreshed.ok,true);
  assert.equal(refreshed.drafts[0].headline,'Editor headline');
  assert.equal(refreshed.drafts[0].body,'Editor body');
- assert.equal(refreshed.drafts[0].sourceChanged,true);
+ assert.equal(refreshed.drafts[0].status,'EDITED');
 });
