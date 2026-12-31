@@ -5026,8 +5026,12 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   const isKnockout = Boolean(opts.isKnockout);
   const homeStatus = getClubAvailablePool(homeClub);
   const awayStatus = getClubAvailablePool(awayClub);
-  const homePlayers = homeStatus.available;
-  const awayPlayers = awayStatus.available;
+  const homeLineup = getClubMatchLineup(homeClub, homeStatus.available);
+  const awayLineup = getClubMatchLineup(awayClub, awayStatus.available);
+  const homePlayers = homeLineup.starters;
+  const awayPlayers = awayLineup.starters;
+  const homeBench = homeLineup.bench;
+  const awayBench = awayLineup.bench;
   const baseH = matchPowerWithExistingAdjustments(homeClub, homePlayers, overrideStrH);
   const baseA = matchPowerWithExistingAdjustments(awayClub, awayPlayers, overrideStrA);
 
@@ -5134,6 +5138,25 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     homePlayers, awayPlayers, traits: TRAITS, isDefenseTrait, buildHighlight
   });
 
+  // Match injuries are visible events so the manager can replace the player immediately.
+  [['home', homeClub, homePlayers], ['away', awayClub, awayPlayers]].forEach(([side, club, players]) => {
+    if (Math.random() >= 0.18) return;
+    const candidates = players.filter(player =>
+      !/^GK/i.test(String(player.position || '')) &&
+      !events.some(event => event.type === 'red' && event.playerId === player.id && Number(event.minute) <= 90)
+    );
+    if (!candidates.length) return;
+    const injured = candidates[Math.floor(Math.random() * candidates.length)];
+    events.push({
+      team: club,
+      type: 'injury',
+      minute: 12 + Math.floor(Math.random() * 72),
+      player: injured.name,
+      playerId: injured.id,
+      note: 'Chấn thương, cần rời sân'
+    });
+  });
+
   // Finalize event times and card spacing before applying dismissals. Any
   // contribution logged at/after a player's dismissal is then removed.
   spaceGoals(events, homeClub);
@@ -5156,8 +5179,38 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   goalsA = events.filter(e => e.type === 'goal' && e.team === homeClub).length;
   goalsB = events.filter(e => e.type === 'goal' && e.team === awayClub).length;
 
-  Object.assign(ratings, rateSquad(homePlayers, goalsA, goalsB, events), rateSquad(awayPlayers, goalsB, goalsA, events));
-  applyInjuryAndRedCards([...homePlayers, ...awayPlayers], events);
+  const substitutionState = window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
+    events,
+    home: {
+      sideKey: 'home', eventKey: homeClub, teamName: homeClub,
+      tactic: getTactic(homeClub), starters: homePlayers, bench: homeBench
+    },
+    away: {
+      sideKey: 'away', eventKey: awayClub, teamName: awayClub,
+      tactic: getTactic(awayClub), starters: awayPlayers, bench: awayBench
+    },
+    duration: 90,
+    maxSubstitutions: 5,
+    maxWindows: 3
+  });
+  if (substitutionState) events = substitutionState.events;
+  const homeMatch = substitutionState?.sides?.home || {
+    participants: homePlayers,
+    minutes: Object.fromEntries(homePlayers.map(player => [player.id, 90]))
+  };
+  const awayMatch = substitutionState?.sides?.away || {
+    participants: awayPlayers,
+    minutes: Object.fromEntries(awayPlayers.map(player => [player.id, 90]))
+  };
+  const homeParticipants = homeMatch.participants || homePlayers;
+  const awayParticipants = awayMatch.participants || awayPlayers;
+  const minutes = { ...(homeMatch.minutes || {}), ...(awayMatch.minutes || {}) };
+
+  Object.assign(ratings,
+    rateSquad(homeParticipants, goalsA, goalsB, events, homeMatch.minutes),
+    rateSquad(awayParticipants, goalsB, goalsA, events, awayMatch.minutes)
+  );
+  applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events);
   tickUnavailableForMatch(homeStatus.unavailable);
   tickUnavailableForMatch(awayStatus.unavailable);
 
@@ -5168,11 +5221,15 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     competition: league, phase, round: roundLabel,
     home: homeClub, away: awayClub,
     tactics: { home: getTactic(homeClub), away: getTactic(awayClub) },
+    formation: { home: homeLineup.formation, away: awayLineup.formation },
     tacticalShifts: redTacticalState.tacticalShifts,
-    positions: rollPositions([...homePlayers, ...awayPlayers].map(p => p.id)),
+    positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
     scoreHome: goalsA, scoreAway: goalsB,
     events: events.sort((a,b) => (a.minute||0) - (b.minute||0)),
-    ratings
+    ratings,
+    minutes,
+    homePlayers: homeParticipants.map(player => player.id),
+    awayPlayers: awayParticipants.map(player => player.id)
   };
 }
 
