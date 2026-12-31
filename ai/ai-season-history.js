@@ -16,7 +16,7 @@
   }
 
   function optionalNumber(value) {
-    if (value === null || value === undefined || value === '') return null;
+    if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
   }
