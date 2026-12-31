@@ -133,7 +133,8 @@ test('red-card advantage creates opponent pressure events, assists and occasiona
   const events = [
     { type: 'red', team: 'home', playerId: 'h1', minute: 30 },
     { type: 'goal', team: 'home', playerId: 'h2', scorerId: 'h2', scorer: 'Home Striker', minute: 52 },
-    { type: 'goal', team: 'away', playerId: 'a1', scorerId: 'a1', scorer: 'Away Striker', minute: 60 }
+    { type: 'goal', team: 'away', playerId: 'a1', scorerId: 'a1', scorer: 'Away Striker', minute: 60 },
+    { type: 'chance', team: 'away', playerId: 'a1', player: 'Away Striker', minute: 64, note: 'sút bị thủ môn cản phá' }
   ];
 
   const state = Engine.applyRedCardTacticalEffects(events, {
@@ -155,6 +156,8 @@ test('red-card advantage creates opponent pressure events, assists and occasiona
     event.type === 'goal' && event.team === 'away' && event.note === 'Tận dụng lợi thế hơn người'
   ), 'the team with eleven should occasionally convert a pressure chance');
   const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away');
+  assert.ok(awayGoals.some(event => event.minute === 64 && event.note === 'Tận dụng lợi thế hơn người'),
+    'the team with eleven should convert some existing post-dismissal chances more often');
   assert.ok(awayGoals.some(event => event.assistId === 'a2'), 'the numerical advantage should improve combination/assist creation');
   assert.ok(events.some(event =>
     event.type === 'chance' && event.team === 'away' &&
