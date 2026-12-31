@@ -347,3 +347,13 @@ The current application frequently mutates shared objects in place before callin
 - Validation on test commit `7b781439744bcd8a1f9fd7951fcb9b3dedf69693`: push run `52872179626` and pull-request run `52872186591` both completed successfully with 192/192 tests passing, 0 failures and 0 skipped tests.
 - The Chromium production PWA/offline tests and full-season/12-match knockout smoke remain part of that workflow. Windows x64 packaging for the matching application-code revision `9331fc6dce2d47a4e7cde3a7ce2ada261d87d0d6` completed successfully in run `52872159435`; the installer was installed and launched in the runner, and its Electron IPC and persisted-bundle checks passed. Artifact ID: `18291213681`.
 - These automated checks do not replace real-save gameplay review, a real GitHub OAuth/Supabase authorization flow, or a Windows install/upgrade check on the user's own computer.
+
+
+## World Intelligence 1.0
+
+- `ai/ai-world-intelligence.js` produces a deterministic, read-only intelligence report from the currently loaded snapshot.
+- League pulse reports the saved table leader, runner-up and points gap. When the table has no explicit `points` field, points are calculated from saved wins and draws (3 points per win, 1 per draw).
+- Club-form signals use the order of `season.matchHistory` and only include matches with complete, non-negative integer scores, competition and match IDs. Signals include a three-match winning streak, five-match unbeaten run, three clean sheets, or a change of at least five points between two adjacent five-match windows.
+- Player momentum compares two non-overlapping samples of five valid ratings. A signal is created only when at least ten rating values exist and the average changes by at least 0.6 points. Player identity must exist in the current roster; unknown generated IDs are not assigned guessed names.
+- Each insight has a stable ID and evidence fields identifying its source table, relevant match IDs, score sequence or rating samples. The UI displays the finding and its data provenance.
+- This module is not a language model, does not make predictions or causal claims, does not call external services, and never writes to player, club, table, match, or season records. Its findings are bounded by the saved data and match-history ordering.
