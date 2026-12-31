@@ -306,7 +306,8 @@ test('Task Center keeps historical tasks visible when a source event disappears 
  const h=createHarness();
  h.api.sync([redCard]);
  const id='task:'+redCard.id;
- h.api.setStatus(id,'COMPLETED');
+ assert.equal(h.api.setStatus(id,'APPROVED').ok,true);
+ assert.equal(h.api.setStatus(id,'COMPLETED').ok,true);
  const removed=h.api.sync([]);
  assert.equal(removed.ok,true);
  assert.equal(removed.tasks.length,1);
