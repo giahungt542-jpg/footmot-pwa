@@ -5697,7 +5697,21 @@ async function resetStandingsZero() {
   if (!await askConfirm('Reset toàn bộ BXH các giải về 0 trận (về GĐ1) và xóa lịch sử trận mô phỏng? Cầu thủ/CLB vẫn giữ nguyên.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Lịch sử trận sẽ mất và không lấy lại được.')) return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
+  const resetSeasonId = String(SEASON.seasonId || '').trim();
+  const h2hSnapshot = (Array.isArray(CLUBS) ? CLUBS : []).map(club => ({
+    club,
+    hadH2H: Object.prototype.hasOwnProperty.call(club, 'h2h'),
+    h2hValue: cloneFootmotValue(club.h2h)
+  }));
   try {
+  // H2H affects future predictions, so remove only results from the season
+  // being reset. Preserve previous-season and legacy entries.
+  if (resetSeasonId) {
+    (Array.isArray(CLUBS) ? CLUBS : []).forEach(club => {
+      if (!Array.isArray(club.h2h)) return;
+      club.h2h = club.h2h.filter(match => String(match?.season || '').trim() !== resetSeasonId);
+    });
+  }
   SEASON.phaseSnap = {};
   Object.keys(SEASON.standings || {}).forEach(lg => {
     SEASON.standings[lg] = (SEASON.standings[lg] || []).map((r, idx) => ({
@@ -5716,6 +5730,10 @@ async function resetStandingsZero() {
     await saveData({ strict:true });
   } catch (error) {
     SEASON = rollbackSnapshot;
+    h2hSnapshot.forEach(saved => {
+      if (saved.hadH2H) saved.club.h2h = saved.h2hValue;
+      else delete saved.club.h2h;
+    });
     let rollbackError = null;
     try { await saveData({ strict:true }); }
     catch (saveError) { rollbackError = saveError; console.error('Standings reset rollback persistence:', saveError); }
