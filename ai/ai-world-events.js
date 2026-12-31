@@ -80,11 +80,14 @@
      };
      current.count++;scorerCounts.set(scorerKey,current);
     }
-    const assistKey=playerKey(g,'assistId','assist');
+    const rawAssistId=g.assistId;
+    const assistKey=typeof rawAssistId==='string'&&rawAssistId.trim()
+     ?rawAssistId.trim():typeof rawAssistId==='number'&&Number.isSafeInteger(rawAssistId)
+      ?String(rawAssistId):'';
     if(assistKey){
      const current=assistCounts.get(assistKey)||{
       count:0,name:clean(g.assist)||'Cầu thủ không rõ',
-      playerId:(typeof g.assistId==='number'||typeof g.assistId==='string')?g.assistId:assistKey
+      playerId:rawAssistId
      };
      current.count++;assistCounts.set(assistKey,current);
     }
