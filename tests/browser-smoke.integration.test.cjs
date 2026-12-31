@@ -224,7 +224,13 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       throw new Error('The seed season must contain at least one populated league');
     }
     state.league = league;
-    const rows = SEASON.standings[league];
+    // Keep two real clubs in this isolated integration scenario. The real
+    // schedule still fills the league to LEAGUE_SIZE and advances through
+    // 7 -> 24 matches per club, while exercising far fewer real match-engine
+    // simulations than a full 20-club league. Full-size scheduling is covered
+    // by the dedicated schedule and match-engine regression tests.
+    const rows = SEASON.standings[league].slice(0, 2);
+    SEASON.standings[league] = rows;
     rows.forEach(row => {
       row.played = 0;
       row.win = 0;
