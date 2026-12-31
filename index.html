@@ -5562,13 +5562,19 @@ function openSeasonSummaryModal() {
 }
 
 function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
-  return {
+  const sourceSeason = Object.assign({}, SEASON || {}, {
     seasonId,
-    leagues: {},
-    brackets: cloneFootmotValue(brackets || {}),
-    matchHistory: cloneFootmotValue(Array.isArray(matchHistory) ? matchHistory : []),
-    ghostHistory: cloneFootmotValue(Array.isArray(ghostHistory) ? ghostHistory : [])
-  };
+    brackets: brackets || {},
+    matchHistory: Array.isArray(matchHistory) ? matchHistory : [],
+    ghostHistory: Array.isArray(ghostHistory) ? ghostHistory : []
+  });
+  if (!window.FOOTMOTSeasonHistory?.createArchiveSnapshot) {
+    throw new Error('Thiếu mô-đun lưu trữ lịch sử mùa giải.');
+  }
+  return window.FOOTMOTSeasonHistory.createArchiveSnapshot({
+    season: sourceSeason,
+    players: PLAYERS
+  });
 }
 
 function getNextSeasonId(id) {
@@ -9549,6 +9555,7 @@ body[data-view="uni"] header,body[data-view="uni"]::before{background:url("data:
 body[data-view="fun"] header,body[data-view="fun"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M250%200L-10%20800h520z%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27250%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M800%200L540%20800h520z%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27800%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M1350%200L1090%20800h520z%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%271350%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.4%27/%3E%3C/svg%3E") center top/cover no-repeat,var(--bg)!important}
 body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] header,body[data-view="uni"] header,body[data-view="fun"] header{background-attachment:fixed!important}
 </style>
+<script src="ai/ai-season-history.js"></script>
 <script src="ai/ai-operations-core.js"></script>
 <script src="ai/ai-world-events.js"></script>
 <script src="ai/ai-world-news.js"></script>
