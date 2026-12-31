@@ -381,7 +381,7 @@
           const minute = category === 'attack' && player.trait === 'Nỗ lực đến cùng'
             ? 70 + Math.floor(random() * 21)
             : 1 + Math.floor(random() * 90);
-          const partner = pickPartner(pool, player.id);
+          const partner = pickPartner(pool, player.id, side);
           let action;
           try {
             action = buildHighlight(player.trait, player.name || 'Cầu thủ', partner && partner.name || '', minute);

@@ -193,6 +193,26 @@ test('opponent pressing makes press-resistant players relatively more likely to 
   assert.equal(facingPress.id, 'resistant', 'press resistance should preserve relative assist weight under Áp đảo');
 });
 
+test('league and knockout assist paths propagate opponent pressing into weighted selection', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const engineSource = fs.readFileSync(path.join(__dirname, '..', 'ai', 'ai-match-event-engine.js'), 'utf8');
+  const dramaStart = source.indexOf('function addDrama(');
+  const dramaEnd = source.indexOf('\n// Loại lỗi:', dramaStart);
+  const drama = source.slice(dramaStart, dramaEnd);
+  const knockoutStart = source.indexOf('function simulateKnockoutMatch(');
+  const knockoutEnd = source.indexOf('\nfunction simulateKnockoutMatchStaged(', knockoutStart);
+  const knockout = source.slice(knockoutStart, knockoutEnd);
+
+  assert.match(source, /pickScorerWeighted\(assistPool, 'assist', oppHasPress, oppHasTackle\)/);
+  assert.match(source, /pickAssister: \(pool, event, attackingSide\) => pickScorerWeighted\([\s\S]*?attackingSide === 'home' \? tH\.oppHasPress : tA\.oppHasPress/);
+  assert.match(drama, /function addDrama\(events, pools, tacticAt, pressProfile = \{\}\)/);
+  assert.match(drama, /pickScorerWeighted\(rest, 'assist', oppHasPress\)/);
+  assert.match(knockout, /pickPartner\(pool, scorer\.id, oppHasPress\)/);
+  assert.match(knockout, /addDrama\(events, \{ home: homePlayers, away: awayPlayers \}, tacticAt, \{[\s\S]*?tH\.oppHasPress[\s\S]*?tA\.oppHasPress/);
+  assert.match(knockout, /pickAssister: \(pool, event, attackingSide\) => pickPartner\([\s\S]*?attackingSide === 'home' \? tH\.oppHasPress : tA\.oppHasPress/);
+  assert.match(engineSource, /pickPartner\(pool, player\.id, side\)/);
+});
+
 test('goal scorer selection is deterministic for a fixed random source and does not mutate the roster', () => {
   const pick = weightedScorerHarness(0.25);
   const players = [
