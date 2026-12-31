@@ -261,6 +261,7 @@
           playerOff: outgoing.name,
           playerOffId: outgoing.id,
           reason,
+          note: incoming.name + ' vào thay ' + outgoing.name + ' · ' + reason,
           tacticalIntent: intent
         };
         substitutionEvents.push(event);
@@ -431,7 +432,8 @@
     const nationality = LEAGUE_NATIONALITY[club.domesticLeague] || ['Quốc tế','🌍'];
     const created = [];
     const existingIds = new Set(existing.map(idKey));
-    for (let index = existing.length; index < target; index++) {
+    let index = existing.length;
+    while (existing.length + created.length < target) {
       const group = ['gk','def','mid','fwd'].sort((a, b) =>
         (targets[b] - counts[b]) - (targets[a] - counts[a])
       )[0];
@@ -443,8 +445,7 @@
       const seed = stableHash(club.name + ':' + (index + 1));
       const id = 'auto-squad-' + slug + '-' + (index + 1);
       if (existingIds.has(id)) {
-        counts[group]++;
-        positionCounts[position] = (positionCounts[position] || 0) + 1;
+        index++;
         continue;
       }
       const first = FIRST_NAMES[seed % FIRST_NAMES.length];
@@ -478,6 +479,7 @@
       existingIds.add(id);
       counts[group]++;
       positionCounts[position] = (positionCounts[position] || 0) + 1;
+      index++;
     }
     return created;
   }
