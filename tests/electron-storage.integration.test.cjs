@@ -505,8 +505,12 @@ test('invalid data is rejected without overwriting a valid Electron bundle', t =
   const previous = bundle('safe');
   assert.equal(handlers.get('save-data')({}, previous).ok, true);
 
+  const sparsePlayers = new Array(1);
+  const sparseClubs = new Array(1);
   const invalidBundles = [
     { players: [], clubs: 'not-an-array' },
+    { ...previous, players: sparsePlayers },
+    { ...previous, clubs: sparseClubs },
     { ...previous, players: [null] },
     { ...previous, players: ['not-an-object'] },
     { ...previous, players: [[]] },
