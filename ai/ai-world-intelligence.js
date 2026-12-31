@@ -602,6 +602,76 @@
    });
   }
 
+  // Active competition roster integrity: distinguish saved player profiles from
+  // emergency/generated match fillers. This is a warning only; no roster is edited.
+  const activeClubCompetitions=new Map();
+  const addActiveClub=(rawClub,rawCompetition)=>{
+   const club=text(rawClub),competition=text(rawCompetition);
+   if(!club)return;
+   if(!activeClubCompetitions.has(club))activeClubCompetitions.set(club,new Set());
+   if(competition)activeClubCompetitions.get(club).add(competition);
+  };
+  for(const [league,rows] of Object.entries(standings)){
+   if(!Array.isArray(rows))continue;
+   for(const row of rows)if(record(row))addActiveClub(row.club,league);
+  }
+  const activeBrackets=record(season.brackets)?season.brackets:{};
+  const activeStages=['qf','sf','final'];
+  for(const [competition,bracket] of Object.entries(activeBrackets)){
+   if(!record(bracket))continue;
+   for(const stage of activeStages){
+    const nodes=stage==='final'?(record(bracket.final)?[bracket.final]:[]):arr(bracket[stage]);
+    for(const node of nodes){
+     if(!record(node))continue;
+     addActiveClub(node.teamA,competition);
+     addActiveClub(node.teamB,competition);
+     const details=Array.isArray(node.legs)?node.legs.filter(record):
+      record(node.detail)?[node.detail]:[];
+     for(const detail of details){
+      addActiveClub(detail.home,competition);
+      addActiveClub(detail.away,competition);
+     }
+    }
+   }
+  }
+  const rosterByClub=new Map();
+  for(const player of playerById.values()){
+   const club=text(player.club);
+   if(!club)continue;
+   if(!rosterByClub.has(club))rosterByClub.set(club,[]);
+   rosterByClub.get(club).push(player);
+  }
+  const activeClubNames=[...activeClubCompetitions.keys()].sort((a,b)=>a.localeCompare(b));
+  const rosterGapCandidates=activeClubNames.map(club=>{
+   const roster=rosterByClub.get(club)||[];
+   return {
+    club,playerProfiles:roster.length,missingSlots:Math.max(0,11-roster.length),
+    competitions:[...activeClubCompetitions.get(club)].sort((a,b)=>a.localeCompare(b))
+   };
+  }).filter(row=>row.playerProfiles<11)
+   .sort((a,b)=>a.playerProfiles-b.playerProfiles||a.club.localeCompare(b.club));
+  const emptyRosterClubs=rosterGapCandidates.filter(row=>row.playerProfiles===0).length;
+  if(rosterGapCandidates.length){
+   insights.push({
+    id:'world:squad-roster-gaps:'+stableHash(rosterGapCandidates.map(row=>row.club+'|'+row.playerProfiles).join('|')),
+    type:'squad_roster_gaps',
+    priority:emptyRosterClubs>0?'high':'normal',
+    title:'Một số CLB đang thiếu hồ sơ cầu thủ trong dữ liệu mùa',
+    summary:rosterGapCandidates.length+'/'+activeClubNames.length+
+     ' CLB tham gia các giải hoặc nhánh cúp hiện có dưới 11 hồ sơ cầu thủ đã lưu; '+
+     emptyRosterClubs+' CLB chưa có hồ sơ cầu thủ nào. Match Engine có thể dùng cầu thủ tạo tự động để bù quân số, vì vậy các sự kiện của nhóm cầu thủ này không thể được quy về hồ sơ roster có tên. Đây là cảnh báo dữ liệu, không phải thay đổi đội hình.',
+    evidence:{
+     activeClubCount:activeClubNames.length,
+     clubsWithRosterGaps:rosterGapCandidates.length,
+     clubsWithNoProfiles:emptyRosterClubs,
+     minimumRegisteredPlayers:11,
+     clubs:rosterGapCandidates,
+     generatedFillerPolicy:'Match simulation can create emergency/generated players when saved club profiles are insufficient.',
+     source:'players.club/season.standings/season.brackets'
+    }
+   });
+  }
+
   const priorityOrder={high:0,normal:1};
   insights.sort((a,b)=>(priorityOrder[a.priority]??2)-(priorityOrder[b.priority]??2)||
    a.type.localeCompare(b.type)||a.id.localeCompare(b.id));
@@ -622,6 +692,9 @@
     eliteTaggedSuperstar,
     eliteWithTrait,
     eliteReviewCandidates:eliteReviewCandidates.length,
+    activeClubsInspected:activeClubNames.length,
+    clubsWithRosterGaps:rosterGapCandidates.length,
+    clubsWithNoPlayerProfiles:emptyRosterClubs,
     ambiguousRosterIds:ambiguousPlayerIds.size,
     ambiguousClubNames:ambiguousClubNames.size,
     insightCount:insights.length,
