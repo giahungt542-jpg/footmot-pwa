@@ -259,3 +259,59 @@ test('zero-valued scorer IDs survive red-card chance conversion and cannot assis
   assert.equal(converted.scorerId, 0);
   assert.equal(converted.assistId, 1);
 });
+
+
+test('match trait profiles exclude injured and suspended players on both teams', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const startMarker = 'function getTeamTraitProfile(';
+  const endMarker = '\n/* ============================================================\n   DỮ LIỆU GỐC';
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start);
+  assert.ok(start >= 0 && end > start, 'trait profile source markers must exist');
+
+  const players = [
+    { id: 'fit-finisher', club: 'Alpha', position: 'ST', trait: 'Sát thủ vòng cấm' },
+    { id: 'injured-playmaker', club: 'Alpha', position: 'CAM', trait: 'Nhạc trưởng' },
+    { id: 'suspended-runner', club: 'Alpha', position: 'ST', trait: 'Bậc thầy chạy chỗ' },
+    { id: 'injured-rhino', club: 'Beta', position: 'CB', trait: 'Áp đảo' },
+    { id: 'suspended-tackler', club: 'Beta', position: 'CB', trait: 'Cao thủ tắc bóng' }
+  ];
+  const context = {
+    PLAYERS: players,
+    SEASON: {
+      playerSeasonStats: {
+        'injured-playmaker': { injured: 2, suspended: 0 },
+        'suspended-runner': { injured: 0, suspended: 1 },
+        'injured-rhino': { injured: 1, suspended: 0 },
+        'suspended-tackler': { injured: 0, suspended: 2 }
+      }
+    },
+    TRAITS: {
+      'Sát thủ vòng cấm': { key: 'poacher', bonus: { goal: 6 } },
+      'Nhạc trưởng': { key: 'playmaker', bonus: { assist: 4.7 } },
+      'Bậc thầy chạy chỗ': { key: 'runner', bonus: { assist: 4, goal: 3 } },
+      'Áp đảo': { key: 'rhino', bonus: { prevent: 4.3, press: 4.3 } },
+      'Cao thủ tắc bóng': { key: 'tackle', bonus: { prevent: 5.8 } }
+    },
+    normClub: value => String(value || '').trim().toLowerCase(),
+    roleOf: () => 'field'
+  };
+  const profileSource = source.slice(start, end) +
+    '\nthis.getTeamTraitProfile = getTeamTraitProfile;';
+  vm.runInNewContext(profileSource, context);
+  const before = JSON.stringify(context.SEASON);
+  const profile = context.getTeamTraitProfile('Alpha', 'Beta');
+
+  assert.equal(profile.playersCount, 1);
+  assert.deepEqual(Array.from(profile.activeTraits, row => row.player.id), ['fit-finisher']);
+  assert.equal(profile.hasDuoSynergy, false);
+  assert.equal(profile.hasResonance, false);
+  assert.equal(profile.totals.goal, 6);
+  assert.equal(profile.totals.assist, 0);
+  assert.equal(profile.oppHasPress, false);
+  assert.equal(profile.oppHasTackle, false);
+  assert.equal(JSON.stringify(context.SEASON), before, 'trait profiling must not mutate availability data');
+});
