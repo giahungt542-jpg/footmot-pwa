@@ -181,6 +181,139 @@
       addCupIssue('high', prefix + '_RATING_COUNT_MISMATCH', ratingCountMismatches);
     }
 
+    // Validate completed-season snapshots when present. Legacy history rows
+    // without these newer fields remain compatible and are not treated as empty stats.
+    if (Array.isArray(season.history)) {
+      let invalidArchiveRows = 0;
+      let invalidArchiveStandings = 0;
+      let invalidSnapshotRoots = 0;
+      let invalidSnapshotRows = 0;
+      let duplicateSnapshotIds = 0;
+      let invalidArchiveStatsRoots = 0;
+      let invalidArchiveStatsRows = 0;
+      let invalidArchiveCounters = 0;
+      let invalidArchiveRatings = 0;
+      let archiveRatingCountMismatches = 0;
+
+      const archivePlayerCounterFields = [
+        'matches', 'minutes', 'goals', 'assists', 'injured', 'suspended',
+        'yellowCards', 'redCards'
+      ];
+      const validArchivePlayerId = id =>
+        (typeof id === 'string' && id.trim() !== '') ||
+        (typeof id === 'number' && Number.isFinite(id));
+
+      for (const archive of season.history) {
+        if (!isRecord(archive)) {
+          invalidArchiveRows++;
+          continue;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(archive, 'standings') &&
+            !isRecord(archive.standings)) {
+          invalidArchiveStandings++;
+        }
+
+        if (Object.prototype.hasOwnProperty.call(archive, 'playerSnapshots')) {
+          if (!Array.isArray(archive.playerSnapshots)) {
+            invalidSnapshotRoots++;
+          } else {
+            invalidSnapshotRows += archive.playerSnapshots.filter(row =>
+              !isRecord(row) || !validArchivePlayerId(row.id)
+            ).length;
+            duplicateSnapshotIds += duplicateValues(
+              archive.playerSnapshots,
+              row => isRecord(row) && validArchivePlayerId(row.id) ? row.id : null
+            ).length;
+          }
+        }
+
+        if (Object.prototype.hasOwnProperty.call(archive, 'playerSeasonStats')) {
+          const stats = archive.playerSeasonStats;
+          if (!isRecord(stats)) {
+            invalidArchiveStatsRoots++;
+          } else {
+            const rows = Object.entries(stats);
+            for (const [playerId, row] of rows) {
+              if (!playerId.trim() || !isRecord(row)) {
+                invalidArchiveStatsRows++;
+                continue;
+              }
+              if (archivePlayerCounterFields.some(field => {
+                if (row[field] === undefined || row[field] === null) return false;
+                const value = row[field];
+                return typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0;
+              })) invalidArchiveCounters++;
+
+              if (row.ratings !== undefined && row.ratings !== null) {
+                if (!Array.isArray(row.ratings) || row.ratings.some(rating =>
+                  typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10
+                )) invalidArchiveRatings++;
+              }
+
+              const matches = numeric(row.matches);
+              if (Array.isArray(row.ratings) && matches !== null &&
+                  Number.isSafeInteger(matches) && matches >= 0 && row.ratings.length > matches) {
+                archiveRatingCountMismatches++;
+              }
+            }
+          }
+        }
+
+        if (Object.prototype.hasOwnProperty.call(archive, 'cupStats')) {
+          const archiveCupStats = archive.cupStats;
+          if (!isRecord(archiveCupStats)) {
+            addCupIssue('critical', 'SEASON_ARCHIVE_CUP_STATS_INVALID', 1);
+          } else {
+            let invalidCompetitions = 0;
+            for (const [competition, playerRows] of Object.entries(archiveCupStats)) {
+              if (!competition.trim() || !isRecord(playerRows)) {
+                invalidCompetitions++;
+                continue;
+              }
+              inspectCupPlayerRows(playerRows, 'SEASON_ARCHIVE_CUP_STATS');
+            }
+            addCupIssue('high', 'SEASON_ARCHIVE_CUP_STATS_COMPETITION_INVALID', invalidCompetitions);
+          }
+        }
+
+        if (Object.prototype.hasOwnProperty.call(archive, 'cupStatLedger')) {
+          const archiveCupLedger = archive.cupStatLedger;
+          if (!isRecord(archiveCupLedger)) {
+            addCupIssue('critical', 'SEASON_ARCHIVE_CUP_STAT_LEDGER_INVALID', 1);
+          } else {
+            let invalidCompetitions = 0, invalidMatches = 0;
+            for (const [competition, matchRows] of Object.entries(archiveCupLedger)) {
+              if (!competition.trim() || !isRecord(matchRows)) {
+                invalidCompetitions++;
+                continue;
+              }
+              for (const [matchId, contribution] of Object.entries(matchRows)) {
+                if (!matchId.trim() || !isRecord(contribution)) {
+                  invalidMatches++;
+                  continue;
+                }
+                inspectCupPlayerRows(contribution, 'SEASON_ARCHIVE_CUP_STAT_LEDGER');
+              }
+            }
+            addCupIssue('high', 'SEASON_ARCHIVE_CUP_STAT_LEDGER_COMPETITION_INVALID', invalidCompetitions);
+            addCupIssue('high', 'SEASON_ARCHIVE_CUP_STAT_LEDGER_CONTRIBUTION_INVALID', invalidMatches);
+          }
+        }
+      }
+
+      if (invalidArchiveRows) issues.push({ severity: 'high', code: 'SEASON_ARCHIVE_RECORD_INVALID', count: invalidArchiveRows });
+      if (invalidArchiveStandings) issues.push({ severity: 'high', code: 'SEASON_ARCHIVE_STANDINGS_INVALID', count: invalidArchiveStandings });
+      if (invalidSnapshotRoots) issues.push({ severity: 'high', code: 'SEASON_ARCHIVE_PLAYER_SNAPSHOTS_INVALID', count: invalidSnapshotRoots });
+      if (invalidSnapshotRows) issues.push({ severity: 'high', code: 'SEASON_ARCHIVE_PLAYER_SNAPSHOT_INVALID', count: invalidSnapshotRows });
+      if (duplicateSnapshotIds) issues.push({ severity: 'critical', code: 'SEASON_ARCHIVE_DUPLICATE_PLAYER_SNAPSHOT_ID', count: duplicateSnapshotIds });
+      if (invalidArchiveStatsRoots) issues.push({ severity: 'critical', code: 'SEASON_ARCHIVE_PLAYER_STATS_INVALID', count: invalidArchiveStatsRoots });
+      if (invalidArchiveStatsRows) issues.push({ severity: 'high', code: 'SEASON_ARCHIVE_PLAYER_STATS_ROW_INVALID', count: invalidArchiveStatsRows });
+      if (invalidArchiveCounters) issues.push({ severity: 'medium', code: 'SEASON_ARCHIVE_PLAYER_COUNTER_INVALID', count: invalidArchiveCounters });
+      if (invalidArchiveRatings) issues.push({ severity: 'medium', code: 'SEASON_ARCHIVE_PLAYER_RATINGS_INVALID', count: invalidArchiveRatings });
+      if (archiveRatingCountMismatches) issues.push({ severity: 'high', code: 'SEASON_ARCHIVE_PLAYER_RATING_COUNT_MISMATCH', count: archiveRatingCountMismatches });
+    }
+
     // Aggregate cup statistics: competition -> player ID -> contribution row.
     const cupStatsRoot = season.cupStats;
     if (cupStatsRoot != null) {
