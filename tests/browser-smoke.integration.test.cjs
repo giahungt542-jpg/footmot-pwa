@@ -578,7 +578,9 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
       const availabilityDebug = {
         current:availabilityCurrent,
         expected:availabilityExpected,
-        ownRow:footmotHasOwn(SEASON.playerSeasonStats, '0')
+        ownRow:footmotHasOwn(SEASON.playerSeasonStats, '0'),
+        changeCount:availabilityJournal.changes.length,
+        functionSource:applyKnockoutAvailability.toString()
       };
       const availabilityApplied = applyKnockoutAvailability(availabilityJournal, 'forward');
       const availabilityAfterApply = getSeasonPlayerStats(0).suspended;
