@@ -753,3 +753,92 @@ test('data audit warns about repeated season archive labels without mutating his
   });
   assert.equal(legacyWithoutLabels.issues.some(row => row.code === 'DUPLICATE_SEASON_ARCHIVE_LABEL'), false);
 });
+
+
+test('data audit accepts well-formed completed-season snapshot domains and legacy summaries', () => {
+  const snapshot = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      history: [
+        { seasonId: '2034/35', leagues: { League: { champion: 'North FC' } }, brackets: {} },
+        {
+          snapshotVersion: 1,
+          seasonId: '2035/36',
+          standings: { League: [{ club: 'North FC', rank: 1, played: 2 }] },
+          playerSnapshots: [
+            { id: 0, name: 'Zero ID', clubAtSeasonEnd: 'North FC', age: 21, ovr: 80 },
+            { id: 'p1', name: 'Player One', clubAtSeasonEnd: 'North FC', age: 24, ovr: 80 }
+          ],
+          playerSeasonStats: {
+            '0': { matches: 2, minutes: 180, goals: 1, assists: 0, ratings: [7.5, 8] },
+            p1: { matches: 1, minutes: 90, goals: 0, assists: 1, ratings: [8] }
+          },
+          cupStats: {
+            Cup: { p1: { matches: 1, goals: 1, assists: 0, yellow: 0, red: 0, ratings: [8.5] } }
+          },
+          cupStatLedger: {
+            Cup: { 'cup-1': { p1: { matches: 1, goals: 1, assists: 0, yellow: 0, red: 0, ratings: [8.5] } } }
+          }
+        }
+      ]
+    }
+  };
+  const before = structuredClone(snapshot);
+  const report = Audit.audit(snapshot);
+  assert.equal(report.issues.some(issue => issue.code.startsWith('SEASON_ARCHIVE_')), false);
+  assert.deepEqual(snapshot, before, 'archive auditing must be read-only');
+});
+
+test('data audit flags malformed archived player snapshots and statistics without rewriting them', () => {
+  const snapshot = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      history: [
+        null,
+        {
+          seasonId: '2035/36',
+          standings: [],
+          playerSnapshots: {},
+          playerSeasonStats: [],
+          cupStats: [],
+          cupStatLedger: []
+        },
+        {
+          seasonId: '2036/37',
+          playerSnapshots: [
+            { id: '', name: 'Missing ID' },
+            { id: 'duplicate', name: 'First' },
+            { id: 'duplicate', name: 'Second' }
+          ],
+          playerSeasonStats: {
+            '': { matches: 1 },
+            p1: { matches: -1, goals: 'bad', ratings: ['8'] },
+            p2: null
+          }
+        }
+      ]
+    }
+  };
+  const before = structuredClone(snapshot);
+  const report = Audit.audit(snapshot);
+  const codes = new Map(report.issues.map(issue => [issue.code, issue.count]));
+
+  assert.equal(codes.get('SEASON_ARCHIVE_RECORD_INVALID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_STANDINGS_INVALID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_PLAYER_SNAPSHOTS_INVALID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_PLAYER_SNAPSHOT_INVALID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_DUPLICATE_PLAYER_SNAPSHOT_ID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_PLAYER_STATS_INVALID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_PLAYER_STATS_ROW_INVALID'), 2);
+  assert.equal(codes.get('SEASON_ARCHIVE_PLAYER_COUNTER_INVALID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_PLAYER_RATINGS_INVALID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_CUP_STATS_INVALID'), 1);
+  assert.equal(codes.get('SEASON_ARCHIVE_CUP_STAT_LEDGER_INVALID'), 1);
+  assert.deepEqual(snapshot, before, 'the audit must not repair or mutate malformed archive data');
+});
