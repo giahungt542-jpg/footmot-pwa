@@ -136,6 +136,9 @@
   const store=loaded.store;
   if(!Object.prototype.hasOwnProperty.call(store,id))return {ok:false,error:'Không tìm thấy tác vụ.'};
   const current=store[id].status;
+  if(current==='NEW'&&store[id].sourceUnavailable&&status==='APPROVED'){
+   return {ok:false,error:'Không thể duyệt tác vụ vì sự kiện nguồn không còn trong dữ liệu trận.'};
+  }
   if(current===status)return {ok:true,task:store[id],unchanged:true};
   if(!canTransition(current,status))return {ok:false,error:'Không thể chuyển tác vụ từ trạng thái '+current+' sang '+status+'.'};
   const updated={...store[id],status,updatedAt:new Date().toISOString()};
