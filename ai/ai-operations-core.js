@@ -84,6 +84,47 @@
     });
     if (matchIds.length) issues.push({ severity: 'critical', code: 'DUPLICATE_MATCH_ID', count: matchIds.length, samples: matchIds.slice(0, 10) });
 
+    // The per-player season ledger is a separate source from career totals.
+    // Validate it when present, but keep older seasons without the field compatible.
+    const playerStatsRoot = season.playerSeasonStats;
+    if (playerStatsRoot != null) {
+      if (typeof playerStatsRoot !== 'object' || Array.isArray(playerStatsRoot)) {
+        issues.push({ severity: 'critical', code: 'PLAYER_SEASON_STATS_INVALID', count: 1 });
+      } else {
+        const rows = Object.entries(playerStatsRoot);
+        const invalidRows = rows.filter(([playerId, row]) => !playerId.trim() || !row || typeof row !== 'object' || Array.isArray(row)).length;
+        if (invalidRows) issues.push({ severity: 'high', code: 'PLAYER_SEASON_STATS_ROW_INVALID', count: invalidRows });
+
+        const counterFields = ['matches', 'minutes', 'goals', 'assists', 'injured', 'suspended', 'yellowCards', 'redCards'];
+        let invalidCounters = 0;
+        let invalidRatings = 0;
+        let ratingCountMismatches = 0;
+        for (const [, row] of rows) {
+          if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+          if (counterFields.some(field => {
+            if (row[field] === undefined || row[field] === null) return false;
+            const value = row[field];
+            return typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0;
+          })) invalidCounters++;
+
+          if (row.ratings !== undefined && row.ratings !== null) {
+            if (!Array.isArray(row.ratings) || Array.from(row.ratings).some(rating => {
+              return typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10;
+            })) invalidRatings++;
+          }
+
+          const matches = numeric(row.matches);
+          if (Array.isArray(row.ratings) && matches !== null &&
+              Number.isSafeInteger(matches) && matches >= 0 && row.ratings.length > matches) {
+            ratingCountMismatches++;
+          }
+        }
+        if (invalidCounters) issues.push({ severity: 'medium', code: 'PLAYER_SEASON_COUNTER_INVALID', count: invalidCounters });
+        if (invalidRatings) issues.push({ severity: 'medium', code: 'PLAYER_SEASON_RATINGS_INVALID', count: invalidRatings });
+        if (ratingCountMismatches) issues.push({ severity: 'high', code: 'PLAYER_SEASON_RATING_COUNT_MISMATCH', count: ratingCountMismatches });
+      }
+    }
+
     const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
     const cupCounterFields = ['matches', 'goals', 'assists', 'yellow', 'red'];
     const cupIssueTotals = new Map();
