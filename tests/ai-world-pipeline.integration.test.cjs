@@ -575,7 +575,7 @@ test('Newsroom drafts factual brace and multi-assist stories from saved league a
   brackets:{
    'Champions League':{
     qf:[{legs:[{
-     id:'player-milestone-knockout',home:'North FC',away:'East FC',scoreHome:2,scoreAway:1,
+     id:'player-milestone-knockout',round:'Tứ kết · Lượt đi',home:'North FC',away:'East FC',scoreHome:2,scoreAway:1,
      events:[
       {type:'goal',team:'home',scorerId:'p3',scorer:'Cup Striker',assistId:77,assist:'Cup Creator'},
       {type:'goal',team:'home',scorerId:'p4',scorer:'Second Striker',assistId:77,assist:'Cup Creator'}
