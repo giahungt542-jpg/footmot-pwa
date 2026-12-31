@@ -262,3 +262,61 @@ test('World Intelligence treats malformed or insufficient snapshots as data gaps
  assert.equal(result.summary.playersCompared,0);
  assert.deepEqual(result.insights,[]);
 });
+
+
+test('Newsroom converts World Intelligence insights into evidence-grounded drafts',()=>{
+ const snapshot={
+  players:[{id:0,name:'Rising Player',club:'North FC',position:'CM'}],
+  clubs:[{name:'North FC'},{name:'South FC'}],
+  season:{
+   matchHistory:[
+    {id:'pulse-1',competition:'League One',home:'North FC',away:'South FC',scoreHome:2,scoreAway:0},
+    {id:'pulse-2',competition:'League One',home:'North FC',away:'East FC',scoreHome:1,scoreAway:0},
+    {id:'pulse-3',competition:'League One',home:'West FC',away:'North FC',scoreHome:0,scoreAway:3}
+   ],
+   standings:{'League One':[
+    {rank:1,club:'North FC',played:3,win:3,draw:0,loss:0,gf:6,ga:0,form:['W','W','W']},
+    {rank:2,club:'South FC',played:3,win:2,draw:0,loss:1,gf:4,ga:2,form:['W','L','W']}
+   ]},
+   playerSeasonStats:{0:{ratings:[6,6,6,6,6,7,7,8,8,9]}}
+  }
+ };
+ const report=WorldIntelligence.analyze(snapshot);
+ const drafts=Newsroom.generate(report.insights);
+ assert.ok(drafts.some(d=>d.type==='league_pulse'&&d.headline.includes('North FC')));
+ assert.ok(drafts.some(d=>d.type==='winning_streak'&&d.body.includes('3 trận liên tiếp')));
+ assert.ok(drafts.some(d=>d.type==='player_rising'&&d.body.includes('7.8')));
+ assert.ok(drafts.every(d=>d.status==='DRAFT'));
+ assert.ok(drafts.every(d=>d.sourceEventId.startsWith('world:')));
+ assert.ok(drafts.every(d=>d.matchId===null));
+ const db=memoryStorage(),storage=NewsStorage.create(db);
+ const saved=storage.syncGenerated(drafts);
+ assert.equal(saved.ok,true);
+ assert.equal(saved.drafts.length,drafts.length);
+ assert.ok(saved.drafts.every(d=>d.status==='DRAFT'));
+});
+
+test('Newsroom rejects World Intelligence records without a recognized evidence source',()=>{
+ const valid={
+  id:'world:fake:1',type:'form_drop',title:'Form drops',
+  summary:'A team lost points.',evidence:{source:'external-model'}
+ };
+ assert.equal(Newsroom.validEvent(valid),false);
+ assert.deepEqual(Newsroom.generate([valid]),[]);
+});
+
+test('World Intelligence Newsroom drafts refresh when evidence-backed summaries change and preserve edits',()=>{
+ const first={id:'world:form:test',type:'form_drop',title:'North form drops',
+  summary:'North lost five points.',competition:'League One',
+  evidence:{source:'season.matchHistory'}};
+ const updated={...first,title:'North form falls further',summary:'North lost eight points.'};
+ const db=memoryStorage(),storage=NewsStorage.create(db);
+ const firstDraft=Newsroom.generate([first])[0];
+ storage.syncGenerated([firstDraft]);
+ assert.equal(storage.save(firstDraft.id,'Editor headline','Editor body').ok,true);
+ const refreshed=storage.syncGenerated(Newsroom.generate([updated]));
+ assert.equal(refreshed.ok,true);
+ assert.equal(refreshed.drafts[0].headline,'Editor headline');
+ assert.equal(refreshed.drafts[0].body,'Editor body');
+ assert.equal(refreshed.drafts[0].sourceChanged,true);
+});
