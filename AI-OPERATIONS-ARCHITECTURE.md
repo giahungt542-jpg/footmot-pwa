@@ -357,3 +357,15 @@ The current application frequently mutates shared objects in place before callin
 - Player momentum compares two non-overlapping samples of five valid ratings. A signal is created only when at least ten rating values exist and the average changes by at least 0.6 points. Player identity must exist in the current roster; unknown generated IDs are not assigned guessed names.
 - Each insight has a stable ID and evidence fields identifying its source table, relevant match IDs, score sequence or rating samples. The UI displays the finding and its data provenance.
 - This module is not a language model, does not make predictions or causal claims, does not call external services, and never writes to player, club, table, match, or season records. Its findings are bounded by the saved data and match-history ordering.
+
+
+
+## Player Analytics & Scout integrity 1.0
+
+- Player IDs are treated as stable identities. When a roster contains duplicate normalized IDs, Analytics and Scout mark that ID ambiguous and omit every conflicting row from player reports, rankings, comparisons, scout shortlists, and position counts rather than silently picking one record.
+- Numeric player ID 0 and special string IDs are supported through own-property stat lookup; inherited object properties are never treated as player statistics.
+- Long-term rating averages use only valid 0–10 entries. Short-term form uses exactly the latest ten consecutive rating entries, split into two non-overlapping groups of five. A missing, sparse, or invalid entry in that trailing window is shown as a data gap; older values are not shifted forward to replace it.
+- Scout shortlists require a non-negative age in the selected age range, a valid 0–10 rating sample meeting the requested count, and the chosen position when one is specified. This is a filter over recorded performance, not a projection of player potential.
+- Tactical summaries suppress duplicate saved match IDs and do not count malformed, negative, or fractional scores as valid results. Missing score fields remain missing instead of becoming zero. Positional coverage excludes ambiguous player identities.
+- AI Analyst search safely skips null/non-object roster or club rows. Club analytics safely ignores malformed table rows and form values.
+- These checks are read-only and do not modify player cards, season ledgers, match history, standings, or club records.
