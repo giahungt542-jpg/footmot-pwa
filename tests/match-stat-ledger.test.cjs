@@ -20,7 +20,7 @@ function leagueHarness(season) {
   math.random = () => 0.5;
   const context = { SEASON: season, Math: math };
   const code = [
-    section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
+    section('function footmotPlayerIdKey(id) {', '\nfunction calcRatingAvg'),
     section('function ensureAppliedMatchStatIds() {', '\nfunction applyDetailToPlayerStats'),
     section('function applyDetailToPlayerStats(detail, ...rest) {', '\nfunction autoRankCurrentLeague'),
     section('function applyInjuryAndRedCards(pool, events) {', '\nfunction cardWeight')
@@ -669,4 +669,39 @@ test('season-close league career totals reject malformed or overflowing rows wit
     p1: { matches: true, goals: 0, assists: 0 }
   }), /Bộ đếm thống kê VĐQG không hợp lệ/);
   assert.equal(JSON.stringify(players), before);
+});
+
+
+test('league season stat storage treats prototype-sensitive player IDs as own IDs', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  const ratings = JSON.parse('{"__proto__":8.25,"constructor":7.5,"0":9}');
+  const detail = {
+    id: 'league-prototype-player-ids',
+    ratings,
+    events: [
+      { type: 'goal', scorerId: '__proto__', assistId: 'constructor' },
+      { type: 'goal', scorerId: 'constructor', assistId: 0 },
+      { type: 'red', playerId: 0 }
+    ]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), true);
+  const root = season.playerSeasonStats;
+  for (const id of ['__proto__', 'constructor', '0']) {
+    assert.equal(Object.prototype.hasOwnProperty.call(root, id), true, id);
+  }
+  assert.equal(Object.getPrototypeOf(root), Object.prototype);
+  assert.equal(root['__proto__'].matches, 1);
+  assert.equal(root['__proto__'].goals, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(root['__proto__'].ratings)), [8.25]);
+  assert.equal(root.constructor.matches, 1);
+  assert.equal(root.constructor.goals, 1);
+  assert.equal(root.constructor.assists, 1);
+  assert.equal(root['0'].matches, 0);
+  assert.equal(root['0'].assists, 1);
+  assert.equal(root['0'].redCards, 1);
+
+  assert.equal(ctx.getSeasonPlayerStats('toString').matches, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(Object.prototype, 'ratings'), false);
 });
