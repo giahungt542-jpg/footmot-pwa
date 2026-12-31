@@ -18,7 +18,7 @@
    const summary=typeof e.summary==='string'?e.summary.trim():'';
    return {headline:scorer+' lập hat-trick',body:(summary||scorer+' ghi ít nhất ba bàn trong trận đấu.')+' Tình huống được ghi nhận trong dữ liệu trận đấu.'};
   },
-  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary})
+  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),\n  team_trend:e=>({headline:e.title,body:e.summary+' Đây là thống kê chuỗi kết quả từ lịch sử đã lưu, không phải dự đoán kết quả tương lai.'})
  });
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const text=v=>typeof v==='string'?v.trim():'';
@@ -28,7 +28,7 @@
      !Object.prototype.hasOwnProperty.call(templates,e.type)) return false;
   if(e.type==='match_result') return !!text(e.home)&&!!text(e.away)&&score(e.scoreHome)&&score(e.scoreAway);
   if(e.type==='red_card'||e.type==='high_scoring') return !!text(e.home)&&!!text(e.away)&&!!text(e.summary);
-  if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);
+  if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);\n  if(e.type==='team_trend') return !!text(e.team)&&!!text(e.competition)&&!!text(e.summary)&&Number.isInteger(e.runLength)&&e.runLength>=3;
   return false;
  }
  function generate(events){
