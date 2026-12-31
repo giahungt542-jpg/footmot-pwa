@@ -260,6 +260,7 @@ function knockoutHarness(season, players) {
     cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
   };
   const code = [
+    section('function hasMatchPlayerId(id) {', '\nfunction applyDetailToPlayerStats'),
     section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function cupDetailContribution(detail) {', '\nfunction readAvailability'),
