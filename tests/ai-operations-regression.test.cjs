@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const Audit = require('../ai/ai-operations-core.js');
 const Analytics = require('../ai/ai-analytics-engine.js');
@@ -83,6 +85,18 @@ test('data audit validates player-season counter rows and ratings without mutati
   assert.equal(byCode.get('PLAYER_SEASON_RATING_COUNT_MISMATCH'), 1);
   assert.equal(malformed.season.playerSeasonStats.sparseRatings.ratings.length, 2,
     'sparse rating entries must not be rewritten during auditing');
+});
+
+test('data audit accepts the checked-in player-season ledger without false positives', () => {
+  const snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'footmot-data.json'), 'utf8'));
+  const rows = snapshot.season?.playerSeasonStats || {};
+  assert.ok(Object.keys(rows).length > 0, 'the default FOOTMOT dataset should exercise persisted season statistics');
+  const report = Audit.audit(snapshot);
+  assert.deepEqual(
+    report.issues.filter(issue => issue.code.startsWith('PLAYER_SEASON_')),
+    [],
+    'valid first-team and generated-player history must not trigger player-season ledger warnings'
+  );
 });
 
 test('data audit rejects a malformed player-season stats root but remains compatible with legacy seasons', () => {
