@@ -209,6 +209,7 @@ test('C1 award corrections remove pre-existing and legacy-tracked honours', () =
       }
     };
     const harnessCode =
+      section('function hasMatchPlayerId(id) {', '\nfunction applyDetailToPlayerStats') + '\n' +
       'function getC1Season() { return SEASON.c1Season; }\n' +
       'function addClubHonour(name, competition, year) {' +
       ' const club = CLUBS.find(item => item.name === name);' +
