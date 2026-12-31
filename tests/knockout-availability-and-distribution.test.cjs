@@ -243,3 +243,92 @@ test('knockout strength modifiers are calculated after the actual starting XI tr
     'the unselected home bench trait must not inflate away opposition strength');
   assert.deepEqual(profileCalls.map(call => call.club), ['Home FC', 'Away FC']);
 });
+
+
+test('production scorer weighting Monte Carlo stays star/trait-led without allowing a tiny elite group to dominate', () => {
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'footmot-data.json'), 'utf8'));
+  const statRows = JSON.parse(JSON.stringify(data.season?.playerSeasonStats || {}));
+  const availabilityContext = {
+    PLAYERS: data.players.map(player => ({ ...player })),
+    ensureSeasonPlayerStats(id) {
+      const key = String(id);
+      if (!Object.prototype.hasOwnProperty.call(statRows, key)) statRows[key] = {};
+      return statRows[key];
+    }
+  };
+  vm.runInNewContext(leagueAvailabilitySource, availabilityContext);
+  const engine = scorerHarness();
+  engine.SEASON = { playerSeasonStats: statRows };
+
+  let seed = 0x5eed1234;
+  engine.Math.random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+
+  const clubs = [...new Set(data.players.map(player => player.club))].sort();
+  const metrics = {
+    goalPicks: 0, topOvrPicks: 0, superstarGoalPicks: 0, traitGoalPicks: 0,
+    eligibleSlots: 0, topOvrSlots: 0, superstarSlots: 0, traitSlots: 0,
+    assistOpenPicks: 0, assistPressPicks: 0,
+    pressResistantOpenPicks: 0, pressResistantPressPicks: 0,
+    pressResistantPools: 0
+  };
+  const picksPerClub = 2000;
+
+  for (const club of clubs) {
+    const pool = availabilityContext.getClubAvailablePool(club).available;
+    if (!pool.length) continue;
+    const topCount = Math.max(1, Math.ceil(pool.length * 0.2));
+    const topIds = new Set([...pool]
+      .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))
+      .slice(0, topCount).map(player => String(player.id)));
+    const resistant = pool.some(player => player.trait === 'Thánh thoát pressing') &&
+      pool.some(player => player.trait !== 'Thánh thoát pressing');
+    metrics.eligibleSlots += pool.length;
+    metrics.topOvrSlots += topIds.size;
+    metrics.superstarSlots += pool.filter(player => player.status === 'Siêu sao').length;
+    metrics.traitSlots += pool.filter(player => !!player.trait).length;
+    if (resistant) metrics.pressResistantPools++;
+
+    for (let index = 0; index < picksPerClub; index++) {
+      const scorer = engine.pickScorerWeighted(pool, 'goal', false, false);
+      metrics.goalPicks++;
+      if (topIds.has(String(scorer.id))) metrics.topOvrPicks++;
+      if (scorer.status === 'Siêu sao') metrics.superstarGoalPicks++;
+      if (scorer.trait) metrics.traitGoalPicks++;
+
+      const openAssister = engine.pickScorerWeighted(pool, 'assist', false, false);
+      const pressuredAssister = engine.pickScorerWeighted(pool, 'assist', true, false);
+      metrics.assistOpenPicks++;
+      metrics.assistPressPicks++;
+      if (openAssister.trait === 'Thánh thoát pressing') metrics.pressResistantOpenPicks++;
+      if (pressuredAssister.trait === 'Thánh thoát pressing') metrics.pressResistantPressPicks++;
+    }
+  }
+
+  const share = (part, total) => total ? part / total : 0;
+  const goalMetrics = {
+    topOvrSelectionShare: Number(share(metrics.topOvrPicks, metrics.goalPicks).toFixed(3)),
+    topOvrRosterShare: Number(share(metrics.topOvrSlots, metrics.eligibleSlots).toFixed(3)),
+    superstarSelectionShare: Number(share(metrics.superstarGoalPicks, metrics.goalPicks).toFixed(3)),
+    superstarRosterShare: Number(share(metrics.superstarSlots, metrics.eligibleSlots).toFixed(3)),
+    traitSelectionShare: Number(share(metrics.traitGoalPicks, metrics.goalPicks).toFixed(3)),
+    traitRosterShare: Number(share(metrics.traitSlots, metrics.eligibleSlots).toFixed(3))
+  };
+  const pressMetrics = {
+    openPlayShare: Number(share(metrics.pressResistantOpenPicks, metrics.assistOpenPicks).toFixed(3)),
+    underPressShare: Number(share(metrics.pressResistantPressPicks, metrics.assistPressPicks).toFixed(3)),
+    poolsWithBothProfileTypes: metrics.pressResistantPools
+  };
+  console.log('[FOOTMOT selector audit]', JSON.stringify({
+    clubs: clubs.length, eligibleRosterSlots: metrics.eligibleSlots, picksPerClub,
+    goalMetrics, pressMetrics
+  }));
+
+  assert.ok(goalMetrics.topOvrSelectionShare > goalMetrics.topOvrRosterShare + 0.08);
+  assert.ok(goalMetrics.superstarSelectionShare > goalMetrics.superstarRosterShare + 0.04);
+  assert.ok(goalMetrics.traitSelectionShare > goalMetrics.traitRosterShare + 0.04);
+  assert.ok(pressMetrics.poolsWithBothProfileTypes > 0);
+  assert.ok(pressMetrics.underPressShare > pressMetrics.openPlayShare + 0.003);
+});
