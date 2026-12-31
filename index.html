@@ -1634,6 +1634,9 @@ async function loadData(){
 async function saveData(options = {}){
   const strict = options?.strict === true;
   const payload = { players: PLAYERS, clubs: CLUBS, season: SEASON };
+  if (!isFootmotBundleShapeValid(payload)) {
+    throw new Error('Không thể lưu bundle: danh sách cầu thủ hoặc CLB chứa bản ghi không hợp lệ.');
+  }
   const hasDesktopStore = Boolean(window.footmot && typeof window.footmot.saveData === 'function');
   let localError = null;
   try {
