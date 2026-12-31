@@ -63,7 +63,7 @@
    player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',elite_profile_review:'HỒ SƠ CẦU THỦ OVR CAO',
    knockout_top_scorer:'VUA PHÁ LƯỚI KNOCKOUT',knockout_top_assist:'KIẾN TẠO KNOCKOUT',
    knockout_player_impact:'DẤU ẤN CẦU THỦ Ở CÚP',knockout_top_rated:'RATING KNOCKOUT NỔI BẬT',
-   knockout_elite_performance:'HỒ SƠ NGÔI SAO Ở KNOCKOUT',knockout_trait_spotlight:'TRAIT NỔI BẬT Ở KNOCKOUT'
+   knockout_elite_performance:'HỒ SƠ NGÔI SAO Ở KNOCKOUT',knockout_trait_spotlight:'DẤU ẤN TRAIT Ở KNOCKOUT',knockout_trait_spotlight:'TRAIT NỔI BẬT Ở KNOCKOUT'
   };
   const evidenceSource=e=>{
    const source=e.evidence?.source;
