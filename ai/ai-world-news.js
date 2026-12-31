@@ -28,7 +28,8 @@
   player_rising:e=>({headline:e.title,body:e.summary}),
   player_falling:e=>({headline:e.title,body:e.summary}),
   player_top_scorer:e=>({headline:e.title,body:e.summary}),
-  player_top_assist:e=>({headline:e.title,body:e.summary})
+  player_top_assist:e=>({headline:e.title,body:e.summary}),
+  player_top_contributions:e=>({headline:e.title,body:e.summary})
  });
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const text=v=>typeof v==='string'?v.trim():'';
@@ -43,10 +44,11 @@
    return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
     ['season.standings','season.matchHistory','season.playerSeasonStats.ratings'].includes(e.evidence.source);
   }
-  if(e.type==='player_top_scorer'||e.type==='player_top_assist'){
+  if(e.type==='player_top_scorer'||e.type==='player_top_assist'||e.type==='player_top_contributions'){
    return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
     e.evidence.source==='season.playerSeasonStats'&&
-    (e.evidence.statistic==='goals'||e.evidence.statistic==='assists')&&
+    (e.type==='player_top_scorer'?e.evidence.statistic==='goals':
+     e.type==='player_top_assist'?e.evidence.statistic==='assists':e.evidence.statistic==='goalContributions')&&
     Number.isSafeInteger(e.evidence.leaderValue)&&e.evidence.leaderValue>0&&
     Array.isArray(e.evidence.leaders)&&e.evidence.leaders.length>0;
   }
