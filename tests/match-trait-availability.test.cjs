@@ -51,7 +51,7 @@ test('injured and suspended players do not contribute active match traits or tea
   assert.equal(home.activeTraits[0].bonus.goal, 3);
   assert.equal(home.activeTraits[0].bonus.assist, 4, 'the unavailable goalkeeper must not suppress the runner trait');
   assert.equal(Array.from(away.activeTraits, row => row.player.id).includes('away-keeper'), false);
-  assert.deepEqual(away.activeTraits.map(row => row.player.id), ['away-defender']);
+  assert.deepEqual(Array.from(away.activeTraits, row => row.player.id), ['away-defender']);
   assert.equal(JSON.stringify({ players, stats }), before, 'trait eligibility checks must remain read-only');
 });
 
