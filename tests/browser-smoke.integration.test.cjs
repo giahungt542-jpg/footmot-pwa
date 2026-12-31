@@ -469,6 +469,173 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
 });
 
 
+test('player stat ledgers preserve numeric and prototype-like IDs across league, cup and career totals', {
+  skip: chromium ? false : 'Playwright is installed in CI only'
+}, async t => {
+  const server = createStaticServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const address = server.address();
+  const origin = 'http://127.0.0.1:' + address.port;
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    return route.continue();
+  });
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() =>
+    Array.isArray(PLAYERS) && PLAYERS.length > 0 &&
+    typeof applyDetailToPlayerStats === 'function' &&
+    typeof updateCupStats === 'function'
+  , undefined, { timeout: 20000 });
+
+  const result = await page.evaluate(() => {
+    const previousPlayers = PLAYERS;
+    const previousSeason = SEASON;
+    try {
+      PLAYERS = [
+        { id:0, name:'Numeric Zero', club:'North FC', matches:10, goals:4, assists:2 },
+        { id:'__proto__', name:'Prototype Player', club:'North FC', matches:5, goals:1, assists:1 }
+      ];
+      SEASON = {
+        playerSeasonStats:Object.create(null),
+        cupStats:Object.create(null),
+        cupStatLedger:Object.create(null),
+        brackets:{},
+        matchHistory:[],
+        cupCareerDone:true
+      };
+
+      const leagueMatch = {
+        id:'league-ledger-zero',
+        ratings:JSON.parse('{"0":8,"__proto__":7}'),
+        events:[
+          { type:'goal', playerId:0, team:'home' },
+          { type:'goal', scorerId:'__proto__', assistId:0, team:'home' },
+          { type:'yellow', playerId:0, team:'home' }
+        ]
+      };
+      const leagueApplied = applyDetailToPlayerStats(leagueMatch);
+      const leagueDuplicate = applyDetailToPlayerStats(leagueMatch);
+      const leagueZero = getSeasonPlayerStats(0);
+      const leaguePrototype = getSeasonPlayerStats('__proto__');
+
+      const cupMatch = {
+        id:'__proto__',
+        ratings:JSON.parse('{"0":9,"__proto__":8}'),
+        events:[
+          { type:'goal', scorerId:0, assistId:'__proto__', team:'home' },
+          { type:'yellow', playerId:0, team:'home' }
+        ]
+      };
+      const cupApplied = updateCupStats('Smoke Cup', cupMatch, 1);
+      const cupDuplicate = updateCupStats('Smoke Cup', cupMatch, 1);
+      const cupBeforeReverse = JSON.parse(JSON.stringify(SEASON.cupStats['Smoke Cup']));
+      const careerBeforeReverse = PLAYERS.map(player => ({
+        id:player.id, matches:player.matches, goals:player.goals, assists:player.assists
+      }));
+      const cupLedgerHasSpecialId = Object.prototype.hasOwnProperty.call(
+        SEASON.cupStatLedger['Smoke Cup'], '__proto__'
+      );
+      const cupReversed = updateCupStats('Smoke Cup', cupMatch, -1);
+      const cupDuplicateReverse = updateCupStats('Smoke Cup', cupMatch, -1);
+      const cupAfterReverse = Object.entries(SEASON.cupStats['Smoke Cup']);
+      const careerAfterReverse = PLAYERS.map(player => ({
+        id:player.id, matches:player.matches, goals:player.goals, assists:player.assists
+      }));
+
+      delete SEASON.playerSeasonStats['0'];
+      const availabilityJournal = {
+        version:1,
+        changes:[{
+          playerId:0,
+          existedBefore:false,
+          before:{ injured:0, suspended:0, hasInjured:false, hasSuspended:false },
+          after:{ injured:0, suspended:1, hasInjured:false, hasSuspended:true }
+        }]
+      };
+      const availabilityApplied = applyKnockoutAvailability(availabilityJournal, 'forward');
+      const availabilityAfterApply = getSeasonPlayerStats(0).suspended;
+      const availabilityReversed = applyKnockoutAvailability(availabilityJournal, 'reverse');
+      const availabilityRowRemoved = !Object.prototype.hasOwnProperty.call(SEASON.playerSeasonStats, '0');
+
+      SEASON = {
+        brackets:{},
+        cupStats:JSON.parse('{"Legacy Cup":{"0":{"matches":2,"goals":1,"assists":1},"__proto__":{"matches":1,"goals":0,"assists":2}}}'),
+        cupCareerDone:false
+      };
+      const backfillFirst = backfillCupCareer();
+      const backfillSecond = backfillCupCareer();
+      const careerAfterBackfill = PLAYERS.map(player => ({
+        id:player.id, matches:player.matches, goals:player.goals, assists:player.assists
+      }));
+
+      return {
+        leagueApplied, leagueDuplicate,
+        leagueZero:{
+          matches:leagueZero.matches, goals:leagueZero.goals,
+          assists:leagueZero.assists, yellowCards:leagueZero.yellowCards
+        },
+        leaguePrototype:{matches:leaguePrototype.matches,goals:leaguePrototype.goals},
+        cupApplied,cupDuplicate,cupBeforeReverse,cupLedgerHasSpecialId,
+        cupReversed,cupDuplicateReverse,cupAfterReverse,
+        careerBeforeReverse,careerAfterReverse,
+        availabilityApplied,availabilityAfterApply,availabilityReversed,availabilityRowRemoved,
+        backfillFirst,backfillSecond,careerAfterBackfill,cupCareerDone:SEASON.cupCareerDone
+      };
+    } finally {
+      PLAYERS = previousPlayers;
+      SEASON = previousSeason;
+    }
+  });
+
+  assert.equal(result.leagueApplied, true);
+  assert.equal(result.leagueDuplicate, false, 'the match ledger must prevent a second application');
+  assert.deepEqual(result.leagueZero, { matches:1, goals:1, assists:1, yellowCards:1 });
+  assert.deepEqual(result.leaguePrototype, { matches:1, goals:1 });
+  assert.equal(result.cupApplied, true);
+  assert.equal(result.cupDuplicate, false, 'the cup ledger must prevent duplicate aggregate/career increments');
+  assert.equal(result.cupLedgerHasSpecialId, true);
+  assert.deepEqual(result.cupBeforeReverse['0'], {
+    matches:1, goals:1, assists:0, yellow:1, red:0, ratings:[9]
+  });
+  assert.deepEqual(result.cupBeforeReverse['__proto__'], {
+    matches:1, goals:0, assists:1, yellow:0, red:0, ratings:[8]
+  });
+  assert.equal(result.cupReversed, true);
+  assert.equal(result.cupDuplicateReverse, false, 'a second reversal must not subtract career totals twice');
+  assert.deepEqual(result.cupAfterReverse, []);
+  assert.deepEqual(result.careerBeforeReverse, [
+    { id:0, matches:11, goals:5, assists:2 },
+    { id:'__proto__', matches:6, goals:1, assists:2 }
+  ]);
+  assert.deepEqual(result.careerAfterReverse, [
+    { id:0, matches:10, goals:4, assists:2 },
+    { id:'__proto__', matches:5, goals:1, assists:1 }
+  ]);
+  assert.equal(result.availabilityApplied, true);
+  assert.equal(result.availabilityAfterApply, 1);
+  assert.equal(result.availabilityReversed, true);
+  assert.equal(result.availabilityRowRemoved, true);
+  assert.equal(result.backfillFirst, true);
+  assert.equal(result.backfillSecond, false);
+  assert.deepEqual(result.careerAfterBackfill, [
+    { id:0, matches:12, goals:5, assists:3 },
+    { id:'__proto__', matches:6, goals:1, assists:3 }
+  ]);
+  assert.equal(result.cupCareerDone, true);
+  await context.close();
+});
+
+
 test('PWA manifest and service worker install the shell for offline use', {
   skip: chromium ? false : 'Playwright is installed in CI only'
 }, async t => {
