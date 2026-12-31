@@ -59,16 +59,18 @@
   const intelligenceTypeLabels={
    league_pulse:'ĐUA VÔ ĐỊCH',winning_streak:'CHUỖI THẮNG',unbeaten_run:'BẤT BẠI',
    clean_sheet_run:'GIỮ SẠCH LƯỚI',form_rise:'PHONG ĐỘ TĂNG',form_drop:'PHONG ĐỘ GIẢM',
-   player_rising:'CẦU THỦ TIẾN BỘ',player_falling:'RATING GIẢM'
+   player_rising:'CẦU THỦ TIẾN BỘ',player_falling:'RATING GIẢM',
+   player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO'
   };
   const evidenceSource=e=>{
    const source=e.evidence?.source;
    if(source==='season.standings')return 'Nguồn: Bảng xếp hạng';
    if(source==='season.matchHistory')return 'Nguồn: Lịch sử trận đấu';
    if(source==='season.playerSeasonStats.ratings')return 'Nguồn: Chuỗi rating cầu thủ';
+   if(source==='season.playerSeasonStats')return 'Nguồn: Thống kê bàn thắng/kiến tạo mùa';
    return 'Nguồn: Dữ liệu mùa giải';
   };
-  const intelligenceFeed=intelligenceInsights.length?intelligenceInsights.slice(0,16).map(e=>
+  const intelligenceFeed=intelligenceInsights.length?intelligenceInsights.slice(0,20).map(e=>
    '<div class="ao-issue"><span class="ao-pill '+(e.priority==='high'?'high':'')+'">'+esc(intelligenceTypeLabels[e.type]||e.type)+'</span><div style="min-width:0;flex:1"><b>'+esc(e.title)+'</b><div class="ao-muted">'+esc(e.summary)+'</div><div class="ao-muted">'+esc([e.competition,e.club,e.playerName].filter(Boolean).join(' · '))+' · '+esc(evidenceSource(e))+'</div></div></div>'
   ).join(''):'<div class="ao-empty">Chưa đủ dữ liệu để phát hiện biến động đáng tin cậy. Cần có lịch sử trận, bảng xếp hạng hoặc tối thiểu 10 lần chấm rating liên tiếp.</div>';
 const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:false,tasks:[]};
