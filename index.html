@@ -1573,6 +1573,32 @@ function isFootmotBundleShapeValid(data) {
   );
 }
 
+function ensureClubSquadDepth(clubName) {
+  const club = CLUBS.find(row => row.name === clubName);
+  const engine = window.FOOTMOTSquadMatchEngine;
+  if (!club || !engine || typeof engine.createDepthPlayers !== 'function') return false;
+  const target = Math.max(18, Math.min(28, Math.floor(Number(club.size || 22) || 22)));
+  const seededTarget = Number(club.rosterDepthSeedTarget || 0);
+  if (Number(club.rosterDepthSeedVersion || 0) >= 1 && seededTarget >= target) return false;
+
+  const existing = PLAYERS.filter(player => player.club === clubName);
+  const additions = engine.createDepthPlayers(club, existing, target);
+  if (additions.length) PLAYERS.push(...additions);
+  const metadataChanged = Number(club.rosterDepthSeedVersion || 0) < 1 || seededTarget < target;
+  club.rosterDepthSeedVersion = 1;
+  club.rosterDepthSeedTarget = Math.max(seededTarget, target);
+  return Boolean(additions.length || metadataChanged);
+}
+
+function ensureAllClubSquadDepth() {
+  if (!Array.isArray(CLUBS) || !Array.isArray(PLAYERS)) return false;
+  let changed = false;
+  CLUBS.forEach(club => {
+    if (ensureClubSquadDepth(club.name)) changed = true;
+  });
+  return changed;
+}
+
 async function loadData(){
   try {
     if (window.footmot && typeof window.footmot.loadData === 'function') {
@@ -1591,7 +1617,8 @@ async function loadData(){
           };
         });
         migrateData();
-        if (!d.season) await saveData({ strict:true });
+        const squadDepthChanged = ensureAllClubSquadDepth();
+        if (!d.season || squadDepthChanged) await saveData({ strict:true });
         return;
       }
     }
@@ -1622,6 +1649,7 @@ async function loadData(){
     CLUBS   = d.clubs;
     SEASON  = d.season || JSON.parse(JSON.stringify(DEFAULT_SEASON));
     migrateData();
+    if (ensureAllClubSquadDepth()) await saveData({ strict:true });
     return;
   }
 
@@ -1629,6 +1657,7 @@ async function loadData(){
   CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
   SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
   migrateData();
+  ensureAllClubSquadDepth();
   await saveData({ strict:true });
 }
 
@@ -4605,24 +4634,39 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
    INJURY / SUSPENSION / AVAILABLE POOL
    ============================================================ */
 function getClubAvailablePool(clubName) {
-  const players = PLAYERS.filter(p => p.club === clubName);
-  const pos = ['GK','CB','CB','LB','RB','CDM','CM','CAM','LW','RW','ST'];
-  for (let i = players.length; i < 11; i++) players.push({ id: `gen-${clubName}-${i}`, name: `${clubName} #${i + 1}`, club: clubName, position: pos[i], ovr: 72, trait: '' });
+  const registeredClub = CLUBS.find(club => club.name === clubName);
+  if (registeredClub) ensureClubSquadDepth(clubName);
+
+  const players = PLAYERS.filter(player => player.club === clubName);
+  // Non-registered league filler teams retain their match-only 11-player fallback.
+  if (!registeredClub) {
+    const positions = ['GK','CB','CB','LB','RB','CDM','CM','CAM','LW','RW','ST'];
+    for (let index = players.length; index < 11; index++) {
+      players.push({
+        id: 'gen-' + clubName + '-' + index,
+        name: clubName + ' #' + (index + 1),
+        club: clubName,
+        position: positions[index],
+        ovr: 72,
+        trait: ''
+      });
+    }
+  }
+
   const available = [], unavailable = [];
-  players.forEach(p => {
-    // Roster fillers are match-only placeholders and must never create season-stat rows.
-    if (p && p.id != null && String(p.id).startsWith('gen-')) {
-      available.push(p);
+  players.forEach(player => {
+    // Legacy/non-registered placeholders are match-only and never create season-stat rows.
+    if (player && player.id != null && String(player.id).startsWith('gen-')) {
+      available.push(player);
       return;
     }
-    const st = ensureSeasonPlayerStats(p.id);
-    if (!st) return;
-    if (Number(st.injured||0) > 0 || Number(st.suspended||0) > 0) unavailable.push(p);
-    else available.push(p);
+    const status = ensureSeasonPlayerStats(player.id);
+    if (!status) return;
+    if (Number(status.injured || 0) > 0 || Number(status.suspended || 0) > 0) unavailable.push(player);
+    else available.push(player);
   });
 
-  // A playable match squad needs at least seven players and one available goalkeeper.
-  // Temporary generated players must never be persisted as roster or season-stat records.
+  // Emergency placeholders are a last-resort safety net, not a normal bench.
   const hasGoalkeeper = available.some(player => /^GK/i.test(String(player.position || '')));
   const emergencyNeeded = Math.max(0, 7 - available.length, hasGoalkeeper ? 0 : 1);
   if (emergencyNeeded > 4) {
@@ -4633,8 +4677,8 @@ function getClubAvailablePool(clubName) {
     : ['GK', 'CB', 'CM', 'ST'];
   for (let index = 0; index < emergencyNeeded; index++) {
     available.push({
-      id: `gen-${clubName}-emergency-${index}`,
-      name: `${clubName} · Cầu thủ khẩn cấp ${index + 1}`,
+      id: 'gen-' + clubName + '-emergency-' + index,
+      name: clubName + ' · Cầu thủ khẩn cấp ' + (index + 1),
       club: clubName,
       position: emergencyPositions[index % emergencyPositions.length],
       ovr: 66,
@@ -4880,6 +4924,30 @@ function rollPlayerAppearance(p) {
 // Knock-out: một thủ môn + mười cầu thủ ngoài sân có OVR cao nhất; dùng chung với TPR.
 function strongestEleven(pool) {
   return bestRatedXI(pool);
+}
+
+function getClubMatchLineup(clubName, eligiblePlayers) {
+  const engine = window.FOOTMOTSquadMatchEngine;
+  if (!engine || typeof engine.selectStartingXI !== 'function') {
+    const starters = strongestEleven(eligiblePlayers);
+    return { formation: '4-3-3', starters, bench: eligiblePlayers.filter(player => !starters.includes(player)) };
+  }
+
+  let plan = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem('footmot-squads-v1') || '{}');
+    plan = saved && typeof saved === 'object' ? saved[clubName] : null;
+  } catch (error) {
+    console.warn('FOOTMOT saved formation could not be read:', error);
+  }
+  const tactic = getTactic(clubName);
+  const preferredFormation = plan && typeof plan.form === 'string' ? plan.form : '';
+  const tacticFormation = TACTICS[tactic]?.shape || '4-3-3';
+  const formation = engine.FORMATIONS[preferredFormation]
+    ? preferredFormation
+    : engine.FORMATIONS[tacticFormation] ? tacticFormation : '4-3-3';
+  const preferredIds = Array.isArray(plan?.xi) ? plan.xi : [];
+  return engine.selectStartingXI(eligiblePlayers, { formation, preferredIds });
 }
 
 function buildPlayingPool(pool) {
@@ -9383,7 +9451,7 @@ function draw(msg=''){
   const money=k=>deals.filter(d=>d[k]===club).reduce((s,d)=>s+Number(d.fee||0),0);
   const tile=(k,v)=>`<div class="fmC"><small>${k}</small><b>${esc(v)}</b></div>`;
   const pRow=p=>`<button type="button" class="fmC ${sel===p.id?'sel':''}" data-p="${esc(p.id)}" draggable="true"><b>${esc(p.flag)} ${esc(p.name)}</b><small>${esc(p.position)}, OVR ${p.ovr}, ${p.age} tuổi, ${p.valueNum}M, ${esc(p.nationality)}</small></button>`;
-  $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><p style="color:var(--muted);font-size:12px">Lưu ý: đội hình này hiện chỉ là kế hoạch lưu trên thiết bị; chưa được dùng để chọn cầu thủ cho mô phỏng VĐQG/knock-out.</p><div class="pitch">${rows}</div>
+  $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><p style="color:var(--muted);font-size:12px">Đội hình đã lưu sẽ được dùng cho mô phỏng VĐQG và knock-out; cầu thủ vắng mặt được thay bằng người dự bị phù hợp vị trí.</p><div class="pitch">${rows}</div>
   <div class="fmG">${tile('Tổng OVR',have.reduce((s,p)=>s+p.ovr,0))+tile('OVR trung bình',av(have))+tile('Hàng công',line(3))+tile('Tuyến giữa',line(2))+tile('Hàng thủ',line(1))+tile('Độ phù hợp vị trí',suit+'%')}</div></div>
   <div class="box"><h2>Đội hình chính</h2><div class="fmG">${have.map(pRow).join('')}</div><h2>Dự bị</h2><div class="fmG">${squad().filter(p=>!xi.includes(p.id)).map(pRow).join('')||'<p>Không có cầu thủ dự bị.</p>'}</div></div>
   <div class="box"><h2>Ngân sách</h2><div class="fmG">${tile('Ngân sách hiện tại',SEASON.budgets?.[club]!==undefined?SEASON.budgets[club]+'M':'chưa mở kỳ chuyển nhượng')+tile('Giá trị đội hình',Math.round(squad().reduce((s,p)=>s+Number(p.valueNum),0))+'M')+tile('Đã chi',money('to')+'M')+tile('Đã thu',money('from')+'M')}</div><p>${deals.map(d=>esc(d.text)).join('<br>')||'Chưa có thương vụ nào.'}</p><button class="btn" data-a="market">Mở chuyển nhượng</button></div>`;
@@ -9655,6 +9723,7 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-scout-tactical-analyst.js"></script>
 <script src="ai/ai-match-integrity.js"></script>
 <script src="ai/ai-match-event-engine.js"></script>
+<script src="ai/ai-squad-match-engine.js"></script>
 <script src="ai/ai-world-intelligence.js"></script>
 <script src="ai/ai-operations-tasks.js"></script>
 <script src="ai/ai-operations-ui.js"></script>
