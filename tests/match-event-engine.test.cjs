@@ -78,3 +78,102 @@ test('red-card discipline preserves the second-yellow event and its linked dismi
   assert.equal(clean.includes(secondYellow), true);
   assert.equal(clean.includes(linkedRed), true);
 });
+
+
+test('red-card probabilities are far below the match yellow-card event volume in leagues and knockouts', () => {
+  const league = Engine.redCardProbabilities('league');
+  const knockout = Engine.redCardProbabilities('knockout');
+  assert.ok(league.direct <= 0.02);
+  assert.ok(league.secondYellow <= 0.015);
+  assert.ok(knockout.direct <= 0.02);
+  assert.ok(knockout.secondYellow <= 0.02);
+  assert.ok(league.direct + league.secondYellow < 0.04);
+  assert.ok(knockout.direct + knockout.secondYellow < 0.045);
+});
+
+test('early dismissal shifts the reduced team to a low block and boosts the opponent pressure profile', () => {
+  const events = [
+    { type: 'red', team: 'home', playerId: 'home-red', minute: 25 }
+  ];
+  const state = Engine.buildRedCardTacticalState(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homeTactic: 'press',
+    awayTactic: 'balanced',
+    maxMinute: 90
+  });
+
+  assert.equal(state.redAt.home, 25);
+  assert.equal(state.redAt.away, null);
+  assert.equal(state.tacticalShifts.length, 1);
+  assert.equal(state.tacticalShifts[0].to, 'counter');
+  assert.equal(state.tacticalShifts[0].from, 'press');
+  assert.ok(state.effects.home.attackFactor < 1);
+  assert.ok(state.effects.home.defensiveTendency > 1);
+  assert.ok(state.effects.away.pressureFactor > 1);
+  assert.ok(state.effects.away.chanceFactor > 1);
+  assert.ok(state.effects.away.goalFactor > 1);
+
+  const late = Engine.buildRedCardTacticalState([
+    { type: 'red', team: 'home', playerId: 'home-red', minute: 86 }
+  ], { homeTeam: 'home', awayTeam: 'away', maxMinute: 90 });
+  assert.ok(state.effects.away.pressureFactor > late.effects.away.pressureFactor);
+  assert.ok(state.effects.away.chanceFactor > late.effects.away.chanceFactor);
+});
+
+test('red-card advantage creates opponent pressure events, assists and occasional extra goals', () => {
+  const homePlayers = [
+    { id: 'h1', name: 'Home Defender', position: 'CB' },
+    { id: 'h2', name: 'Home Striker', position: 'ST' }
+  ];
+  const awayPlayers = [
+    { id: 'a1', name: 'Away Striker', position: 'ST' },
+    { id: 'a2', name: 'Away Playmaker', position: 'CAM' }
+  ];
+  const events = [
+    { type: 'red', team: 'home', playerId: 'h1', minute: 30 },
+    { type: 'goal', team: 'home', playerId: 'h2', scorerId: 'h2', scorer: 'Home Striker', minute: 52 },
+    { type: 'goal', team: 'away', playerId: 'a1', scorerId: 'a1', scorer: 'Away Striker', minute: 60 }
+  ];
+
+  const state = Engine.applyRedCardTacticalEffects(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers,
+    awayPlayers,
+    maxMinute: 90,
+    random: () => 0,
+    pickScorer: pool => pool[0],
+    pickAssister: pool => pool[0]
+  });
+
+  assert.equal(state.addedEvents, 2);
+  assert.ok(events.some(event =>
+    event.type === 'chance' && event.team === 'home' && event.playerId === 'h2'
+  ), 'the short-handed team's attack should become less effective');
+  assert.ok(events.some(event =>
+    event.type === 'goal' && event.team === 'away' && event.note === 'Tận dụng lợi thế hơn người'
+  ), 'the team with eleven should occasionally convert a pressure chance');
+  const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away');
+  assert.ok(awayGoals.some(event => event.assistId === 'a2'), 'the numerical advantage should improve combination/assist creation');
+  assert.ok(events.some(event =>
+    event.type === 'chance' && event.team === 'away' &&
+    event.note.includes('Ép sân và tạo thêm cơ hội')
+  ) === false, 'with deterministic conversion rolls, the generated pressure chances can become goals');
+});
+
+test('red-card effects do not alter a match that has no dismissal', () => {
+  const events = [
+    { type: 'yellow', team: 'home', playerId: 'h1', minute: 20 }
+  ];
+  const state = Engine.applyRedCardTacticalEffects(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [{ id: 'h1', name: 'H' }],
+    awayPlayers: [{ id: 'a1', name: 'A' }],
+    random: () => 0
+  });
+  assert.equal(state.addedEvents, 0);
+  assert.equal(state.tacticalShifts.length, 0);
+  assert.equal(events.length, 1);
+});
