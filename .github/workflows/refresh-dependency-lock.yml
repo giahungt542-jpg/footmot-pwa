@@ -73,6 +73,16 @@ jobs:
       - name: Commit the generated lockfile to this dependency branch
         shell: bash
         run: |
+          git fetch origin "${GITHUB_REF_NAME}"
+          remote_ref="FETCH_HEAD"
+          local_package_hash="$(sha256sum package.json | cut -d' ' -f1)"
+          remote_package_hash="$(git show "${remote_ref}:package.json" | sha256sum | cut -d' ' -f1)"
+          if [[ "$local_package_hash" != "$remote_package_hash" ]]; then
+            echo "A newer package.json is already on the branch; a newer lock refresh run will handle it."
+            exit 0
+          fi
+          # Rebase the generated lock on the latest branch tip without replacing any newer source files.
+          git reset --mixed "$remote_ref"
           git add package-lock.json
           if git diff --cached --quiet; then
             echo "Dependency lockfile is already up to date."
