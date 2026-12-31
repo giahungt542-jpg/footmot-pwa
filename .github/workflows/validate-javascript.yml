@@ -23,7 +23,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xvfb
       - name: Install Chromium and Electron smoke-test runtimes
         run: |
-          npm install --no-save --no-package-lock playwright@1.66.0 electron@35.7.5
+          npm install --no-save playwright@1.66.0 electron@45.8.3
           npx playwright install --with-deps chromium
       - name: Run sync persistence and Electron runtime regression tests
         run: timeout --signal=TERM --kill-after=30s 15m xvfb-run -a node --test --test-reporter=spec tests/*.test.cjs
