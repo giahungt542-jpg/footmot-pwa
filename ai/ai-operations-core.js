@@ -101,17 +101,16 @@
         }
         if (cupCounterFields.some(field => {
           if (row[field] === undefined) return false;
-          const value = numeric(row[field]);
-          return value === null || !Number.isSafeInteger(value) || value < 0;
+          const value = row[field];
+          return typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0;
         })) invalidCounters++;
         if (Object.prototype.hasOwnProperty.call(row, 'ratings')) {
-          if (!Array.isArray(row.ratings) || Array.from(row.ratings).some(rating => {
-            const value = numeric(rating);
-            return value === null || value < 0 || value > 10;
-          })) invalidRatings++;
+          if (!Array.isArray(row.ratings) || Array.from(row.ratings).some(rating =>
+            typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10
+          )) invalidRatings++;
         }
-        const matches = numeric(row.matches);
-        if (Array.isArray(row.ratings) && matches !== null &&
+        const matches = row.matches;
+        if (Array.isArray(row.ratings) && typeof matches === 'number' &&
             Number.isSafeInteger(matches) && matches >= 0 && row.ratings.length > matches) {
           ratingCountMismatches++;
         }
