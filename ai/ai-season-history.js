@@ -46,8 +46,9 @@
       matchHistory: cloneValue(Array.isArray(season.matchHistory) ? season.matchHistory : []),
       ghostHistory: cloneValue(Array.isArray(season.ghostHistory) ? season.ghostHistory : []),
       playerSnapshots: players
-        .filter(player => isRecord(player) && player.id !== null && player.id !== undefined &&
-          String(player.id).trim() !== '')
+        .filter(player => isRecord(player) &&
+          ((typeof player.id === 'string' && player.id.trim() !== '') ||
+            (typeof player.id === 'number' && Number.isFinite(player.id))))
         .map(playerSnapshot)
     };
 
