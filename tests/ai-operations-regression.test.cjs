@@ -70,7 +70,9 @@ test('data audit validates cup aggregates and per-match contribution ledgers wit
           '': { matches: 1 },
           nullRow: null,
           badCounter: { matches: -1, yellow: 'not-a-number', ratings: [7] },
+          stringCounter: { matches: '1', goals: 1 },
           badRatings: { matches: 1, ratings: [11] },
+          stringRating: { matches: 1, ratings: ['8'] },
           sparseRatings: { matches: 2, ratings: new Array(2) },
           countMismatch: { matches: 1, ratings: [7, 8] }
         }
@@ -84,7 +86,9 @@ test('data audit validates cup aggregates and per-match contribution ledgers wit
             '': { matches: 1 },
             nullRow: [],
             badCounter: { red: -1 },
+            stringCounter: { red: '1' },
             badRatings: { matches: 1, ratings: [null] },
+            stringRating: { matches: 1, ratings: ['8'] },
             countMismatch: { matches: 0, ratings: [8] }
           }
         }
@@ -94,14 +98,14 @@ test('data audit validates cup aggregates and per-match contribution ledgers wit
   const codes = new Map(Audit.audit(malformed).issues.map(issue => [issue.code, issue.count]));
   assert.equal(codes.get('CUP_STATS_COMPETITION_INVALID'), 2);
   assert.equal(codes.get('CUP_STATS_ROW_INVALID'), 2);
-  assert.equal(codes.get('CUP_STATS_COUNTER_INVALID'), 1);
-  assert.equal(codes.get('CUP_STATS_RATINGS_INVALID'), 2);
+  assert.equal(codes.get('CUP_STATS_COUNTER_INVALID'), 2);
+  assert.equal(codes.get('CUP_STATS_RATINGS_INVALID'), 3);
   assert.equal(codes.get('CUP_STATS_RATING_COUNT_MISMATCH'), 1);
   assert.equal(codes.get('CUP_STAT_LEDGER_COMPETITION_INVALID'), 1);
   assert.equal(codes.get('CUP_STAT_LEDGER_CONTRIBUTION_INVALID'), 2);
   assert.equal(codes.get('CUP_STAT_LEDGER_ROW_INVALID'), 2);
-  assert.equal(codes.get('CUP_STAT_LEDGER_COUNTER_INVALID'), 1);
-  assert.equal(codes.get('CUP_STAT_LEDGER_RATINGS_INVALID'), 1);
+  assert.equal(codes.get('CUP_STAT_LEDGER_COUNTER_INVALID'), 2);
+  assert.equal(codes.get('CUP_STAT_LEDGER_RATINGS_INVALID'), 2);
   assert.equal(codes.get('CUP_STAT_LEDGER_RATING_COUNT_MISMATCH'), 1);
 });
 
