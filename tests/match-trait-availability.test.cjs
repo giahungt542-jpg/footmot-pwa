@@ -95,6 +95,29 @@ test('knockout trait bonuses and counters are restricted to the selected match s
 
 
 
+
+test('unavailable knockout squads return a clear prediction stop instead of an unhandled error', async () => {
+  const start = source.indexOf('async function askPrediction(');
+  const end = source.indexOf('\nfunction ', start + 1);
+  assert.ok(start >= 0 && end > start, 'prediction function markers must exist');
+
+  let alertMessage = '';
+  const context = {
+    matchOdds: () => { throw new Error('Home FC không đủ 7 cầu thủ sẵn sàng thi đấu ở trận knock-out.'); },
+    alert: message => { alertMessage = String(message); }
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const result = await context.askPrediction('Home FC', 'Away FC', 'Champions League', false);
+
+  assert.equal(result, false);
+  assert.match(alertMessage, /không đủ 7 cầu thủ sẵn sàng/);
+
+  const bracketStart = source.indexOf('async function simulateBracketMatch(');
+  const bracketEnd = source.indexOf('\nfunction ', bracketStart + 1);
+  assert.ok(bracketStart >= 0 && bracketEnd > bracketStart);
+  assert.match(source.slice(bracketStart, bracketEnd), /if \(guess === false\) return;/);
+});
+
 test('knockout availability never restores injured or suspended players when fewer than seven remain', () => {
   const start = source.indexOf('function simulateKnockoutMatch(');
   const splitStart = source.indexOf('const split = name => {', start);
