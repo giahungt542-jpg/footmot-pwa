@@ -35,6 +35,15 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The event detector and newsroom are rule-based, not an LLM. `ai/ai-world-news.js` turns supported event records into deterministic Vietnamese news drafts with stable IDs. Drafts are displayed locally in Operations Center; there is no external publishing step, model-backed writing or scheduled generation yet.
 - News drafts are generated from saved league match history and active knockout-bracket details (quarter-final, semi-final, final, and each saved leg), including match results, red cards, hat-tricks and high-scoring matches. Bracket competition and leg/round labels are carried into the event. Duplicate match IDs across league and bracket sources are suppressed rather than linked to an arbitrary record. The extractor does not infer motives, tactical causes or other facts absent from the source event.
 
+## Player impact and trait-event parity
+
+- Match trait bonuses now accept explicit player pools. Domestic fixtures calculate team trait totals and opponent counters from players available for that fixture; knockout fixtures calculate them from the selected strongest XI. Injured, suspended and non-selected players no longer contribute passive match bonuses or counter traits in those flows.
+- League and knockout simulations share one bounded trait-highlight allocator. It emits the same type=trait schema for attack, creation and defensive traits, with per-role event caps and the existing late-match window for “Nỗ lực đến cùng”. Trait highlights are evidence, not additional goals.
+- AI World extracts trait_spotlight records from saved trait highlights and goal events carrying trait metadata. Newsroom drafts and review tasks retain match, competition and round/leg provenance.
+- Numeric player IDs, including 0, are now treated as stable identities by hat-trick and trait-event extraction.
+- The read-only Data Audit flags OVR >=88 players aged 23–34 who remain in generic starter/core statuses for human review. It deliberately excludes explicit rookie/veteran labels and does not rewrite player statuses or assign traits automatically.
+- OVR continues to influence team strength and scorer weighting; Superstar status influences selection/appearance weighting; individual traits provide role-specific bonuses, counters and match highlights. These are separate levers rather than a rule that every high-OVR player must receive a trait.
+
 ## Validation performed
 
 - Current snapshot was inspected: 220 players, 28 clubs and 139 saved league match-history records; all 139 match IDs were unique and all records passed the implemented field-presence checks. It contained 0 saved knockout detail objects in the three active bracket competitions.
