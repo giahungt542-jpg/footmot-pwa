@@ -95,6 +95,33 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
 });
 
 
+test('AI World keeps numeric and string player IDs distinct when detecting hat-tricks', () => {
+  const goals = [
+    ...[1, 2, 3].map(minute => ({
+      type: 'goal', minute, team: 'North FC', scorerId: 0, scorer: 'Shared Name'
+    })),
+    ...[4, 5, 6].map(minute => ({
+      type: 'goal', minute, team: 'North FC', scorerId: '0', scorer: 'Shared Name'
+    }))
+  ];
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [{
+        id: 'numeric-id-hat-trick',
+        home: 'North FC', away: 'South FC', scoreHome: 6, scoreAway: 0,
+        events: goals
+      }]
+    }
+  });
+  const hatTricks = events.filter(event => event.type === 'hat_trick');
+  assert.equal(hatTricks.length, 2);
+  assert.ok(hatTricks.some(event => event.playerId === 0));
+  assert.ok(hatTricks.some(event => event.playerId === '0'));
+  assert.ok(hatTricks.every(event => event.playerName === 'Shared Name'));
+  assert.equal(new Set(hatTricks.map(event => event.id)).size, 2);
+});
+
+
 test('AI World includes saved knockout legs with competition and leg-specific provenance', () => {
   const firstLeg = {
     id: 'ko-first-leg-001', home: 'North FC', away: 'South FC',
