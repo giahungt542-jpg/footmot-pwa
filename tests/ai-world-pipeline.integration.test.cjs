@@ -617,6 +617,7 @@ test('AI World spotlights repeated knockout trait events without inventing histo
  assert.equal(leader.traitEventSamples[1].traitName,null,
   'missing historical trait metadata must remain missing');
  assert.equal(spotlight.evidence.matchesAnalyzed,2);
+ assert.equal(spotlight.evidence.source,'season.brackets.matchDetails.traits');
  assert.equal(JSON.stringify(snapshot),before);
 });
 
