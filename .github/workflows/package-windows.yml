@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "feat/footmot-autonomous-world"
+      - "chore/modernize-electron-toolchain"
     tags:
       - "v*"
     paths:
@@ -31,9 +32,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
       - name: Install pinned desktop build dependencies
-        run: npm install --no-package-lock
+        run: npm ci
       - name: Validate package configuration
         run: node --test tests/electron-packaging-config.test.cjs
       - name: Build Windows x64 NSIS installer
