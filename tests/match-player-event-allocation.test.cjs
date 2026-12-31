@@ -42,6 +42,24 @@ function matchStrengthHarness(players, clubs) {
   return context;
 }
 
+
+test('match power removes unavailable stars while retaining supplied form and swing modifiers', () => {
+  const players = [
+    { id: 'star', name: 'Unavailable Star', club: 'Alpha', position: 'ST', ovr: 95, status: 'Siêu sao' },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      id: 'alpha-' + index, name: 'Alpha ' + index, club: 'Alpha',
+      position: index === 0 ? 'GK' : 'CM', ovr: 80
+    }))
+  ];
+  const context = matchStrengthHarness(players);
+  const eligible = players.filter(player => player.id !== 'star');
+  const registeredBaseline = context.getTeamPowerRating('Alpha');
+  const eligibleBaseline = context.computeMatchPowerRating('Alpha', eligible);
+
+  assert.equal(context.matchPowerWithExistingAdjustments('Alpha', eligible, undefined), eligibleBaseline);
+  assert.equal(context.matchPowerWithExistingAdjustments('Alpha', eligible, registeredBaseline + 1.75), eligibleBaseline + 1.75);
+});
+
 test('match baseline power excludes unavailable high-OVR players', () => {
   const players = [
     { id: 'star', name: 'Unavailable Star', club: 'Alpha', position: 'ST', ovr: 95, status: 'Siêu sao' },
@@ -66,20 +84,29 @@ test('match superstar goal and defensive leverage uses only eligible players whe
       position: index === 0 ? 'GK' : 'CM', ovr: 80
     }))
   ];
-  const beta = Array.from({ length: 11 }, (_, index) => ({
-    id: 'beta-' + index, name: 'Beta ' + index, club: 'Beta',
-    position: index === 0 ? 'GK' : index < 4 ? 'CB' : 'CM', ovr: 80
-  }));
+  const beta = [
+    { id: 'star-defender', name: 'Unavailable Defender', club: 'Beta', position: 'CB', ovr: 95, status: 'Siêu sao' },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      id: 'beta-' + index, name: 'Beta ' + index, club: 'Beta',
+      position: index === 0 ? 'GK' : index < 4 ? 'CB' : 'CM', ovr: 80
+    }))
+  ];
   const context = matchStrengthHarness([...alpha, ...beta]);
-  const registeredRosterFactor = context.starFactor('Alpha', 'Beta');
-  const eligibleRosterFactor = context.starFactor(
+  const attackWithEligibleOpponent = context.starFactor(
+    'Alpha', 'Beta', alpha, beta.filter(player => player.id !== 'star-defender')
+  );
+  const defenseWithEligibleAttacker = context.starFactor(
+    'Alpha', 'Beta', alpha.filter(player => player.id !== 'star-forward'), beta
+  );
+  const bothUnavailableExcluded = context.starFactor(
     'Alpha', 'Beta',
     alpha.filter(player => player.id !== 'star-forward'),
-    beta
+    beta.filter(player => player.id !== 'star-defender')
   );
 
-  assert.ok(registeredRosterFactor > 1, 'registered superstar should influence the legacy roster-wide calculation');
-  assert.equal(eligibleRosterFactor, 1, 'an unavailable superstar must not receive in-match star leverage');
+  assert.ok(attackWithEligibleOpponent > 1, 'an eligible attacking superstar should boost their side');
+  assert.ok(defenseWithEligibleAttacker < 1, 'an eligible defensive superstar should reduce opponent leverage');
+  assert.equal(bothUnavailableExcluded, 1, 'unavailable attacking and defensive stars must not influence the match');
 });
 
 test('league and knockout simulations pass their eligible player pools to match strength and star leverage', () => {
@@ -88,13 +115,19 @@ test('league and knockout simulations pass their eligible player pools to match 
   assert.ok(leagueStart >= 0 && knockoutStart > leagueStart);
   const league = source.slice(leagueStart, knockoutStart);
   const knockout = source.slice(knockoutStart, knockoutStart + 18000);
+  const bracketStart = source.indexOf('function buildNextBracketsFromStandings()');
+  const bracketEnd = source.indexOf('\\nfunction ', bracketStart + 12);
+  const bracketBuild = source.slice(bracketStart, bracketEnd);
 
-  assert.match(league, /computeMatchPowerRating\(homeClub, homePlayers\)/);
-  assert.match(league, /computeMatchPowerRating\(awayClub, awayPlayers\)/);
-  assert.match(league, /playersA:\s*homePlayers, playersB:\s*awayPlayers/);
+  assert.match(league, /matchPowerWithExistingAdjustments\(homeClub, homePlayers, overrideStrH\)/);
+  assert.match(league, /matchPowerWithExistingAdjustments\(awayClub, awayPlayers, overrideStrA\)/);
+  assert.match(league, /playersA:\\s*homePlayers, playersB:\\s*awayPlayers/);
   assert.match(knockout, /computeMatchPowerRating\(homeClub, homePlayers\)/);
   assert.match(knockout, /computeMatchPowerRating\(awayClub, awayPlayers\)/);
-  assert.match(knockout, /playersA:\s*homePlayers, playersB:\s*awayPlayers/);
+  assert.match(knockout, /playersA:\\s*homePlayers, playersB:\\s*awayPlayers/);
+  assert.match(bracketBuild, /computeMatchPowerRating\(a.club, homePlayers\)/);
+  assert.match(bracketBuild, /computeMatchPowerRating\(b.club, awayPlayers\)/);
+  assert.match(bracketBuild, /playersA:\\s*homePlayers, playersB:\\s*awayPlayers/);
 });
 
 test('goal scorer allocation gives a meaningful weight advantage to higher OVR and superstar status', () => {
