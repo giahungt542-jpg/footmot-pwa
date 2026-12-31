@@ -1333,9 +1333,21 @@ function getTeamTraitProfile(clubName, opponentClubName = '') {
   const cNorm = normClub(clubName);
   const oNorm = normClub(opponentClubName);
 
-  const players = PLAYERS.filter(p => normClub(p.club) === cNorm);
+  // Traits only influence a match when their owner is available.
+  // Injured/suspended players must not buff their club or apply counters from the stands.
+  const playerStats = typeof SEASON !== 'undefined' && SEASON?.playerSeasonStats &&
+    typeof SEASON.playerSeasonStats === 'object' && !Array.isArray(SEASON.playerSeasonStats)
+    ? SEASON.playerSeasonStats : {};
+  const isAvailable = p => {
+    if (!p || p.id === null || p.id === undefined) return true;
+    const key = String(p.id);
+    const stat = Object.prototype.hasOwnProperty.call(playerStats, key) ? playerStats[key] : null;
+    if (!stat || typeof stat !== 'object' || Array.isArray(stat)) return true;
+    return !(Number(stat.injured || 0) > 0 || Number(stat.suspended || 0) > 0);
+  };
+  const players = PLAYERS.filter(p => normClub(p.club) === cNorm && isAvailable(p));
   const oppPlayers = (oNorm && oNorm !== cNorm)
-    ? PLAYERS.filter(p => normClub(p.club) === oNorm)
+    ? PLAYERS.filter(p => normClub(p.club) === oNorm && isAvailable(p))
     : [];
 
   const oppHasRhino  = oppPlayers.some(p => p.trait === 'Áp đảo');
