@@ -273,17 +273,17 @@ test('zero-valued scorer IDs survive red-card chance conversion and cannot assis
 
 
 test('league and knockout match flows both wire calibrated red-card probabilities and tactical effects', () => {
-  assert.match(indexHtml, /redCardProbabilities\\('league'\\)/,
+  assert.match(indexHtml, /redCardProbabilities\('league'\)/,
     'league simulation must use league-specific dismissal rates');
-  assert.match(indexHtml, /redCardProbabilities\\('knockout'\\)/,
+  assert.match(indexHtml, /redCardProbabilities\('knockout'\)/,
     'knockout simulation must use knockout-specific dismissal rates');
-  assert.match(indexHtml, /redRates\\.direct/);
-  assert.match(indexHtml, /redRates\\.secondYellow/);
-  assert.match(indexHtml, /ghostRedRates\\.direct/);
-  assert.match(indexHtml, /ghostRedRates\\.secondYellow/);
-  assert.match(indexHtml, /applyRedCardTacticalEffects\\(events, \\{/);
-  assert.match(indexHtml, /tacticalShifts: redTacticalState\\.tacticalShifts/);
-  assert.match(indexHtml, /const tacticAt = \\(side, minute\\) => events\\.some\\(e =>[\\s\\S]{0,180}\\? 'counter' : initialTactics\\[side\\]/);
+  assert.match(indexHtml, /redRates\.direct/);
+  assert.match(indexHtml, /redRates\.secondYellow/);
+  assert.match(indexHtml, /ghostRedRates\.direct/);
+  assert.match(indexHtml, /ghostRedRates\.secondYellow/);
+  assert.match(indexHtml, /applyRedCardTacticalEffects\(events, \{/);
+  assert.match(indexHtml, /tacticalShifts: redTacticalState\.tacticalShifts/);
+  assert.match(indexHtml, /const tacticAt = \(side, minute\) => events\.some\(e =>[\s\S]{0,180}\? 'counter' : initialTactics\[side\]/);
   assert.match(indexHtml, /lùi sâu phòng ngự; đối thủ gia tăng sức ép/);
   assert.match(indexHtml, /chuyển sang khối thấp, ưu tiên phòng ngự; đối thủ tăng sức ép/);
 });
