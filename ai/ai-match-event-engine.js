@@ -95,12 +95,15 @@
     );
 
     events.forEach(event => {
-      if (!event || (event.type !== 'red' && event.type !== 'injury') || !event.playerId) return;
+      if (!event || (event.type !== 'red' && event.type !== 'injury')) return;
+      const actorId = event.playerId ?? event.scorerId;
+      if (actorId == null || actorId === '') return;
+      const key = String(actorId);
       const minute = Number(event.minute);
-      const old = firstOff.get(event.playerId);
+      const old = firstOff.get(key);
       if (!old || minute < old.minute ||
           (minute === old.minute && event.type === 'red' && old.type !== 'red')) {
-        firstOff.set(event.playerId, { minute, type: event.type, event });
+        firstOff.set(key, { minute, type: event.type, event });
       }
     });
 
@@ -115,11 +118,11 @@
 
       const minute = Number(event.minute);
       const actorId = event.playerId || event.scorerId;
-      const dismissal = actorId ? firstOff.get(actorId) : null;
+      const dismissal = actorId != null ? firstOff.get(String(actorId)) : null;
       if (dismissal && minute >= dismissal.minute && !secondYellowEvents.has(event)) continue;
 
       if (event.type === 'goal' && event.assistId) {
-        const assistOff = firstOff.get(event.assistId);
+        const assistOff = firstOff.get(String(event.assistId));
         if (assistOff && minute >= assistOff.minute) {
           event.assist = null;
           event.assistId = null;
