@@ -4639,12 +4639,14 @@ function tickUnavailableForMatch(unavailable) {
 
 function applyInjuryAndRedCards(pool, events) {
   (events || []).forEach(e => {
-    if (e.type === 'red' && e.playerId != null) {
+    if (e.type === 'red' && e.playerId != null && !String(e.playerId).startsWith('gen-')) {
       const st = ensureSeasonPlayerStats(e.playerId);
       if (st) st.suspended = Math.max(Number(st.suspended||0), 1);
     }
   });
   pool.forEach(p => {
+    // Generated fillers are match-only placeholders; never persist injuries or suspensions for them.
+    if (!p || p.id == null || String(p.id).startsWith('gen-')) return;
     if (Math.random() < 0.03) {
       const st = ensureSeasonPlayerStats(p.id);
       if (st && Number(st.injured||0) === 0) {
@@ -7253,17 +7255,7 @@ function diversifyEvents(events, pools) {
 }
 
 function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts = {}) {
-  const split = name => {
-    const all = getSquad(name), available = [], unavailable = [];
-    all.forEach(p => {
-      const st = ensureSeasonPlayerStats(p.id);
-      (st && (Number(st.injured||0) > 0 || Number(st.suspended||0) > 0) ? unavailable : available).push(p);
-    });
-    if (available.length < 7) {
-      throw new Error(name + ' không đủ 7 cầu thủ sẵn sàng thi đấu ở trận knock-out.');
-    }
-    return { available, unavailable };
-  };
+  const split = name => getClubAvailablePool(name);
   const homeStatus = split(homeClub);
   const awayStatus = split(awayClub);
   const homeAvail = homeStatus.available;
