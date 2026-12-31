@@ -625,5 +625,5 @@ test('Operations Center labels knockout trait spotlights with a readable categor
  assert.match(ui,/knockout_trait_spotlight:'DẤU ẤN TRAIT Ở CÚP'/);
  assert.equal((ui.match(/knockout_trait_spotlight:/g)||[]).length,1,
   'the UI label map must not define the same insight type more than once');
- assert.match(ui,/season\\.brackets\\.matchDetails\\.traits/);
+ assert.ok(ui.includes("if(source==='season.brackets.matchDetails.traits')"));
 });
