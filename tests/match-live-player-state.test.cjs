@@ -37,7 +37,7 @@ function traitHarness(players) {
   return context;
 }
 
-function pickerHarness(randomValue = 0.52) {
+function pickerHarness(randomValue = 0.515) {
   const pickerSource = sliceBetween(
     'function pickScorerWeighted(',
     '\n/* ============================================================\n   INJURY / SUSPENSION',
@@ -96,7 +96,7 @@ test('player status and OVR edits change weighted event allocation on the next p
     { id: 'first', position: 'CM', ovr: 82, status: 'Trụ cột', trait: '' },
     { id: 'second', position: 'CM', ovr: 82, status: 'Trụ cột', trait: '' }
   ];
-  const pick = pickerHarness(0.52);
+  const pick = pickerHarness(0.515);
 
   assert.equal(pick(players, 'goal').id, 'second',
     'equal players should fall on the second player at this deterministic threshold');
@@ -138,7 +138,7 @@ test('registered and match-eligible team power ratings recalculate after OVR edi
 test('player editor persists trait, status and OVR on the same roster record for later matches', () => {
   const saveSource = sliceBetween(
     'async function savePlayer(){',
-    '\nfunction deletePlayer(',
+    '\nasync function deletePlayer(',
     'player editor save'
   );
   assert.match(saveSource, /Object\.assign\(p, \{[^}]*ovr, [^}]*status, trait,/s,
@@ -155,7 +155,7 @@ test('tactical style affects match scoring, while formation shape remains presen
   const factorStart = source.indexOf('function tacticFactor(');
   const factorEnd = source.indexOf('\nfunction tacticMinute', factorStart);
   const scoreStart = source.indexOf('function simulateScore(');
-  const scoreEnd = source.indexOf('\n/* ============================================================', scoreStart);
+  const scoreEnd = source.indexOf('\nconst GOAL_CAP', scoreStart);
   assert.ok(tacticStart >= 0 && tacticEnd > tacticStart);
   assert.ok(factorStart >= 0 && factorEnd > factorStart);
   assert.ok(scoreStart >= 0 && scoreEnd > scoreStart);
