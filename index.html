@@ -4700,10 +4700,15 @@ function tickUnavailableForMatch(unavailable) {
 }
 
 function applyInjuryAndRedCards(pool, events) {
-  (events || []).forEach(e => {
-    if (e.type === 'red' && e.playerId != null && !String(e.playerId).startsWith('gen-')) {
-      const st = ensureSeasonPlayerStats(e.playerId);
-      if (st) st.suspended = Math.max(Number(st.suspended||0), 1);
+  (events || []).forEach(event => {
+    const playerId = event?.playerId ?? event?.scorerId;
+    if (playerId == null || String(playerId).startsWith('gen-')) return;
+    const status = ensureSeasonPlayerStats(playerId);
+    if (!status) return;
+    if (event.type === 'red') {
+      status.suspended = Math.max(Number(status.suspended || 0), 1);
+    } else if (event.type === 'injury') {
+      status.injured = Math.max(Number(status.injured || 0), 1 + Math.floor(Math.random() * 3));
     }
   });
   pool.forEach(p => {
@@ -4793,8 +4798,10 @@ const RATE_ACTIONS = {
 function rollCount(mean) { let n = 0, p = Math.exp(-mean), sum = p; const u = Math.random(); while (u > sum && n < 10) { n++; p *= mean / n; sum += p; } return n; }
 
 // Tỉ số tác động chủ yếu lên thủ môn, hậu vệ và người ghi bàn/kiến tạo, không kéo đều cả 11 người
-function rateSquad(players, gf, ga, events) {
+function rateSquad(players, gf, ga, events, minutesMap = {}) {
   const m = gf - ga, ev = events || [];
+  const minutesFor = player => Math.max(0, Math.min(120, Number(minutesMap?.[player.id] ?? 90)));
+  const timeShare = player => Math.max(0, Math.min(1, minutesFor(player) / 90));
   const posOf = p => (p.position || '').split('/')[0].trim().toUpperCase();
   const groupOf = p => posOf(p) === 'GK' ? 'gk' : /^(CB|RCB|LCB)$/.test(posOf(p)) ? 'cb' : /^(LB|RB|LWB|RWB)$/.test(posOf(p)) ? 'fb' : /^(ST|CF|SS|LW|RW)$/.test(posOf(p)) ? 'fwd' : 'mid';
   const ids = new Set(players.map(p => p.id));
@@ -4822,13 +4829,17 @@ function rateSquad(players, gf, ga, events) {
     const chances = mine('chance').length + mine('trait').length, red = mine('red').length;
     const out = ev.some(e => (e.type === 'red' || e.type === 'injury') && e.playerId === p.id && e.minute < 60);
     let r = 6.45 + (Number(p.ovr || 75) - 80) * 0.02 + (Math.random() - 0.5) * 0.3;
-    RATE_ACTIONS[group].forEach(([mean, w]) => r += (rollCount(mean) - mean) * w);
+    const playedShare = timeShare(p);
+    RATE_ACTIONS[group].forEach(([mean, w]) => {
+      const expectedActions = mean * playedShare;
+      r += (rollCount(expectedActions) - expectedActions) * w;
+    });
     r += goals.reduce((t, e) => t + 0.95 * weight.get(e), 0) + a * 0.65 + chances * 0.12;
-    if (ga === 0 && !out) r += group === 'gk' ? 0.8 : group === 'cb' ? 0.7 : group === 'fb' ? 0.6 : pos === 'CDM' ? 0.25 : 0;
-    r -= ga * (group === 'gk' ? 0.25 : group === 'cb' ? 0.18 : group === 'fb' ? 0.15 : pos === 'CDM' ? 0.07 : 0);
-    if (group === 'fwd' && !g && !a && Math.random() < 0.15) r -= 0.45; // "mất hút"
+    if (ga === 0 && !out) r += (group === 'gk' ? 0.8 : group === 'cb' ? 0.7 : group === 'fb' ? 0.6 : pos === 'CDM' ? 0.25 : 0) * playedShare;
+    r -= ga * playedShare * (group === 'gk' ? 0.25 : group === 'cb' ? 0.18 : group === 'fb' ? 0.15 : pos === 'CDM' ? 0.07 : 0);
+    if (group === 'fwd' && playedShare >= 0.65 && !g && !a && Math.random() < 0.15) r -= 0.45; // "mất hút"
     r -= mine('yellow').length * 0.2 + mine('penmiss').length * 1.0 + (fault[p.id] || 0) * 0.7;
-    if (group === 'gk') r += oppPenMiss * 1.2;
+    if (group === 'gk') r += oppPenMiss * 1.2 * timeShare(p);
     r = Math.max(4, Math.min(8.9, r));
     if (red) r = Math.max(3.5, r - 1.5);
     return { p, r, g, a, red };
