@@ -7336,13 +7336,29 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
       yellowCounts[first.team]++;
     }
   }
-  // thẻ đỏ trực tiếp
+  // Thẻ đỏ trực tiếp phải tôn trọng số tình huống thẻ đã được ghi thực tế.
   if (Math.random() < redRates.direct) {
-    const [side, pool] = pickSide();
-    const fresh = pool.filter(player => !events.some(event =>
-      (event.type === 'yellow' || event.type === 'red') && event.playerId === player.id
-    ));
-    if (fresh.length) addCard(side, pickCardPlayer(fresh, true), 'red', 1 + Math.floor(Math.random() * 90));
+    const primaryCardCount = side => events.filter(event =>
+      event && event.team === side &&
+      (event.type === 'yellow' || (event.type === 'red' && !event.of))
+    ).length;
+    const eligibleSides = ['home', 'away'].map(side => {
+      const other = side === 'home' ? 'away' : 'home';
+      const nextHome = primaryCardCount('home') + (side === 'home' ? 1 : 0);
+      const nextAway = primaryCardCount('away') + (side === 'away' ? 1 : 0);
+      const pool = side === 'home' ? homePlayers : awayPlayers;
+      const fresh = pool.filter(player => !events.some(event =>
+        (event.type === 'yellow' || event.type === 'red') && event.playerId === player.id
+      ));
+      return Math.abs(nextHome - nextAway) <= 2 && fresh.length
+        ? { side, fresh }
+        : null;
+    }).filter(Boolean);
+    if (eligibleSides.length) {
+      const choice = eligibleSides[Math.floor(Math.random() * eligibleSides.length)];
+      addCard(choice.side, pickCardPlayer(choice.fresh, true), 'red', 1 + Math.floor(Math.random() * 90));
+      yellowCounts[choice.side]++;
+    }
   }
 
   ['home', 'away'].forEach(side => {
