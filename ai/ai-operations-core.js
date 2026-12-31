@@ -205,6 +205,70 @@
         addCupIssue('high', 'CUP_STAT_LEDGER_CONTRIBUTION_INVALID', invalidMatches);
       }
     }
+    // When both sources exist, reconcile the per-match reversal ledger with
+    // the aggregate cup totals. Legacy seasons without a ledger remain valid.
+    if (isRecord(cupLedgerRoot) && isRecord(cupStatsRoot)) {
+      let aggregateMismatches = 0;
+      for (const [competition, matchRows] of Object.entries(cupLedgerRoot)) {
+        if (!isRecord(matchRows) || !Object.keys(matchRows).length) continue;
+        const aggregate = new Map();
+        let canReconcile = true;
+        for (const contribution of Object.values(matchRows)) {
+          if (!isRecord(contribution)) { canReconcile = false; break; }
+          for (const [playerId, delta] of Object.entries(contribution)) {
+            if (!isRecord(delta)) { canReconcile = false; break; }
+            const current = aggregate.get(playerId) || {
+              matches: 0, goals: 0, assists: 0, yellow: 0, red: 0, ratings: []
+            };
+            for (const field of cupCounterFields) {
+              const value = delta[field] === undefined ? 0 : delta[field];
+              if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 ||
+                  !Number.isSafeInteger(current[field] + value)) {
+                canReconcile = false;
+                break;
+              }
+              current[field] += value;
+            }
+            if (!canReconcile) break;
+            if (delta.ratings !== undefined) {
+              if (!Array.isArray(delta.ratings) || delta.ratings.some(rating =>
+                typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10
+              )) {
+                canReconcile = false;
+                break;
+              }
+              current.ratings.push(...delta.ratings);
+            }
+            aggregate.set(playerId, current);
+          }
+          if (!canReconcile) break;
+        }
+        if (!canReconcile) continue;
+        const stored = cupStatsRoot[competition];
+        if (!isRecord(stored)) {
+          aggregateMismatches += Math.max(1, aggregate.size);
+          continue;
+        }
+        const playerIds = new Set([...aggregate.keys(), ...Object.keys(stored)]);
+        for (const playerId of playerIds) {
+          const expected = aggregate.get(playerId) || {
+            matches: 0, goals: 0, assists: 0, yellow: 0, red: 0, ratings: []
+          };
+          const actual = stored[playerId];
+          if (!isRecord(actual)) { aggregateMismatches++; continue; }
+          const countersMatch = cupCounterFields.every(field =>
+            (actual[field] === undefined ? 0 : actual[field]) === expected[field]
+          );
+          const actualRatings = Array.isArray(actual.ratings) ? [...actual.ratings].sort((a,b)=>a-b) : [];
+          const expectedRatings = [...expected.ratings].sort((a,b)=>a-b);
+          const ratingsMatch = actualRatings.length === expectedRatings.length &&
+            actualRatings.every((rating,index)=>rating===expectedRatings[index]);
+          if (!countersMatch || !ratingsMatch) aggregateMismatches++;
+        }
+      }
+      addCupIssue('high', 'CUP_STAT_LEDGER_AGGREGATE_MISMATCH', aggregateMismatches);
+    }
+
     cupIssueTotals.forEach(issue => issues.push(issue));
 
     const standings = season.standings && typeof season.standings === 'object' ? season.standings : {};
