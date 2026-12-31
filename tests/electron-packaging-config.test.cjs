@@ -27,10 +27,16 @@ test('Electron packaging manifest defines a pinned desktop runtime and Windows i
 
 test('Windows installer build and install smoke test runs for pull requests that change packaged assets', () => {
   const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'package-windows.yml'), 'utf8');
-  const trigger = workflow.match(/^  pull_request:\\n([\\s\\S]*?)(?=^  push:)/m)?.[1];
-  assert.ok(trigger, 'the Windows package workflow must run for pull requests');
-  assert.match(trigger, /branches:\\n\\s+- "feat\\/footmot-autonomous-world"/);
-  const paths = [...trigger.matchAll(/^      - "([^"]+)"$/gm)].map(match => match[1]);
+  const triggerStart = workflow.indexOf('  pull_request:');
+  const triggerEnd = workflow.indexOf('\\n  push:', triggerStart);
+  assert.ok(triggerStart >= 0 && triggerEnd > triggerStart, 'the Windows package workflow must run for pull requests');
+  const trigger = workflow.slice(triggerStart, triggerEnd);
+  assert.ok(trigger.includes('      - "feat/footmot-autonomous-world"'),
+    'the PR workflow must target the development branch');
+  const paths = trigger.split('\\n')
+    .map(line => line.trim())
+    .filter(line => line.startsWith('- "'))
+    .map(line => line.slice(3, -1));
   for (const file of [
     'package.json',
     'main.js',
@@ -47,12 +53,13 @@ test('Windows installer build and install smoke test runs for pull requests that
   ]) {
     assert.ok(paths.includes(file), 'Windows package PR trigger must cover ' + file);
   }
-  assert.match(workflow, /permissions:\\n  contents: read/);
-  assert.match(workflow, /Build Windows x64 NSIS installer/);
-  assert.match(workflow, /Install and smoke-test packaged Windows app/);
-  assert.doesNotMatch(workflow, /pull_request_target:/,
+  assert.ok(workflow.includes('permissions:\\n  contents: read'));
+  assert.ok(workflow.includes('Build Windows x64 NSIS installer'));
+  assert.ok(workflow.includes('Install and smoke-test packaged Windows app'));
+  assert.equal(workflow.includes('pull_request_target:'), false,
     'packaging must use the unprivileged pull_request event');
 });
+
 
 test('Windows icon generator uses the existing 512x512 PWA icon', () => {
   const generator = path.join(root, 'scripts', 'create-win-icon.cjs');
