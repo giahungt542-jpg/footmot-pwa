@@ -398,9 +398,22 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
     const league = Object.keys(SEASON.standings || {})[0];
     const seedMatch = SEASON.matchHistory.find(match => match.competition === league);
     if (!seedMatch) throw new Error('A completed league simulation should provide clubs for the knockout engine smoke test');
-    const matches = Array.from({ length: 12 }, () =>
-      simulateKnockoutMatch(seedMatch.home, seedMatch.away, 'Engine Smoke Cup', 'Tứ kết', { noET: true })
-    );
+    // Keep this smoke test deterministic: random match generation must not make
+    // the card-balance assertion pass or fail by chance between CI runs.
+    const originalRandom = Math.random;
+    let randomState = 0x00c0ffee;
+    let matches;
+    try {
+      Math.random = () => {
+        randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+        return randomState / 4294967296;
+      };
+      matches = Array.from({ length: 12 }, () =>
+        simulateKnockoutMatch(seedMatch.home, seedMatch.away, 'Engine Smoke Cup', 'Tứ kết', { noET: true })
+      );
+    } finally {
+      Math.random = originalRandom;
+    }
     const reports = matches.map(match => window.FOOTMOTMatchIntegrity.auditMatch(match));
     const primaryCards = match => match.events.filter(event =>
       event.type === 'yellow' || (event.type === 'red' && !event.of)
