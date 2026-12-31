@@ -111,7 +111,8 @@
     for (const event of events) {
       if (!event || typeof event !== 'object') continue;
       if (event.type === 'red' || event.type === 'injury') {
-        const dismissal = firstOff.get(event.playerId);
+        const actorId = event.playerId ?? event.scorerId;
+        const dismissal = actorId != null ? firstOff.get(String(actorId)) : null;
         if (dismissal?.event === event) cleaned.push(event);
         continue;
       }
