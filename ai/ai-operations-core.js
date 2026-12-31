@@ -63,6 +63,22 @@
     }).length;
     if (invalidRatings) issues.push({ severity: 'medium', code: 'PLAYER_OVR_INVALID', count: invalidRatings });
 
+    // Review, do not auto-rewrite, elite player labels when OVR and age suggest a superstar profile.
+    const superstarStatusSamples = players.filter(p => {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+      const ovr = numeric(p.ovr), age = numeric(p.age);
+      const status = typeof p.status === 'string' ? p.status.trim() : '';
+      return ovr !== null && ovr >= 88 && age !== null && age >= 23 && age < 35 &&
+        (status === '' || status === 'Trụ cột' || status === 'Đá chính');
+    }).map(p => (typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Cầu thủ không rõ') +
+      ' (OVR ' + numeric(p.ovr) + ')');
+    if (superstarStatusSamples.length) issues.push({
+      severity: 'medium',
+      code: 'PLAYER_SUPERSTAR_STATUS_REVIEW',
+      count: superstarStatusSamples.length,
+      samples: superstarStatusSamples.slice(0, 10)
+    });
+
     const negativeStats = players.filter(p =>
       ['matches', 'goals', 'assists'].some(k => p && p[k] != null && (numeric(p[k]) === null || numeric(p[k]) < 0))
     ).length;
