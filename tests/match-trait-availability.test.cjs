@@ -84,3 +84,19 @@ test('knockout trait bonuses and counters are restricted to the selected match s
   assert.equal(home.activeTraits[0].bonus.assist, 4.7, 'a bench goalkeeper cannot suppress the starting playmaker');
   assert.equal(away.activeTraits.length, 0);
 });
+
+
+test('knockout match engine builds the actual starting XIs before calculating trait bonuses', () => {
+  const start = source.indexOf('function simulateKnockoutMatch(');
+  const end = source.indexOf('\nfunction ', start + 1);
+  assert.ok(start >= 0 && end > start, 'knockout match function markers must exist');
+  const engine = source.slice(start, end);
+  const homeXI = engine.indexOf('const homePlayers = strongestEleven(homeAvail)');
+  const awayXI = engine.indexOf('const awayPlayers = strongestEleven(awayAvail)');
+  const homeTraits = engine.indexOf('getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers)');
+  const awayTraits = engine.indexOf('getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers)');
+  assert.ok(homeXI >= 0 && awayXI > homeXI);
+  assert.ok(homeTraits > awayXI && awayTraits > homeTraits);
+  assert.equal(engine.slice(0, homeXI).includes('getTeamTraitProfile('), false,
+    'the knockout path must not compute squad-wide trait effects before it selects the XI');
+});
