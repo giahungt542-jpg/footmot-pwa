@@ -3,26 +3,32 @@
  'use strict';
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const css=`
- #view-aiops{padding-bottom:50px}
+ #view-aiops{padding-bottom:50px;width:100%;max-width:100%;min-width:0;overflow-x:clip}
+ #ao-content{width:100%;max-width:100%;min-width:0}
  .ao-head{padding:25px 0 10px}.ao-head h1{font-size:28px;font-weight:900}.ao-head em{color:var(--accent);font-style:normal}
  .ao-head p{color:var(--muted);font-size:13px;margin-top:7px;max-width:780px;line-height:1.6}
  .ao-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
  .ao-stat{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px}
  .ao-stat b{display:block;font-size:22px}.ao-stat span{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
- .ao-panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+ .ao-panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere}
  .ao-panel h2{font-size:15px;margin-bottom:8px}.ao-muted{font-size:12px;color:var(--muted);line-height:1.6}
- .ao-issue{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line)}
- .ao-issue:first-of-type{border-top:0}.ao-pill{font-size:10px;font-weight:800;border-radius:6px;padding:4px 7px;white-space:nowrap;background:#243244;color:#cbd8e8}
+ .ao-issue{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line);width:100%;max-width:100%;min-width:0}
+ .ao-issue>div{flex:1 1 0;min-width:0;overflow-wrap:anywhere;word-break:break-word}
+ .ao-issue b,.ao-muted{overflow-wrap:anywhere;word-break:break-word}
+ .ao-issue:first-of-type{border-top:0}.ao-pill{font-size:10px;font-weight:800;border-radius:6px;padding:4px 7px;white-space:normal;overflow-wrap:anywhere;flex:0 0 auto;max-width:100%;background:#243244;color:#cbd8e8}
  .ao-pill.critical,.ao-pill.high{background:rgba(255,92,92,.13);color:#ff9292}.ao-pill.medium{background:rgba(255,210,74,.12);color:var(--gold)}
- .ao-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+ .ao-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;min-width:0;max-width:100%}
+ .ao-actions input{flex:1 1 220px;min-width:0!important;max-width:100%}
+ .ao-actions .btn{max-width:100%}
  .ao-empty{padding:18px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:12px;line-height:1.6}
  .ao-news-field{display:block;width:100%;max-width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);font:inherit;font-size:14px;line-height:1.5}
  .ao-news-field:focus{outline:2px solid var(--accent);outline-offset:1px}
  .ao-news-body{min-height:110px;resize:vertical;white-space:pre-wrap}
- @media(max-width:760px){.ao-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ao-head h1{font-size:23px}}
+ @media(max-width:760px){#view-aiops.wrap{padding-left:12px;padding-right:12px}.ao-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ao-stat{min-width:0;padding:11px}.ao-stat b{font-size:20px;overflow-wrap:anywhere}.ao-panel{padding:13px}.ao-issue{gap:8px}.ao-head h1{font-size:23px}}
  `;
  const style=document.createElement('style');style.textContent=css;document.head.appendChild(style);
  function render(){
+  const scanTime=new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
   const host=document.getElementById('ao-content');if(!host)return;
   if(!window.FOOTMOTOperationsCore){host.innerHTML='<div class="ao-empty">Operations Core chưa được tải.</div>';return;}
   const report=window.FOOTMOTOperationsCore.audit({players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}});
@@ -50,7 +56,8 @@
   const totalValid=(matchAudit?.valid||0)+(bracketAudit||[]).filter(x=>x.valid).length;
   const totalInvalid=(matchAudit?.invalid||0)+(bracketAudit||[]).filter(x=>!x.valid).length;
   const worldEvents=window.FOOTMOTWorldEvents?window.FOOTMOTWorldEvents.detect({players:typeof PLAYERS!=='undefined'?PLAYERS:[],season:typeof SEASON!=='undefined'?SEASON:{}}):[];
-  const eventFeed=worldEvents.length?worldEvents.slice(0,12).map(e=>`<div class="ao-issue"><span class="ao-pill ${e.priority==='high'?'high':''}">${esc(e.type.replaceAll('_',' ').toUpperCase())}</span><div><b>${esc(e.title)}</b><div class="ao-muted">${esc(e.summary)}</div><div class="ao-muted">${e.matchId?'Trận: '+esc(e.matchId):'Tổng hợp mùa giải'} · ${esc(e.competition)}${e.round?' · '+esc(e.round):''}</div></div></div>`).join(''):'<div class="ao-empty">Chưa có sự kiện phù hợp trong lịch sử trận đấu.</div>';
+  const eventContext=e=>[e.competition,e.round].filter(value=>typeof value==='string'&&value.trim()).join(' · ');
+  const eventFeed=worldEvents.length?worldEvents.slice(0,12).map(e=>`<div class="ao-issue"><span class="ao-pill ${e.priority==='high'?'high':''}">${esc(e.type.replaceAll('_',' ').toUpperCase())}</span><div><b>${esc(e.title)}</b><div class="ao-muted">${esc(e.summary)}</div><div class="ao-muted">${esc(eventContext(e)||'Trận đã lưu')}</div></div></div>`).join(''):'<div class="ao-empty">Chưa có sự kiện phù hợp trong lịch sử trận đấu.</div>';
     const worldSnapshot={players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}};
   const intelligenceResult=window.FOOTMOTWorldIntelligence
    ?window.FOOTMOTWorldIntelligence.analyze(worldSnapshot)
@@ -80,13 +87,14 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
    const actions=[['APPROVED','Duyệt đề xuất'],['COMPLETED','Đánh dấu hoàn tất'],['REJECTED','Từ chối'],['IGNORED','Bỏ qua']]
     .filter(([next])=>next!==t.status&&window.FOOTMOTTasks?.canTransition(t.status,next))
     .map(([next,label])=>'<button class="btn sm" data-task-id="'+esc(t.id)+'" data-task-status="'+next+'">'+label+'</button>').join('');
-   return '<div class="ao-issue"><span class="ao-pill '+(t.priority==='high'?'high':'')+'">'+esc(statusText[t.status]||t.status)+'</span><div style="flex:1;min-width:0"><b>'+esc(t.title)+'</b><div class="ao-muted">'+esc(t.detail)+'</div>'+((t.matchId||t.competition||t.round)?'<div class="ao-muted">Trận: '+esc(t.matchId||'Chưa rõ mã')+(t.competition?' · '+esc(t.competition):'')+(t.round?' · '+esc(t.round):'')+'</div>':'')+'<div class="ao-actions">'+(actions||'<span class="ao-muted">Tác vụ đã kết thúc.</span>')+'</div></div></div>';
+   const taskContext=[t.competition,t.round].filter(value=>typeof value==='string'&&value.trim()).join(' · ');
+   return '<div class="ao-issue"><span class="ao-pill '+(t.priority==='high'?'high':'')+'">'+esc(statusText[t.status]||t.status)+'</span><div style="flex:1;min-width:0"><b>'+esc(t.title)+'</b><div class="ao-muted">'+esc(t.detail)+'</div>'+((t.matchId||taskContext)?'<div class="ao-muted">'+esc(taskContext||'Trận đã lưu')+'</div>':'')+'<div class="ao-actions">'+(actions||'<span class="ao-muted">Tác vụ đã kết thúc.</span>')+'</div></div></div>';
   }).join(''):'<div class="ao-empty">Chưa có tác vụ nào được tạo từ dữ liệu hiện tại.</div>';
   const newsStorage=window.FOOTMOTNewsStorage?window.FOOTMOTNewsStorage.create():null;
   const newsroomEvents=[...worldEvents,...intelligenceInsights];
   const newsResult=newsStorage?newsStorage.syncGenerated(window.FOOTMOTNewsroom?window.FOOTMOTNewsroom.generate(newsroomEvents):null):{ok:false,error:'Newsroom Storage chưa được tải.',drafts:[]};
   const newsDrafts=newsResult.drafts||[];
-  const newsHtml=newsDrafts.slice(0,24).map(n=>'<div class="ao-issue" style="display:block"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ao-pill '+esc(n.priority)+'">'+(n.status==='EDITED'?'ĐÃ SỬA':'NHÁP')+'</span><span class="ao-muted">'+(n.matchId?'Trận: '+esc(n.matchId):'Phân tích mùa giải')+' · '+esc(n.competition)+(n.round?' · '+esc(n.round):'')+'</span></div><label class="ao-muted" for="news-title-'+esc(n.id)+'">Tiêu đề</label><input class="ao-news-field" style="margin:5px 0" id="news-title-'+esc(n.id)+'" data-news-title="'+esc(n.id)+'" maxlength="12000" value="'+esc(n.headline)+'"><label class="ao-muted" for="news-body-'+esc(n.id)+'">Nội dung</label><textarea class="ao-news-field ao-news-body" style="margin:5px 0" id="news-body-'+esc(n.id)+'" data-news-body="'+esc(n.id)+'" maxlength="12000">'+esc(n.body)+'</textarea><div class="ao-actions"><button class="btn primary sm" data-news-save="'+esc(n.id)+'">Lưu bản sửa</button><button class="btn sm" data-news-delete="'+esc(n.id)+'">Xoá bản nháp</button></div></div>').join('')||'<div class="ao-empty">Chưa có bản nháp phù hợp.</div>';
+  const newsHtml=newsDrafts.slice(0,24).map(n=>'<div class="ao-issue" style="display:block"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ao-pill '+esc(n.priority)+'">'+(n.status==='EDITED'?'ĐÃ SỬA':'NHÁP')+'</span><span class="ao-muted">'+(n.matchId?'Trận đã lưu':'Phân tích mùa giải')+' · '+esc(n.competition)+(n.round?' · '+esc(n.round):'')+'</span></div><label class="ao-muted" for="news-title-'+esc(n.id)+'">Tiêu đề</label><input class="ao-news-field" style="margin:5px 0" id="news-title-'+esc(n.id)+'" data-news-title="'+esc(n.id)+'" maxlength="12000" value="'+esc(n.headline)+'"><label class="ao-muted" for="news-body-'+esc(n.id)+'">Nội dung</label><textarea class="ao-news-field ao-news-body" style="margin:5px 0" id="news-body-'+esc(n.id)+'" data-news-body="'+esc(n.id)+'" maxlength="12000">'+esc(n.body)+'</textarea><div class="ao-actions"><button class="btn primary sm" data-news-save="'+esc(n.id)+'">Lưu bản sửa</button><button class="btn sm" data-news-delete="'+esc(n.id)+'">Xoá bản nháp</button></div></div>').join('')||'<div class="ao-empty">Chưa có bản nháp phù hợp.</div>';
   const scoutingSnapshot={players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}};
   // getTeamPowerRating can initialize a missing tactic as a side effect.
   // Preserve the exact source club state while computing read-only OVR data.
@@ -120,8 +128,8 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
     <div class="ao-stat"><b>${s.matchHistory}</b><span>Trận trong lịch sử</span></div>
     <div class="ao-stat"><b>${s.issueCount}</b><span>Vấn đề phát hiện</span></div>
    </div>
-   <div class="ao-panel"><h2>🛡️ Data Audit</h2><div class="ao-muted">Trạng thái: <b>${esc(s.status)}</b> · Mùa: ${esc(s.seasonId||'Chưa xác định')} · Kiểm tra chỉ đọc</div>${issues}
-    <div class="ao-actions"><button class="btn primary sm" id="ao-refresh">↻ Kiểm tra lại</button><button class="btn sm" id="ao-export">⬇ Xuất báo cáo JSON</button></div>
+   <div class="ao-panel"><h2>🛡️ Data Audit</h2><div class="ao-muted" role="status" aria-live="polite">Lần kiểm tra gần nhất: <b>${esc(scanTime)}</b> · Trạng thái: <b>${esc(s.status)}</b> · Mùa: ${esc(s.seasonId||'Chưa xác định')} · Quét chỉ đọc, không tự sửa dữ liệu.</div>${issues}
+    <div class="ao-actions"><button class="btn primary sm" id="ao-refresh">↻ Chạy lại rà soát</button><button class="btn sm" id="ao-export">⬇ Xuất báo cáo JSON</button></div>
    </div>
    <div class="ao-panel"><h2>⚖️ Match Integrity · Kiểm tra lịch sử & trận cúp</h2><div class="ao-muted">Đã kiểm tra ${totalAudited} chi tiết trận · Lịch sử thường: ${matchAudit?.total??0} · Trận cúp: ${bracketAudit?.length??0} · Hợp lệ: ${totalValid} · Cần xem lại: ${totalInvalid}. Các lượt đã lưu trong legs được ưu tiên để tránh đếm trùng với detail. Chỉ kiểm tra, không tự sửa kết quả.</div>${totalInvalid?matchIssueRows:totalAudited?'<div class="ao-empty">Không phát hiện lỗi thuộc các quy tắc hiện tại. Đây chưa phải kiểm thử toàn bộ logic mô phỏng trận.</div>':'<div class="ao-empty">Chưa có chi tiết trận cúp được lưu. Auditor sẽ tự kiểm tra khi có trận đã mô phỏng.</div>'}</div>
    <div class="ao-panel"><h2>🌍 AI World · Sự kiện từ dữ liệu thật</h2><div class="ao-muted">${worldEvents.length} sự kiện được trích xuất xác định từ lịch sử trận đấu đã lưu. Không tự tạo kết quả hoặc sửa dữ liệu gốc.</div>${eventFeed}</div>
@@ -147,7 +155,15 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
    if(!result.ok){window.alert('Không xoá được bản nháp: '+(result.error||'Lỗi không xác định'));return;}
    render();
   });
-  document.getElementById('ao-refresh').onclick=render;
+  const refreshButton=document.getElementById('ao-refresh');
+  refreshButton.onclick=()=>{
+   refreshButton.disabled=true;
+   refreshButton.textContent='Đang rà soát…';
+   refreshButton.setAttribute('aria-busy','true');
+   const redraw=()=>render();
+   if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(redraw);
+   else setTimeout(redraw,0);
+  };
   host.querySelectorAll('[data-task-id][data-task-status]').forEach(button=>button.onclick=()=>{
    if(!window.FOOTMOTTasks)return;
    const result=window.FOOTMOTTasks.setStatus(button.dataset.taskId,button.dataset.taskStatus);
