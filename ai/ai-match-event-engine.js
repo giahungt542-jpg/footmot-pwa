@@ -17,7 +17,7 @@
     const goals = new Map();
     (Array.isArray(events) ? events : []).forEach(event => {
       if (!event || event.type !== 'goal' || event.team !== team) return;
-      const id = event.scorerId || event.playerId;
+      const id = event.scorerId ?? event.playerId;
       if (id != null) goals.set(String(id), (goals.get(String(id)) || 0) + 1);
     });
 
@@ -122,7 +122,7 @@
       const dismissal = actorId != null && actorId !== '' ? firstOff.get(String(actorId)) : null;
       if (dismissal && minute >= dismissal.minute && !secondYellowEvents.has(event)) continue;
 
-      if (event.type === 'goal' && event.assistId) {
+      if (event.type === 'goal' && event.assistId != null && event.assistId !== '') {
         const assistOff = firstOff.get(String(event.assistId));
         if (assistOff && minute >= assistOff.minute) {
           event.assist = null;
@@ -165,7 +165,10 @@
       if (!event || event.type !== 'red') return;
       const side = resolveMatchSide(event.team, homeTeam, awayTeam);
       if (!side) return;
-      const playerId = event.playerId || event.scorerId || `minute-${event.minute}-${index}`;
+      const rawPlayerId = event.playerId ?? event.scorerId;
+      const playerId = rawPlayerId != null && rawPlayerId !== ''
+        ? String(rawPlayerId)
+        : `minute-${event.minute}-${index}`;
       const key = `${side}:${playerId}`;
       if (seen.has(key)) return;
       seen.add(key);
