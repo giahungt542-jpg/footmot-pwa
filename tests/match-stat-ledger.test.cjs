@@ -572,3 +572,58 @@ test('legacy cup career backfill rejects malformed aggregates without changing c
   assert.equal(JSON.stringify({ season, players }), before);
   assert.equal(Object.prototype.hasOwnProperty.call(season, 'cupCareerDone'), false);
 });
+
+
+test('season-close league career totals stage valid rows and preserve numeric player ID zero', () => {
+  const resolver = section('function findSeasonArchivePlayerById(id) {', '\nfunction createSeasonArchive');
+  const cupRecord = section('function isCupRecord(value) {', '\nfunction cupPlayerIdKey');
+  const career = section('function applySeasonLeagueCareerTotals(playerSeasonStats) {', '\nfunction getNextSeasonId');
+  const players = [
+    { id: 0, matches: 3, goals: 2, assists: 1 },
+    { id: 'p1', matches: 5, goals: 4, assists: 2, trophies: ['Existing'] }
+  ];
+  const context = { PLAYERS: players };
+  vm.runInNewContext(resolver + '\n' + cupRecord + '\n' + career +
+    '\nthis.applySeasonLeagueCareerTotals = applySeasonLeagueCareerTotals;', context);
+
+  assert.equal(context.applySeasonLeagueCareerTotals({
+    '0': { matches: 2, goals: '3', assists: 0 },
+    p1: { matches: 1, goals: 0, assists: 2 }
+  }), 2);
+  assert.deepEqual(players.map(player => [player.matches, player.goals, player.assists]), [
+    [5, 5, 1],
+    [6, 4, 4]
+  ]);
+  assert.deepEqual(players[0].trophies, []);
+  assert.deepEqual(players[1].trophies, ['Existing']);
+});
+
+test('season-close league career totals reject malformed or overflowing rows without partial mutation', () => {
+  const resolver = section('function findSeasonArchivePlayerById(id) {', '\nfunction createSeasonArchive');
+  const cupRecord = section('function isCupRecord(value) {', '\nfunction cupPlayerIdKey');
+  const career = section('function applySeasonLeagueCareerTotals(playerSeasonStats) {', '\nfunction getNextSeasonId');
+  const players = [
+    { id: 'p1', matches: 10, goals: 7, assists: 3 },
+    { id: 'p2', matches: Number.MAX_SAFE_INTEGER, goals: 1, assists: 1 }
+  ];
+  const context = { PLAYERS: players };
+  vm.runInNewContext(resolver + '\n' + cupRecord + '\n' + career +
+    '\nthis.applySeasonLeagueCareerTotals = applySeasonLeagueCareerTotals;', context);
+
+  const before = JSON.stringify(players);
+  assert.throws(() => context.applySeasonLeagueCareerTotals({
+    p1: { matches: 2, goals: 1, assists: 0 },
+    p2: { matches: 1, goals: 0, assists: 0 }
+  }), /Thống kê sự nghiệp không hợp lệ khi chốt mùa/);
+  assert.equal(JSON.stringify(players), before);
+
+  assert.throws(() => context.applySeasonLeagueCareerTotals({
+    p1: { matches: 2, goals: 'not-a-number', assists: 0 }
+  }), /Bộ đếm thống kê VĐQG không hợp lệ/);
+  assert.equal(JSON.stringify(players), before);
+
+  assert.throws(() => context.applySeasonLeagueCareerTotals([
+    { matches: 1, goals: 0, assists: 0 }
+  ]), /Sổ thống kê VĐQG theo mùa không hợp lệ/);
+  assert.equal(JSON.stringify(players), before);
+});
