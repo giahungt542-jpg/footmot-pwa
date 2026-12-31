@@ -150,7 +150,7 @@ test('red-card advantage creates opponent pressure events, assists and occasiona
   assert.equal(state.addedEvents, 2);
   assert.ok(events.some(event =>
     event.type === 'chance' && event.team === 'home' && event.playerId === 'h2'
-  ), 'the short-handed team's attack should become less effective');
+  ), "the short-handed team's attack should become less effective");
   assert.ok(events.some(event =>
     event.type === 'goal' && event.team === 'away' && event.note === 'Tận dụng lợi thế hơn người'
   ), 'the team with eleven should occasionally convert a pressure chance');
