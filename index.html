@@ -1329,14 +1329,18 @@ function escapeJsStr(s) {
 /* ============================================================
    TRAIT SIMULATION EFFECTS
    ============================================================ */
-function getTeamTraitProfile(clubName, opponentClubName = '') {
+function getTeamTraitProfile(clubName, opponentClubName = '', playersOverride = null, opponentOverride = null) {
   const cNorm = normClub(clubName);
   const oNorm = normClub(opponentClubName);
 
-  const players = PLAYERS.filter(p => normClub(p.club) === cNorm);
-  const oppPlayers = (oNorm && oNorm !== cNorm)
-    ? PLAYERS.filter(p => normClub(p.club) === oNorm)
-    : [];
+  const players = Array.isArray(playersOverride)
+    ? playersOverride.filter(Boolean)
+    : PLAYERS.filter(p => normClub(p.club) === cNorm);
+  const oppPlayers = Array.isArray(opponentOverride)
+    ? opponentOverride.filter(Boolean)
+    : (oNorm && oNorm !== cNorm)
+      ? PLAYERS.filter(p => normClub(p.club) === oNorm)
+      : [];
 
   const oppHasRhino  = oppPlayers.some(p => p.trait === 'Áp đảo');
   const oppHasTackle = oppPlayers.some(p => p.trait === 'Cao thủ tắc bóng');
@@ -4870,29 +4874,22 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   const baseH = (overrideStrH !== undefined) ? overrideStrH : teamStrength(homeClub);
   const baseA = (overrideStrA !== undefined) ? overrideStrA : teamStrength(awayClub);
 
-  const tH = getTeamTraitProfile(homeClub, awayClub);
-  const tA = getTeamTraitProfile(awayClub, homeClub);
-
+  const isKnockout = Boolean(opts.isKnockout);
+  // Chỉ trait của cầu thủ thực sự sẵn sàng ra sân mới buff/khắc chế trong trận.
+  const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
+  const tA = getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers);
   const hGoal = tH.totals?.goal || 0, hWin = tH.totals?.win || 0, hPrev = tH.totals?.prevent || 0, hPress = tH.totals?.press || 0;
   const aGoal = tA.totals?.goal || 0, aWin = tA.totals?.win || 0, aPrev = tA.totals?.prevent || 0, aPress = tA.totals?.press || 0;
 
-  const isKnockout = Boolean(opts.isKnockout);
-
   // SỬA TRẦN: giữ trần động bám baseH/baseA (tối đa 98) thay vì ép cứng 90
-const capH = isKnockout ? 90 : Math.min(98, Math.max(90, baseH + 4));
-const capA = isKnockout ? 90 : Math.min(98, Math.max(90, baseA + 4));
-const effH = Math.max(60, Math.min(capH, baseH + (hGoal * 0.2) + (hWin * 0.35) + (hPress * 0.08) - (aPrev * 0.25)));
-const effA = Math.max(60, Math.min(capA, baseA + (aGoal * 0.2) + (aWin * 0.35) + (aPress * 0.08) - (hPrev * 0.25)));
+  const capH = isKnockout ? 90 : Math.min(98, Math.max(90, baseH + 4));
+  const capA = isKnockout ? 90 : Math.min(98, Math.max(90, baseA + 4));
+  const effH = Math.max(60, Math.min(capH, baseH + (hGoal * 0.2) + (hWin * 0.35) + (hPress * 0.08) - (aPrev * 0.25)));
+  const effA = Math.max(60, Math.min(capA, baseA + (aGoal * 0.2) + (aWin * 0.35) + (aPress * 0.08) - (hPrev * 0.25)));
 
   const homeAdvantage = isKnockout ? false : (opts.homeAdvantage ?? true);
   // SỬA LỢI THẾ SÂN NHÀ: truyền biến homeAdvantage thay vì ép cứng false
   let { goalsA, goalsB } = simulateScore(effH, effA, { homeAdvantage, clubA: homeClub, clubB: awayClub, tacticA: getTactic(homeClub), tacticB: getTactic(awayClub) });
-
-  const homeStatus = getClubAvailablePool(homeClub);
-  const awayStatus = getClubAvailablePool(awayClub);
-  const homePlayers = homeStatus.available;
-  const awayPlayers = awayStatus.available;
-
   let events = [];
 const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   if (!pool.length) return;
@@ -4971,6 +4968,11 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   const extra = setPieces(events, [homePlayers, awayPlayers], [homeClub, awayClub]);
   goalsA += extra[0]; goalsB += extra[1];
   capGoals(events, [...homePlayers, ...awayPlayers]);
+
+  // Ghi nhận highlight trait cho VĐQG theo cùng quy tắc dùng ở knock-out.
+  FOOTMOTMatchEventEngine.appendTraitHighlightEvents(events, {
+    homePlayers, awayPlayers, traits: TRAITS, isDefenseTrait, buildHighlight
+  });
 
   // Finalize event times and card spacing before applying dismissals. Any
   // contribution logged at/after a player's dismissal is then removed.
@@ -7154,22 +7156,6 @@ function diversifyEvents(events, pools) {
 function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts = {}) {
   const baseH = teamStrength(homeClub);
   const baseA = teamStrength(awayClub);
-  const tH = getTeamTraitProfile(homeClub, awayClub);
-  const tA = getTeamTraitProfile(awayClub, homeClub);
-  const hGoal  = tH.totals?.goal ?? 0;
-  const hWin   = tH.totals?.win ?? 0;
-  const hPrev  = tH.totals?.prevent ?? 0;
-  const hPress = tH.totals?.press ?? 0;
-  const aGoal  = tA.totals?.goal ?? 0;
-  const aWin   = tA.totals?.win ?? 0;
-  const aPrev  = tA.totals?.prevent ?? 0;
-  const aPress = tA.totals?.press ?? 0;
-
-  // Giữ chênh lệch trait trong biên gọn để tránh 1 bên phình điểm quá đà
-  const clampDelta = (v) => Math.max(-4, Math.min(4, v));
-  const effH = baseH + clampDelta((hGoal * 0.25) + (hWin * 0.45) + (hPress * 0.10) - (aPrev * 0.25));
-  const effA = baseA + clampDelta((aGoal * 0.25) + (aWin * 0.45) + (aPress * 0.10) - (hPrev * 0.25));
-
   const split = name => {
     const all = getSquad(name), available = [], unavailable = [];
     all.forEach(p => {
@@ -7185,26 +7171,33 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const homePlayers = strongestEleven(homeAvail);
   const awayPlayers = strongestEleven(awayAvail);
 
+  // Knock-out dùng trait đúng trên XI được chọn, không tính cầu thủ dự bị/vắng mặt.
+  const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
+  const tA = getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers);
+  const hGoal  = tH.totals?.goal ?? 0;
+  const hWin   = tH.totals?.win ?? 0;
+  const hPrev  = tH.totals?.prevent ?? 0;
+  const hPress = tH.totals?.press ?? 0;
+  const aGoal  = tA.totals?.goal ?? 0;
+  const aWin   = tA.totals?.win ?? 0;
+  const aPrev  = tA.totals?.prevent ?? 0;
+  const aPress = tA.totals?.press ?? 0;
+
+  // Giữ chênh lệch trait trong biên gọn để tránh 1 bên phình điểm quá đà
+  const clampDelta = (v) => Math.max(-4, Math.min(4, v));
+  const effH = baseH + clampDelta((hGoal * 0.25) + (hWin * 0.45) + (hPress * 0.10) - (aPrev * 0.25));
+  const effA = baseA + clampDelta((aGoal * 0.25) + (aWin * 0.45) + (aPress * 0.10) - (hPrev * 0.25));
+
   const initialTactics = { home: getTactic(homeClub), away: getTactic(awayClub) };
   const baseScore = simulateScore(effH, effA, { isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub, tacticA: initialTactics.home, tacticB: initialTactics.away });
 
   let events = [];
-  const usedTraitCombo = new Set();
-
   const pickPartner = (pool, excludeId) => {
     const mates = pool.filter(p => p.id !== excludeId);
     if (!mates.length) return null;
     return pickScorerWeighted(mates, 'assist', false);
   };
 
-  const shuffle = arr => {
-    const a = [...arr];
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  };
   // Khi một đội bị truất quyền thi đấu, chiến thuật hiệu lực chuyển
   // sang counter từ đúng phút nhận thẻ đỏ; dữ liệu chiến thuật gốc không bị sửa.
   const tacticAt = (side, minute) => events.some(e =>
@@ -7256,40 +7249,9 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
 };
 
 
-  // ===== KHỐI 1: TRAIT TẤN CÔNG / KIẾN TẠO / KHÔNG CHIẾN (chỉ ghi highlight, tối đa 2/đội) =====
-  ['home', 'away'].forEach(side => {
-    const pool = shuffle(side === 'home' ? homePlayers : awayPlayers);
-    let traitEvents = 0;
-
-    for (const p of pool) {
-      if (traitEvents >= 2) break;
-      if (!p.trait || !TRAITS[p.trait] || (isDefenseTrait(p.trait) && p.trait !== 'Bậc thầy không chiến') || p.trait === 'Bậc thầy chạy chỗ') continue;
-
-      const chance = p.trait === 'Nỗ lực đến cùng' ? 0.35 : 0.30;
-      if (Math.random() >= chance) continue;
-
-      const minute = p.trait === 'Nỗ lực đến cùng'
-        ? 70 + Math.floor(Math.random() * 21)
-        : 1 + Math.floor(Math.random() * 90);
-      const partner = pickPartner(pool, p.id);
-      const action = buildHighlight(p.trait, p.name, partner ? partner.name : '', minute);
-      if (!action) continue;
-
-      const key = `${side}:${p.id}:${action.desc}`;
-      if (usedTraitCombo.has(key)) continue;
-      usedTraitCombo.add(key);
-
-      events.push({
-        minute,
-        team: side,
-        type: 'trait',
-        player: p.name,
-        playerId: p.id,
-        traitName: p.trait,
-        traitDesc: action.desc
-      });
-      traitEvents++;
-    }
+  // Highlight trait được chia sẻ giữa VĐQG và knock-out để AI World đọc cùng một schema.
+  FOOTMOTMatchEventEngine.appendTraitHighlightEvents(events, {
+    homePlayers, awayPlayers, traits: TRAITS, isDefenseTrait, buildHighlight, pickPartner
   });
 
   // Thẻ vàng theo mật độ của giải; thẻ đỏ được cấu hình riêng ở mức hiếm hơn nhiều.
@@ -7377,34 +7339,6 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     if (!pool.length) return;
     const p = pool[Math.floor(Math.random() * pool.length)];
     events.push({ minute: 1 + Math.floor(Math.random() * 90), team: side, type: 'injury', player: p.name, playerId: p.id });
-  });
-
-  // ===== KHỐI 2: TRAIT PHÒNG NGỰ & CHẠY CHỖ (chỉ ghi highlight, tối đa 2/đội) =====
-  ['home', 'away'].forEach(side => {
-    const pool = shuffle(side === 'home' ? homePlayers : awayPlayers);
-    const traitCandidates = pool.filter(
-      p => p.trait && TRAITS[p.trait] &&
-        ((isDefenseTrait(p.trait) && p.trait !== 'Bậc thầy không chiến') || p.trait === 'Bậc thầy chạy chỗ')
-    );
-    if (!traitCandidates.length) return;
-
-    let defEvents = 0;
-for (const p of traitCandidates) {
-      if (defEvents >= 2) break;
-      if (Math.random() >= 0.35) continue;
-
-      const minute = 1 + Math.floor(Math.random() * 90);
-      const partner = pickPartner(pool, p.id);
-      const action = buildHighlight(p.trait, p.name, partner ? partner.name : '', minute);
-      if (!action) continue;
-
-      const key = `${side}:${p.id}:${minute}:${action.desc}`;
-      if (usedTraitCombo.has(key)) continue;
-      usedTraitCombo.add(key);
-
-      events.push({ minute, team: side, type: 'trait', player: p.name, playerId: p.id, traitName: p.trait, traitDesc: action.desc });
-      defEvents++;
-    }
   });
 
   // 2 thẻ vàng = thẻ đỏ
