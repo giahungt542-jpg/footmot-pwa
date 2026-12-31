@@ -9074,10 +9074,20 @@ async function mkGenerateProposals() {
   const proposedPlayers = new Set(existing);
   const proposals = [];
   const clubs = mkClubs();
+  const tacticState = CLUBS.map(club => ({
+    club,
+    had: Object.prototype.hasOwnProperty.call(club, 'tactic'),
+    value: club.tactic
+  }));
   const teamRatings = Object.fromEntries(clubs.map(name => {
     const rating = typeof getTeamPowerRating === 'function' ? Number(getTeamPowerRating(name)) : NaN;
     return [name, Number.isFinite(rating) ? rating : null];
   }));
+  // Ranking recruitment targets must not initialize or mutate club tactics.
+  tacticState.forEach(item => {
+    if (item.had) item.club.tactic = item.value;
+    else delete item.club.tactic;
+  });
   const scout = window.FOOTMOTScoutTactics?.create({
     players: PLAYERS, clubs: CLUBS, season: SEASON, teamRatings
   });
