@@ -2451,13 +2451,13 @@ function playerMatchesHtml(p, page = 0) {
 }
 
 function showMatchPage(id, page) {
-  const p = PLAYERS.find(x => x.id === id);
+  const p = findSeasonArchivePlayerById(id);
   if (p) document.querySelector('#player-matches').outerHTML = playerMatchesHtml(p, page);
 }
 
 function openPlayer(id, scrollTop = 0){
   restoreScrollTop = scrollTop;
-  const p = PLAYERS.find(x=>x.id===id);
+  const p = findSeasonArchivePlayerById(id);
   if(!p) return;
 const ov = $('#overlay');
 if(!skipOverlayPush && ov?.classList.contains('show') && currentOverlay.id !== p.id) overlayStack.push({...currentOverlay, scrollTop:ov.scrollTop||0});
@@ -2708,7 +2708,7 @@ function closeOverlay(){
     const prev = overlayStack.pop();
     skipOverlayPush = true;
     if(prev.type === 'club' && prev.club) openClub(prev.club, prev.scrollTop || 0);
-    else if(prev.type === 'player' && prev.id) openPlayer(prev.id, prev.scrollTop || 0);
+    else if(prev.type === 'player' && prev.id !== null && prev.id !== undefined && prev.id !== '') openPlayer(prev.id, prev.scrollTop || 0);
     skipOverlayPush = false;
     return;
   }
@@ -2761,7 +2761,7 @@ function refreshClub(club) {
 }
 
 async function setMainPos(id, pos) {
-  const p = PLAYERS.find(x => x.id === id);
+  const p = findSeasonArchivePlayerById(id);
   if (!p) return;
   const club = p.club;
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
@@ -3152,8 +3152,8 @@ function openPlayerModal(id){
     traitSel.innerHTML = opts.join('');
   }
 
-  if(id){
-    const p = PLAYERS.find(x=>x.id===id);
+  if(id !== null && id !== undefined && id !== ''){
+    const p = findSeasonArchivePlayerById(id);
     if(!p) return;
     title.textContent = 'Sửa cầu thủ';
     $('#pm-id').value = p.id;
@@ -3232,7 +3232,7 @@ async function savePlayer(){
 
   // Xác nhận khi gán trait mới
   if(id){
-    const oldP = PLAYERS.find(x => x.id === id);
+    const oldP = findSeasonArchivePlayerById(id);
     const oldTrait = oldP ? (oldP.trait || '') : '';
     if(trait && trait !== oldTrait){
       const info = TRAITS[trait];
@@ -3245,7 +3245,7 @@ async function savePlayer(){
 
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   if(id){
-    const p = PLAYERS.find(x=>x.id===id);
+    const p = findSeasonArchivePlayerById(id);
     if(p){
       Object.assign(p, {name, club, position:pos, nationality:nat, flag, ovr, age, valueNum:val, valueLabel:vlabel, status, trait, matches, goals, assists, trophies, bio, transfers: readTransfers()});
     }
@@ -3267,11 +3267,11 @@ async function savePlayer(){
 }
 
 async function deletePlayer(id){
-  const p = PLAYERS.find(x=>x.id===id);
+  const p = findSeasonArchivePlayerById(id);
   if(!p) return;
   if(!await askConfirm(`Xóa cầu thủ ${p.name} (${p.club})?`)) return;
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
-  PLAYERS = PLAYERS.filter(x=>x.id!==id);
+  PLAYERS = PLAYERS.filter(x=>x !== p);
   if (!await persistMutationOrRollback(
     { players: rollbackSnapshot },
     snapshot => { PLAYERS = snapshot.players; },
@@ -4588,7 +4588,7 @@ function capGoals(events, playing) {
 function rollPositions(ids) {
   const out = {};
   ids.forEach(id => {
-    const alt = posList(PLAYERS.find(p => p.id === id)?.position).slice(1);
+    const alt = posList(findSeasonArchivePlayerById(id)?.position).slice(1);
     if (alt.length && Math.random() < 0.07) out[id] = alt[Math.floor(Math.random() * alt.length)];
   });
   return out;
@@ -8621,7 +8621,7 @@ function getKicks(d) {
   if (!d?.pens) return [];
   if (!d.kicks) {
     const out = e => (d.events || []).some(x => x.playerId === e && (x.type === 'red' || x.type === 'injury'));
-    const takers = [d.homePlayers, d.awayPlayers].map(ids => (ids || []).filter(id => !out(id)).map(id => PLAYERS.find(p => p.id === id)).filter(Boolean)
+    const takers = [d.homePlayers, d.awayPlayers].map(ids => (ids || []).filter(id => !out(id)).map(id => findSeasonArchivePlayerById(id)).filter(Boolean)
       .sort((a, b) => (d.ratings?.[b.id] || 0) - (d.ratings?.[a.id] || 0) || b.ovr - a.ovr));
     const n = [0, 0];
     d.kicks = buildKicks(d.pens).map(k => {
