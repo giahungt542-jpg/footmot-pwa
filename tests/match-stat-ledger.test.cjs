@@ -70,6 +70,7 @@ test('league player stats apply a new match exactly once and ignore generated-pl
   const detail = {
     id: 'league-match-2026-01',
     ratings: { p1: 8.25, p2: 7.5, 'gen-temporary': 6.5 },
+    minutes: { p1: 68, p2: 22, 'gen-temporary': 90 },
     events: [
       { type: 'goal', scorerId: 'p1', assistId: 'p2' },
       { type: 'yellow', playerId: 'p2' },
@@ -83,11 +84,14 @@ test('league player stats apply a new match exactly once and ignore generated-pl
   assert.equal(JSON.stringify(season.playerSeasonStats), afterFirstApply);
 
   assert.equal(season.playerSeasonStats.p1.matches, 1);
-  assert.equal(season.playerSeasonStats.p1.minutes, 90);
+  assert.equal(season.playerSeasonStats.p1.minutes, 68,
+    'a substituted starter must receive only the minutes actually played');
   assert.equal(season.playerSeasonStats.p1.goals, 1);
   assert.equal(season.playerSeasonStats.p1.assists, 1, 'a real player still receives assist credit when the scorer is a generated filler');
   assert.equal(season.playerSeasonStats.p1.ratings[0], 8.25);
   assert.equal(season.playerSeasonStats.p2.matches, 1);
+  assert.equal(season.playerSeasonStats.p2.minutes, 22,
+    'a late substitute must not be credited with a full match');
   assert.equal(season.playerSeasonStats.p2.assists, 1);
   assert.equal(season.playerSeasonStats.p2.yellowCards, 1);
   assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'gen-temporary'), false);
@@ -218,6 +222,7 @@ test('cup match ledger makes stat application idempotent and reverses exactly on
   const detail = {
     id: 'cup-match-1',
     ratings: { p1: 8, p2: 7 },
+    minutes: { p1: 63, p2: 27 },
     events: [
       { type: 'goal', scorerId: 'p1', assistId: 'p2' },
       { type: 'yellow', playerId: 'p2' }
@@ -228,6 +233,8 @@ test('cup match ledger makes stat application idempotent and reverses exactly on
   assert.equal(ctx.updateCupStats('Test Cup', detail, 1), false);
   assert.equal(season.cupStats['Test Cup'].p1.matches, 1);
   assert.equal(season.cupStats['Test Cup'].p1.goals, 1);
+  assert.equal(season.cupStats['Test Cup'].p1.minutes, 63);
+  assert.equal(season.cupStats['Test Cup'].p2.minutes, 27);
   assert.equal(season.cupStats['Test Cup'].p2.assists, 1);
   assert.equal(players[0].matches, 1);
   assert.equal(players[1].assists, 1);
