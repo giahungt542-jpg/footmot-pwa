@@ -292,8 +292,8 @@ test('weighted scorer selection gives elite OVR and compatible trait profiles a 
 
   const observedOddsRatio = counts.elite / counts.baseline;
   const expectedOddsRatio = Math.pow(1.12, 10) * 1.15 * 1.55;
-  assert.ok(observedOddsRatio > expectedOddsRatio * 0.97);
-  assert.ok(observedOddsRatio < expectedOddsRatio * 1.03);
+  assert.ok(observedOddsRatio > expectedOddsRatio * 0.97, 'observed odds ratio '+observedOddsRatio.toFixed(3)+' should be near '+expectedOddsRatio.toFixed(3));
+  assert.ok(observedOddsRatio < expectedOddsRatio * 1.03, 'observed odds ratio '+observedOddsRatio.toFixed(3)+' should be near '+expectedOddsRatio.toFixed(3));
   assert.ok(counts.elite / trials < 0.86,
     'elite profile should be advantaged without making the baseline striker irrelevant');
 });
