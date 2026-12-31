@@ -6,6 +6,7 @@
   'use strict';
 
   function asArray(value) { return Array.isArray(value) ? value : []; }
+  function isRecord(value) { return !!value && typeof value === 'object' && !Array.isArray(value); }
   function numeric(value) {
     if (value === null || value === undefined || typeof value === 'boolean' || (typeof value === 'string' && !value.trim())) return null;
     const n = Number(value);
