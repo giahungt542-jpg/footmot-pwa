@@ -2201,7 +2201,7 @@ function openAllRatingsModal(pid) {
 }
 
 function renderAllRatingsModal(pid) {
-  const p = PLAYERS.find(x => x.id === pid);
+  const p = findSeasonArchivePlayerById(pid);
   const s = getSeasonPlayerStats(pid);
   const title = document.getElementById('allRatingsTitle');
   const body = document.getElementById('allRatingsGrid');
@@ -3954,7 +3954,7 @@ function isC1Locked(key) {
 
 function cupLeadersHtml(comp) {
   const list = Object.entries((SEASON.cupStats || {})[comp] || {})
-    .map(([pid, st]) => ({ p: PLAYERS.find(x => x.id === pid), st, avg: (st.ratings || []).length ? st.ratings.reduce((a, b) => a + Number(b), 0) / st.ratings.length : 0 }))
+    .map(([pid, st]) => ({ p: findSeasonArchivePlayerById(pid), st, avg: (st.ratings || []).length ? st.ratings.reduce((a, b) => a + Number(b), 0) / st.ratings.length : 0 }))
     .filter(x => x.p);
   const top = (label, value, text, ok = x => value(x) > 0) => {
     const best = list.filter(ok).sort((a, b) => value(b) - value(a) || b.avg - a.avg)[0];
@@ -4028,14 +4028,14 @@ function awardC1() {
       const identity = JSON.stringify([pid, trophy]);
       if (removed.has(identity)) return;
       removed.add(identity);
-      const p = PLAYERS.find(x => x.id === pid);
+      const p = findSeasonArchivePlayerById(pid);
       if (p) p.trophies = (p.trophies || []).filter(x => x !== trophy);
     });
     const c = CLUBS.find(x => x.name === previousClub);
     if (c?.league?.[C1]) c.league[C1] = c.league[C1].filter(y => y !== season);
   }
   wanted.forEach(([pid, trophy]) => {
-    const p = PLAYERS.find(x => x.id === pid);
+    const p = findSeasonArchivePlayerById(pid);
     if (!p) return;
     if (!Array.isArray(p.trophies)) p.trophies = [];
     if (!p.trophies.includes(trophy)) p.trophies.push(trophy);
@@ -5538,7 +5538,7 @@ function getLeagueTopPlayers(leagueName) {
   const clubSet = new Set(rows.map(r => r.club));
   const list = [];
   Object.entries(SEASON.playerSeasonStats || {}).forEach(([pid, st]) => {
-    const p = PLAYERS.find(x => x.id === pid);
+    const p = findSeasonArchivePlayerById(pid);
     if (!p || !clubSet.has(p.club)) return;
     const matches = Number(st.matches || 0);
     if (!matches) return;
@@ -5606,6 +5606,24 @@ function openSeasonSummaryModal() {
   $('#seasonSummaryModal').classList.add('show');
 }
 
+function findSeasonArchivePlayerById(id) {
+  const key = typeof id === 'string' && id.trim()
+    ? id
+    : (typeof id === 'number' && Number.isFinite(id) ? String(id) : null);
+  if (key === null) return null;
+  let found = null;
+  for (const player of PLAYERS) {
+    const candidate = typeof player?.id === 'string' && player.id.trim()
+      ? player.id
+      : (typeof player?.id === 'number' && Number.isFinite(player.id) ? String(player.id) : null);
+    if (candidate !== key) continue;
+    // Refuse ambiguous numeric/string aliases instead of crediting the wrong profile.
+    if (found) return null;
+    found = player;
+  }
+  return found;
+}
+
 function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
   const activeSeason = typeof SEASON !== 'undefined' && SEASON && typeof SEASON === 'object' ? SEASON : {};
   const activePlayers = typeof PLAYERS !== 'undefined' && Array.isArray(PLAYERS) ? PLAYERS : [];
@@ -5665,7 +5683,7 @@ async function confirmCloseSeason() {
 
   // 1. Cộng stats VĐQG vào sự nghiệp
   Object.entries(SEASON.playerSeasonStats || {}).forEach(([pid, st]) => {
-    const p = PLAYERS.find(x => x.id === pid);
+    const p = findSeasonArchivePlayerById(pid);
     if (!p) return;
     p.matches = Number(p.matches||0) + Number(st.matches||0);
     p.goals = Number(p.goals||0) + Number(st.goals||0);
@@ -5726,7 +5744,7 @@ async function confirmCloseSeason() {
       if (!entries.length || comp === C1) return;
       let topScorer = null, topAssist = null, topRating = null;
       entries.forEach(([pid, s]) => {
-        const p = PLAYERS.find(x => x.id === pid);
+        const p = findSeasonArchivePlayerById(pid);
         if (!p) return;
         const g = Number(s.goals||0), a = Number(s.assists||0);
         const rArr = Array.isArray(s.ratings) ? s.ratings : [];
@@ -6555,7 +6573,7 @@ function getTopCardPlayers(limit){
     const y = Number(st.yellowCards || 0);
     const r = Number(st.redCards || 0);
     if (y <= 0 && r <= 0) return;
-    const p = PLAYERS.find(x => x.id === pid);
+    const p = findSeasonArchivePlayerById(pid);
     if (!p) return;
     list.push({ p, y, r, total: y + r * 2 });
   });
@@ -6627,7 +6645,7 @@ function renderHome(){
   if(statsEntries.length){
     let bestScorer = null, bestAssist = null, bestRating = null;
     statsEntries.forEach(([pid, st]) => {
-      const p = PLAYERS.find(x => x.id === pid);
+      const p = findSeasonArchivePlayerById(pid);
       if(!p) return;
       const g = Number(st.goals||0), a = Number(st.assists||0);
       const rArr = Array.isArray(st.ratings) ? st.ratings : [];
@@ -7595,7 +7613,7 @@ for (const p of traitCandidates) {
 
 function addCareer(pid, field, n) {
   if (inSandbox()) return;
-  const p = PLAYERS.find(x => x.id === pid);
+  const p = findSeasonArchivePlayerById(pid);
   if (p) p[field] = Math.max(0, Number(p[field] || 0) + n);
 }
 
@@ -8423,7 +8441,7 @@ function getCleanTraitSvg(traitName, playerId) {
 }
 function renderRatingsHtml(d) {
   const ev = d.events || [];
-  const all = Object.entries(d.ratings || {}).map(([pid, r]) => ({ p: PLAYERS.find(x => x.id === pid), r: Number(r) }))
+  const all = Object.entries(d.ratings || {}).map(([pid, r]) => ({ p: findSeasonArchivePlayerById(pid), r: Number(r) }))
     .filter(x => x.p).sort((a, b) => b.r - a.r);
   if (!all.length) return '<div style="color:var(--muted);text-align:center;padding:20px">Trận này chưa có rating.</div>';
   const column = team => {
