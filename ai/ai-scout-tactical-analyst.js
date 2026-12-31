@@ -99,11 +99,11 @@
     const group=playerGroup(player);
     const suitors=clubs.filter(club=>club&&text(club.name)&&club.name!==sourceClub).map(club=>{
      const clubOvr=clubPower(club.name);
-     if(clubOvr===null||clubOvr<minBigClubOvr||clubOvr<sourceOvr+3)return null;
+     if(clubOvr===null||clubOvr<=minBigClubOvr||clubOvr<sourceOvr+3)return null;
      const roster=rosterByClub.get(club.name)||[];
      const depth=roster.filter(row=>playerGroup(row)===group).length;
      const depthBonus=depth<=1?9:depth===2?6:depth===3?2:-3;
-     const sizeAdvantage=clubOvr>=eliteClubOvr?18+(clubOvr-eliteClubOvr)*1.3:8+(clubOvr-minBigClubOvr)*1.2;
+     const sizeAdvantage=clubOvr>eliteClubOvr?18+(clubOvr-eliteClubOvr)*1.3:8+(clubOvr-minBigClubOvr)*1.2;
      const gapBonus=Math.min(10,Math.max(0,clubOvr-sourceOvr)*1.15);
      const priority=Math.max(0,Math.min(99,Math.round(42+performance+ageBonus+contributionBonus+depthBonus+sizeAdvantage+gapBonus)));
      return {
@@ -113,8 +113,8 @@
       ratingAverage:r(average),ratingSampleSize:ratings.length,
       appearances,goals:n(stat.goals)??0,assists:n(stat.assists)??0,
       positionGroup:group,targetPositionDepth:depth,
-      clubTier:clubOvr>=eliteClubOvr?'ELITE_84_PLUS':'BIG_80_PLUS',
-      advantage:clubOvr>=eliteClubOvr?'Lợi thế tuyển mộ rất mạnh':'Lợi thế tuyển mộ của CLB lớn',
+      clubTier:clubOvr>eliteClubOvr?'ELITE_85_PLUS':'BIG_80_PLUS',
+      advantage:clubOvr>eliteClubOvr?'Lợi thế tuyển mộ rất mạnh':'Lợi thế tuyển mộ của CLB lớn',
       recruitmentPriority:priority,
       explanation:clubOvr>=eliteClubOvr
        ?'CLB có OVR từ 84 trở lên, phong độ ứng viên tốt và có lợi thế rõ rệt về sức hút tuyển mộ.'
