@@ -479,12 +479,15 @@ test('Newsroom converts player goal and assist leaders into factual season-analy
  const report=WorldIntelligence.analyze(snapshot);
  const scorer=report.insights.find(item=>item.type==='player_top_scorer');
  const assist=report.insights.find(item=>item.type==='player_top_assist');
+ const contributions=report.insights.find(item=>item.type==='player_top_contributions');
  assert.ok(scorer);
  assert.ok(assist);
+ assert.ok(contributions);
  assert.equal(Newsroom.validEvent(scorer),true);
  assert.equal(Newsroom.validEvent(assist),true);
- const drafts=Newsroom.generate([scorer,assist]);
- assert.equal(drafts.length,2);
+ assert.equal(Newsroom.validEvent(contributions),true);
+ const drafts=Newsroom.generate([scorer,assist,contributions]);
+ assert.equal(drafts.length,3);
  assert.ok(drafts.every(draft=>draft.status==='DRAFT'&&draft.matchId===null));
  assert.ok(drafts.every(draft=>draft.competition==='League One'));
  assert.ok(drafts.some(draft=>draft.headline.includes('vua phá lưới')));
