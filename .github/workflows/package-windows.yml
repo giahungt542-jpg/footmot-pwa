@@ -49,7 +49,7 @@ jobs:
         with:
           node-version: 22
       - name: Install pinned desktop build dependencies with npm ci
-        run: npm install
+        run: npm ci
       - name: Audit the resolved dependency tree
         shell: bash
         run: |
