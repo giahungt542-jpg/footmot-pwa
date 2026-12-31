@@ -4602,6 +4602,11 @@ function getClubAvailablePool(clubName) {
   for (let i = players.length; i < 11; i++) players.push({ id: `gen-${clubName}-${i}`, name: `${clubName} #${i + 1}`, club: clubName, position: pos[i], ovr: 72, trait: '' });
   const available = [], unavailable = [];
   players.forEach(p => {
+    // Roster fillers are match-only placeholders and must never create season-stat rows.
+    if (p && p.id != null && String(p.id).startsWith('gen-')) {
+      available.push(p);
+      return;
+    }
     const st = ensureSeasonPlayerStats(p.id);
     if (!st) return;
     if (Number(st.injured||0) > 0 || Number(st.suspended||0) > 0) unavailable.push(p);
@@ -4630,6 +4635,8 @@ function getClubAvailablePool(clubName) {
 
 function tickUnavailableForMatch(unavailable) {
   unavailable.forEach(p => {
+    // Generated fillers are never registered players, even if legacy state contains a stale row.
+    if (!p || p.id == null || String(p.id).startsWith('gen-')) return;
     const st = ensureSeasonPlayerStats(p.id);
     if (!st) return;
     if (Number(st.suspended||0) > 0) st.suspended = Number(st.suspended) - 1;

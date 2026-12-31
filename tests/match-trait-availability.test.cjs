@@ -367,3 +367,60 @@ test('knockout red cards and injuries never persist against temporary generated 
   assert.equal(Object.prototype.hasOwnProperty.call(stats, 'gen-home-emergency-0'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(stats, 'gen-away-emergency-0'), false);
 });
+
+
+test('undersized club rosters keep generated fillers temporary and never tick their availability rows', () => {
+  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName) {');
+  const availabilityEnd = source.indexOf('\nfunction applyInjuryAndRedCards', availabilityStart);
+  assert.ok(availabilityStart >= 0 && availabilityEnd > availabilityStart,
+    'availability and recovery source markers must exist');
+
+  const players = Array.from({ length: 8 }, (_, index) => ({
+    id: 'real-' + index,
+    name: 'Registered Player ' + index,
+    club: 'North FC',
+    position: index === 0 ? 'GK' : 'CB'
+  }));
+  const stats = Object.create(null);
+  const context = {
+    PLAYERS: players,
+    ensureSeasonPlayerStats: id => {
+      const key = String(id);
+      if (!Object.prototype.hasOwnProperty.call(stats, key)) {
+        stats[key] = { injured: 0, suspended: 0 };
+      }
+      return stats[key];
+    }
+  };
+  vm.runInNewContext(
+    source.slice(availabilityStart, availabilityEnd) +
+      '\ngetClubAvailablePool; tickUnavailableForMatch;',
+    context
+  );
+
+  const result = context.getClubAvailablePool('North FC');
+  const generated = result.available.filter(player => String(player.id).startsWith('gen-'));
+  assert.equal(result.available.length, 11);
+  assert.equal(generated.length, 3);
+  assert.equal(Object.keys(stats).length, 8,
+    'only the eight registered players may receive season-stat rows');
+  assert.equal(players.length, 8, 'generated fillers must not be inserted into the registered roster');
+
+  stats['gen-legacy-row'] = { injured: 4, suspended: 2 };
+  context.tickUnavailableForMatch([
+    generated[0],
+    { id: 'gen-legacy-row', name: 'Legacy Placeholder' },
+    { id: 'real-0', name: 'Registered Player 0' }
+  ]);
+  assert.equal(Object.prototype.hasOwnProperty.call(stats, generated[0].id), false);
+  assert.deepEqual(
+    { injured: stats['gen-legacy-row'].injured, suspended: stats['gen-legacy-row'].suspended },
+    { injured: 4, suspended: 2 },
+    'legacy rows belonging to generated IDs must not be updated'
+  );
+  assert.deepEqual(
+    { injured: stats['real-0'].injured, suspended: stats['real-0'].suspended },
+    { injured: 0, suspended: 0 },
+    'registered available players remain unchanged'
+  );
+});
