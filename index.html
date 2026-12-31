@@ -5657,6 +5657,24 @@ function openSeasonSummaryModal() {
   $('#seasonSummaryModal').classList.add('show');
 }
 
+function findSeasonArchivePlayerById(id) {
+  const key = typeof id === 'string' && id.trim()
+    ? id
+    : (typeof id === 'number' && Number.isFinite(id) ? String(id) : null);
+  if (key === null) return null;
+  let found = null;
+  for (const player of PLAYERS) {
+    const candidate = typeof player?.id === 'string' && player.id.trim()
+      ? player.id
+      : (typeof player?.id === 'number' && Number.isFinite(player.id) ? String(player.id) : null);
+    if (candidate !== key) continue;
+    // Refuse ambiguous numeric/string aliases instead of crediting the wrong profile.
+    if (found) return null;
+    found = player;
+  }
+  return found;
+}
+
 function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
   const activeSeason = typeof SEASON !== 'undefined' && SEASON && typeof SEASON === 'object' ? SEASON : {};
   const activePlayers = typeof PLAYERS !== 'undefined' && Array.isArray(PLAYERS) ? PLAYERS : [];
