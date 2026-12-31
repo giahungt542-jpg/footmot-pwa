@@ -394,36 +394,36 @@ test('saved manager formations now drive league and knockout XI selection and ar
   const managerSource = source.slice(managerStart, managerEnd);
   const lineupSource = sliceBetween(
     'function getClubMatchLineup(',
-    '\nfunction buildPlayingPool',
+    '\\nfunction buildPlayingPool',
     'shared matchday lineup selector'
   );
   const leagueMatch = sliceBetween(
     'function simulateMatchDetail(',
-    '\nfunction simulateGhostMatchForClub',
+    '\\nfunction simulateGhostMatchForClub',
     'league match'
   );
   const knockoutMatch = sliceBetween(
     'function simulateKnockoutMatch(',
-    '\nfunction simulateKnockoutMatchStaged',
+    '\\nfunction simulateKnockoutMatchStaged',
     'knockout match'
   );
 
-  assert.match(managerSource, /const KEY='footmot-squads-v1'/);
-  assert.match(managerSource, /const F=\{/);
-  assert.match(managerSource, /localStorage\.setItem\(KEY,JSON\.stringify\(s\)\)/);
-  assert.match(lineupSource, /footmot-squads-v1/);
-  assert.match(lineupSource, /engine\.selectStartingXI/);
-  assert.match(lineupSource, /selected\.bench\.filter/);
+  assert.ok(managerSource.includes("const KEY='footmot-squads-v1'"));
+  assert.ok(managerSource.includes("const F={"));
+  assert.ok(managerSource.includes("localStorage.setItem(KEY,JSON.stringify(s))"));
+  assert.ok(lineupSource.includes('footmot-squads-v1'));
+  assert.ok(lineupSource.includes('engine.selectStartingXI'));
+  assert.ok(lineupSource.includes('selected.bench = selected.bench.filter'));
 
-  assert.match(leagueMatch, /getClubMatchLineup\(homeClub, homeStatus\.available\)/);
-  assert.match(leagueMatch, /getClubMatchLineup\(awayClub, awayStatus\.available\)/);
-  assert.match(leagueMatch, /runSubstitutionEngine/);
-  assert.match(leagueMatch, /formation: \{ home: homeLineup\.formation, away: awayLineup\.formation \}/);
+  assert.ok(leagueMatch.includes('getClubMatchLineup(homeClub, homeStatus.available)'));
+  assert.ok(leagueMatch.includes('getClubMatchLineup(awayClub, awayStatus.available)'));
+  assert.ok(leagueMatch.includes('runSubstitutionEngine'));
+  assert.ok(leagueMatch.includes('formation: { home: homeLineup.formation, away: awayLineup.formation }'));
 
-  assert.match(knockoutMatch, /getClubMatchLineup\(homeClub, homeAvail\)/);
-  assert.match(knockoutMatch, /getClubMatchLineup\(awayClub, awayAvail\)/);
-  assert.match(knockoutMatch, /runSubstitutionEngine/);
-  assert.match(knockoutMatch, /formation: \{ home: homeLineup\.formation, away: awayLineup\.formation \}/);
+  assert.ok(knockoutMatch.includes('getClubMatchLineup(homeClub, homeAvail)'));
+  assert.ok(knockoutMatch.includes('getClubMatchLineup(awayClub, awayAvail)'));
+  assert.ok(knockoutMatch.includes('runSubstitutionEngine'));
+  assert.ok(knockoutMatch.includes('formation: { home: homeLineup.formation, away: awayLineup.formation }'));
 
   console.log('[formation-audit] ' + JSON.stringify({
     availableManagerFormations: ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '3-4-3', '4-1-4-1'],
