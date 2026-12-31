@@ -63,7 +63,7 @@
    const roster=players.filter(p=>p.club===club.name&&idKey(p.id)!==null&&!ambiguousPlayerIds.has(idKey(p.id)));
    const league=String(club.domesticLeague||'');
    const table=arr(standings[league]);
-   const standing=table.find(x=>x.club===club.name)||null;
+   const standing=table.find(x=>record(x)&&x.club===club.name)||null;
    const squadOvr=roster.map(p=>num(p.ovr)).filter(v=>v!==null);
    const avgOvr=mean(squadOvr);
    const rosterStats=roster.map(p=>playerReport(p.id)).filter(Boolean);
@@ -77,7 +77,8 @@
    if(standing&&gd!==null)findings.push({kind:gd>=0?'positive_goal_difference':'negative_goal_difference',text:'Hiệu số bàn thắng bại: '+(gd>0?'+':'')+gd+' ('+gf+' ghi, '+ga+' thủng lưới).',evidence:{goalsFor:gf,goalsAgainst:ga,goalDifference:gd}});
    else if(standing)findings.push({kind:'data_gap',text:'Thiếu số bàn thắng hoặc bàn thua hợp lệ; không tính hiệu số.',evidence:{goalsFor:gf,goalsAgainst:ga}});
    if(avgOvr!==null)findings.push({kind:'squad',text:'OVR trung bình của '+squadOvr.length+' cầu thủ thuộc CLB: '+round(avgOvr)+'.',evidence:{sampleSize:squadOvr.length,averageOvr:round(avgOvr)}});
-   if(standing&&arr(standing.form).length)findings.push({kind:'form',text:'5 kết quả gần nhất theo bảng: '+standing.form.join(' · ')+'.',evidence:{form:standing.form}});
+   const recentForm=Array.isArray(standing?.form)?standing.form.filter(x=>['W','D','L'].includes(x)):[];
+   if(recentForm.length)findings.push({kind:'form',text:'Kết quả gần nhất theo bảng: '+recentForm.join(' · ')+'.',evidence:{form:recentForm}});
    return {name:club.name,league,size:club.size,listedPlayers:roster.length,averageOvr:round(avgOvr),powerRating:num(club.powerRating),tactic:club.tactic||null,standing:standing?{...standing,goalDifference:gd}:null,topRated,topScorers,findings};
   }
   function comparePlayers(ids){
