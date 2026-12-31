@@ -7992,8 +7992,11 @@ function applyCupContribution(competition, contribution, sign) {
 }
 
 function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) {
-  const ledger = getCupStatLedger(competition);
-  if (!br) return ledger;
+  let ledger = getCupStatLedger(competition, false);
+  if (!br) return ledger || getCupStatLedger(competition, true);
+
+  const pending = Object.create(null);
+  const pendingDetails = [];
   const nodes = [];
   ['qf','sf'].forEach(round => (br[round] || []).forEach((node, index) => nodes.push({ node, round, index })));
   if (br.final) nodes.push({ node:br.final, round:'final', index:0 });
@@ -8009,19 +8012,31 @@ function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) 
       if (!isValidCupStatContribution(contribution)) {
         throw new Error('Dữ liệu đóng góp của trận cúp không hợp lệ; từ chối khôi phục sổ thống kê.');
       }
-      if (Object.prototype.hasOwnProperty.call(ledger, id)) {
+      if (ledger && Object.prototype.hasOwnProperty.call(ledger, id)) {
         if (!sameCupContribution(ledger[id], contribution)) {
           throw new Error('ID trận cúp bị trùng nhưng dữ liệu đóng góp khác nhau: ' + id);
         }
+      } else if (Object.prototype.hasOwnProperty.call(pending, id)) {
+        if (!sameCupContribution(pending[id], contribution)) {
+          throw new Error('ID trận cúp bị trùng nhưng dữ liệu đóng góp khác nhau: ' + id);
+        }
       } else {
-        setCupOwn(ledger, id, contribution);
+        setCupOwn(pending, id, contribution);
       }
-      if (detail.id !== id) detail.id = id;
+      pendingDetails.push({ detail, id });
     });
   });
-  return ledger;
-}
 
+  // Only commit the legacy backfill after every bracket detail has passed validation.
+  if (Object.keys(pending).length) {
+    ledger = ledger || getCupStatLedger(competition, true);
+    Object.entries(pending).forEach(([id, contribution]) => setCupOwn(ledger, id, contribution));
+  }
+  pendingDetails.forEach(({detail,id}) => {
+    if (detail.id !== id) detail.id = id;
+  });
+  return ledger || getCupStatLedger(competition, true);
+}
 function updateCupStats(competition, detail, sign = 1) {
   if (!isCupRecord(detail) || (sign !== 1 && sign !== -1)) return false;
   if (typeof detail.id !== 'string' || !detail.id.trim()) {
