@@ -37,7 +37,13 @@
   player_falling:e=>({headline:e.title,body:e.summary}),
   player_top_scorer:e=>({headline:e.title,body:e.summary}),
   player_top_assist:e=>({headline:e.title,body:e.summary}),
-  player_top_contributions:e=>({headline:e.title,body:e.summary})
+  player_top_contributions:e=>({headline:e.title,body:e.summary}),
+  knockout_top_scorer:e=>({headline:e.title,body:e.summary}),
+  knockout_top_assist:e=>({headline:e.title,body:e.summary}),
+  knockout_player_impact:e=>({headline:e.title,body:e.summary}),
+  knockout_top_rated:e=>({headline:e.title,body:e.summary}),
+  knockout_trait_spotlight:e=>({headline:e.title,body:e.summary}),
+  knockout_elite_performance:e=>({headline:e.title,body:e.summary})
  });
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const text=v=>typeof v==='string'?v.trim():'';
@@ -75,6 +81,108 @@
     const playerKey=String(leader.playerId);
     if(seenPlayerIds.has(playerKey)) return false;
     seenPlayerIds.add(playerKey);
+   }
+   return true;
+  }
+  const knockoutLeaderboardFields={
+   knockout_top_scorer:'goals',
+   knockout_top_assist:'assists',
+   knockout_player_impact:'goalContributions'
+  };
+  if(Object.prototype.hasOwnProperty.call(knockoutLeaderboardFields,e.type)){
+   const evidence=e.evidence,field=knockoutLeaderboardFields[e.type];
+   if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+      evidence.source!=='season.brackets.matchDetails'||evidence.competition!==e.competition||
+      evidence.statistic!==field||!Number.isSafeInteger(evidence.leaderValue)||evidence.leaderValue<=0||
+      !Number.isSafeInteger(evidence.matchesAnalyzed)||evidence.matchesAnalyzed<=0||
+      !Number.isSafeInteger(evidence.trackedPlayers)||evidence.trackedPlayers<=0||
+      !Array.isArray(evidence.leaders)||!evidence.leaders.length||
+      evidence.leaders.length>evidence.trackedPlayers) return false;
+   const seen=new Set();
+   for(const leader of evidence.leaders){
+    if(!isRecord(leader)||
+       !((typeof leader.playerId==='string'&&!!leader.playerId.trim())||
+         (typeof leader.playerId==='number'&&Number.isSafeInteger(leader.playerId)))||
+       !text(leader.playerName)||!text(leader.club)||
+       leader.value!==evidence.leaderValue||
+       !Number.isSafeInteger(leader.matches)||leader.matches<=0) return false;
+    const key=String(leader.playerId);
+    if(seen.has(key))return false;
+    seen.add(key);
+   }
+   return true;
+  }
+  if(e.type==='knockout_top_rated'){
+   const evidence=e.evidence;
+   if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+      evidence.source!=='season.brackets.matchDetails.ratings'||evidence.competition!==e.competition||
+      typeof evidence.averageRating!=='number'||!Number.isFinite(evidence.averageRating)||
+      evidence.averageRating<0||evidence.averageRating>10||
+      !Number.isSafeInteger(evidence.matchesAnalyzed)||evidence.matchesAnalyzed<=0||
+      !Array.isArray(evidence.leaders)||!evidence.leaders.length||evidence.leaders.length>3) return false;
+   const seen=new Set();
+   for(const leader of evidence.leaders){
+    if(!isRecord(leader)||
+       !((typeof leader.playerId==='string'&&!!leader.playerId.trim())||
+         (typeof leader.playerId==='number'&&Number.isSafeInteger(leader.playerId)))||
+       !text(leader.playerName)||!text(leader.club)||
+       leader.averageRating!==undefined&&
+        (typeof leader.averageRating!=='number'||!Number.isFinite(leader.averageRating)||leader.averageRating<0||leader.averageRating>10)||
+       !Number.isSafeInteger(leader.matches)||leader.matches<=0||
+       !Number.isSafeInteger(leader.ratingSampleSize)||leader.ratingSampleSize<2) return false;
+    const key=String(leader.playerId);
+    if(seen.has(key))return false;
+    seen.add(key);
+   }
+   return true;
+  }
+  if(e.type==='knockout_trait_spotlight'){
+   const evidence=e.evidence;
+   if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+      evidence.source!=='season.brackets.matchDetails.traits'||evidence.competition!==e.competition||
+      !Number.isSafeInteger(evidence.minimumRecordedTraitEvents)||evidence.minimumRecordedTraitEvents<2||
+      !Number.isSafeInteger(evidence.matchesAnalyzed)||evidence.matchesAnalyzed<=0||
+      !Array.isArray(evidence.leaders)||!evidence.leaders.length||evidence.leaders.length>3) return false;
+   const seen=new Set();
+   for(const leader of evidence.leaders){
+    if(!isRecord(leader)||
+       !((typeof leader.playerId==='string'&&!!leader.playerId.trim())||
+         (typeof leader.playerId==='number'&&Number.isSafeInteger(leader.playerId)))||
+       !text(leader.playerName)||!text(leader.club)||
+       !Number.isSafeInteger(leader.traitHighlights)||leader.traitHighlights<0||
+       !Number.isSafeInteger(leader.traitGoals)||leader.traitGoals<0||
+       leader.traitHighlights+leader.traitGoals<evidence.minimumRecordedTraitEvents||
+       !Number.isSafeInteger(leader.matches)||leader.matches<=0||
+       !Array.isArray(leader.rounds)) return false;
+    const key=String(leader.playerId);
+    if(seen.has(key))return false;
+    seen.add(key);
+   }
+   return true;
+  }
+  if(e.type==='knockout_elite_performance'){
+   const evidence=e.evidence;
+   if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+      evidence.source!=='season.brackets.matchDetails'||evidence.competition!==e.competition||
+      !Number.isSafeInteger(evidence.minimumAppearances)||evidence.minimumAppearances<2||
+      !Array.isArray(evidence.leaders)||!evidence.leaders.length||evidence.leaders.length>3) return false;
+   const seen=new Set();
+   for(const leader of evidence.leaders){
+    if(!isRecord(leader)||
+       !((typeof leader.playerId==='string'&&!!leader.playerId.trim())||
+         (typeof leader.playerId==='number'&&Number.isSafeInteger(leader.playerId)))||
+       !text(leader.playerName)||
+       !Number.isSafeInteger(leader.matches)||leader.matches<evidence.minimumAppearances||
+       !Number.isSafeInteger(leader.goals)||leader.goals<0||
+       !Number.isSafeInteger(leader.assists)||leader.assists<0||
+       leader.goalContributions!==undefined&&leader.goalContributions!==leader.goals+leader.assists||
+       leader.averageRating!==null&&leader.averageRating!==undefined&&
+        (typeof leader.averageRating!=='number'||!Number.isFinite(leader.averageRating)||leader.averageRating<0||leader.averageRating>10)||
+       !(leader.goals+leader.assists>0||(typeof leader.averageRating==='number'&&leader.averageRating>=7.5))||
+       !Array.isArray(leader.rounds)) return false;
+    const key=String(leader.playerId);
+    if(seen.has(key))return false;
+    seen.add(key);
    }
    return true;
   }
