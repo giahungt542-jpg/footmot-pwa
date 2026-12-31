@@ -582,3 +582,163 @@ test('PWA manifest and service worker install the shell for offline use', {
   assert.deepEqual(pageErrors, []);
   await context.close();
 });
+
+test('career season archives preserve player/cup ledgers and migrate cup career totals exactly once', {
+  skip: chromium ? false : 'Playwright is installed in CI only'
+}, async t => {
+  const server = createStaticServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const address = server.address();
+  const origin = 'http://127.0.0.1:' + address.port;
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    return route.continue();
+  });
+
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() =>
+    Array.isArray(PLAYERS) && PLAYERS.length > 0 &&
+    typeof createSeasonArchive === 'function' &&
+    typeof playerSeasonHistoryHtml === 'function' &&
+    typeof updateCupStats === 'function' &&
+    typeof backfillCupCareer === 'function'
+  , undefined, { timeout: 20000 });
+
+  const result = await page.evaluate(() => {
+    const savedPlayers = PLAYERS;
+    const savedSeason = SEASON;
+    try {
+      PLAYERS = [
+        { id: 7, name: 'Numeric Player', club: 'Test FC', matches: 10, goals: 3, assists: 2, trophies: [] },
+        { id: 8, name: 'Assist Player', club: 'Test FC', matches: 20, goals: 4, assists: 4, trophies: [] }
+      ];
+      SEASON = {
+        brackets: { 'Broken Cup': { integrityWarning: 'fixture warning' } },
+        cupStats: {
+          'Legacy Cup': {
+            7: { matches: 1, goals: 2, assists: 0, yellow: 0, red: 0, ratings: [7.5] },
+            8: { matches: 1, goals: 0, assists: 1, yellow: 0, red: 0, ratings: [8] }
+          }
+        },
+        cupStatLedger: {},
+        cupCareerDone: false,
+        playerSeasonStats: {},
+        standings: { 'Test League': [{ club: 'Test FC', rank: 1, played: 1 }] },
+        history: []
+      };
+
+      const legacyBlocked = backfillCupCareer();
+      const careerBeforeNewCupMatch = PLAYERS.map(player => ({
+        matches: player.matches, goals: player.goals, assists: player.assists
+      }));
+      const detail = {
+        id: 'numeric-cup-match',
+        ratings: { 7: 8.5, 8: 7.5 },
+        events: [{ type: 'goal', scorerId: 7, assistId: 8 }]
+      };
+      const appliedWhilePending = updateCupStats('Current Cup', detail, 1);
+      const careerWhilePending = PLAYERS.map(player => ({
+        matches: player.matches, goals: player.goals, assists: player.assists
+      }));
+
+      delete SEASON.brackets['Broken Cup'].integrityWarning;
+      const backfilled = backfillCupCareer();
+      const careerAfterBackfill = PLAYERS.map(player => ({
+        matches: player.matches, goals: player.goals, assists: player.assists
+      }));
+      const repeatedBackfill = backfillCupCareer();
+      const duplicateApply = updateCupStats('Current Cup', detail, 1);
+      const careerAfterDuplicate = PLAYERS.map(player => ({
+        matches: player.matches, goals: player.goals, assists: player.assists
+      }));
+      const reversed = updateCupStats('Current Cup', detail, -1);
+      const careerAfterReverse = PLAYERS.map(player => ({
+        matches: player.matches, goals: player.goals, assists: player.assists
+      }));
+
+      const leagueStats = {
+        7: { matches: 4, goals: 2, assists: 1, ratings: [7, 8] },
+        8: { matches: 4, goals: 1, assists: 2, ratings: [8] }
+      };
+      const cupStats = {
+        'Champions League': {
+          7: { matches: 2, goals: 1, assists: 0, ratings: [8.5] },
+          8: { matches: 2, goals: 0, assists: 1, ratings: [7.5] }
+        }
+      };
+      const archive = createSeasonArchive('2035/36', {}, [], [], leagueStats, cupStats);
+      leagueStats[7].goals = 99;
+      cupStats['Champions League'][7].goals = 99;
+      SEASON.history = [archive];
+      const historyHtml = playerSeasonHistoryHtml(PLAYERS[0]);
+      const leagueAwardPlayer = getLeagueTopPlayers('Test League').topScorer?.player?.name || null;
+
+      return {
+        legacyBlocked,
+        careerBeforeNewCupMatch,
+        appliedWhilePending,
+        careerWhilePending,
+        backfilled,
+        careerAfterBackfill,
+        repeatedBackfill,
+        duplicateApply,
+        careerAfterDuplicate,
+        reversed,
+        careerAfterReverse,
+        archiveLeagueGoals: archive.playerSeasonStats['7'].goals,
+        archiveCupGoals: archive.cupStats['Champions League']['7'].goals,
+        historyHasSeason: historyHtml.includes('2035/36'),
+        historyHasLeagueLedger: historyHtml.includes('VĐQG: 4 trận'),
+        historyHasCupLedger: historyHtml.includes('Champions League: 2 trận'),
+        leagueAwardPlayer
+      };
+    } finally {
+      PLAYERS = savedPlayers;
+      SEASON = savedSeason;
+    }
+  });
+
+  assert.equal(result.legacyBlocked, false, 'an integrity warning must postpone, not partially apply, cup backfill');
+  assert.deepEqual(result.careerBeforeNewCupMatch, [
+    { matches: 10, goals: 3, assists: 2 },
+    { matches: 20, goals: 4, assists: 4 }
+  ]);
+  assert.equal(result.appliedWhilePending, true);
+  assert.deepEqual(result.careerWhilePending, result.careerBeforeNewCupMatch,
+    'live cup results must wait for a pending legacy migration');
+  assert.equal(result.backfilled, true);
+  assert.deepEqual(result.careerAfterBackfill, [
+    { matches: 12, goals: 6, assists: 2 },
+    { matches: 22, goals: 4, assists: 6 }
+  ]);
+  assert.equal(result.repeatedBackfill, false);
+  assert.equal(result.duplicateApply, false);
+  assert.deepEqual(result.careerAfterDuplicate, result.careerAfterBackfill);
+  assert.equal(result.reversed, true);
+  assert.deepEqual(result.careerAfterReverse, [
+    { matches: 11, goals: 5, assists: 2 },
+    { matches: 21, goals: 4, assists: 5 }
+  ]);
+  assert.equal(result.archiveLeagueGoals, 2, 'archives must deep-copy league player statistics');
+  assert.equal(result.archiveCupGoals, 1, 'archives must deep-copy cup aggregate statistics');
+  assert.equal(result.historyHasSeason, true);
+  assert.equal(result.historyHasLeagueLedger, true);
+  assert.equal(result.historyHasCupLedger, true);
+  assert.equal(result.leagueAwardPlayer, 'Numeric Player',
+    'season award lookup must resolve numeric roster IDs stored as object keys');
+  assert.deepEqual(pageErrors, []);
+  await context.close();
+});
+
