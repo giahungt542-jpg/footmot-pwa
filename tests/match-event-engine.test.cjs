@@ -234,3 +234,28 @@ test('simultaneous dismissals exclude scorerId-only and numeric-ID players from 
   assert.ok(generated.some(event => event.team === 'away' && event.playerId === 'a1'),
     'a player dismissed later must remain eligible before their dismissal minute');
 });
+test('zero-valued scorer IDs survive red-card chance conversion and cannot assist themselves', () => {
+  const events = [
+    { type: 'red', team: 'home', playerId: 'h1', minute: 20 },
+    { type: 'chance', team: 'away', playerId: 0, scorerId: 0, player: 'Zero Striker', minute: 50 }
+  ];
+  Engine.applyRedCardTacticalEffects(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [{ id: 'h1', name: 'Home Defender', position: 'CB' }],
+    awayPlayers: [
+      { id: 0, name: 'Zero Striker', position: 'ST' },
+      { id: 1, name: 'Teammate', position: 'CAM' }
+    ],
+    maxMinute: 90,
+    random: () => 0,
+    pickScorer: pool => pool[0],
+    pickAssister: pool => pool[0]
+  });
+
+  const converted = events.find(event => event.minute === 50);
+  assert.ok(converted);
+  assert.equal(converted.type, 'goal');
+  assert.equal(converted.scorerId, 0);
+  assert.equal(converted.assistId, 1);
+});
