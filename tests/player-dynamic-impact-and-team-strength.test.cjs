@@ -1,0 +1,338 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+
+function sliceBetween(startMarker, endMarker, label) {
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start + startMarker.length);
+  assert.ok(start >= 0 && end > start, label + ' source markers must exist');
+  return source.slice(start, end);
+}
+
+function readDefaultPlayers() {
+  const marker = 'const DEFAULT_PLAYERS = ';
+  const start = source.indexOf(marker);
+  assert.ok(start >= 0, 'default player roster marker must exist');
+  const arrayStart = start + marker.length;
+  const arrayEnd = source.indexOf('];', arrayStart);
+  assert.ok(arrayEnd > arrayStart, 'default player roster must have a closing array');
+  return JSON.parse(source.slice(arrayStart, arrayEnd + 1));
+}
+
+const DEFAULT_PLAYERS = readDefaultPlayers();
+const TRAIT_CATALOGUE_SOURCE = sliceBetween(
+  'const TRAITS =',
+  '\n\nfunction traitIconSvg',
+  'trait catalogue'
+);
+const TEAM_TRAIT_SOURCE = sliceBetween(
+  'function getTeamTraitProfile(',
+  '\n\n/* ============================================================\n   DỮ LIỆU GỐC',
+  'team trait profile'
+);
+const PLAYER_PICKER_SOURCE = sliceBetween(
+  'function pickScorerWeighted(',
+  '\n/* ============================================================\n   INJURY / SUSPENSION',
+  'weighted player picker'
+);
+const POWER_SOURCE = sliceBetween(
+  'const starTier =',
+  'function samplePoisson(',
+  'team power functions'
+);
+const AVAILABLE_POOL_SOURCE = sliceBetween(
+  'function getClubAvailablePool(clubName) {',
+  '\nfunction tickUnavailableForMatch',
+  'available player pool'
+);
+const TACTICS_SOURCE = sliceBetween(
+  'const TACTICS = {',
+  'const TACTIC_DEFAULTS =',
+  'tactic catalogue'
+);
+const TACTIC_COUNTER_SOURCE = sliceBetween(
+  'const TACTIC_COUNTERS =',
+  '\nfunction tacticMinute',
+  'tactic counter and factor'
+);
+const GET_TACTIC_SOURCE = sliceBetween(
+  'function getTactic(name) {',
+  '\n// Chỉ lưu tên chiến thuật',
+  'get tactic'
+);
+const TACTIC_DESCRIPTION_SOURCE = sliceBetween(
+  'function tacticDesc(key) {',
+  '\n// Hệ số bàn thắng',
+  'tactic description'
+);
+const STRONGEST_ELEVEN_SOURCE = sliceBetween(
+  'function strongestEleven(pool) {',
+  '\nfunction buildPlayingPool',
+  'strongest eleven'
+);
+
+function makeRandom(seed) {
+  let state = seed >>> 0 || 0x6d2b79f5;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
+
+function makeTraitContext(players) {
+  const context = {
+    PLAYERS: players,
+    SEASON: { playerSeasonStats: Object.create(null) },
+    Math: Object.assign(Object.create(Math), { random: () => 0.5 }),
+    normClub: value => String(value || '').trim().toLowerCase(),
+    roleOf: player => /^(GK|CB|LB|RB|CDM)/.test(player?.position || '') ? 'def' : 'atk',
+    seasonGoals: () => 0
+  };
+  vm.runInNewContext(
+    TRAIT_CATALOGUE_SOURCE + '\n' +
+    TEAM_TRAIT_SOURCE + '\n' +
+    PLAYER_PICKER_SOURCE + '\n' +
+    'this.getTeamTraitProfile = getTeamTraitProfile;' +
+    'this.pickScorerWeighted = pickScorerWeighted;',
+    context
+  );
+  return context;
+}
+
+function makePowerContext(players) {
+  const context = {
+    PLAYERS: players,
+    CLUBS: [{ name: 'Test FC', tprOffset: 0 }],
+    SEASON: { teamPowerMods: Object.create(null) },
+    posList: position => String(position || '').split('/').filter(Boolean)
+  };
+  vm.runInNewContext(
+    POWER_SOURCE + '\n' +
+    'this.bestRatedXI = bestRatedXI;' +
+    'this.starsFromPlayers = starsFromPlayers;' +
+    'this.computeBasePowerRating = computeBasePowerRating;' +
+    'this.computeMatchPowerRating = computeMatchPowerRating;' +
+    'this.getTeamPowerRating = getTeamPowerRating;' +
+    'this.starTier = starTier;',
+    context
+  );
+  return context;
+}
+
+test('saved trait assignment and removal are read dynamically by the match trait profile', () => {
+  const presser = { id: 'p1', name: 'Presser', club: 'Away FC', position: 'CB', ovr: 87, status: 'Trụ cột', trait: '' };
+  const resistant = { id: 'p2', name: 'Resistant', club: 'Home FC', position: 'CM', ovr: 88, status: 'Siêu sao', trait: '' };
+  const home = [resistant];
+  const away = [presser];
+  const context = makeTraitContext([...home, ...away]);
+
+  assert.equal(context.getTeamTraitProfile('Home FC', 'Away FC', home, away).oppHasPress, false);
+
+  // This is the same in-memory mutation performed by savePlayer before persistence.
+  presser.trait = 'Áp đảo';
+  let profile = context.getTeamTraitProfile('Home FC', 'Away FC', home, away);
+  assert.equal(profile.oppHasPress, true);
+
+  resistant.trait = 'Thánh thoát pressing';
+  profile = context.getTeamTraitProfile('Home FC', 'Away FC', home, away);
+  assert.equal(profile.activeTraits.some(row => row.player.id === 'p2'), true);
+
+  presser.trait = '';
+  resistant.trait = '';
+  profile = context.getTeamTraitProfile('Home FC', 'Away FC', home, away);
+  assert.equal(profile.oppHasPress, false);
+  assert.equal(profile.activeTraits.length, 0);
+});
+
+test('adding or removing Thánh thoát pressing changes assist selection immediately for any eligible player', () => {
+  const resistant = { id: 'res', name: 'Resistant', club: 'Home FC', position: 'CAM', ovr: 86, status: 'Đội một', trait: '' };
+  const ordinary = { id: 'ord', name: 'Ordinary', club: 'Home FC', position: 'CAM', ovr: 86, status: 'Đội một', trait: '' };
+  const context = makeTraitContext([resistant, ordinary]);
+
+  const countResistantSelections = (trait, underPressure) => {
+    resistant.trait = trait;
+    context.Math = Object.assign(Object.create(Math), { random: makeRandom(0x51a7cafe) });
+    let selected = 0;
+    for (let i = 0; i < 16000; i++) {
+      if (context.pickScorerWeighted([resistant, ordinary], 'assist', underPressure).id === 'res') selected++;
+    }
+    return selected;
+  };
+
+  const withoutTrait = countResistantSelections('', true);
+  const withTrait = countResistantSelections('Thánh thoát pressing', true);
+  const afterRemoval = countResistantSelections('', true);
+  const traitWithoutPress = countResistantSelections('Thánh thoát pressing', false);
+
+  assert.ok(withTrait > withoutTrait + 150,
+    'a newly assigned press-resistance trait should improve relative assist selection under pressure');
+  assert.equal(afterRemoval, withoutTrait,
+    'removing the trait should immediately restore ordinary assist weighting');
+  assert.equal(traitWithoutPress, withoutTrait,
+    'the press-resistance modifier should be conditional on actually facing Áp đảo');
+});
+
+test('default roster trait audit has no unknown trait labels and reports elite players needing review', () => {
+  const context = {};
+  vm.runInNewContext(TRAIT_CATALOGUE_SOURCE + '\nthis.TRAITS = TRAITS;', context);
+  const registered = Object.keys(context.TRAITS);
+  const unknown = DEFAULT_PLAYERS.filter(player => player.trait && !registered.includes(player.trait));
+  const elite = DEFAULT_PLAYERS.filter(player => Number(player.ovr) >= 88);
+  const missingEliteSignal = elite.filter(player => player.status !== 'Siêu sao' && !player.trait);
+
+  assert.equal(registered.length, 16, 'all 16 supported player traits should be registered');
+  assert.equal(unknown.length, 0, 'every saved player trait should exist in the match trait catalogue');
+
+  console.log('[elite-roster-audit] ' + JSON.stringify({
+    players: DEFAULT_PLAYERS.length,
+    registeredTraits: registered.length,
+    assignedTraitPlayers: DEFAULT_PLAYERS.filter(player => Boolean(player.trait)).length,
+    highOvrAtLeast88: elite.length,
+    highOvrWithSuperstarStatusOrTrait: elite.length - missingEliteSignal.length,
+    needsReview: missingEliteSignal.map(player => ({
+      name: player.name, club: player.club, ovr: player.ovr,
+      status: player.status, position: player.position
+    }))
+  }));
+});
+
+test('team OVR and match OVR use the same best-rated XI and always include an available goalkeeper', () => {
+  const players = [
+    { id: 'keeper', name: 'Keeper', club: 'Test FC', position: 'GK', ovr: 70, status: 'Đội một' },
+    ...[90, 89, 88, 87, 86, 85, 84, 83, 82, 81, 80].map((ovr, index) => ({
+      id: 'out-' + index, name: 'Outfield ' + index, club: 'Test FC',
+      position: index === 0 ? 'ST' : 'CM', ovr, status: 'Đội một'
+    }))
+  ];
+  const context = makePowerContext(players);
+  const xi = context.bestRatedXI(players);
+
+  assert.equal(xi.length, 11);
+  assert.equal(xi.filter(player => player.position === 'GK').length, 1);
+  assert.equal(xi.some(player => player.id === 'out-10'), false,
+    'the lowest-rated outfielder should be the one omitted to keep the goalkeeper');
+
+  const teamRating = context.getTeamPowerRating('Test FC');
+  const matchRating = context.computeMatchPowerRating('Test FC', players);
+  assert.equal(teamRating, matchRating,
+    'the displayed registered-team rating and the full-availability match baseline should share one XI rule');
+
+  players.find(player => player.id === 'out-0').ovr = 95;
+  const improvedRating = context.getTeamPowerRating('Test FC');
+  assert.ok(improvedRating > teamRating,
+    'editing a player OVR should change the team rating without a cache refresh');
+  assert.equal(context.computeMatchPowerRating('Test FC', players), improvedRating);
+
+  const unavailableStar = players.filter(player => player.id !== 'out-0');
+  assert.ok(context.computeMatchPowerRating('Test FC', unavailableStar) < improvedRating,
+    'an unavailable star should not continue boosting the in-match OVR');
+});
+
+test('available match pools create a temporary goalkeeper when the registered goalkeeper is unavailable', () => {
+  const players = [
+    { id: 'keeper', name: 'Keeper', club: 'Test FC', position: 'GK', ovr: 84 },
+    ...Array.from({ length: 11 }, (_, index) => ({
+      id: 'field-' + index, name: 'Field ' + index, club: 'Test FC',
+      position: index === 0 ? 'ST' : 'CM', ovr: 80
+    }))
+  ];
+  const stats = { keeper: { injured: 2, suspended: 0 } };
+  const context = {
+    PLAYERS: players,
+    ensureSeasonPlayerStats: id => stats[String(id)] || { injured: 0, suspended: 0 }
+  };
+  vm.runInNewContext(AVAILABLE_POOL_SOURCE + '\nthis.getClubAvailablePool = getClubAvailablePool;', context);
+
+  const result = context.getClubAvailablePool('Test FC');
+  const keepers = result.available.filter(player => /^GK/i.test(player.position || ''));
+  const emergency = result.available.find(player => String(player.id).includes('-emergency-'));
+
+  assert.equal(result.unavailable[0].id, 'keeper');
+  assert.equal(keepers.length, 1, 'an outfield-heavy roster must not be allowed to play with no goalkeeper');
+  assert.ok(emergency && /^GK/.test(emergency.position));
+  assert.equal(emergency.ovr, 66);
+  assert.equal(players.length, 12, 'the generated goalkeeper must not be inserted into the saved roster');
+});
+
+test('emergency replacements do not add a second goalkeeper when a keeper is already available', () => {
+  const players = [
+    { id: 'keeper', name: 'Keeper', club: 'Test FC', position: 'GK', ovr: 84 },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      id: 'field-' + index, name: 'Field ' + index, club: 'Test FC', position: 'CM', ovr: 80
+    }))
+  ];
+  const stats = Object.create(null);
+  for (let index = 0; index < 5; index++) stats['field-' + index] = { injured: 1, suspended: 0 };
+  const context = {
+    PLAYERS: players,
+    ensureSeasonPlayerStats: id => stats[String(id)] || { injured: 0, suspended: 0 }
+  };
+  vm.runInNewContext(AVAILABLE_POOL_SOURCE + '\nthis.getClubAvailablePool = getClubAvailablePool;', context);
+
+  const result = context.getClubAvailablePool('Test FC');
+  assert.equal(result.available.length, 7);
+  assert.equal(result.available.filter(player => /^GK/i.test(player.position || '')).length, 1);
+  const emergency = result.available.find(player => String(player.id).includes('-emergency-'));
+  assert.equal(emergency.position, 'CB',
+    'when a goalkeeper is available, the emergency slot should fill an outfield position');
+});
+
+test('tactic changes are read dynamically and alter match goal multipliers', () => {
+  const context = {
+    CLUBS: [{ name: 'Test FC', tactic: 'press' }],
+    PLAYERS: []
+  };
+  vm.runInNewContext(
+    TACTICS_SOURCE + '\n' +
+    GET_TACTIC_SOURCE + '\n' +
+    TACTIC_COUNTER_SOURCE + '\n' +
+    'this.getTactic = getTactic;' +
+    'this.tacticFactor = tacticFactor;' +
+    'this.TACTICS = TACTICS;',
+    context
+  );
+
+  const initial = context.getTactic('Test FC');
+  const initialFactor = context.tacticFactor(initial, 'possession');
+  context.CLUBS[0].tactic = 'counter';
+  const changed = context.getTactic('Test FC');
+  const changedFactor = context.tacticFactor(changed, 'possession');
+
+  assert.equal(initial, 'press');
+  assert.equal(changed, 'counter');
+  assert.notEqual(changedFactor, initialFactor,
+    'a changed persisted tactic should affect the next match multiplier');
+  assert.equal(Object.keys(context.TACTICS).length, 6);
+});
+
+test('tactic shape labels are descriptive metadata rather than formation-aware player selection', () => {
+  const tacticsContext = {};
+  vm.runInNewContext(
+    TACTICS_SOURCE + '\nthis.TACTICS = TACTICS;',
+    tacticsContext
+  );
+  const sourceOccurrences = source.match(/\.shape\b/g) || [];
+  const xiSource = STRONGEST_ELEVEN_SOURCE;
+
+  assert.equal(sourceOccurrences.length, 1,
+    'the .shape field should currently be consumed only by the tactic description');
+  assert.match(TACTIC_DESCRIPTION_SOURCE, /t\.shape/);
+  assert.doesNotMatch(xiSource, /TACTICS|getTactic|shape|formation/i);
+  assert.equal(Object.keys(tacticsContext.TACTICS).length, 6);
+
+  console.log('[formation-audit] ' + JSON.stringify({
+    tacticStyles: Object.keys(tacticsContext.TACTICS).length,
+    formationLabels: Object.fromEntries(
+      Object.entries(tacticsContext.TACTICS).map(([key, value]) => [key, value.shape])
+    ),
+    implementedInLineupSelection: false
+  }));
+});

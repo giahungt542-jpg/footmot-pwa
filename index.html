@@ -4347,11 +4347,18 @@ function squadOf(name) {
   const list = PLAYERS.filter(p => p.club === name);
   return (list.length ? list : PLAYERS.filter(p => p.nationality === name)).sort((a, b) => Number(b.ovr) - Number(a.ovr));
 }
-function starsFromPlayers(players) {
-  const top = [...(Array.isArray(players) ? players : [])]
+function bestRatedXI(players) {
+  const sorted = [...(Array.isArray(players) ? players : [])]
     .filter(Boolean)
-    .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))
-    .slice(0, 11);
+    .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0));
+  const goalkeeper = sorted.find(player => /^GK/i.test(String(player.position || '')));
+  const outfield = sorted
+    .filter(player => !/^GK/i.test(String(player.position || '')))
+    .slice(0, goalkeeper ? 10 : 11);
+  return goalkeeper ? [goalkeeper, ...outfield] : outfield;
+}
+function starsFromPlayers(players) {
+  const top = bestRatedXI(players);
   const avg = top.reduce((total, player) => total + Number(player.ovr || 75), 0) / (top.length || 1);
   return top.slice(0, 2).filter(player => starTier(player.ovr) && Number(player.ovr) > avg + 1.5);
 }
@@ -4359,7 +4366,7 @@ function starsOf(name) {
   return starsFromPlayers(squadOf(name));
 }
 function computeBasePowerRating(clubName){
-  const top11 = squadOf(clubName).slice(0, 11);
+  const top11 = bestRatedXI(squadOf(clubName));
   if (!top11.length) return 72;
   const avg = top11.reduce((t, p) => t + Number(p.ovr || 75), 0) / top11.length;
   const bonus = Math.min(2.5, starsOf(clubName).reduce((t, p) => t + 1.5 * starTier(p.ovr), 0));
@@ -4386,9 +4393,7 @@ function computeMatchPowerRating(clubName, eligiblePlayers) {
   if (squad.length < 7) {
     throw new Error(clubName + ' không đủ 7 cầu thủ sẵn sàng thi đấu trong trận.');
   }
-  const top11 = [...squad]
-    .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))
-    .slice(0, 11);
+  const top11 = bestRatedXI(squad);
   const avg = top11.reduce((total, player) => total + Number(player.ovr || 75), 0) / top11.length;
   const bonus = Math.min(2.5, starsFromPlayers(top11).reduce(
     (total, player) => total + 1.5 * starTier(player.ovr), 0
@@ -4615,13 +4620,16 @@ function getClubAvailablePool(clubName) {
     else available.push(p);
   });
 
-  // Keep a playable seven-player minimum without returning injured/suspended
-  // roster members. Emergency fillers are temporary generated players only.
-  const emergencyPositions = ['GK', 'CB', 'CM', 'ST'];
-  const emergencyNeeded = Math.max(0, 7 - available.length);
+  // A playable match squad needs at least seven players and one available goalkeeper.
+  // Temporary generated players must never be persisted as roster or season-stat records.
+  const hasGoalkeeper = available.some(player => /^GK/i.test(String(player.position || '')));
+  const emergencyNeeded = Math.max(0, 7 - available.length, hasGoalkeeper ? 0 : 1);
   if (emergencyNeeded > 4) {
-    throw new Error(clubName + ' có quá ít cầu thủ sẵn sàng; không thể bổ sung đủ 7 người tạm thời.');
+    throw new Error(clubName + ' có quá ít cầu thủ sẵn sàng; không thể bổ sung đủ 7 người và 1 thủ môn tạm thời.');
   }
+  const emergencyPositions = hasGoalkeeper
+    ? ['CB', 'CM', 'ST', 'RB']
+    : ['GK', 'CB', 'CM', 'ST'];
   for (let index = 0; index < emergencyNeeded; index++) {
     available.push({
       id: `gen-${clubName}-emergency-${index}`,
@@ -4868,11 +4876,9 @@ function rollPlayerAppearance(p) {
   return { played: false, minutes: 0 };
 }
 
-// Knock-out: 1 thủ môn + 10 cầu thủ OVR cao nhất còn thi đấu được, không xoay tua
+// Knock-out: một thủ môn + mười cầu thủ ngoài sân có OVR cao nhất; dùng chung với TPR.
 function strongestEleven(pool) {
-  const sorted = [...pool].sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0));
-  const gk = sorted.find(p => /^GK/.test(p.position));
-  return [gk, ...sorted.filter(p => !/^GK/.test(p.position)).slice(0, gk ? 10 : 11)].filter(Boolean);
+  return bestRatedXI(pool);
 }
 
 function buildPlayingPool(pool) {
