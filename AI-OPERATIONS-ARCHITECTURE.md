@@ -68,6 +68,13 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The Operations Center Analyst panel displays these reports from the currently loaded snapshot. It is deterministic and read-only; recommendations remain evidence-led and no player/club attributes are changed.
 - Limitations: the stored player season stats may include generated squad IDs that do not map to named players; these are not silently converted into named-player claims. Club power rating is shown as a stored value, not independently validated. A club's top scorers are based on season-stat records joined to the current roster.
 
+## Active trait eligibility in match simulation
+
+- The shared team-trait profile now excludes players with a positive saved injury or suspension counter before calculating team bonuses, trait synergies and opponent counters.
+- This applies to the league and knockout simulation paths that use the shared profile, so an unavailable player cannot influence match probabilities or suppress an opponent trait from the stands.
+- The check is read-only and does not alter availability counters or player data. Trait assignments and the existing red-card calibration are unchanged.
+- Regression tests cover an injured playmaker, a suspended goalkeeper, an available runner trait and an available goalkeeper counter.
+
 ## Match integrity and knockout shootout validation
 
 - `ai/ai-match-integrity.js` audits saved match-detail objects without changing them. It checks score/event consistency, participating-team references, dismissal discipline, penalty-result consistency where shootout data exists, and duplicate event identifiers.
