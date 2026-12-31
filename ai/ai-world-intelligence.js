@@ -282,6 +282,36 @@
    addLeaderboard('goalContributions','player_top_contributions','đóng góp bàn thắng','bàn thắng + kiến tạo');
   }
 
+  // Elite-profile review: OVR 88 is the existing UI's displayed superstar threshold.
+  // This is a review signal only; never rewrite a player's status or assign a trait.
+  const elitePlayers=Array.from(playerById.values()).filter(player=>{
+   const ovr=number(player.ovr);
+   return ovr!==null&&ovr>=88;
+  });
+  const eliteTaggedSuperstar=elitePlayers.filter(player=>text(player.status)==='Siêu sao').length;
+  const eliteWithTrait=elitePlayers.filter(player=>!!text(player.trait)).length;
+  const eliteReviewCandidates=elitePlayers.filter(player=>
+   text(player.status)!=='Siêu sao'&&!text(player.trait)
+  ).map(player=>({
+   playerId:player.id,playerName:text(player.name),club:text(player.club),
+   ovr:number(player.ovr),status:text(player.status)||null,trait:null
+  })).sort((a,b)=>b.ovr-a.ovr||a.playerName.localeCompare(b.playerName));
+  if(eliteReviewCandidates.length){
+   insights.push({
+    id:'world:elite-profile-review:'+stableHash(eliteReviewCandidates.map(player=>String(player.playerId)).join('|')),
+    type:'elite_profile_review',priority:'normal',
+    title:'Cần rà soát hồ sơ một số cầu thủ OVR cao',
+    summary:eliteReviewCandidates.length+' cầu thủ có OVR từ 88 trở lên hiện chưa mang nhãn Siêu sao và cũng chưa có trait. Đây là danh sách cần người quản lý xem xét, không phải lỗi tự động hay đề xuất tự gán đặc tính.',
+    evidence:{
+     thresholdOvr:88,candidates:eliteReviewCandidates,
+     elitePlayerCount:elitePlayers.length,
+     superstarLabelCount:eliteTaggedSuperstar,
+     traitCount:eliteWithTrait,
+     source:'players.ovr/status/trait'
+    }
+   });
+  }
+
   const priorityOrder={high:0,normal:1};
   insights.sort((a,b)=>(priorityOrder[a.priority]??2)-(priorityOrder[b.priority]??2)||
    a.type.localeCompare(b.type)||a.id.localeCompare(b.id));
@@ -295,6 +325,10 @@
     clubCompetitionSamples:clubSamples,
     playersCompared,
     playerLeaderboardSamples,
+    elitePlayers:elitePlayers.length,
+    eliteTaggedSuperstar,
+    eliteWithTrait,
+    eliteReviewCandidates:eliteReviewCandidates.length,
     ambiguousRosterIds:ambiguousPlayerIds.size,
     ambiguousClubNames:ambiguousClubNames.size,
     insightCount:insights.length,
