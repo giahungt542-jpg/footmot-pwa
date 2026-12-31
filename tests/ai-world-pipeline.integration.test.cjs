@@ -624,3 +624,119 @@ test('AI World Events ignores invalid or unlinked assist records when making mul
  }] }});
  assert.equal(events.some(event=>event.type==='multi_assist'),false);
 });
+
+
+
+test('Newsroom converts knockout leaderboards, rating leaders, trait spotlights and elite performances into drafts',()=>{
+ const insight=(type,evidence,summary='Dữ liệu knock-out đã lưu được tổng hợp.')=>({
+  id:'world:'+type+':champions-league',
+  type,priority:'normal',title:'Báo cáo '+type+' tại Champions League',
+  summary,competition:'Champions League',playerId:0,playerName:'Cup Star',
+  evidence:{competition:'Champions League',...evidence}
+ });
+ const rankedLeader={
+  playerId:0,playerName:'Cup Star',club:'North FC',value:4,
+  matches:3,goals:3,assists:1,averageRating:8.4,ratingSampleSize:3,
+  rounds:['Tứ kết · Lượt đi','Bán kết','Chung kết']
+ };
+ const validEvents=[
+  insight('knockout_top_scorer',{
+   statistic:'goals',leaderValue:3,matchesAnalyzed:5,trackedPlayers:12,
+   source:'season.brackets.matchDetails',
+   leaders:[{...rankedLeader,value:3}]
+  }),
+  insight('knockout_top_assist',{
+   statistic:'assists',leaderValue:2,matchesAnalyzed:5,trackedPlayers:12,
+   source:'season.brackets.matchDetails',
+   leaders:[{...rankedLeader,assists:2,value:2}]
+  }),
+  insight('knockout_player_impact',{
+   statistic:'goalContributions',leaderValue:4,matchesAnalyzed:5,trackedPlayers:12,
+   source:'season.brackets.matchDetails',
+   leaders:[rankedLeader]
+  }),
+  insight('knockout_top_rated',{
+   averageRating:8.4,matchesAnalyzed:5,
+   source:'season.brackets.matchDetails.ratings',
+   leaders:[{...rankedLeader,ratingSampleSize:3}]
+  }),
+  insight('knockout_trait_spotlight',{
+   minimumRecordedTraitEvents:2,matchesAnalyzed:5,
+   source:'season.brackets.matchDetails.traits',
+   leaders:[{
+    playerId:0,playerName:'Cup Star',club:'North FC',traitHighlights:2,traitGoals:1,
+    traitEventCounts:{'Ảo thuật gia':2},traitGoalCounts:{'Ảo thuật gia':1},
+    matches:3,rounds:['Bán kết','Chung kết']
+   }]
+  }),
+  insight('knockout_elite_performance',{
+   minimumAppearances:2,source:'season.brackets.matchDetails',
+   leaders:[{
+    playerId:0,playerName:'Cup Star',club:'North FC',ovr:90,status:'Siêu sao',trait:'Ảo thuật gia',
+    goals:3,assists:1,goalContributions:4,averageRating:8.4,ratingSampleSize:3,
+    traitHighlights:2,traitGoals:1,matches:3,rounds:['Bán kết','Chung kết']
+   }]
+  })
+ ];
+ assert.ok(validEvents.every(event=>Newsroom.validEvent(event)));
+ const drafts=Newsroom.generate(validEvents);
+ assert.equal(drafts.length,validEvents.length);
+ assert.ok(drafts.every(draft=>draft.status==='DRAFT'));
+ assert.ok(drafts.every(draft=>draft.competition==='Champions League'));
+ assert.ok(drafts.every(draft=>draft.body===validEvents.find(event=>event.id===draft.sourceEventId).summary));
+ assert.equal(new Set(drafts.map(draft=>draft.sourceEventId)).size,validEvents.length);
+});
+
+test('Newsroom rejects malformed knockout player evidence and does not draft ungrounded cup stories',()=>{
+ const base={
+  id:'world:knockout_top_scorer:bad',type:'knockout_top_scorer',priority:'high',
+  title:'Vua phá lưới Champions League',summary:'Cup Player ghi ba bàn.',
+  competition:'Champions League',
+  evidence:{
+   competition:'Champions League',statistic:'goals',leaderValue:3,
+   matchesAnalyzed:4,trackedPlayers:10,source:'season.brackets.matchDetails',
+   leaders:[{playerId:'cup-1',playerName:'Cup Player',club:'North FC',value:3,matches:2}]
+  }
+ };
+ const invalid=[
+  {...base,evidence:{...base.evidence,source:'external-model'}},
+  {...base,evidence:{...base.evidence,leaderValue:-1}},
+  {...base,evidence:{...base.evidence,leaders:[{...base.evidence.leaders[0],playerId:null}]}},
+  {...base,evidence:{...base.evidence,leaders:[{...base.evidence.leaders[0],value:4}]}},
+  {...base,evidence:{...base.evidence,leaders:[base.evidence.leaders[0],{...base.evidence.leaders[0]}]}},
+  {...base,evidence:{...base.evidence,matchesAnalyzed:0}},
+  {...base,competition:'La Liga'}
+ ];
+ for(const event of invalid){
+  assert.equal(Newsroom.validEvent(event),false);
+  assert.deepEqual(Newsroom.generate([event]),[]);
+ }
+ const badRating={
+  ...base,id:'bad-rating',type:'knockout_top_rated',
+  evidence:{
+   competition:'Champions League',averageRating:12,matchesAnalyzed:2,
+   source:'season.brackets.matchDetails.ratings',
+   leaders:[{playerId:'cup-1',playerName:'Cup Player',club:'North FC',matches:2,ratingSampleSize:2}]
+  }
+ };
+ assert.equal(Newsroom.validEvent(badRating),false);
+ const badTrait={
+  ...base,id:'bad-trait',type:'knockout_trait_spotlight',
+  evidence:{
+   competition:'Champions League',minimumRecordedTraitEvents:2,matchesAnalyzed:2,
+   source:'season.brackets.matchDetails.traits',
+   leaders:[{playerId:'cup-1',playerName:'Cup Player',club:'North FC',traitHighlights:1,traitGoals:0,matches:2,rounds:['Bán kết']}]
+  }
+ };
+ assert.equal(Newsroom.validEvent(badTrait),false);
+ const badElite={
+  ...base,id:'bad-elite',type:'knockout_elite_performance',
+  evidence:{
+   competition:'Champions League',minimumAppearances:2,
+   source:'season.brackets.matchDetails',
+   leaders:[{playerId:'cup-1',playerName:'Cup Player',club:'North FC',ovr:90,status:'Siêu sao',
+    goals:0,assists:0,matches:1,averageRating:8.0,rounds:['Chung kết']}]
+  }
+ };
+ assert.equal(Newsroom.validEvent(badElite),false);
+});
