@@ -139,11 +139,11 @@ test('status alone does not inflate assist selection, while press resistance mat
 
 const strongestElevenSource = sourceBlock(
   'function strongestEleven(pool) {',
-  '\\n\\nfunction buildPlayingPool'
+  '\n\nfunction buildPlayingPool'
 );
 const knockoutSetupSource = sourceBlock(
   'function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts = {}) {',
-  '\\n  const initialTactics ='
+  '\n  const initialTactics ='
 ) + `
   return {
     homePlayers, awayPlayers,
@@ -190,7 +190,7 @@ test('knockout strength modifiers are calculated after the actual starting XI tr
       };
     }
   };
-  vm.runInNewContext(strongestElevenSource + '\\n' + knockoutSetupSource, context);
+  vm.runInNewContext(strongestElevenSource + '\n' + knockoutSetupSource, context);
   const report = context.simulateKnockoutMatch('Home FC', 'Away FC', 'Champions League', 'Tứ kết');
 
   assert.equal(report.homePlayers.length, 11);
