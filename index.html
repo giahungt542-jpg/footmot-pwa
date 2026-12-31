@@ -7273,8 +7273,6 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
 
   // Giữ chênh lệch trait trong biên gọn để tránh 1 bên phình điểm quá đà
   const clampDelta = (v) => Math.max(-4, Math.min(4, v));
-  const effH = baseH + clampDelta((hGoal * 0.25) + (hWin * 0.45) + (hPress * 0.10) - (aPrev * 0.25));
-  const effA = baseA + clampDelta((aGoal * 0.25) + (aWin * 0.45) + (aPress * 0.10) - (hPrev * 0.25));
 
   const homeStatus = buildKnockoutAvailablePool(homeClub);
   const awayStatus = buildKnockoutAvailablePool(awayClub);
@@ -7295,6 +7293,10 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const aWin   = tA.totals?.win ?? 0;
   const aPrev  = tA.totals?.prevent ?? 0;
   const aPress = tA.totals?.press ?? 0;
+
+  // Trait effects are applied only after the starting XI and its trait profile exist.
+  const effH = baseH + clampDelta((hGoal * 0.25) + (hWin * 0.45) + (hPress * 0.10) - (aPrev * 0.25));
+  const effA = baseA + clampDelta((aGoal * 0.25) + (aWin * 0.45) + (aPress * 0.10) - (hPrev * 0.25));
 
   const initialTactics = { home: getTactic(homeClub), away: getTactic(awayClub) };
   const baseScore = simulateScore(effH, effA, { isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub, tacticA: initialTactics.home, tacticB: initialTactics.away });
