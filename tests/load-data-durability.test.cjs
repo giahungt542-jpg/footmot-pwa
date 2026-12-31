@@ -69,6 +69,8 @@ test('malformed browser bundle shapes are rejected before migration or persisten
     season: { seasonId: 'saved-season' }
   };
   for (const malformed of [
+    { ...base, players: new Array(1) },
+    { ...base, clubs: new Array(1) },
     { ...base, players: [null] },
     { ...base, players: ['not-an-object'] },
     { ...base, players: [[]] },
