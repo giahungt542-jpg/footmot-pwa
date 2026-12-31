@@ -537,15 +537,58 @@
     if (pick) await restore(pick);
   }
   async function restore({ x, where }) {
-    if (!await ask('Khôi phục bản này?\nDữ liệu hiện tại sẽ được sao lưu trước.', [['Khôi phục', 1]])) return;
+    if (!await ask('Khôi phục bản này?\\nDữ liệu hiện tại sẽ được sao lưu trước.', [['Khôi phục', 1]])) return;
     if (busy) return alert('Đang đồng bộ, thử lại sau vài giây.');
     busy = true;
     try {
-      let data = x.payload;
-      if (where === '☁️') { const r = await db.from('footmot_backups').select('payload').eq('id', x.id).eq('owner_id', user.id).single(); if (r.error) throw r.error; data = r.data.payload; }
-      if (!valid(data)) throw new Error('Bản sao không hợp lệ');
+      let data;
+      if (where === '☁️') {
+        const r = await db.from('footmot_backups')
+          .select('id,owner_id,created_at,device,reason,players,payload')
+          .eq('id', x.id)
+          .eq('owner_id', user.id)
+          .single();
+        if (r.error) throw r.error;
+        const row = r.data;
+        if (
+          !row ||
+          row.id !== x.id ||
+          row.owner_id !== user.id ||
+          row.created_at !== x.created_at ||
+          row.device !== x.device ||
+          row.reason !== x.reason ||
+          row.players !== x.players
+        ) {
+          throw new Error('Bản sao cloud đã thay đổi hoặc không còn khớp bản bạn chọn. Hãy tải lại danh sách trước khi khôi phục.');
+        }
+        data = row.payload;
+      } else if (where === '💾') {
+        // The IndexedDB row may have changed after the history list was opened.
+        // Re-read it and compare both its metadata and payload before applying.
+        const row = await tx('readonly', store => store.get(x.id));
+        if (
+          !validOwnedBackupEntry(row) ||
+          row.id !== x.id ||
+          row.created_at !== x.created_at ||
+          row.device !== x.device ||
+          row.reason !== x.reason ||
+          row.players !== x.players ||
+          hashOf(row.payload) !== hashOf(x.payload)
+        ) {
+          throw new Error('Bản sao trên thiết bị đã thay đổi hoặc bị lỗi. Hãy tải lại danh sách trước khi khôi phục.');
+        }
+        data = row.payload;
+      } else {
+        throw new Error('Không xác định được nơi lưu bản sao.');
+      }
+
+      if (!valid(data) || data.players.length !== x.players) {
+        throw new Error('Nội dung bản sao không hợp lệ hoặc số cầu thủ không khớp thông tin lưu trữ.');
+      }
+
       const now = snap(), nowHash = hashOf(now);
-      await saveOnDevice(now, 'truoc-khoi-phuc'); await saveOnCloud(now, 'truoc-khoi-phuc');
+      await saveOnDevice(now, 'truoc-khoi-phuc');
+      await saveOnCloud(now, 'truoc-khoi-phuc');
 
       // Restoring can also wait on asynchronous backup writes. Abort if the
       // user edited locally during that wait; the pre-restore snapshots remain
@@ -554,11 +597,15 @@
         throw new Error('Bạn vừa chỉnh sửa dữ liệu trong lúc chuẩn bị khôi phục. Bản khôi phục đã dừng để bảo vệ thay đổi mới.');
       }
 
-      // giữ nguyên mốc đồng bộ: nếu máy kia vừa sửa, lần đồng bộ sau sẽ hỏi chứ không tự ghi đè
+      // Keep the current sync revision: the next sync can resolve a remote
+      // change as a conflict instead of silently overwriting it.
       await applyLocal(JSON.parse(JSON.stringify(data)), nowHash);
       location.reload();
-    } catch (e) { alert('Không khôi phục được, dữ liệu giữ nguyên: ' + e.message); }
-    finally { busy = false; }
+    } catch (e) {
+      alert('Không khôi phục được, dữ liệu giữ nguyên: ' + (e?.message || e));
+    } finally {
+      busy = false;
+    }
   }
 
   let wait = 0;
