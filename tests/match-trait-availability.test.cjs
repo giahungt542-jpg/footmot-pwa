@@ -185,7 +185,7 @@ test('unavailable knockout squads return a clear prediction stop instead of an u
 test('league and knockout squads use temporary emergency players instead of restoring unavailable players', () => {
   const poolStart = source.indexOf('function getClubAvailablePool(clubName) {');
   const poolEnd = source.indexOf('\nfunction tickUnavailableForMatch', poolStart);
-  const injuryStart = source.indexOf('function applyInjuryAndRedCards(pool, events) {');
+  const injuryStart = source.indexOf('function applyInjuryAndRedCards(pool, events, minutesMap = {}) {');
   const injuryEnd = source.indexOf('\nfunction cardWeight', injuryStart);
   const knockoutStart = source.indexOf('function simulateKnockoutMatch(homeClub');
   const splitLine = source.slice(knockoutStart, source.indexOf('\n  const homeStatus = split(homeClub);', knockoutStart));
@@ -316,8 +316,8 @@ test('knockout match engine builds the actual starting XIs before calculating tr
   const end = source.indexOf('\nfunction ', start + 1);
   assert.ok(start >= 0 && end > start, 'knockout match function markers must exist');
   const engine = source.slice(start, end);
-  const homeXI = engine.indexOf('const homePlayers = strongestEleven(homeAvail)');
-  const awayXI = engine.indexOf('const awayPlayers = strongestEleven(awayAvail)');
+  const homeXI = engine.indexOf('const homeLineup = getClubMatchLineup(homeClub, homeAvail)');
+  const awayXI = engine.indexOf('const awayLineup = getClubMatchLineup(awayClub, awayAvail)');
   const homeTraits = engine.indexOf('getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers)');
   const awayTraits = engine.indexOf('getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers)');
   assert.ok(homeXI >= 0 && awayXI > homeXI);
@@ -328,27 +328,19 @@ test('knockout match engine builds the actual starting XIs before calculating tr
 
 
 test('knockout red cards and injuries never persist against temporary generated players', () => {
-  const matchStart = source.indexOf('function simulateKnockoutMatch(');
-  const persistStart = source.indexOf(
-    '  tickUnavailableForMatch([...homeStatus.unavailable, ...awayStatus.unavailable]);',
-    matchStart
-  );
-  const persistEnd = source.indexOf('\n\n  addStoppage(events, stoppage);', persistStart);
-  assert.ok(matchStart >= 0 && persistStart > matchStart && persistEnd > persistStart,
-    'knockout availability persistence source markers must exist');
+  const injuryStart = source.indexOf('function applyInjuryAndRedCards(pool, events, minutesMap = {}) {');
+  const injuryEnd = source.indexOf('\nfunction cardWeight', injuryStart);
+  assert.ok(injuryStart >= 0 && injuryEnd > injuryStart,
+    'shared injury and dismissal persistence helper must exist');
 
   const stats = Object.create(null);
+  const players = [
+    { id: 'gen-home-emergency-0', name: 'Temporary', position: 'CB' },
+    { id: 'real-red-player', name: 'Real Red', position: 'CB' },
+    { id: 'real-injured-player', name: 'Real Injured', position: 'ST' }
+  ];
   const context = {
-    events: [
-      { type: 'red', playerId: 'gen-home-emergency-0' },
-      { type: 'injury', playerId: 'gen-away-emergency-0' },
-      { type: 'red', playerId: 'real-red-player' },
-      { type: 'injury', playerId: 'real-injured-player' }
-    ],
-    homeStatus: { unavailable: [] },
-    awayStatus: { unavailable: [] },
-    tickUnavailableForMatch: () => {},
-    Math: Object.assign(Object.create(Math), { random: () => 0 }),
+    Math: Object.assign(Object.create(Math), { random: () => 0.5 }),
     ensureSeasonPlayerStats: id => {
       const key = String(id);
       if (!Object.prototype.hasOwnProperty.call(stats, key)) {
@@ -357,15 +349,19 @@ test('knockout red cards and injuries never persist against temporary generated 
       return stats[key];
     }
   };
-
-  vm.runInNewContext(source.slice(persistStart, persistEnd), context);
+  vm.runInNewContext(source.slice(injuryStart, injuryEnd) + '\nthis.applyInjuryAndRedCards = applyInjuryAndRedCards;', context);
+  context.applyInjuryAndRedCards(players, [
+    { type: 'red', playerId: 'gen-home-emergency-0' },
+    { type: 'injury', playerId: 'gen-home-emergency-0' },
+    { type: 'red', playerId: 'real-red-player' },
+    { type: 'injury', playerId: 'real-injured-player' }
+  ]);
 
   assert.deepEqual(Object.keys(stats).sort(), ['real-injured-player', 'real-red-player']);
   assert.equal(stats['real-red-player'].suspended, 1);
   assert.equal(stats['real-red-player'].injured, 0);
-  assert.equal(stats['real-injured-player'].injured, 1);
+  assert.equal(stats['real-injured-player'].injured, 2);
   assert.equal(Object.prototype.hasOwnProperty.call(stats, 'gen-home-emergency-0'), false);
-  assert.equal(Object.prototype.hasOwnProperty.call(stats, 'gen-away-emergency-0'), false);
 });
 
 
