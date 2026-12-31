@@ -147,6 +147,83 @@ test('knockout availability never restores injured or suspended players when few
   assert.equal(result.available.some(player => Number(stats[player.id]?.injured || 0) > 0), false);
 });
 
+
+
+test('numeric player ID 0 is captured in staged knockout availability snapshots and then restored', () => {
+  const readStart = source.indexOf('function readAvailability(pid) {');
+  const stageStart = source.indexOf('function simulateKnockoutMatchStaged(');
+  const stageEnd = source.indexOf('\nfunction applyKnockoutAvailability(', stageStart);
+  assert.ok(readStart >= 0 && stageStart > readStart && stageEnd > stageStart);
+
+  const players = [{ id: 0, name: 'Zero Player' }, { id: 'away-1', name: 'Away Player' }];
+  const season = { playerSeasonStats: Object.assign(Object.create(null), {
+    '0': { injured: 0, suspended: 0 }
+  }) };
+  const context = {
+    SEASON: season,
+    CLUBS: [],
+    getSquad: name => name === 'Home FC' ? [players[0]] : [players[1]],
+    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value)),
+    simulateKnockoutMatch: () => {
+      season.playerSeasonStats['0'].injured = 2;
+      return { id: 'staged-zero-id' };
+    }
+  };
+  const code = source.slice(readStart, source.indexOf('\n// Stage injury/suspension', readStart)) +
+    '\n' + source.slice(stageStart, stageEnd);
+  vm.runInNewContext(code, context);
+
+  const detail = context.simulateKnockoutMatchStaged('Home FC', 'Away FC', 'Smoke Cup', 'Quarter-final');
+  assert.equal(detail.availabilityJournal.changes.length, 1);
+  assert.equal(detail.availabilityJournal.changes[0].playerId, 0);
+  assert.equal(detail.availabilityJournal.changes[0].before.injured, 0);
+  assert.equal(detail.availabilityJournal.changes[0].after.injured, 2);
+  assert.equal(season.playerSeasonStats['0'].injured, 0, 'staged simulation must restore the source availability row');
+});
+
+test('numeric player ID 0 can apply and reverse a knockout availability journal', () => {
+  const readStart = source.indexOf('function readAvailability(pid) {');
+  const stageComment = source.indexOf('\n// Stage injury/suspension', readStart);
+  const applyStart = source.indexOf("function applyKnockoutAvailability(detail, direction = 'forward') {");
+  const applyEnd = source.indexOf('\nfunction bracketNodeDetails', applyStart);
+  assert.ok(readStart >= 0 && stageComment > readStart && applyStart > stageComment && applyEnd > applyStart);
+
+  const season = { playerSeasonStats: Object.create(null) };
+  const context = {
+    SEASON: season,
+    ensureSeasonPlayerStats: pid => {
+      const key = String(pid);
+      if (!Object.prototype.hasOwnProperty.call(season.playerSeasonStats, key)) {
+        Object.defineProperty(season.playerSeasonStats, key, {
+          configurable: true, enumerable: true, writable: true,
+          value: { matches: 0, goals: 0, assists: 0, ratings: [], injured: 0, suspended: 0 }
+        });
+      }
+      return season.playerSeasonStats[key];
+    }
+  };
+  const code = source.slice(readStart, stageComment) + '\n' + source.slice(applyStart, applyEnd);
+  vm.runInNewContext(code, context);
+
+  const detail = {
+    availabilityJournal: {
+      version: 1,
+      changes: [{
+        playerId: 0,
+        existedBefore: false,
+        before: { injured: 0, suspended: 0, hasInjured: false, hasSuspended: false },
+        after: { injured: 0, suspended: 1, hasInjured: false, hasSuspended: true }
+      }]
+    }
+  };
+
+  assert.equal(context.applyKnockoutAvailability(detail, 'forward'), true);
+  assert.equal(season.playerSeasonStats['0'].suspended, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats['0'], 'injured'), false);
+  assert.equal(context.applyKnockoutAvailability(detail, 'reverse'), true);
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, '0'), false);
+});
+
 test('knockout match engine builds the actual starting XIs before calculating trait bonuses', () => {
   const start = source.indexOf('function simulateKnockoutMatch(');
   const end = source.indexOf('\nfunction ', start + 1);
