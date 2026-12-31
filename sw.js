@@ -1,4 +1,4 @@
-// FOOTMOT PWA cache - v4 precaches the complete local application shell.
+// FOOTMOT PWA cache - v6 precaches the complete local application shell.
 const C='footmot-v6';
 const SHELL=[
   './',
