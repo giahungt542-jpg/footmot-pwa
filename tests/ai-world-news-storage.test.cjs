@@ -159,14 +159,18 @@ test('Newsroom drafts remain available but are marked when their source event di
  assert.equal(restored.drafts[0].sourceChanged,false);
 });
 
-test('legacy drafts without source fingerprints are backfilled without losing editorial text',()=>{
- const legacy={version:2,drafts:[{...event,updatedAt:new Date().toISOString()}],removedIds:[]};
+test('legacy edited drafts without source fingerprints are backfilled without losing editorial text',()=>{
+ const legacyDraft={...event,headline:'Tiêu đề đã biên tập từ bản cũ',body:'Nội dung đã biên tập từ bản cũ',status:'EDITED',updatedAt:new Date().toISOString()};
+ const legacy={version:2,drafts:[legacyDraft],removedIds:[]};
  const db=memory(JSON.stringify(legacy)),api=Storage.create(db);
  const result=api.syncGenerated([event]);
  assert.equal(result.ok,true);
- assert.equal(result.drafts[0].headline,event.headline);
+ assert.equal(result.drafts[0].headline,legacyDraft.headline);
+ assert.equal(result.drafts[0].body,legacyDraft.body);
+ assert.equal(result.drafts[0].status,'EDITED');
  assert.equal(typeof result.drafts[0].sourceFingerprint,'string');
  assert.equal(result.drafts[0].sourceUnavailable,false);
+ assert.equal(result.drafts[0].sourceChanged,false);
 });
 
 test('Newsroom UI explains missing or changed source data without removing saved drafts',()=>{
