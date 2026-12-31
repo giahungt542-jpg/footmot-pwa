@@ -94,6 +94,27 @@ test('league player stats apply a new match exactly once and ignore generated-pl
   assert.equal(season.appliedMatchStatIds['league-match-2026-01'], true);
 });
 
+
+test('legacy playerId-only league goal events count for string and numeric-zero player IDs exactly once', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  const detail = {
+    id: 'legacy-player-id-only-goals',
+    ratings: { p1: 8, '0': 7.5 },
+    events: [
+      { type: 'goal', playerId: 'p1' },
+      { type: 'goal', playerId: 0 }
+    ]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), true);
+  assert.equal(ctx.applyDetailToPlayerStats(detail), false);
+  assert.equal(season.playerSeasonStats.p1.goals, 1);
+  assert.equal(season.playerSeasonStats['0'].goals, 1);
+  assert.equal(season.playerSeasonStats.p1.matches, 1);
+  assert.equal(season.playerSeasonStats['0'].matches, 1);
+});
+
 test('league stats reject missing match IDs and malformed persisted ledgers before changing player data', () => {
   const season = { matchHistory: [], playerSeasonStats: {} };
   const ctx = leagueHarness(season);
