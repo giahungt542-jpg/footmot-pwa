@@ -385,7 +385,7 @@
        traitEventSamples:player.traitEventSamples,
        matches:player.matches,rounds:player.rounds
       })),
-      matchesAnalyzed,source:'season.brackets.matchDetails'
+      matchesAnalyzed,source:'season.brackets.matchDetails.traits'
      }
     });
    }
