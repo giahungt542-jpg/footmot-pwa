@@ -33,6 +33,99 @@ test('knockout match commit and full-domain rollback both require durable confir
   assert.doesNotMatch(fn, /await saveData\(\s*\)/);
 });
 
+function standingsResetHarness(season, clubs, saveData) {
+  const alerts = [];
+  const context = {
+    SEASON: season,
+    CLUBS: clubs,
+    blockedInSandbox: () => false,
+    askConfirm: async () => true,
+    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value)),
+    saveData,
+    renderSeason: () => {},
+    alert: message => alerts.push(message),
+    console
+  };
+  const fn = section('async function resetStandingsZero() {', '\n/* ============================================================\n   SEASON SUMMARY');
+  vm.runInNewContext(fn + '\nthis.runReset = resetStandingsZero;', context);
+  context.alerts = alerts;
+  return context;
+}
+
+test('standings reset removes only current-season H2H results used by future predictions', async () => {
+  const season = {
+    seasonId: '2035/36',
+    standings: { EPL: [{ rank: 1, club: 'Alpha', played: 4, win: 3, draw: 0, loss: 1, gf: 8, ga: 3, form: ['W'] }] },
+    phaseSnap: { 'EPL|1': [{ club: 'Alpha' }] },
+    phaseByLeague: { EPL: 2 },
+    matchHistory: [{ id: 'league-now' }],
+    appliedMatchStatIds: { 'league-now': true },
+    ghostHistory: [{ id: 'ghost-now' }],
+    playerSeasonStats: { p1: { matches: 4, goals: 3, ratings: [8] } }
+  };
+  const clubs = [
+    { name: 'Alpha', h2h: [
+      { opponent: 'Beta', scoreFor: 2, scoreAgainst: 0, season: '2035/36', round: 'Vòng 1' },
+      { opponent: 'Beta', scoreFor: 0, scoreAgainst: 1, season: '2034/35', round: 'Vòng 2' },
+      { opponent: 'Beta', scoreFor: 1, scoreAgainst: 1, round: 'Legacy without season' }
+    ] },
+    { name: 'Beta', h2h: [
+      { opponent: 'Alpha', scoreFor: 0, scoreAgainst: 2, season: '2035/36', round: 'Vòng 1' },
+      { opponent: 'Alpha', scoreFor: 1, scoreAgainst: 0, season: '2034/35', round: 'Vòng 2' }
+    ] },
+    { name: 'Gamma' }
+  ];
+  const ctx = standingsResetHarness(season, clubs, async () => {});
+  await ctx.runReset();
+
+  assert.equal(ctx.SEASON.matchHistory.length, 0);
+  assert.equal(ctx.SEASON.ghostHistory.length, 0);
+  assert.equal(ctx.SEASON.appliedMatchStatIds && Object.keys(ctx.SEASON.appliedMatchStatIds).length, 0);
+  assert.equal(ctx.SEASON.playerSeasonStats && Object.keys(ctx.SEASON.playerSeasonStats).length, 0);
+  assert.equal(ctx.SEASON.standings.EPL[0].played, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(clubs[0].h2h)), [
+    { opponent: 'Beta', scoreFor: 0, scoreAgainst: 1, season: '2034/35', round: 'Vòng 2' },
+    { opponent: 'Beta', scoreFor: 1, scoreAgainst: 1, round: 'Legacy without season' }
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(clubs[1].h2h)), [
+    { opponent: 'Alpha', scoreFor: 1, scoreAgainst: 0, season: '2034/35', round: 'Vòng 2' }
+  ]);
+  assert.equal(Object.prototype.hasOwnProperty.call(clubs[2], 'h2h'), false);
+});
+
+test('standings reset restores current-season H2H records when durable save fails', async () => {
+  const season = {
+    seasonId: '2035/36',
+    standings: { EPL: [{ rank: 1, club: 'Alpha', played: 1, win: 1, draw: 0, loss: 0, gf: 1, ga: 0, form: ['W'] }] },
+    matchHistory: [{ id: 'league-now' }],
+    ghostHistory: [],
+    playerSeasonStats: { p1: { matches: 1, goals: 1, ratings: [8] } }
+  };
+  const clubs = [
+    { name: 'Alpha', h2h: [{ opponent: 'Beta', scoreFor: 1, scoreAgainst: 0, season: '2035/36' }] },
+    { name: 'Beta' }
+  ];
+  const beforeH2H = JSON.stringify(clubs.map(club => ({
+    had: Object.prototype.hasOwnProperty.call(club, 'h2h'),
+    value: club.h2h
+  })));
+  let saves = 0;
+  const ctx = standingsResetHarness(season, clubs, async () => {
+    saves++;
+    if (saves === 1) throw new Error('simulated durable save failure');
+  });
+
+  await ctx.runReset();
+
+  assert.equal(saves, 2, 'failed commit must attempt a durable rollback save');
+  assert.equal(JSON.stringify(clubs.map(club => ({
+    had: Object.prototype.hasOwnProperty.call(club, 'h2h'),
+    value: club.h2h
+  }))), beforeH2H);
+  assert.equal(ctx.SEASON.matchHistory.length, 1);
+  assert.equal(ctx.SEASON.playerSeasonStats.p1.goals, 1);
+});
+
 test('destructive defaults and standings resets strictly persist and restore their pre-reset snapshot', () => {
   const defaults = section('async function resetDefaultData() {', '\n/* ============================================================\n   HELPERS');
   assert.match(defaults, /players:\s*cloneFootmotValue\(PLAYERS\)/);
