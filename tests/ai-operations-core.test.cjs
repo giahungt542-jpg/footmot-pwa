@@ -73,6 +73,22 @@ test('duplicate match IDs are normalized before comparison', () => {
 });
 
 
+
+test('superstar labels below the UI OVR threshold are flagged for review without mutation', () => {
+  const snapshot = validSnapshot();
+  snapshot.players = [
+    { id: 'p1', name: 'Below Threshold Star', ovr: 87, age: 28, status: 'Siêu sao' },
+    { id: 'p2', name: 'Valid Star', ovr: 88, age: 28, status: 'Siêu sao' }
+  ];
+  const before = JSON.stringify(snapshot);
+  const report = audit(snapshot);
+  const issue = report.issues.find(row => row.code === 'PLAYER_SUPERSTAR_OVR_REVIEW');
+
+  assert.equal(issue?.count, 1);
+  assert.deepEqual(issue.samples, ['Below Threshold Star (OVR 87)']);
+  assert.equal(JSON.stringify(snapshot), before);
+});
+
 test('assist history audit flags generated-scorer assists missing from real player stats', () => {
   const snapshot = validSnapshot();
   snapshot.players = [
