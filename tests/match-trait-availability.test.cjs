@@ -1,0 +1,102 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const start = source.indexOf('function getTeamTraitProfile(');
+const end = source.indexOf('/* ============================================================\n   DỮ LIỆU GỐC', start);
+assert.ok(start >= 0 && end > start, 'trait simulation source markers must exist');
+const traitSource = source.slice(start, end);
+
+function harness(players, playerSeasonStats) {
+  const context = {
+    PLAYERS: players,
+    SEASON: { playerSeasonStats },
+    normClub: value => String(value || '').trim().toLowerCase(),
+    roleOf: player => player?.traitRole || (/^(GK|CB|LB|RB|CDM)/.test(player?.position || '') ? 'def' : 'atk'),
+    TRAITS: {
+      'Nhạc trưởng': { key: 'playmaker', bonus: { win: 0.8, assist: 4.7 } },
+      'Bậc thầy chạy chỗ': { key: 'runner', bonus: { assist: 4, goal: 3 } },
+      'Siêu phản xạ': { key: 'save', bonus: { win: 1.2 } },
+      'Cao thủ tắc bóng': { key: 'tackle', bonus: { prevent: 5.8 } }
+    }
+  };
+  vm.runInNewContext(traitSource, context);
+  return context;
+}
+
+test('injured and suspended players do not contribute active match traits or team synergies', () => {
+  const players = [
+    { id: 'home-playmaker', name: 'Unavailable Playmaker', club: 'Home FC', position: 'CAM', trait: 'Nhạc trưởng' },
+    { id: 'home-runner', name: 'Available Runner', club: 'Home FC', position: 'ST', trait: 'Bậc thầy chạy chỗ' },
+    { id: 'away-keeper', name: 'Suspended Keeper', club: 'Away FC', position: 'GK', trait: 'Siêu phản xạ' },
+    { id: 'away-defender', name: 'Available Defender', club: 'Away FC', position: 'CB', trait: 'Cao thủ tắc bóng' }
+  ];
+  const stats = {
+    'home-playmaker': { injured: 2, suspended: 0 },
+    'away-keeper': { injured: 0, suspended: 1 }
+  };
+  const before = JSON.stringify({ players, stats });
+  const ctx = harness(players, stats);
+
+  const home = ctx.getTeamTraitProfile('Home FC', 'Away FC');
+  const away = ctx.getTeamTraitProfile('Away FC', 'Home FC');
+
+  assert.deepEqual(Array.from(home.activeTraits, row => row.player.id), ['home-runner']);
+  assert.equal(home.hasDuoSynergy, false, 'an injured playmaker cannot activate a team synergy');
+  assert.equal(home.activeTraits[0].bonus.goal, 3);
+  assert.equal(home.activeTraits[0].bonus.assist, 4, 'the unavailable goalkeeper must not suppress the runner trait');
+  assert.equal(Array.from(away.activeTraits, row => row.player.id).includes('away-keeper'), false);
+  assert.deepEqual(Array.from(away.activeTraits, row => row.player.id), ['away-defender']);
+  assert.equal(JSON.stringify({ players, stats }), before, 'trait eligibility checks must remain read-only');
+});
+
+test('available opponent traits still apply their intended counters', () => {
+  const players = [
+    { id: 'home-playmaker', name: 'Playmaker', club: 'Home FC', position: 'CAM', trait: 'Nhạc trưởng' },
+    { id: 'away-keeper', name: 'Keeper', club: 'Away FC', position: 'GK', trait: 'Siêu phản xạ' }
+  ];
+  const ctx = harness(players, {});
+  const home = ctx.getTeamTraitProfile('Home FC', 'Away FC');
+  assert.equal(home.activeTraits[0].bonus.assist, 3.7, 'active elite goalkeeper trait should reduce the playmaker assist bonus');
+});
+
+
+test('knockout trait bonuses and counters are restricted to the selected match squads', () => {
+  const players = [
+    { id: 'home-starter', name: 'Starting Playmaker', club: 'Home FC', position: 'CAM', trait: 'Nhạc trưởng' },
+    { id: 'home-bench-runner', name: 'Bench Runner', club: 'Home FC', position: 'ST', trait: 'Bậc thầy chạy chỗ' },
+    { id: 'away-starter', name: 'Starting Defender', club: 'Away FC', position: 'CB', trait: '' },
+    { id: 'away-bench-keeper', name: 'Bench Keeper', club: 'Away FC', position: 'GK', trait: 'Siêu phản xạ' }
+  ];
+  const ctx = harness(players, {});
+  const homeXI = [players[0]];
+  const awayXI = [players[2]];
+  const home = ctx.getTeamTraitProfile('Home FC', 'Away FC', homeXI, awayXI);
+  const away = ctx.getTeamTraitProfile('Away FC', 'Home FC', awayXI, homeXI);
+
+  assert.deepEqual(Array.from(home.activeTraits, row => row.player.id), ['home-starter']);
+  assert.equal(home.hasDuoSynergy, false, 'a bench runner cannot activate a starting playmaker synergy');
+  assert.equal(home.activeTraits[0].bonus.assist, 4.7, 'a bench goalkeeper cannot suppress the starting playmaker');
+  assert.equal(away.activeTraits.length, 0);
+});
+
+
+test('knockout match engine builds the actual starting XIs before calculating trait bonuses', () => {
+  const start = source.indexOf('function simulateKnockoutMatch(');
+  const end = source.indexOf('\nfunction ', start + 1);
+  assert.ok(start >= 0 && end > start, 'knockout match function markers must exist');
+  const engine = source.slice(start, end);
+  const homeXI = engine.indexOf('const homePlayers = strongestEleven(homeAvail)');
+  const awayXI = engine.indexOf('const awayPlayers = strongestEleven(awayAvail)');
+  const homeTraits = engine.indexOf('getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers)');
+  const awayTraits = engine.indexOf('getTeamTraitProfile(awayClub, homeClub, awayPlayers, homePlayers)');
+  assert.ok(homeXI >= 0 && awayXI > homeXI);
+  assert.ok(homeTraits > awayXI && awayTraits > homeTraits);
+  assert.equal(engine.slice(0, homeXI).includes('getTeamTraitProfile('), false,
+    'the knockout path must not compute squad-wide trait effects before it selects the XI');
+});
