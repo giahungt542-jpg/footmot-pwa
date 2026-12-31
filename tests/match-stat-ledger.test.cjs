@@ -427,3 +427,148 @@ test('season rollover resolves numeric player IDs and refuses ambiguous aliases'
   assert.equal((rollover.match(/findSeasonArchivePlayerById\\(pid\\)/g) || []).length, 2,
     'league career increments and cup awards must use the same stable-ID resolver');
 });
+
+
+test('cup ledger preserves numeric zero and prototype-sensitive player IDs through apply and reversal', () => {
+  const players = [
+    { id: 0, matches: 0, goals: 0, assists: 0 },
+    { id: '__proto__', matches: 0, goals: 0, assists: 0 }
+  ];
+  const season = { brackets: {} };
+  const ctx = cupHarness(season, players);
+  const detail = {
+    id: 'cup-zero-and-prototype',
+    ratings: JSON.parse('{"0":8.25,"__proto__":7.75}'),
+    events: [
+      { type: 'goal', scorerId: 0, assistId: '__proto__' },
+      { type: 'yellow', playerId: '__proto__' }
+    ]
+  };
+
+  assert.equal(ctx.updateCupStats('Test Cup', detail, 1), true);
+  const rows = season.cupStats['Test Cup'];
+  assert.equal(Object.prototype.hasOwnProperty.call(rows, '0'), true);
+  assert.equal(Object.prototype.hasOwnProperty.call(rows, '__proto__'), true);
+  assert.equal(rows['0'].matches, 1);
+  assert.equal(rows['0'].goals, 1);
+  assert.equal(rows['__proto__'].matches, 1);
+  assert.equal(rows['__proto__'].assists, 1);
+  assert.equal(rows['__proto__'].yellow, 1);
+  assert.equal(players[0].matches, 1);
+  assert.equal(players[0].goals, 1);
+  assert.equal(players[1].matches, 1);
+  assert.equal(players[1].assists, 1);
+
+  assert.equal(ctx.updateCupStats('Test Cup', detail, -1), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(season.cupStats['Test Cup'])), {});
+  assert.equal(players[0].matches, 0);
+  assert.equal(players[0].goals, 0);
+  assert.equal(players[1].matches, 0);
+  assert.equal(players[1].assists, 0);
+});
+
+test('cup ledger refuses malformed containers and invalid match ratings without partial writes', () => {
+  const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
+  const malformedLedger = {
+    brackets: {},
+    cupStatLedger: { 'Test Cup': [] }
+  };
+  const malformedLedgerContext = cupHarness(malformedLedger, players);
+  const beforeLedger = JSON.stringify({ season: malformedLedger, players });
+  assert.throws(
+    () => malformedLedgerContext.updateCupStats('Test Cup', {
+      id: 'cup-1', ratings: { p1: 8 }, events: []
+    }, 1),
+    /Sổ thống kê cúp của giải không hợp lệ/
+  );
+  assert.equal(JSON.stringify({ season: malformedLedger, players }), beforeLedger);
+
+  const malformedStats = {
+    brackets: {},
+    cupStats: { 'Test Cup': [] }
+  };
+  const malformedStatsContext = cupHarness(malformedStats, players);
+  const beforeStats = JSON.stringify({ season: malformedStats, players });
+  assert.throws(
+    () => malformedStatsContext.updateCupStats('Test Cup', {
+      id: 'cup-2', ratings: { p1: 8 }, events: []
+    }, 1),
+    /Bảng thống kê của giải không hợp lệ/
+  );
+  assert.equal(JSON.stringify({ season: malformedStats, players }), beforeStats);
+
+  const invalidDetailSeason = { brackets: {} };
+  const invalidDetailContext = cupHarness(invalidDetailSeason, players);
+  const beforeInvalid = JSON.stringify({ season: invalidDetailSeason, players });
+  assert.throws(
+    () => invalidDetailContext.updateCupStats('Test Cup', {
+      id: 'cup-invalid', ratings: { p1: NaN }, events: []
+    }, 1),
+    /Dữ liệu thống kê của trận cúp không hợp lệ/
+  );
+  assert.equal(JSON.stringify({ season: invalidDetailSeason, players }), beforeInvalid);
+});
+
+test('legacy cup-ledger seeding validates every bracket contribution before changing the ledger or match IDs', () => {
+  const invalidDetail = {
+    ratings: { p1: 12 },
+    events: [{ type: 'goal', scorerId: 'p1' }]
+  };
+  const season = {
+    brackets: {
+      'Test Cup': {
+        qf: [{ detail: invalidDetail }],
+        sf: [],
+        final: null
+      }
+    }
+  };
+  const ctx = cupHarness(season, [{ id: 'p1', matches: 0, goals: 0, assists: 0 }]);
+  assert.throws(
+    () => ctx.ensureCupStatLedger('Test Cup'),
+    /Dữ liệu đóng góp của trận cúp không hợp lệ/
+  );
+  assert.equal(Object.prototype.hasOwnProperty.call(season, 'cupStatLedger'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(invalidDetail, 'id'), false);
+});
+
+test('legacy cup career backfill is validated, ID-safe and idempotent', () => {
+  const players = [{ id: 0, matches: 2, goals: 3, assists: 1 }];
+  const season = {
+    brackets: {},
+    cupStats: {
+      'Test Cup': {
+        '0': { matches: 2, goals: 1, assists: 1, yellow: 0, red: 0, ratings: [8, 8.5] }
+      }
+    }
+  };
+  const ctx = cupHarness(season, players);
+
+  assert.equal(ctx.backfillCupCareer(), true);
+  assert.equal(players[0].matches, 4);
+  assert.equal(players[0].goals, 4);
+  assert.equal(players[0].assists, 2);
+  assert.equal(season.cupCareerDone, true);
+  assert.equal(ctx.backfillCupCareer(), false);
+  assert.equal(players[0].matches, 4);
+  assert.equal(players[0].goals, 4);
+  assert.equal(players[0].assists, 2);
+});
+
+test('legacy cup career backfill rejects malformed aggregates without changing career totals or migration flag', () => {
+  const players = [{ id: 'p1', matches: 2, goals: 3, assists: 1 }];
+  const season = {
+    brackets: {},
+    cupStats: {
+      'Test Cup': {
+        p1: { matches: 1, goals: 'bad-counter', assists: 0, yellow: 0, red: 0, ratings: [8] }
+      }
+    }
+  };
+  const ctx = cupHarness(season, players);
+  const before = JSON.stringify({ season, players });
+
+  assert.throws(() => ctx.backfillCupCareer(), /Bảng thống kê cúp bị lỗi/);
+  assert.equal(JSON.stringify({ season, players }), before);
+  assert.equal(Object.prototype.hasOwnProperty.call(season, 'cupCareerDone'), false);
+});
