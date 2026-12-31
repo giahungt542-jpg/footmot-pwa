@@ -28,7 +28,7 @@ function weightedScorerHarness(randomValue) {
 
 function matchStrengthHarness(players, clubs) {
   const startMarker = 'function expectedWinRateFromTPR(tpr){';
-  const endMarker = '\\n\\nconst TACTICS = {';
+  const endMarker = '\n\nconst TACTICS = {';
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
   assert.ok(start >= 0 && end > start, 'match-strength source markers must exist');
