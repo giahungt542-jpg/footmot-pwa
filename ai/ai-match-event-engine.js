@@ -130,8 +130,193 @@
     return cleaned;
   }
 
+
+  const RED_CARD_PROBABILITIES = Object.freeze({
+    league: Object.freeze({ direct: 0.018, secondYellow: 0.012 }),
+    knockout: Object.freeze({ direct: 0.020, secondYellow: 0.018 })
+  });
+
+  function redCardProbabilities(mode = 'league') {
+    const selected = RED_CARD_PROBABILITIES[mode] || RED_CARD_PROBABILITIES.league;
+    return { direct: selected.direct, secondYellow: selected.secondYellow };
+  }
+
+  function resolveMatchSide(team, homeTeam, awayTeam) {
+    if (team === 'home' || team === homeTeam) return 'home';
+    if (team === 'away' || team === awayTeam) return 'away';
+    return null;
+  }
+
+  function buildRedCardTacticalState(events, options = {}) {
+    const homeTeam = options.homeTeam ?? 'home';
+    const awayTeam = options.awayTeam ?? 'away';
+    const homeTactic = options.homeTactic || 'balanced';
+    const awayTactic = options.awayTactic || 'balanced';
+    const maxMinute = Math.max(1, Number(options.maxMinute) || 90);
+    const redAt = { home: null, away: null };
+    const redCounts = { home: 0, away: 0 };
+    const seen = new Set();
+
+    (Array.isArray(events) ? events : []).forEach((event, index) => {
+      if (!event || event.type !== 'red') return;
+      const side = resolveMatchSide(event.team, homeTeam, awayTeam);
+      if (!side) return;
+      const playerId = event.playerId || event.scorerId || `minute-${event.minute}-${index}`;
+      const key = `${side}:${playerId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      redCounts[side]++;
+      const minute = Math.max(1, Math.min(maxMinute, Number(event.minute) || maxMinute));
+      redAt[side] = redAt[side] === null ? minute : Math.min(redAt[side], minute);
+    });
+
+    const effects = {
+      home: { attackFactor: 1, defensiveTendency: 1, pressureFactor: 1, chanceFactor: 1, goalFactor: 1 },
+      away: { attackFactor: 1, defensiveTendency: 1, pressureFactor: 1, chanceFactor: 1, goalFactor: 1 }
+    };
+
+    ['home', 'away'].forEach(side => {
+      if (redAt[side] === null) return;
+      const opponent = side === 'home' ? 'away' : 'home';
+      const remaining = Math.max(0, Math.min(1, (maxMinute - redAt[side]) / maxMinute));
+      const severity = Math.min(0.48, 0.10 + 0.20 * remaining + 0.04 * Math.max(0, redCounts[side] - 1));
+      effects[side].attackFactor = Math.max(0.55, 1 - severity * 0.65);
+      effects[side].defensiveTendency = 1 + severity * 0.70;
+      effects[opponent].pressureFactor = 1 + severity * 0.85;
+      effects[opponent].chanceFactor = 1 + severity * 0.70;
+      effects[opponent].goalFactor = 1 + severity * 0.35;
+    });
+
+    const tacticalShifts = ['home', 'away'].filter(side => redAt[side] !== null).map(side => ({
+      side,
+      team: side === 'home' ? homeTeam : awayTeam,
+      minute: redAt[side],
+      from: side === 'home' ? homeTactic : awayTactic,
+      to: 'counter',
+      reason: 'red_card',
+      defensiveTendency: effects[side].defensiveTendency,
+      opponentPressureFactor: effects[side === 'home' ? 'away' : 'home'].pressureFactor
+    }));
+
+    return { redAt, redCounts, effects, tacticalShifts, maxMinute };
+  }
+
+  function applyRedCardTacticalEffects(events, options = {}) {
+    if (!Array.isArray(events)) return { redAt: { home: null, away: null }, redCounts: { home: 0, away: 0 }, effects: null, tacticalShifts: [], addedEvents: 0 };
+    const homeTeam = options.homeTeam ?? 'home';
+    const awayTeam = options.awayTeam ?? 'away';
+    const homePlayers = Array.isArray(options.homePlayers) ? options.homePlayers : [];
+    const awayPlayers = Array.isArray(options.awayPlayers) ? options.awayPlayers : [];
+    const maxMinute = Math.max(1, Number(options.maxMinute) || 90);
+    const random = typeof options.random === 'function' ? options.random : Math.random;
+    const pickScorer = typeof options.pickScorer === 'function'
+      ? options.pickScorer
+      : pool => pool[Math.floor(random() * pool.length)];
+    const pickAssister = typeof options.pickAssister === 'function'
+      ? options.pickAssister
+      : pool => pool[Math.floor(random() * pool.length)];
+    const state = buildRedCardTacticalState(events, { ...options, homeTeam, awayTeam, maxMinute });
+    const initialEvents = [...events];
+    let addedEvents = 0;
+
+    const playersFor = side => side === 'home' ? homePlayers : awayPlayers;
+    const teamFor = side => side === 'home' ? homeTeam : awayTeam;
+    const activeOutfield = (side, minute) => playersFor(side).filter(player =>
+      player && player.id != null &&
+      !/^GK/i.test(String(player.position || '')) &&
+      !events.some(event =>
+        event && event.playerId === player.id &&
+        (event.type === 'red' || event.type === 'injury') &&
+        Number(event.minute) <= minute
+      )
+    );
+
+    ['home', 'away'].forEach(side => {
+      const dismissedAt = state.redAt[side];
+      if (dismissedAt === null) return;
+      const opponent = side === 'home' ? 'away' : 'home';
+      const remaining = Math.max(0, Math.min(1, (maxMinute - dismissedAt) / maxMinute));
+
+      // A side reduced to ten keeps fewer players forward; a small share of
+      // its post-dismissal goals become chances rather than finished goals.
+      const ownGoalFailure = Math.min(0.24, 0.06 + 0.12 * remaining);
+      initialEvents.forEach(event => {
+        if (!event || event.type !== 'goal' ||
+            resolveMatchSide(event.team, homeTeam, awayTeam) !== side ||
+            Number(event.minute) <= dismissedAt) return;
+        if (random() >= ownGoalFailure) return;
+        event.type = 'chance';
+        event.player = event.player || event.scorer;
+        event.playerId = event.playerId || event.scorerId;
+        event.note = 'Cơ hội không thành bàn khi đội chủ động lùi sâu phòng ngự';
+        delete event.scorer;
+        delete event.scorerId;
+        delete event.assist;
+        delete event.assistId;
+      });
+
+      // The team with eleven gains more pressure and a better chance to turn
+      // existing unassisted attacks into combination play.
+      const assistChance = Math.min(0.82, 0.45 + 0.20 * remaining);
+      initialEvents.forEach(event => {
+        if (!event || event.type !== 'goal' || event.assistId ||
+            resolveMatchSide(event.team, homeTeam, awayTeam) !== opponent ||
+            Number(event.minute) <= dismissedAt || random() >= assistChance) return;
+        const scorerId = event.scorerId || event.playerId;
+        const mates = activeOutfield(opponent, Number(event.minute)).filter(player => player.id !== scorerId);
+        const assister = mates.length ? pickAssister(mates, event, opponent) : null;
+        if (assister) {
+          event.assist = assister.name;
+          event.assistId = assister.id;
+        }
+      });
+
+      const timeLeft = maxMinute - dismissedAt;
+      if (timeLeft < 2) return;
+      const extraChanceCount = 1 + (random() < 0.25 + 0.30 * remaining ? 1 : 0);
+      for (let i = 0; i < extraChanceCount; i++) {
+        const span = Math.max(1, timeLeft - 1);
+        const minute = dismissedAt + 1 + Math.floor(random() * span);
+        const candidates = activeOutfield(opponent, minute);
+        if (!candidates.length) continue;
+        const scorer = pickScorer(candidates, opponent, minute);
+        if (!scorer) continue;
+        const pressureEvent = {
+          minute,
+          team: teamFor(opponent),
+          type: 'chance',
+          player: scorer.name,
+          playerId: scorer.id,
+          note: 'Ép sân và tạo thêm cơ hội nhờ lợi thế hơn người'
+        };
+        const convertChance = 0.05 + 0.10 * remaining;
+        if (random() < convertChance) {
+          pressureEvent.type = 'goal';
+          pressureEvent.scorer = scorer.name;
+          pressureEvent.scorerId = scorer.id;
+          pressureEvent.note = 'Tận dụng lợi thế hơn người';
+          if (random() < 0.70 + 0.10 * remaining) {
+            const mates = candidates.filter(player => player.id !== scorer.id);
+            const assister = mates.length ? pickAssister(mates, pressureEvent, opponent) : null;
+            if (assister) {
+              pressureEvent.assist = assister.name;
+              pressureEvent.assistId = assister.id;
+            }
+          }
+        }
+        events.push(pressureEvent);
+        addedEvents++;
+      }
+    });
+
+    return { ...state, addedEvents };
+  }
+
   root.FOOTMOTMatchEventEngine = Object.freeze({
     chooseCardSide,
+    redCardProbabilities,
+    buildRedCardTacticalState,
+    applyRedCardTacticalEffects,
     enforceRedCardDiscipline,
     chooseGoalScorer,
     spaceCardEvents
