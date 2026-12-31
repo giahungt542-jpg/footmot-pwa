@@ -76,6 +76,15 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - The insight includes player ID, name, club, OVR, current status and source provenance. It is a human-review signal only; it never assigns a trait or changes a player's status.
 - Duplicate/ambiguous roster IDs are excluded using the same identity safeguards as the other World Intelligence player reports.
 
+## AI World knockout player performance
+
+- World Intelligence now reads saved quarter-final, semi-final and final match details, including each saved leg. It only includes completed details with valid match IDs, participating teams and non-negative integer scores.
+- Repeated match IDs inside the bracket are suppressed, and bracket details whose IDs already exist in saved match history are not counted again.
+- Player goals and assists are attributed only through valid roster player IDs and goal events assigned to one of the participating teams. Generated IDs and ambiguous duplicate roster identities are excluded from named-player claims.
+- Saved match ratings are included only when numeric and within the 0–10 range. Reports can identify knockout top scorers, assist leaders, goal-contribution leaders, and rating leaders with at least two rating samples.
+- Each insight carries competition, source match count, player match count, round labels, goal/assist totals, rating sample size and source provenance. It describes observed performance only; it does not infer potential, declare a player MVP, or mutate data.
+- Integration tests cover two-leg ties, finals, numeric player ID zero, duplicate match IDs, league/bracket duplicate IDs, malformed scores, ambiguous roster IDs and immutable source snapshots.
+
 ## Match integrity and knockout shootout validation
 
 - `ai/ai-match-integrity.js` audits saved match-detail objects without changing them. It checks score/event consistency, participating-team references, dismissal discipline, penalty-result consistency where shootout data exists, and duplicate event identifiers.
