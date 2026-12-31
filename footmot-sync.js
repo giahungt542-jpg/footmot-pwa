@@ -154,7 +154,10 @@
   const WHY = { 'tu-dong': 'trước khi lưu thay đổi', 'truoc-khi-tai-ve': 'trước khi nhận bản cloud', 'xung-dot': 'bản không được chọn', 'truoc-khoi-phuc': 'trước khi khôi phục', 'khoi-phuc': 'trước khi ghi bản khôi phục' };
   let paused = false, asking = false;
   const snap = () => JSON.parse(JSON.stringify(payload()));
-  const valid = d => Array.isArray(d?.players) && d.players.length > 0 && Array.isArray(d?.clubs) && !!d.season && typeof d.season === 'object' && !Array.isArray(d.season);
+  const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+  const valid = d => Array.isArray(d?.players) && d.players.length > 0 && d.players.every(isRecord) &&
+    Array.isArray(d?.clubs) && d.clubs.every(isRecord) &&
+    !!d.season && typeof d.season === 'object' && !Array.isArray(d.season);
   const hashOf = d => { const c = canon(JSON.parse(JSON.stringify(d))); let h = 2166136261; for (let i = 0; i < c.length; i++) h = Math.imul(h ^ c.charCodeAt(i), 16777619); return `${c.length}:${h >>> 0}`; };
 
   // ---- hộp thoại: Huỷ, Esc, bấm ra ngoài đều trả về null và không làm gì ----
