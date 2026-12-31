@@ -255,6 +255,21 @@
         delete event.assistId;
       });
 
+      // The team with eleven can convert a larger share of its existing
+      // dangerous chances after the dismissal.
+      const existingChanceConversion = Math.min(0.22, 0.07 + 0.12 * remaining);
+      initialEvents.forEach(event => {
+        if (!event || event.type !== 'chance' ||
+            resolveMatchSide(event.team, homeTeam, awayTeam) !== opponent ||
+            Number(event.minute) <= dismissedAt ||
+            !(event.playerId || event.scorerId) ||
+            random() >= existingChanceConversion) return;
+        event.type = 'goal';
+        event.scorer = event.scorer || event.player;
+        event.scorerId = event.scorerId || event.playerId;
+        event.note = 'Tận dụng lợi thế hơn người';
+      });
+
       // The team with eleven gains more pressure and a better chance to turn
       // existing unassisted attacks into combination play.
       const assistChance = Math.min(0.82, 0.45 + 0.20 * remaining);
