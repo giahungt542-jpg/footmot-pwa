@@ -301,7 +301,7 @@
     id:'world:elite-profile-review:'+stableHash(eliteReviewCandidates.map(player=>String(player.playerId)).join('|')),
     type:'elite_profile_review',priority:'normal',
     title:'Cần rà soát hồ sơ một số cầu thủ OVR cao',
-    summary:eliteReviewCandidates.length+' cầu thủ có OVR từ 88 trở lên hiện chưa mang nhãn Siêu sao và cũng chưa có trait. Đây là danh sách cần người quản lý xem xét, không phải lỗi tự động hay đề xuất tự gán đặc tính.',
+    summary:eliteReviewCandidates.length+' cầu thủ có OVR từ 88 trở lên hiện chưa mang nhãn Siêu sao và cũng chưa có trait: '+eliteReviewCandidates.map(player=>player.playerName+' (OVR '+player.ovr+')').join(', ')+'. Đây là danh sách cần người quản lý xem xét, không phải lỗi tự động hay đề xuất tự gán đặc tính.',
     evidence:{
      thresholdOvr:88,candidates:eliteReviewCandidates,
      elitePlayerCount:elitePlayers.length,
