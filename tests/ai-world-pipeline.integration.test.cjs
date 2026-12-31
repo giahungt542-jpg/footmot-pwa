@@ -330,3 +330,44 @@ test('World Intelligence Newsroom drafts refresh when evidence-backed summaries 
  assert.equal(refreshed.drafts[0].body,'Editor body');
  assert.equal(refreshed.drafts[0].status,'EDITED');
 });
+
+
+test('Newsroom converts player goal and assist leaders into factual season-analysis drafts',()=>{
+ const snapshot={
+  players:[
+   {id:0,name:'Zero Scorer',club:'North FC'},
+   {id:'maker',name:'Assist Maker',club:'North FC'},
+   {id:'rival',name:'Rival Scorer',club:'South FC'}
+  ],
+  clubs:[
+   {name:'North FC',domesticLeague:'League One'},
+   {name:'South FC',domesticLeague:'League One'}
+  ],
+  season:{
+   standings:{'League One':[
+    {rank:1,club:'North FC',played:3,win:3,draw:0,loss:0,gf:7,ga:1},
+    {rank:2,club:'South FC',played:3,win:2,draw:0,loss:1,gf:4,ga:3}
+   ]},
+   playerSeasonStats:{
+    0:{matches:3,goals:7,assists:1},
+    maker:{matches:3,goals:1,assists:8},
+    rival:{matches:3,goals:5,assists:0}
+   }
+  }
+ };
+ const report=WorldIntelligence.analyze(snapshot);
+ const scorer=report.insights.find(item=>item.type==='player_top_scorer');
+ const assist=report.insights.find(item=>item.type==='player_top_assist');
+ assert.ok(scorer);
+ assert.ok(assist);
+ assert.equal(Newsroom.validEvent(scorer),true);
+ assert.equal(Newsroom.validEvent(assist),true);
+ const drafts=Newsroom.generate([scorer,assist]);
+ assert.equal(drafts.length,2);
+ assert.ok(drafts.every(draft=>draft.status==='DRAFT'&&draft.matchId===null));
+ assert.ok(drafts.every(draft=>draft.competition==='League One'));
+ assert.ok(drafts.some(draft=>draft.headline.includes('vua phá lưới')));
+ assert.ok(drafts.some(draft=>draft.headline.includes('kiến tạo')));
+ assert.ok(drafts.every(draft=>draft.body.includes('hồ sơ cầu thủ có thống kê hợp lệ')));
+ assert.equal(Newsroom.validEvent({...scorer,evidence:{...scorer.evidence,source:'external-model'}}),false);
+});
