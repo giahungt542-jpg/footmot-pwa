@@ -12,6 +12,8 @@ test('cloud and restore payload validation rejects a missing or malformed season
   const valid = vm.runInNewContext(declaration + '\nvalid');
   const base = { players: [{ id: 'p1' }], clubs: [], season: { round: 1 } };
   assert.equal(valid(base), true);
+  assert.equal(valid({ ...base, players: new Array(1) }), false, 'sparse player records must be rejected');
+  assert.equal(valid({ ...base, clubs: new Array(1) }), false, 'sparse club records must be rejected');
   assert.equal(valid({ ...base, players: [null] }), false, 'null player records must be rejected');
   assert.equal(valid({ ...base, players: ['not-an-object'] }), false, 'primitive player records must be rejected');
   assert.equal(valid({ ...base, players: [[]] }), false, 'array player records must be rejected');
