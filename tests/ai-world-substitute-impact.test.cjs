@@ -126,6 +126,8 @@ test('AI World aggregates a season super-sub only after repeat substitute contri
   const seasonEvent = events.find(event => event.type === 'super_sub');
   assert.ok(seasonEvent);
   assert.equal(seasonEvent.playerId, 'super-zero');
+  assert.equal(seasonEvent.seasonId, 'current');
+  assert.equal(seasonEvent.evidence.seasonId, 'current');
   assert.equal(seasonEvent.evidence.substitutionAppearances, 3);
   assert.equal(seasonEvent.evidence.matchesWithContribution, 3);
   assert.equal(seasonEvent.evidence.goals, 2);
