@@ -184,6 +184,19 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   await page.waitForFunction(name => PLAYERS.some(player => player.name === name), editedName, { timeout: 20000 });
   assert.equal(await page.evaluate(name => PLAYERS.find(player => player.name === name)?.name, editedName), editedName);
 
+  // Wait for first-load squad-depth migration and its durable save to finish
+  // before taking the read-only Operations Center baseline.
+  await page.waitForFunction(() => {
+    const targetSize = club => Math.max(18, Math.min(28, Math.floor(Number(club.size || 22) || 22)));
+    const rosterCount = club => PLAYERS.filter(player => player.club === club.name).length;
+    const stored = JSON.parse(localStorage.getItem('footmot_v5_bundle') || 'null');
+    return CLUBS.every(club =>
+      Number(club.rosterDepthSeedVersion || 0) >= 1 &&
+      Number(club.rosterDepthSeedTarget || 0) >= targetSize(club) &&
+      rosterCount(club) >= targetSize(club)
+    ) && stored?.players?.length === PLAYERS.length;
+  }, undefined, { timeout: 20000 });
+
   // Exercise the real Operations Center route and confirm its read-only
   // modules load without mutating the football-data snapshot.
   const coreBeforeOperations = await page.evaluate(() => JSON.stringify({
