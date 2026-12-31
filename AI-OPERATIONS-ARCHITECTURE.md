@@ -60,6 +60,13 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - This is a grounded retrieval/context layer, not a conversational LLM. Tactical interpretation, natural-language reasoning, external model integration and backend authorization remain future work.
 
 
+## AI World player milestone drafts
+
+- Saved league and knockout match events now detect player braces (exactly two goals) and multi-assist performances (two or more assists linked by stable assister ID).
+- Numeric player IDs, including zero, are preserved. Name-only assist text is not used to build multi-assist identity, avoiding accidental aggregation of different players with the same displayed name.
+- The Newsroom creates draft headlines and summaries tied to the original event ID, match ID, competition and round/leg. Drafts remain local and unpublished; the generator does not mutate football data or claim a player performed beyond the saved goal/assist events.
+- Hat-tricks remain distinct from braces. A player scoring three or more goals generates the existing hat-trick event rather than also being labelled for a brace.
+
 ## Player and club analytics foundation
 
 - `ai/ai-analytics-engine.js` computes player reports from saved season statistics and rating sequences: average rating, last-five versus previous-five rating trend, goals/assists, contribution per 90 minutes when minutes are available, and disciplinary/injury counters.
