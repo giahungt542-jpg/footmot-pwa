@@ -8,6 +8,7 @@
  const n=v=>{if(v===null||v===undefined||typeof v==='boolean'||(typeof v==='string'&&!v.trim()))return null;const x=Number(v);return Number.isFinite(x)?x:null;};
  const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
  const r=(v,d=2)=>v===null?null:Number(v.toFixed(d));
+ const text=value=>typeof value==='string'?value.trim():'';
  const POS=['GK','CB','LB','RB','LWB','RWB','CDM','CM','CAM','LM','RM','LW','RW','ST','CF','SS'];
  function create(snapshot){
   snapshot=snapshot&&typeof snapshot==='object'?snapshot:{};
