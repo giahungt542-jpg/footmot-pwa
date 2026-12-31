@@ -2095,8 +2095,9 @@ function renderLeagueTable(){
    PLAYER SEASON STATS & MATCH RATINGS
    ============================================================ */
 function footmotPlayerIdKey(id) {
-  if (typeof id === 'string' && id.trim()) return id.trim();
-  if (typeof id === 'number' && Number.isSafeInteger(id)) return String(id);
+  // Preserve non-empty string IDs byte-for-byte for compatibility with saved keys.
+  if (typeof id === 'string' && id.trim()) return id;
+  if (typeof id === 'number' && Number.isFinite(id)) return String(id);
   return null;
 }
 function footmotHasOwn(object, key) {
