@@ -530,6 +530,7 @@
     const goals=count(stat.goals),assists=count(stat.assists);
     leaguePlayers.push({
      id:player.id,name:text(player.name),club,
+     ovr:number(player.ovr),status:text(player.status)||null,trait:text(player.trait)||null,
      goals,assists,
      goalContributions:goals!==null&&assists!==null&&Number.isSafeInteger(goals+assists)?goals+assists:null
     });
@@ -546,15 +547,22 @@
     const title=leaders.length>1
      ?'Cuộc đua '+label+' '+league+' đang có nhiều cầu thủ đồng dẫn đầu'
      :'Cầu thủ dẫn đầu '+label+' tại '+league;
+    const profileSummary=leaders.slice(0,3).map(row=>{
+     const profile=[row.ovr!==null?'OVR '+row.ovr:'',row.status,row.trait?'trait '+row.trait:''].filter(Boolean);
+     return row.name+(profile.length?' ('+profile.join(' · ')+')':'');
+    }).join(', ');
     const summary='Trong '+candidates.length+' hồ sơ cầu thủ có thống kê hợp lệ, '+
-     names+' đang dẫn đầu với '+topValue+' '+unit+'.';
+     (profileSummary||names)+' đang dẫn đầu với '+topValue+' '+unit+'.';
     insights.push({
      id:'world:player-leaderboard:'+stableHash(league+'|'+field),
      type,priority:'normal',title,summary,competition:league,
      playerId:leaders[0].id,playerName:names,club:leaders.length===1?leaders[0].club:'',
      evidence:{
       competition:league,statistic:field,leaderValue:topValue,
-      leaders:leaders.map(row=>({playerId:row.id,playerName:row.name,club:row.club,value:row[field]})),
+      leaders:leaders.map(row=>({
+       playerId:row.id,playerName:row.name,club:row.club,
+       ovr:row.ovr,status:row.status,trait:row.trait,value:row[field]
+      })),
       trackedPlayers:candidates.length,source:'season.playerSeasonStats'
      }
     });
