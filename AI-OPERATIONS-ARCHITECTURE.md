@@ -74,6 +74,10 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - This applies to the league and knockout simulation paths that use the shared profile, so an unavailable player cannot influence match probabilities or suppress an opponent trait from the stands.
 - The check is read-only and does not alter availability counters or player data. Trait assignments and the existing red-card calibration are unchanged.
 - Regression tests cover an injured playmaker, a suspended goalkeeper, an available runner trait and an available goalkeeper counter.
+- Knockout availability no longer falls back to the full squad when fewer than seven players are eligible. The engine excludes injured/suspended players and adds neutral, temporary 72-OVR emergency replacements only as needed to preserve the seven-player minimum and a goalkeeper; these replacements are not added to the roster.
+- The opponent's `Áp đảo` pressing profile now reaches knockout assist selection, late-match drama, trait-highlight partner selection and red-card advantage assists. In the weighted assist selector, `Thánh thoát pressing` is less affected than ordinary players; the prior common 0.9 multiplier reduced every candidate equally and therefore had no effect on normalized selection odds.
+- Regression tests use the production knockout-availability helper and production player-weighting function to verify minimum-player handling, goalkeeper replacement, OVR/status/trait weighting, and press-resistance behavior.
+
 
 ## Match integrity and knockout shootout validation
 
