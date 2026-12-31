@@ -2294,6 +2294,12 @@ function trophyRowsHtml(p) {
     <div style="display:flex;gap:6px;flex-wrap:wrap;flex:1">${years.sort().map(y => `<span style="${chip}">${y}</span>`).join('') || `<span style="${chip}">✓</span>`}</div></div>`).join('');
 }
 
+// Lấy ID người tham gia nhất quán, không làm mất ID hợp lệ bằng 0.
+function eventPlayerId(event) {
+  if (event?.scorerId !== null && event?.scorerId !== undefined) return event.scorerId;
+  return event?.playerId;
+}
+
 // Toàn bộ trận của cầu thủ trong mùa, mới nhất đứng đầu
 // đội phụ chỉ tồn tại trong bộ máy mô phỏng, không hiện tên trên app
 const isFillerClub = name => / · Đội \d+$/.test(name || '');
@@ -2302,10 +2308,10 @@ function playerMatches(p) {
   const add = (d, info) => {
     if (d?.ratings?.[p.id] === undefined) return;
     const ev = d.events || [];
-    const n = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === p.id).length;
+    const n = type => ev.filter(e => e.type === type && eventPlayerId(e) === p.id).length;
     const off = ev.find(e => (e.type === 'red' || e.type === 'injury') && e.playerId === p.id);
     out.push({ ...info, pos: d.positions?.[p.id] || posList(p.position)[0], rating: Number(d.ratings[p.id]), goals: n('goal'), yellow: n('yellow'), red: n('red'),
-      assists: ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === p.id : e.assist === p.name)).length,
+      assists: ev.filter(e => e.type === 'goal' && (e.assistId != null ? e.assistId === p.id : e.assist === p.name)).length,
       mins: d.minutes?.[p.id] ?? (off ? Math.floor(off.minute) : d.aet ? 120 : 90) });
   };
   const league = (d, own, opp, gf, ga) => add(d, { when: `GĐ${d.phase}`, order: Number(d.phase || 0), comp: d.competition, own, opp: isFillerClub(opp) ? 'Đội bóng khác' : opp, gf, ga });
@@ -4484,7 +4490,7 @@ const seasonGoals = p => Number(SEASON?.playerSeasonStats?.[p.id]?.goals || 0);
 function capGoals(events, playing) {
   const count = {};
   events.filter(e => e.type === 'goal').forEach(e => {
-    const p = playing.find(x => x.id === (e.scorerId || e.playerId));
+    const p = playing.find(x => x.id === eventPlayerId(e));
     if (!p) return;
     count[p.id] = (count[p.id] || 0) + 1;
     if (seasonGoals(p) + count[p.id] <= GOAL_CAP) return;
@@ -4573,7 +4579,7 @@ function tickUnavailableForMatch(unavailable) {
 
 function applyInjuryAndRedCards(pool, events) {
   (events || []).forEach(e => {
-    if (e.type === 'red' && e.playerId) {
+    if (e.type === 'red' && e.playerId != null) {
       const st = ensureSeasonPlayerStats(e.playerId);
       if (st) st.suspended = Math.max(Number(st.suspended||0), 1);
     }
@@ -4672,7 +4678,7 @@ function rateSquad(players, gf, ga, events) {
   const weight = new Map();
   let diff = 0;
   ev.filter(e => e.type === 'goal').sort((a, b) => a.minute - b.minute).forEach(e => {
-    const own = ids.has(e.scorerId || e.playerId), before = own ? diff : -diff;
+    const own = ids.haseventPlayerId(e), before = own ? diff : -diff;
     weight.set(e, (before <= -2 ? 0.8 : before === -1 || before === 0 ? 1.15 + (e.minute >= 80 ? 0.25 : 0) : before === 1 ? 0.85 : 0.65));
     diff += own ? 1 : -1;
   });
@@ -4686,9 +4692,9 @@ function rateSquad(players, gf, ga, events) {
   const oppPenMiss = ev.filter(e => e.type === 'penmiss' && !ids.has(e.playerId)).length;
   const list = players.map(p => {
     const group = groupOf(p), pos = posOf(p);
-    const mine = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === p.id);
+    const mine = type => ev.filter(e => e.type === type && eventPlayerId(e) === p.id);
     const goals = mine('goal'), g = goals.length;
-    const a = ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === p.id : e.assist === p.name)).length;
+    const a = ev.filter(e => e.type === 'goal' && (e.assistId != null ? e.assistId === p.id : e.assist === p.name)).length;
     const chances = mine('chance').length + mine('trait').length, red = mine('red').length;
     const out = ev.some(e => (e.type === 'red' || e.type === 'injury') && e.playerId === p.id && e.minute < 60);
     let r = 6.45 + (Number(p.ovr || 75) - 80) * 0.02 + (Math.random() - 0.5) * 0.3;
@@ -5133,9 +5139,9 @@ function applyDetailToPlayerStats(detail, ...rest) {
   const ledger = ensureAppliedMatchStatIds();
   if (Object.prototype.hasOwnProperty.call(ledger, matchId)) return false;
 
-  const real = id => !String(id || '').startsWith('gen-');
+  const real = id => id !== null && id !== undefined && !String(id).startsWith('gen-');
   applyRealStats({ ...detail,
-    events: (detail.events || []).map(e => ({ ...e, assistId: real(e.assistId) ? e.assistId : null })).filter(e => real(e.scorerId || e.playerId)),
+    events: (detail.events || []).map(e => ({ ...e, assistId: real(e.assistId) ? e.assistId : null })).filter(e => realeventPlayerId(e)),
     ratings: Object.fromEntries(Object.entries(detail.ratings || {}).filter(([id]) => real(id))) }, ...rest);
   ledger[matchId] = true;
   return true;
@@ -5154,14 +5160,14 @@ function applyRealStats(detail) {
     if (e.type === 'goal') {
       const st = ensureSeasonPlayerStats(e.scorerId);
       if (st) st.goals = Number(st.goals||0) + 1;
-      if (e.assistId) {
+      if (e.assistId != null) {
         const st2 = ensureSeasonPlayerStats(e.assistId);
         if (st2) st2.assists = Number(st2.assists||0) + 1;
       }
-    } else if (e.type === 'yellow' && e.playerId) {
+    } else if (e.type === 'yellow' && e.playerId != null) {
       const st = ensureSeasonPlayerStats(e.playerId);
       if (st) st.yellowCards = Number(st.yellowCards||0) + 1;
-    } else if (e.type === 'red' && e.playerId) {
+    } else if (e.type === 'red' && e.playerId != null) {
       const st = ensureSeasonPlayerStats(e.playerId);
       if (st) st.redCards = Number(st.redCards||0) + 1;
     }
@@ -7143,7 +7149,7 @@ function getSquad(name) {
 
 // Chia sự kiện phụ cho nhiều cầu thủ hơn; bàn thắng, kiến tạo và thẻ đỏ giữ nguyên
 function diversifyEvents(events, pools) {
-  const used = {}, use = id => { if (id) used[id] = (used[id] || 0) + 1; };
+  const used = Object.create(null), use = id => { if (id != null) used[id] = (used[id] || 0) + 1; };
   const out = new Set(events.filter(e => e.type === 'red' || e.type === 'injury').map(e => e.playerId));
   const fixed = e => e.type === 'goal' || e.type === 'red' || e.type === 'injury' || e.type === 'penmiss' || e.set || out.has(e.playerId);
   events.filter(fixed).forEach(e => { use(e.playerId); use(e.assistId); });
@@ -7404,7 +7410,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     awayTactic: initialTactics.away,
     maxMinute: 90,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
-    pickAssister: (pool, event) => pickPartner(pool, event.scorerId || event.playerId)
+    pickAssister: (pool, event) => pickPartner(pool, eventPlayerId(event))
   });
   events = enforceRedCardDiscipline(events);
   const redAt = redTacticalState.redAt;
@@ -7595,7 +7601,7 @@ function cupDetailContribution(detail) {
   });
   (detail?.events || []).forEach(e => {
     if (e.type === 'goal') {
-      const scorer = row(e.scorerId || e.playerId);
+      const scorer = roweventPlayerId(e);
       if (scorer) scorer.goals++;
       const assister = row(e.assistId);
       if (assister) assister.assists++;
@@ -8325,8 +8331,8 @@ function renderRatingsHtml(d) {
     const list = all.filter(x => x.p.club === team || x.p.nationality === team);
     const avg = list.length ? (list.reduce((t, x) => t + x.r, 0) / list.length).toFixed(2) : '—';
     const rows = list.map(x => {
-      const count = type => ev.filter(e => e.type === type && (e.scorerId || e.playerId) === x.p.id).length;
-      const assists = ev.filter(e => e.type === 'goal' && (e.assistId ? e.assistId === x.p.id : e.assist === x.p.name)).length;
+      const count = type => ev.filter(e => e.type === type && eventPlayerId(e) === x.p.id).length;
+      const assists = ev.filter(e => e.type === 'goal' && (e.assistId != null ? e.assistId === x.p.id : e.assist === x.p.name)).length;
       const icons = '⚽'.repeat(count('goal')) + '👟'.repeat(assists) + '🟨'.repeat(count('yellow')) + '🟥'.repeat(count('red')) + (count('injury') ? '🤕' : '');
       return `<div style="display:flex;gap:6px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.18);font-size:12.5px">
         <span style="width:34px;color:var(--muted)">${escapeAttr((x.p.position || '').split('/')[0])}</span>
@@ -8382,7 +8388,7 @@ function renderMatchDetailHtml(d) {
     const traitClick = e.traitDesc
     ? ` onclick="showTraitInfo('${escapeJsStr(e.traitName || 'Trait')}','${escapeJsStr(e.traitDesc)}')" style="cursor:pointer"`
     : '';
-    const svgHtml = getCleanTraitSvg(e.traitName, e.playerId || e.scorerId);
+    const svgHtml = getCleanTraitSvg(e.traitName, e.playerId ?? e.scorerId);
     const traitMini = e.traitName
       ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
