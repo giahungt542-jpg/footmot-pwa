@@ -11,8 +11,8 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 test('Electron packaging manifest defines a pinned desktop runtime and Windows installer', () => {
   assert.equal(pkg.name, 'footmot');
   assert.equal(pkg.main, 'main.js');
-  assert.equal(pkg.devDependencies.electron, '35.7.5');
-  assert.equal(pkg.devDependencies['electron-builder'], '26.0.12');
+  assert.equal(pkg.devDependencies.electron, '45.8.3');
+  assert.equal(pkg.devDependencies['electron-builder'], '26.18.0');
   assert.equal(pkg.scripts['dist:win'], 'node scripts/create-win-icon.cjs && electron-builder --win nsis --x64 --publish never');
   assert.equal(pkg.build.appId, 'vn.footmot.desktop');
   assert.equal(pkg.build.productName, 'FOOTMOT');
