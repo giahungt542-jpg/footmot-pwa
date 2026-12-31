@@ -14,8 +14,8 @@ test('AI World gives OVR 80+ clubs a recruitment edge and extra weight to clubs 
  ];
  const ratings=[7.4,7.5,7.3,7.8,7.6];
  const snapshot={
-  players,clubs:[{name:'Small FC'},{name:'Big 80 FC'},{name:'Elite 85 FC'},{name:'Mid 79 FC'}],
-  teamRatings:{'Small FC':74,'Big 80 FC':81.5,'Elite 85 FC':85,'Mid 79 FC':79.5},
+  players,clubs:[{name:'Small FC'},{name:'Big 80 FC'},{name:'Elite 85 FC'},{name:'Mid 79 FC'},{name:'Exactly 80 FC'},{name:'Exactly 84 FC'}],
+  teamRatings:{'Small FC':74,'Big 80 FC':81.5,'Elite 85 FC':85,'Mid 79 FC':79.5,'Exactly 80 FC':80,'Exactly 84 FC':84},
   season:{playerSeasonStats:{
    talent:{matches:5,goals:3,assists:1,ratings},
    old:{matches:5,ratings:[7.5,7.6,7.4,7.7,7.5]},
@@ -29,10 +29,14 @@ test('AI World gives OVR 80+ clubs a recruitment edge and extra weight to clubs 
  const big=candidate.find(row=>row.targetClub==='Big 80 FC');
  const elite=candidate.find(row=>row.targetClub==='Elite 85 FC');
  assert.ok(elite.recruitmentPriority>big.recruitmentPriority);
- assert.equal(elite.clubTier,'ELITE_84_PLUS');
+ assert.equal(elite.clubTier,'ELITE_85_PLUS');
  assert.equal(result.some(row=>row.playerId==='old'),false,'older players should not enter the young-talent shortlist');
  assert.equal(result.some(row=>row.playerId==='unproven'),false,'insufficient match evidence must not be described as proven form');
  assert.equal(result.some(row=>row.targetClub==='Mid 79 FC'),false,'clubs below OVR 80 do not receive the large-club advantage');
+ assert.equal(result.some(row=>row.targetClub==='Exactly 80 FC'),false,'the large-club advantage starts strictly above OVR 80');
+ const exactly84=candidate.find(row=>row.targetClub==='Exactly 84 FC');
+ assert.ok(exactly84,'OVR 84 is still in the over-80 large-club tier');
+ assert.equal(exactly84.clubTier,'BIG_80_PLUS','the elite tier starts strictly above OVR 84');
 });
 
 test('recruitment targeting needs a genuinely stronger destination and evidence from a small club',()=>{
