@@ -6,6 +6,10 @@
  'use strict';
  const arr=x=>Array.isArray(x)?x:[];
  const num=x=>{if(x===null||x===undefined||typeof x==='boolean'||(typeof x==='string'&&!x.trim()))return null;const n=Number(x);return Number.isFinite(n)?n:null;};
+ const playerKey=e=>{
+  const raw=e?.playerId!==null&&e?.playerId!==undefined&&e.playerId!==''?e.playerId:e?.scorerId;
+  return raw===null||raw===undefined||(typeof raw==='string'&&!raw.trim())?null:String(raw);
+ };
  function auditMatch(m){
   const issues=[],add=(code,message)=>issues.push({code,message});
   if(!m||typeof m!=='object'){return {valid:false,issueCount:1,issues:[{code:'MATCH_MISSING',message:'Match detail is missing or not an object.'}]};}
@@ -23,27 +27,27 @@
    const minute=num(e?.minute);
    if(minute===null||minute<1||minute>120)add('EVENT_MINUTE_INVALID',`Event ${i+1} has an invalid minute.`);
    if(side(e)===null)add('EVENT_TEAM_INVALID',`Event ${i+1} has an invalid team side.`);
-   const pid=e?.playerId||e?.scorerId;
-   if(e?.type==='red'&&pid){if(redAt.has(pid))add('DUPLICATE_RED_CARD',`Player ${pid} has more than one red-card event.`);else redAt.set(pid,minute??0);}
+   const pid=playerKey(e);
+   if(e?.type==='red'&&pid!==null){if(redAt.has(pid))add('DUPLICATE_RED_CARD',`Player ${pid} has more than one red-card event.`);else redAt.set(pid,minute??0);}
   });
   events.forEach((e,i)=>{
-   const pid=e?.playerId||e?.scorerId;
+   const pid=playerKey(e);
    if(e?.type==='red'&&e.of){
     const linked=e.of,minute=num(e.minute);
-    const linkedValid=linked?.type==='yellow'&&linked.playerId===pid&&linked.team===e.team&&num(linked.minute)===minute;
-    const priorYellow=events.some(y=>y?.type==='yellow'&&y.playerId===pid&&y.team===e.team&&num(y.minute)!==null&&minute!==null&&num(y.minute)<minute);
+    const linkedValid=linked?.type==='yellow'&&playerKey(linked)===pid&&linked.team===e.team&&num(linked.minute)===minute;
+    const priorYellow=events.some(y=>y?.type==='yellow'&&playerKey(y)===pid&&y.team===e.team&&num(y.minute)!==null&&minute!==null&&num(y.minute)<minute);
     if(!linkedValid||!priorYellow)add('SECOND_YELLOW_SEQUENCE_INVALID','A second-yellow dismissal must link to the player\'s second yellow card and follow an earlier caution.');
    }
-   if(!pid)return;
+   if(pid===null)return;
    const minute=num(e.minute),sentOff=redAt.get(pid);
    const isSecondYellow= e.type==='yellow' && events.some(r=>
-    r?.type==='red' && r.playerId===pid && r.team===e.team &&
+    r?.type==='red' && playerKey(r)===pid && r.team===e.team &&
     Number(r.minute)===Number(e.minute) && r.of?.type==='yellow' &&
-    r.of.playerId===pid && Number(r.of.minute)===Number(e.minute)
+    playerKey(r.of)===pid && Number(r.of.minute)===Number(e.minute)
    );
    if(sentOff!==undefined&&e.type!=='red'&&!isSecondYellow&&minute!==null&&minute>=sentOff)add('EVENT_AFTER_RED_CARD',`Player ${pid} has an event at/after their dismissal (event ${i+1}).`);
    const assistId=e?.assistId;
-   if(e.type==='goal'&&assistId){const assistOff=redAt.get(assistId);if(assistOff!==undefined&&minute!==null&&minute>=assistOff)add('ASSIST_AFTER_RED_CARD',`Dismissed player ${assistId} is credited with an assist after dismissal.`);}
+   if(e.type==='goal'&&assistId!==null&&assistId!==undefined&&assistId!==''){const assistOff=redAt.get(String(assistId));if(assistOff!==undefined&&minute!==null&&minute>=assistOff)add('ASSIST_AFTER_RED_CARD',`Dismissed player ${assistId} is credited with an assist after dismissal.`);}
   });
   const pens=m.pens;
   if(pens!==null&&pens!==undefined){
