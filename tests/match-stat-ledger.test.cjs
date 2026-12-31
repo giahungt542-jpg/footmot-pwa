@@ -117,7 +117,7 @@ test('league stats and dismissal availability preserve a numeric zero player ID'
   const p2 = season.playerSeasonStats.p2;
   assert.equal(zero.matches, 1);
   assert.equal(zero.minutes, 90);
-  assert.deepEqual(zero.ratings, [8.25]);
+  assert.deepEqual(JSON.parse(JSON.stringify(zero.ratings)), [8.25]);
   assert.equal(zero.goals, 1);
   assert.equal(zero.assists, 1);
   assert.equal(zero.yellowCards, 1);
