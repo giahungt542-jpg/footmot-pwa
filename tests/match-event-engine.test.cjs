@@ -295,7 +295,8 @@ test('trait highlight allocator emits bounded, typed events for both trait roles
   assert.ok(events.every(event => event.playerId && event.traitName && event.traitDesc));
   assert.equal(events.filter(event => ['Nhạc trưởng', 'Sát thủ vòng cấm', 'Nỗ lực đến cùng', 'Bậc thầy không chiến'].includes(event.traitName)).length, 2);
   assert.equal(events.filter(event => ['Cao thủ tắc bóng', 'Bậc thầy chạy chỗ'].includes(event.traitName)).length, 2);
-  assert.ok(events.some(event => event.traitName === 'Nỗ lực đến cùng' && event.minute >= 70 && event.minute <= 90) === false || true);
+  const lateWorker = events.find(event => event.traitName === 'Nỗ lực đến cùng');
+  assert.ok(lateWorker && lateWorker.minute >= 70 && lateWorker.minute <= 90);
 });
 
 test('league and knockout entry points use match-available trait rosters and shared trait highlights', () => {
