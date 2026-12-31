@@ -30,6 +30,7 @@ function playerIdLookupHarness() {
 function leagueHarness(season) {
   const context = { SEASON: season };
   const code = [
+    section('function hasMatchPlayerId(id) {', '\nfunction applyDetailToPlayerStats'),
     section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
     section('function ensureAppliedMatchStatIds() {', '\nfunction applyDetailToPlayerStats'),
     section('function applyDetailToPlayerStats(detail, ...rest) {', '\nfunction autoRankCurrentLeague')
@@ -45,6 +46,7 @@ function cupHarness(season, players) {
     inSandbox: () => false
   };
   const code = [
+    section('function hasMatchPlayerId(id) {', '\nfunction applyDetailToPlayerStats'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function cupDetailContribution(detail) {', '\nfunction readAvailability')
   ].join('\n');
