@@ -14,7 +14,13 @@
  };
  function playerIdentity(event,preferScorer=false){
   const raw=preferScorer?(event.scorerId??event.playerId):(event.playerId??event.scorerId);
-  if((typeof raw==='string'&&raw.trim())||(typeof raw==='number'&&Number.isSafeInteger(raw))){
+  if(typeof raw==='string'&&raw.trim()){
+   // Synthetic match fillers are not real player profiles and must not create
+   // individual milestones or trait headlines in AI World.
+   if(raw.trim().startsWith('gen-'))return null;
+   return {key:'id:'+raw,id:raw};
+  }
+  if(typeof raw==='number'&&Number.isSafeInteger(raw)){
    return {key:'id:'+String(raw),id:raw};
   }
   const name=preferScorer?(clean(event.scorer)||clean(event.player)||clean(event.playerName)):
