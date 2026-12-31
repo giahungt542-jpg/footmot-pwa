@@ -39,6 +39,8 @@ function standingsResetHarness(season, clubs, saveData) {
     SEASON: season,
     CLUBS: clubs,
     blockedInSandbox: () => false,
+    beginSeasonMutation: () => true,
+    endSeasonMutation: () => true,
     askConfirm: async () => true,
     cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value)),
     saveData,

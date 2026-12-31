@@ -1698,6 +1698,8 @@ async function persistMutationOrRollback(snapshot, restore, label) {
 
 async function resetDefaultData() {
   if (blockedInSandbox()) return;
+  if (!await beginSeasonMutation('default-reset', 'Đang khôi phục toàn bộ dữ liệu gốc…')) return;
+  try {
   if (!await askConfirm('Khôi phục lại toàn bộ 15 CLB (kèm lore) và 165 cầu thủ gốc? Mọi thay đổi tự thêm sẽ mất.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Toàn bộ dữ liệu bạn tự thêm sẽ mất.')) return;
 
@@ -1739,6 +1741,9 @@ async function resetDefaultData() {
   render();
   closeOverlay();
   alert('Đã khôi phục dữ liệu gốc v5 và lưu thành công!');
+  } finally {
+    endSeasonMutation('default-reset');
+  }
 }
 
 /* ============================================================
@@ -5470,9 +5475,80 @@ function roundPairs(teams, n) {
   });
 }
 
+// One admission lock for destructive season workflows. The overlay keeps
+// the rest of the UI from changing the same shared snapshot while a workflow
+// is waiting for confirmation or durable storage.
+let activeSeasonMutation = null;
+async function beginSeasonMutation(owner, label) {
+  if (activeSeasonMutation) {
+    console.warn('FOOTMOT season mutation blocked:', owner, 'while', activeSeasonMutation.owner, 'is active');
+    return false;
+  }
+  const overlay = document.createElement('div');
+  overlay.id = 'seasonMutationLock';
+  overlay.tabIndex = -1;
+  overlay.setAttribute('role', 'status');
+  overlay.setAttribute('aria-live', 'polite');
+  // Stay above the app UI but below the sync decision card (z-index:500) and
+  // the app's own confirmation/prediction dialogs (z-index:9998+).
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:450;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(3,7,12,.42);backdrop-filter:blur(2px);cursor:wait';
+  overlay.innerHTML = '<div style="max-width:360px;padding:18px 22px;border:1px solid rgba(201,255,61,.35);border-radius:14px;background:#141c28;color:#eef3f8;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.45)"><b style="display:block;color:#c8ff3c;margin-bottom:6px">FOOTMOT đang xử lý</b><span style="font-size:13px;line-height:1.5">' + escapeAttr(label || 'Đang cập nhật dữ liệu mùa giải…') + '<br>Vui lòng không thao tác thêm cho đến khi hoàn tất.</span></div>';
+  const inertSnapshot = [...document.body.children]
+    .filter(element => {
+      const cssText = String(element.style?.cssText || '');
+      const cssZ = Number(cssText.match(/z-index\s*:\s*(\d+)/i)?.[1] || 0);
+      const zIndex = Number(element.style?.zIndex || cssZ || 0);
+      const isDialog = element.id === 'syncAsk' ||
+        Boolean(element.querySelector?.('[role="dialog"]')) ||
+        zIndex >= 9998;
+      return !isDialog;
+    })
+    .map(element => ({ element, wasInert: Boolean(element.inert) }));
+  inertSnapshot.forEach(entry => { entry.element.inert = true; });
+  document.body.appendChild(overlay);
+  overlay.focus();
+  activeSeasonMutation = { owner, overlay, inertSnapshot };
+
+  // The current workflow is counted once by footmot-sync.js. Wait for edits
+  // already in flight to finish; existing decision dialogs stay interactive.
+  try {
+    const waitForOtherMutations = typeof window !== 'undefined'
+      ? window.__footmotWaitForMutationWorkflows
+      : null;
+    if (typeof waitForOtherMutations === 'function') {
+      const drained = await waitForOtherMutations(1);
+      if (!drained) {
+        endSeasonMutation(owner);
+        if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+          window.alert('Một thao tác chỉnh sửa khác chưa hoàn tất. Đã hủy thao tác mùa giải để bảo vệ dữ liệu; vui lòng thử lại.');
+        }
+        return false;
+      }
+    }
+  } catch (error) {
+    endSeasonMutation(owner);
+    console.error('FOOTMOT could not drain active mutation workflows:', error);
+    if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+      window.alert('Không thể xác nhận các thao tác chỉnh sửa trước đã hoàn tất. Đã hủy để bảo vệ dữ liệu.');
+    }
+    return false;
+  }
+  return true;
+}
+function endSeasonMutation(owner) {
+  if (!activeSeasonMutation || activeSeasonMutation.owner !== owner) return false;
+  activeSeasonMutation.overlay?.remove();
+  activeSeasonMutation.inertSnapshot.forEach(entry => {
+    entry.element.inert = entry.wasInert;
+  });
+  activeSeasonMutation = null;
+  return true;
+}
+
 let phaseAdvanceBusy = false;
 async function advancePhase() {
   if (phaseAdvanceBusy) return;
+  if (!await beginSeasonMutation('league-phase', 'Đang mô phỏng giai đoạn giải đấu…')) return;
   phaseAdvanceBusy = true;
   let rollbackSnapshot = null;
   let h2hSnapshot = null;
@@ -5623,6 +5699,7 @@ async function advancePhase() {
     }
   } finally {
     phaseAdvanceBusy = false;
+    endSeasonMutation('league-phase');
   }
 }
 
@@ -5694,6 +5771,8 @@ function renderMatchHistory() {
 async function resetStandingsZero() {
   if (blockedInSandbox()) return;
   if (!SEASON) return;
+  if (!await beginSeasonMutation('standings-reset', 'Đang reset BXH và lịch sử mùa giải…')) return;
+  try {
   if (!await askConfirm('Reset toàn bộ BXH các giải về 0 trận (về GĐ1) và xóa lịch sử trận mô phỏng? Cầu thủ/CLB vẫn giữ nguyên.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Lịch sử trận sẽ mất và không lấy lại được.')) return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
@@ -5749,6 +5828,9 @@ async function resetStandingsZero() {
   }
   renderSeason();
   alert('Đã reset về GĐ1 (0 trận)! Dữ liệu đã được lưu thành công.');
+  } finally {
+    endSeasonMutation('standings-reset');
+  }
 }
 /* ============================================================
    SEASON SUMMARY & CLOSE SEASON
@@ -5847,6 +5929,7 @@ function getNextSeasonId(id) {
 let closeSeasonBusy = false;
 async function confirmCloseSeason() {
   if (closeSeasonBusy) return;
+  if (!await beginSeasonMutation('season-close', 'Đang chốt mùa và tạo mùa giải mới…')) return;
   closeSeasonBusy = true;
   try {
   if (blockedInSandbox()) return;
@@ -6027,6 +6110,7 @@ async function confirmCloseSeason() {
   renderBracket();
   alert(`Đã chốt mùa ${oldId}. VĐQG sang mùa ${nextId}, tuổi cầu thủ +1.\n\n${nextBrackets.report}`);  } finally {
     closeSeasonBusy = false;
+    endSeasonMutation('season-close');
   }
 }
 /* ============================================================
@@ -8240,6 +8324,7 @@ function discardBracketNodeEffects(competition, node) {
 let bracketSimulationBusy = false;
 async function simulateBracketMatch(round, idx) {
   if (bracketSimulationBusy) return;
+  if (!await beginSeasonMutation('knockout-match', 'Đang mô phỏng và lưu trận knock-out…')) return;
   bracketSimulationBusy = true;
   try {
   if (!SEASON || !SEASON.brackets) return;
@@ -8368,6 +8453,7 @@ async function simulateBracketMatch(round, idx) {
   });
   } finally {
     bracketSimulationBusy = false;
+    endSeasonMutation('knockout-match');
   }
 }
 
@@ -9301,6 +9387,8 @@ savePlayer = async function (...args) {
 const mkAdvanceOriginal = advancePhase;
 advancePhase = async function () {
   if (!SEASON?.offseasonDue || inSandbox()) return mkAdvanceOriginal();
+  if (!await beginSeasonMutation('season-offseason', 'Đang mở kỳ chuyển nhượng và cập nhật đội hình…')) return;
+  try {
   if (SEASON.koSeason && !SEASON.brackets?.[C1]?.final?.winner && !await askConfirm('C1 chưa đá xong. Mở kỳ chuyển hè bây giờ sẽ đổi đội hình, tiếp tục?')) return;
   const rollbackSnapshot = {
     players: cloneFootmotValue(PLAYERS),
@@ -9323,6 +9411,9 @@ advancePhase = async function () {
       'Không thể mở kỳ chuyển nhượng mới',
       error
     );
+  }
+  } finally {
+    endSeasonMutation('season-offseason');
   }
 };
 function uvOpen(tab) {
