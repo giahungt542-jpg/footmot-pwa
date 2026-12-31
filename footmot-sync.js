@@ -215,8 +215,37 @@
     }
   }
   async function saveOnCloud(data, reason) {
-    const { data: r, error } = await db.from('footmot_backups').insert({ owner_id: user.id, device: DEV, reason, players: data.players.length, payload: data }).select('id');
-    if (error || !r?.length) throw new Error('Không sao lưu được lên cloud: ' + (error?.message || 'không có phản hồi'));
+    const { data: inserted, error } = await db.from('footmot_backups')
+      .insert({ owner_id: user.id, device: DEV, reason, players: data.players.length, payload: data })
+      .select('id');
+    const backupId = Array.isArray(inserted) ? inserted[0]?.id : null;
+    if (error || !backupId) {
+      throw new Error('Không sao lưu được lên cloud: ' + (error?.message || 'không có mã bản sao lưu'));
+    }
+
+    // An insert acknowledgement proves a row was accepted, not that the
+    // exact owner-scoped snapshot can be read back. Do not continue a pull,
+    // push, or restore until the stored metadata and payload are confirmed.
+    const { data: confirmed, error: readError } = await db.from('footmot_backups')
+      .select('id,owner_id,device,reason,players,payload')
+      .eq('id', backupId)
+      .eq('owner_id', user.id)
+      .single();
+    if (
+      readError || !confirmed ||
+      confirmed.id !== backupId ||
+      confirmed.owner_id !== user.id ||
+      confirmed.device !== DEV ||
+      confirmed.reason !== reason ||
+      confirmed.players !== data.players.length ||
+      hashOf(confirmed.payload) !== hashOf(data)
+    ) {
+      throw new Error(
+        'Bản sao lưu cloud đã được tạo nhưng không xác nhận được chủ sở hữu, thông tin hoặc nội dung. ' +
+        'Đồng bộ/khôi phục đã dừng để bảo vệ dữ liệu.' +
+        (readError?.message ? ' Chi tiết: ' + readError.message : '')
+      );
+    }
   }
 
   async function fetchCloud() {
