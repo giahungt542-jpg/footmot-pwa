@@ -221,6 +221,40 @@ test('season transaction gate releases cleanly when the active-edit drain refuse
   assert.equal(alerts.length, 1, 'the user should be told the operation was cancelled safely');
 });
 
+test('season lock stays held while an earlier edit drains and then releases normally', async () => {
+  const start = source.indexOf('let activeSeasonMutation = null;');
+  const end = source.indexOf('let phaseAdvanceBusy = false;', start);
+  assert.ok(start >= 0 && end > start);
+  const gate = source.slice(start, end);
+  const dom = makeLockDom();
+  let releaseDrain;
+  let drainStarted = false;
+  const pendingDrain = new Promise(resolve => { releaseDrain = resolve; });
+  const context = {
+    ...dom,
+    escapeAttr: String,
+    console,
+    window: {
+      __footmotWaitForMutationWorkflows: async ownCount => {
+        assert.equal(ownCount, 1);
+        drainStarted = true;
+        return pendingDrain;
+      },
+      alert: () => {}
+    }
+  };
+  vm.runInNewContext(gate + '\\nthis.begin = beginSeasonMutation; this.end = endSeasonMutation;', context);
+  const beginPromise = context.begin('season-close', 'Wait for an earlier edit');
+  assert.equal(drainStarted, true, 'the gate must ask the sync tracker to drain earlier edits');
+  assert.equal(dom.children.length, 2, 'the lock overlay must stay visible while waiting');
+  assert.equal(dom.pageRoot.inert, true, 'the normal app UI must remain blocked while waiting');
+  releaseDrain(true);
+  assert.equal(await beginPromise, true);
+  assert.equal(context.end('season-close'), true);
+  assert.equal(dom.children.length, 1);
+  assert.equal(dom.pageRoot.inert, false);
+});
+
 test('sync mutation tracker exposes a bounded drain for already-running workflows', () => {
   const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
   assert.match(syncSource, /window\.__footmotWaitForMutationWorkflows\s*=\s*async function/);
