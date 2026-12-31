@@ -438,8 +438,32 @@
     setMeta(rev, h);
   }
   function differ(a, b) {
-    const by = list => new Map(list.map(x => [x.id || x.name, x]));
-    const part = (x, y) => { const A = by(x), B = by(y), out = []; new Set([...A.keys(), ...B.keys()]).forEach(k => { if (canon(A.get(k) ?? null) !== canon(B.get(k) ?? null)) out.push((A.get(k) || B.get(k)).name); }); return out; };
+    // IDs may be numeric (including 0) on one device and strings on another.
+    // Preserve duplicate entries with an occurrence suffix instead of
+    // silently overwriting them in a Map.
+    const by = list => {
+      const seen = new Map();
+      return new Map(list.map(item => {
+        const hasId = item?.id !== null && item?.id !== undefined && item.id !== '';
+        const identity = hasId ? 'id:' + String(item.id) : 'name:' + String(item?.name ?? '');
+        const occurrence = seen.get(identity) || 0;
+        seen.set(identity, occurrence + 1);
+        return [identity + '#' + occurrence, item];
+      }));
+    };
+    const comparable = item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item) ||
+          item.id === null || item.id === undefined || item.id === '') return item;
+      return { ...item, id: String(item.id) };
+    };
+    const part = (x, y) => {
+      const A = by(x), B = by(y), out = [];
+      new Set([...A.keys(), ...B.keys()]).forEach(k => {
+        const left = A.get(k) ?? null, right = B.get(k) ?? null;
+        if (canon(comparable(left)) !== canon(comparable(right))) out.push((left ?? right)?.name || 'không rõ');
+      });
+      return out;
+    };
     const p = part(a.players, b.players), c = part(a.clubs, b.clubs);
     const s = Object.keys({ ...a.season, ...b.season }).filter(k => canon(a.season?.[k] ?? null) !== canon(b.season?.[k] ?? null));
     return `Khác nhau: ${p.length} cầu thủ${p.length ? ' (' + p.slice(0, 5).join(', ') + (p.length > 5 ? '…' : '') + ')' : ''}, ${c.length} CLB, ${s.length ? 'dữ liệu mùa giải: ' + s.slice(0, 6).join(', ') : 'mùa giải giống nhau'}.`;
