@@ -5069,7 +5069,16 @@ function simulateGhostMatchForClub(clubName, goalsFor, goalsAgainst, league, pha
   return { ratings, events, minutes: build.minutesMap };
 }
 function applyDetailToStandings(rowH, rowA, detail) {
-  const sh = detail.scoreHome, sa = detail.scoreAway;
+  const validRow = row => row && typeof row === 'object' && !Array.isArray(row) &&
+    ['played', 'win', 'draw', 'loss', 'gf', 'ga'].every(key => {
+      const value = row[key] == null ? 0 : Number(row[key]);
+      return Number.isSafeInteger(value) && value >= 0;
+    });
+  const sh = detail?.scoreHome, sa = detail?.scoreAway;
+  if (!validRow(rowH) || !validRow(rowA) || rowH === rowA ||
+      !Number.isSafeInteger(sh) || sh < 0 || !Number.isSafeInteger(sa) || sa < 0) {
+    throw new Error('Từ chối cập nhật BXH: tỷ số hoặc dữ liệu đội không hợp lệ.');
+  }
   rowH.played = Number(rowH.played||0) + 1;
   rowA.played = Number(rowA.played||0) + 1;
   rowH.gf = Number(rowH.gf||0) + sh; rowH.ga = Number(rowH.ga||0) + sa;
