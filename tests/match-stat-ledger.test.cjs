@@ -248,7 +248,7 @@ function knockoutHarness(season, players) {
     cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
   };
   const code = [
-    section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
+    section('function footmotPlayerIdKey(id) {', '\nfunction calcRatingAvg'),
     section('function findSeasonArchivePlayerById(id) {', '\nfunction createSeasonArchive'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function backfillCupCareer() {', '\n// Giải mô phỏng'),
@@ -698,7 +698,7 @@ test('league season stat storage treats prototype-sensitive player IDs as own ID
   assert.equal(root.constructor.matches, 1);
   assert.equal(root.constructor.goals, 1);
   assert.equal(root.constructor.assists, 1);
-  assert.equal(root['0'].matches, 0);
+  assert.equal(root['0'].matches, 1);
   assert.equal(root['0'].assists, 1);
   assert.equal(root['0'].redCards, 1);
 
