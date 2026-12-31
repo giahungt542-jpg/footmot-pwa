@@ -8429,7 +8429,7 @@ function renderMatchDetailHtml(d) {
     const traitMini = e.traitName
       ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
-    const assistHtml = (e.type === 'goal' && e.assist) ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>` : (e.note ? `<span class="md-sub2">${e.note}</span>` : '');
+    const assistHtml = (e.type === 'goal' && e.assist) ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>` : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
     const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(e.player || '')}${assistHtml}${traitMini}</div>`;
 
     parts.push(`
