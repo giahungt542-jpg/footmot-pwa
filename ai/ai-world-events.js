@@ -167,6 +167,7 @@
     evidence:{
      source:'match.events',matchId:base.matchId,
      substitutionMinute:group.entryMinute,playerId:group.identity.id,
+     age:young?group.age:null,
      goals:group.goals,assists:group.assists,goalContributions,
      contributionMinutes:[...group.contributionMinutes],
      contributionTypes:[...group.contributionKeys]
