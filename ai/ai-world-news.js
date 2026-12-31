@@ -18,7 +18,8 @@
    const summary=typeof e.summary==='string'?e.summary.trim():'';
    return {headline:scorer+' lập hat-trick',body:(summary||scorer+' ghi ít nhất ba bàn trong trận đấu.')+' Tình huống được ghi nhận trong dữ liệu trận đấu.'};
   },
-  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),\n  team_trend:e=>({headline:e.title,body:e.summary+' Đây là thống kê chuỗi kết quả từ lịch sử đã lưu, không phải dự đoán kết quả tương lai.'})
+  high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),
+  team_trend:e=>({headline:e.title,body:e.summary+' Đây là thống kê chuỗi kết quả từ lịch sử đã lưu, không phải dự đoán kết quả tương lai.'})
  });
  const isRecord=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
  const text=v=>typeof v==='string'?v.trim():'';
