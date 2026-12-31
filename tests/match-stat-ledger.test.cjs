@@ -15,6 +15,18 @@ function section(startMarker, endMarker) {
   return source.slice(start, end);
 }
 
+function playerIdLookupHarness() {
+  const context = {};
+  const start = source.indexOf('function hasMatchPlayerId(id) {');
+  const end = source.indexOf('\nfunction applyDetailToPlayerStats', start);
+  assert.ok(start >= 0 && end > start, 'player ID helper source markers must exist');
+  vm.runInNewContext(
+    source.slice(start, end) + '\nthis.sameFootmotPlayerId = sameFootmotPlayerId;',
+    context
+  );
+  return context;
+}
+
 function leagueHarness(season) {
   const context = { SEASON: season };
   const code = [
@@ -39,6 +51,14 @@ function cupHarness(season, players) {
   vm.runInNewContext(code, context);
   return context;
 }
+
+test('player ID lookup treats numeric and string zero as the same player', () => {
+  const ctx = playerIdLookupHarness();
+  assert.equal(ctx.sameFootmotPlayerId(0, '0'), true);
+  assert.equal(ctx.sameFootmotPlayerId('0', 0), true);
+  assert.equal(ctx.sameFootmotPlayerId(null, '0'), false);
+  assert.equal(ctx.sameFootmotPlayerId('', 0), false);
+});
 
 test('league player stats seed legacy match IDs and refuse to apply an already-recorded match', () => {
   const season = {
