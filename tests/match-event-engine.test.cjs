@@ -224,10 +224,12 @@ test('simultaneous dismissals exclude scorerId-only and numeric-ID players from 
   assert.equal(state.redCounts.home, 1);
   assert.equal(state.redCounts.away, 1);
   const generated = events.filter(event =>
+    event.note === 'Tận dụng lợi thế hơn người' ||
     event.note === 'Ép sân và tạo thêm cơ hội nhờ lợi thế hơn người'
   );
   assert.equal(generated.length, 4);
   assert.ok(generated.some(event => event.team === 'home' && event.playerId === 2));
-  assert.ok(generated.some(event => event.team === 'away' && event.playerId === 'a2'));
-  assert.equal(generated.some(event => event.playerId === 0 || event.playerId === 'a1'), false);
+  assert.equal(generated.some(event => event.team === 'home' && event.playerId === 0), false);
+  assert.ok(generated.some(event => event.team === 'away' && event.playerId === 'a1'),
+    'a player dismissed later must remain eligible before their dismissal minute');
 });
