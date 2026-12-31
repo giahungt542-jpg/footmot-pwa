@@ -267,3 +267,123 @@ test('Task Center backfills only missing round labels on legacy tasks', () => {
   assert.equal(task.round, 'Tứ kết · Lượt đi');
   assert.equal(task.status, 'APPROVED');
 });
+
+
+test('new Task Center records refresh their detail when the source event is replayed',()=>{
+ const h=createHarness();
+ h.api.sync([redCard]);
+ const updated={...redCard,summary:'Hai thẻ đỏ được ghi nhận sau khi mô phỏng lại.',competition:'Cup',round:'Bán kết'};
+ const result=h.api.sync([updated]);
+ const task=result.tasks.find(item=>item.id==='task:'+redCard.id);
+ assert.equal(result.ok,true);
+ assert.equal(task.status,'NEW');
+ assert.equal(task.detail,updated.summary);
+ assert.equal(task.competition,'Cup');
+ assert.equal(task.round,'Bán kết');
+ assert.equal(task.sourceChanged,false);
+ assert.equal(task.sourceUnavailable,false);
+});
+
+test('approved Task Center records preserve the decision and flag changed source data',()=>{
+ const h=createHarness();
+ h.api.sync([redCard]);
+ const id='task:'+redCard.id;
+ h.api.setStatus(id,'APPROVED');
+ const before=h.api.read()[id];
+ const updated={...redCard,summary:'Nội dung nguồn đã thay đổi.',competition:'Cup'};
+ const result=h.api.sync([updated]);
+ const task=result.tasks.find(item=>item.id===id);
+ assert.equal(task.status,'APPROVED');
+ assert.equal(task.detail,before.detail);
+ assert.equal(task.title,before.title);
+ assert.equal(task.approvedAt,before.approvedAt);
+ assert.equal(task.sourceFingerprint,before.sourceFingerprint);
+ assert.equal(task.sourceChanged,true);
+ assert.equal(task.sourceUnavailable,false);
+});
+
+test('Task Center keeps historical tasks visible when a source event disappears and returns',()=>{
+ const h=createHarness();
+ h.api.sync([redCard]);
+ const id='task:'+redCard.id;
+ assert.equal(h.api.setStatus(id,'APPROVED').ok,true);
+ assert.equal(h.api.setStatus(id,'COMPLETED').ok,true);
+ const removed=h.api.sync([]);
+ assert.equal(removed.ok,true);
+ assert.equal(removed.tasks.length,1);
+ assert.equal(removed.tasks[0].status,'COMPLETED');
+ assert.equal(removed.tasks[0].sourceUnavailable,true);
+ const restored=h.api.sync([redCard]);
+ assert.equal(restored.ok,true);
+ assert.equal(restored.tasks[0].sourceUnavailable,false);
+ assert.equal(restored.tasks[0].sourceChanged,false);
+});
+
+test('legacy Task Center records gain a source fingerprint without losing a prior decision',()=>{
+ const id='task:'+redCard.id;
+ const legacy={ [id]: {
+  id,type:'review_discipline',priority:'high',title:'Rà soát trận đấu có thẻ đỏ',
+  detail:'Nội dung lịch sử đã duyệt',sourceEventId:redCard.id,createdFrom:'match-history',
+  status:'APPROVED',createdAt:'2026-01-01T00:00:00.000Z',
+  updatedAt:'2026-01-02T00:00:00.000Z',approvedAt:'2026-01-02T00:00:00.000Z'
+ }};
+ const h=createHarness(JSON.stringify(legacy));
+ const result=h.api.sync([redCard]);
+ const task=result.tasks.find(item=>item.id===id);
+ assert.equal(result.ok,true);
+ assert.equal(task.status,'APPROVED');
+ assert.equal(task.detail,'Nội dung lịch sử đã duyệt');
+ assert.equal(typeof task.sourceFingerprint,'string');
+ assert.equal(task.sourceChanged,false);
+});
+
+test('Task Center refuses a non-array event snapshot without marking tasks unavailable',()=>{
+ const h=createHarness();
+ h.api.sync([redCard]);
+ const before=h.api.read()['task:'+redCard.id];
+ const result=h.api.sync(null);
+ assert.equal(result.ok,false);
+ assert.equal(h.api.read()['task:'+redCard.id].sourceUnavailable,false);
+ assert.equal(h.api.read()['task:'+redCard.id].status,before.status);
+});
+
+test('Task Center UI displays source drift without deleting historical tasks',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/t\.sourceUnavailable/);
+ assert.match(ui,/t\.sourceChanged/);
+ assert.match(ui,/Tác vụ cũ được giữ nguyên/);
+ assert.match(ui,/Quyết định và nội dung cũ được giữ nguyên/);
+});
+
+
+test('Task Center blocks approval while a NEW task has no current source event',()=>{
+ const h=createHarness();
+ h.api.sync([redCard]);
+ const id='task:'+redCard.id;
+ h.api.sync([]);
+ const blocked=h.api.setStatus(id,'APPROVED');
+ assert.equal(blocked.ok,false);
+ assert.match(blocked.error,/sự kiện nguồn không còn/);
+ assert.equal(h.api.read()[id].status,'NEW');
+ assert.equal(h.api.setStatus(id,'IGNORED').ok,true,
+  'a stale task may be explicitly ignored rather than approved');
+});
+
+test('Task Center allows approval again after the source event is restored',()=>{
+ const h=createHarness();
+ h.api.sync([redCard]);
+ const id='task:'+redCard.id;
+ h.api.sync([]);
+ h.api.sync([redCard]);
+ const approved=h.api.setStatus(id,'APPROVED');
+ assert.equal(approved.ok,true);
+ assert.equal(approved.task.status,'APPROVED');
+});
+
+test('Task Center UI does not offer approval for a task whose source disappeared',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/const availableActions=t\.sourceUnavailable/);
+ assert.match(ui,/\[\['REJECTED','Từ chối'\],\['IGNORED','Bỏ qua'\]\]/);
+});
