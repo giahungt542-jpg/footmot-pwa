@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - "package.json"
+      - "package-lock.json"
       - "main.js"
       - "preload.js"
       - "index.html"
@@ -23,6 +24,7 @@ on:
       - "v*"
     paths:
       - "package.json"
+      - "package-lock.json"
       - "main.js"
       - "preload.js"
       - "index.html"
@@ -46,18 +48,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Install pinned desktop build dependencies and generate an npm lockfile
+      - name: Install pinned desktop build dependencies with npm ci
         run: npm install
-      - name: Export resolved npm lockfile for repository pinning
-        shell: bash
-        run: |
-          node - <<'NODE'
-          const fs = require('node:fs');
-          const encoded = fs.readFileSync('package-lock.json').toString('base64');
-          for (let offset = 0, part = 0; offset < encoded.length; offset += 5000, part++) {
-            console.log('FOOTMOT_LOCKFILE_CHUNK_' + String(part).padStart(3, '0') + ':' + encoded.slice(offset, offset + 5000));
-          }
-          NODE
       - name: Audit the resolved dependency tree
         shell: bash
         run: |
@@ -96,7 +88,6 @@ jobs:
           name: npm-audit-report
           path: |
             npm-audit.json
-            package-lock.json
           if-no-files-found: error
           retention-days: 14
       - name: Validate package configuration
