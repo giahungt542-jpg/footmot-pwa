@@ -264,6 +264,127 @@ test('World Intelligence treats malformed or insufficient snapshots as data gaps
 });
 
 
+test('World Intelligence ignores duplicate match IDs when calculating form and coverage',()=>{
+ const duplicate={id:'same-id',competition:'League One',home:'North FC',away:'South FC',scoreHome:2,scoreAway:0};
+ const result=WorldIntelligence.analyze({season:{matchHistory:[
+  duplicate,{...duplicate,scoreHome:0,scoreAway:4},
+  {id:'m2',competition:'League One',home:'North FC',away:'East FC',scoreHome:1,scoreAway:0},
+  {id:'m3',competition:'League One',home:'West FC',away:'North FC',scoreHome:0,scoreAway:2}
+ ]}});
+ assert.equal(result.summary.trackedMatches,3);
+ const story=result.insights.find(item=>item.type==='winning_streak'&&item.club==='North FC');
+ assert.ok(story);
+ assert.equal(story.evidence.winStreak,3);
+ assert.deepEqual(story.evidence.recentMatches.map(match=>match.id),['same-id','m2','m3']);
+});
+
+test('World Intelligence gives a restarted club winning streak a fresh source identity',()=>{
+ const first=[
+  {id:'m1',competition:'League One',home:'North FC',away:'A FC',scoreHome:1,scoreAway:0},
+  {id:'m2',competition:'League One',home:'North FC',away:'B FC',scoreHome:2,scoreAway:0},
+  {id:'m3',competition:'League One',home:'North FC',away:'C FC',scoreHome:3,scoreAway:0}
+ ];
+ const original=WorldIntelligence.analyze({season:{matchHistory:first}})
+  .insights.find(item=>item.type==='winning_streak'&&item.club==='North FC');
+ const restarted=WorldIntelligence.analyze({season:{matchHistory:[
+  ...first,
+  {id:'m4',competition:'League One',home:'North FC',away:'D FC',scoreHome:0,scoreAway:1},
+  {id:'m5',competition:'League One',home:'North FC',away:'E FC',scoreHome:1,scoreAway:0},
+  {id:'m6',competition:'League One',home:'North FC',away:'F FC',scoreHome:2,scoreAway:0},
+  {id:'m7',competition:'League One',home:'North FC',away:'G FC',scoreHome:3,scoreAway:0}
+ ]}}).insights.find(item=>item.type==='winning_streak'&&item.club==='North FC');
+ assert.ok(original);
+ assert.ok(restarted);
+ assert.notEqual(restarted.id,original.id);
+ assert.equal(restarted.evidence.streakStartMatchId,'m5');
+});
+
+test('World Intelligence skips rating trends with missing recent samples or duplicate roster identities',()=>{
+ const baseRatings=Array(10).fill(7);
+ const malformed=[...baseRatings,null,9,9,9,9,9];
+ const result=WorldIntelligence.analyze({
+  players:[
+   {id:'gap',name:'Gap Player',club:'North FC'},
+   {id:'duplicate',name:'First Identity',club:'North FC'},
+   {id:'duplicate',name:'Second Identity',club:'South FC'}
+  ],
+  season:{playerSeasonStats:{
+   gap:{matches:15,ratings:malformed},
+   duplicate:{matches:10,ratings:[5,5,5,5,5,8,8,8,8,8]}
+  }}
+ });
+ assert.equal(result.summary.playersCompared,0);
+ assert.equal(result.summary.ambiguousRosterIds,1);
+ assert.equal(result.insights.some(item=>item.type==='player_rising'||item.type==='player_falling'),false);
+});
+
+test('World Intelligence reports league player goal and assist leaders with source evidence',()=>{
+ const snapshot={
+  players:[
+   {id:0,name:'Zero Scorer',club:'North FC'},
+   {id:'p2',name:'Assist Maker',club:'North FC'},
+   {id:'p3',name:'Rival Scorer',club:'South FC'}
+  ],
+  clubs:[
+   {name:'North FC',domesticLeague:'League One'},
+   {name:'South FC',domesticLeague:'League One'}
+  ],
+  season:{
+   standings:{'League One':[
+    {rank:1,club:'North FC',points:9,played:3,win:3,draw:0,loss:0,gf:7,ga:1},
+    {rank:2,club:'South FC',points:6,played:3,win:2,draw:0,loss:1,gf:4,ga:3}
+   ]},
+   playerSeasonStats:{
+    0:{matches:3,goals:7,assists:1,ratings:[7,7,8]},
+    p2:{matches:3,goals:1,assists:8,ratings:[7,8,8]},
+    p3:{matches:3,goals:5,assists:0,ratings:[8,8,7]}
+   }
+  }
+ };
+ const before=JSON.stringify(snapshot);
+ const result=WorldIntelligence.analyze(snapshot);
+ const scorer=result.insights.find(item=>item.type==='player_top_scorer');
+ const assist=result.insights.find(item=>item.type==='player_top_assist');
+ assert.ok(scorer);
+ assert.ok(assist);
+ assert.equal(scorer.playerId,0);
+ assert.equal(scorer.evidence.leaderValue,7);
+ assert.equal(scorer.evidence.source,'season.playerSeasonStats');
+ assert.equal(assist.playerId,'p2');
+ assert.equal(assist.evidence.leaderValue,8);
+ assert.equal(assist.evidence.leaders[0].playerName,'Assist Maker');
+ assert.equal(JSON.stringify(snapshot),before);
+});
+
+test('World Intelligence refuses fractional standing counters and falls back to valid W/D totals',()=>{
+ const result=WorldIntelligence.analyze({season:{
+  standings:{'League One':[
+   {rank:1,club:'North FC',points:-4,played:3,win:2,draw:1,loss:0,gf:5,ga:1},
+   {rank:2,club:'South FC',points:6.5,played:3,win:2,draw:0,loss:1,gf:4,ga:2}
+  ]}
+ }});
+ const pulse=result.insights.find(item=>item.type==='league_pulse');
+ assert.ok(pulse);
+ assert.equal(pulse.evidence.leader.club,'North FC');
+ assert.equal(pulse.evidence.leader.points,7);
+ assert.equal(pulse.evidence.pointsGap,1);
+});
+
+test('World Intelligence skips incomplete table rows before deduplicating repeated club entries',()=>{
+ const result=WorldIntelligence.analyze({season:{
+  standings:{'League One':[
+   {rank:1,club:'North FC',played:1,win:null,draw:null,loss:0,points:null,gf:null,ga:null},
+   {rank:2,club:'North FC',played:10,win:8,draw:1,loss:1,points:25,gf:22,ga:6},
+   {rank:3,club:'South FC',played:10,win:5,draw:2,loss:3,points:17,gf:15,ga:10}
+  ]}
+ }});
+ const pulse=result.insights.find(item=>item.type==='league_pulse');
+ assert.ok(pulse);
+ assert.equal(pulse.evidence.leader.club,'North FC');
+ assert.equal(pulse.evidence.leader.points,25);
+ assert.equal(pulse.evidence.tableRows,2);
+ assert.equal(pulse.evidence.runnerUp.club,'South FC');
+});
 test('Newsroom converts World Intelligence insights into evidence-grounded drafts',()=>{
  const snapshot={
   players:[{id:0,name:'Rising Player',club:'North FC',position:'CM'}],
