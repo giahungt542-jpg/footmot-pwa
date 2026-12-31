@@ -116,18 +116,18 @@ test('league and knockout simulations pass their eligible player pools to match 
   const league = source.slice(leagueStart, knockoutStart);
   const knockout = source.slice(knockoutStart, knockoutStart + 18000);
   const bracketStart = source.indexOf('function buildNextBracketsFromStandings()');
-  const bracketEnd = source.indexOf('\\nfunction ', bracketStart + 12);
+  const bracketEnd = source.indexOf('\nfunction ', bracketStart + 12);
   const bracketBuild = source.slice(bracketStart, bracketEnd);
 
   assert.match(league, /matchPowerWithExistingAdjustments\(homeClub, homePlayers, overrideStrH\)/);
   assert.match(league, /matchPowerWithExistingAdjustments\(awayClub, awayPlayers, overrideStrA\)/);
-  assert.match(league, /playersA:\\s*homePlayers, playersB:\\s*awayPlayers/);
+  assert.match(league, /playersA:\s*homePlayers, playersB:\s*awayPlayers/);
   assert.match(knockout, /computeMatchPowerRating\(homeClub, homePlayers\)/);
   assert.match(knockout, /computeMatchPowerRating\(awayClub, awayPlayers\)/);
-  assert.match(knockout, /playersA:\\s*homePlayers, playersB:\\s*awayPlayers/);
+  assert.match(knockout, /playersA:\s*homePlayers, playersB:\s*awayPlayers/);
   assert.match(bracketBuild, /computeMatchPowerRating\(a.club, homePlayers\)/);
   assert.match(bracketBuild, /computeMatchPowerRating\(b.club, awayPlayers\)/);
-  assert.match(bracketBuild, /playersA:\\s*homePlayers, playersB:\\s*awayPlayers/);
+  assert.match(bracketBuild, /playersA:\s*homePlayers, playersB:\s*awayPlayers/);
 });
 
 test('goal scorer allocation gives a meaningful weight advantage to higher OVR and superstar status', () => {
