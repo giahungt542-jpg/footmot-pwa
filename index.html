@@ -7718,7 +7718,12 @@ function updateCupStats(competition, detail, sign = 1) {
 }
 
 function readAvailability(pid) {
-  const row = SEASON?.playerSeasonStats?.[pid];
+  const key = typeof pid === 'string' && pid.trim()
+    ? pid
+    : typeof pid === 'number' && Number.isFinite(pid) ? String(pid) : null;
+  const stats = SEASON?.playerSeasonStats;
+  const row = key !== null && stats && Object.prototype.hasOwnProperty.call(stats, key)
+    ? stats[key] : null;
   return {
     exists: Boolean(row),
     injured: Number(row?.injured || 0),
@@ -7730,7 +7735,19 @@ function readAvailability(pid) {
 
 // Stage injury/suspension counters during simulation, then restore source rows.
 function simulateKnockoutMatchStaged(home, away, competition, roundLabel, opts = {}) {
-  const ids = [...new Set([...getSquad(home), ...getSquad(away)].map(p => p.id).filter(Boolean))];
+  const idByKey = new Map();
+  [...getSquad(home), ...getSquad(away)].forEach(player => {
+    const pid = player?.id;
+    const key = typeof pid === 'string' && pid.trim()
+      ? pid
+      : typeof pid === 'number' && Number.isFinite(pid) ? String(pid) : null;
+    if (key === null) return;
+    if (idByKey.has(key) && idByKey.get(key) !== pid) {
+      throw new Error('Đội hình có ID cầu thủ trùng sau chuẩn hóa; dừng mô phỏng để bảo vệ nhật ký chấn thương/treo giò.');
+    }
+    idByKey.set(key, pid);
+  });
+  const ids = [...idByKey.values()];
   const hadContainer = Boolean(SEASON?.playerSeasonStats);
   const clubTactics = [home, away].map(name => {
     const club = CLUBS.find(c => c.name === name);
@@ -7796,8 +7813,11 @@ function applyKnockoutAvailability(detail, direction = 'forward') {
   const seen = new Set();
   for (const change of journal.changes) {
     const pid = change?.playerId;
-    if (!pid || seen.has(pid)) return false;
-    seen.add(pid);
+    const key = typeof pid === 'string' && pid.trim()
+      ? pid
+      : typeof pid === 'number' && Number.isFinite(pid) ? String(pid) : null;
+    if (key === null || seen.has(key)) return false;
+    seen.add(key);
     const current = readAvailability(pid);
     const expectedExists = reverse ? true : Boolean(change.existedBefore);
     const expected = reverse ? change.after : change.before;
