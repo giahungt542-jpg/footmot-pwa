@@ -171,3 +171,21 @@ test('substitution limits are capped at five players and three windows', () => {
   assert.ok(result.sides.home.substitutionWindows.length <= 3);
   assert.equal(result.sides.home.substitutions.length, result.sides.home.substitutionCount);
 });
+
+
+test('club depth generation fills to a realistic squad target with stable real-player IDs', () => {
+  const club = { name: 'Devilguy FC', domesticLeague: 'Premier League', size: 24, powerRating: 82 };
+  const starters = makeSquad().starters;
+  const added = Squad.createDepthPlayers(club, starters, club.size);
+  const repeated = Squad.createDepthPlayers(club, [...starters, ...added], club.size);
+
+  assert.equal(added.length, 13);
+  assert.equal(repeated.length, 0);
+  assert.equal(new Set(added.map(p => p.id)).size, added.length);
+  assert.ok(added.every(p => p.club === club.name && p.rosterGenerated === true));
+  assert.ok(added.every(p => !String(p.id).startsWith('gen-')));
+  assert.ok(added.some(p => p.position === 'GK'));
+  assert.ok(added.some(p => ['CB','LB','RB','LWB','RWB'].includes(p.position)));
+  assert.ok(added.some(p => ['CM','CDM','CAM','LM','RM'].includes(p.position)));
+  assert.ok(added.some(p => ['ST','CF','SS','LW','RW'].includes(p.position)));
+});
