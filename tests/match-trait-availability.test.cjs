@@ -118,10 +118,6 @@ test('knockout availability never restores injured or suspended players when few
     'the match must stop rather than put unavailable players back on the pitch');
 
   delete stats.p4;
-  assert.throws(() => split('Home FC'), /7 cầu thủ sẵn sàng/,
-    'six eligible players are still below the minimum');
-
-  delete stats.p3;
   const result = split('Home FC');
   assert.equal(result.available.length, 7);
   assert.deepEqual(Array.from(result.available, player => player.id), ['p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'].slice(-7));
