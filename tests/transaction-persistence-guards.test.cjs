@@ -208,8 +208,8 @@ test('C1 award corrections remove pre-existing and legacy-tracked honours', () =
         c1Award: previousAward
       }
     };
-    const playerIdHelpers = section('function playerIdKey(value) {', '\\nconst LS_BUNDLE');
-    const harnessCode = playerIdHelpers + '\\n' +
+    const playerIdHelpers = section('function playerIdKey(value) {', String.fromCharCode(10) + 'const LS_BUNDLE');
+    const harnessCode = playerIdHelpers + String.fromCharCode(10) +
 
       'function getC1Season() { return SEASON.c1Season; }\n' +
       'function addClubHonour(name, competition, year) {' +
