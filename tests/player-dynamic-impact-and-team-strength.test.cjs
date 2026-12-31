@@ -180,6 +180,29 @@ test('adding or removing Thánh thoát pressing changes assist selection immedia
     'the press-resistance modifier should be conditional on actually facing Áp đảo');
 });
 
+test('Bậc thầy chạy chỗ uses its registered assist trait in the weighted assister allocator', () => {
+  const runner = { id: 'runner', name: 'Runner', club: 'Home FC', position: 'CAM', ovr: 86, status: 'Đội một', trait: '' };
+  const ordinary = { id: 'ordinary', name: 'Ordinary', club: 'Home FC', position: 'CAM', ovr: 86, status: 'Đội một', trait: '' };
+  const context = makeTraitContext([runner, ordinary]);
+  const selections = trait => {
+    runner.trait = trait;
+    context.Math = Object.assign(Object.create(Math), { random: makeRandom(0x27a4b13d) });
+    let count = 0;
+    for (let i = 0; i < 16000; i++) {
+      if (context.pickScorerWeighted([runner, ordinary], 'assist', false).id === 'runner') count++;
+    }
+    return count;
+  };
+  const baseline = selections('');
+  const withRunnerTrait = selections('Bậc thầy chạy chỗ');
+  const afterRemoval = selections('');
+
+  assert.ok(withRunnerTrait > baseline + 600,
+    'the runner trait should receive a meaningful assist-selection advantage');
+  assert.equal(afterRemoval, baseline,
+    'removing the runner trait should restore the ordinary assist-selection weight');
+});
+
 test('default roster trait audit has no unknown trait labels and reports elite players needing review', () => {
   const context = {};
   vm.runInNewContext(TRAIT_CATALOGUE_SOURCE + '\nthis.TRAITS = TRAITS;', context);
