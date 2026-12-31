@@ -530,3 +530,27 @@ test('AI Analyst search checks roster and club rows before reading player or clu
  assert.match(ui,/p&&typeof p==='object'&&!Array\.isArray\(p\)&&norm\(p\.name\)\.includes\(key\)/);
  assert.match(ui,/x&&typeof x==='object'&&!Array\.isArray\(x\)&&norm\(x\.name\)\.includes\(key\)/);
 });
+ 
+test('data audit flags likely elite-player status mismatches without rewriting player profiles', () => {
+  const snapshot = {
+    players: [
+      { id: 'elite-1', name: 'Elite Striker', ovr: 89, age: 29, status: 'Trụ cột' },
+      { id: 'elite-2', name: 'Elite Defender', ovr: 88, age: 27, status: 'Đá chính' },
+      { id: 'veteran', name: 'Veteran Keeper', ovr: 88, age: 40, status: 'Trụ cột' },
+      { id: 'rookie', name: 'New Star', ovr: 90, age: 24, status: 'Tân binh' },
+      { id: 'old-pro', name: 'Veteran Star', ovr: 88, age: 38, status: 'Lão tướng' },
+      { id: 'star', name: 'Recognized Star', ovr: 89, age: 26, status: 'Siêu sao' },
+      { id: 'below', name: 'Core Player', ovr: 87, age: 25, status: 'Trụ cột' }
+    ],
+    clubs: [{ name: 'North FC' }],
+    season: { matchHistory: [], standings: {} }
+  };
+  const before = JSON.stringify(snapshot);
+  const report = Audit.audit(snapshot);
+  const issue = report.issues.find(item => item.code === 'PLAYER_SUPERSTAR_STATUS_REVIEW');
+  assert.ok(issue);
+  assert.equal(issue.severity, 'medium');
+  assert.equal(issue.count, 2);
+  assert.deepEqual(issue.samples, ['Elite Striker (OVR 89)', 'Elite Defender (OVR 88)']);
+  assert.equal(JSON.stringify(snapshot), before);
+});
