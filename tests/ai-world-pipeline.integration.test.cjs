@@ -321,9 +321,9 @@ test('World Intelligence skips rating trends with missing recent samples or dupl
 test('World Intelligence reports league player goal and assist leaders with source evidence',()=>{
  const snapshot={
   players:[
-   {id:0,name:'Zero Scorer',club:'North FC'},
-   {id:'p2',name:'Assist Maker',club:'North FC'},
-   {id:'p3',name:'Rival Scorer',club:'South FC'}
+   {id:0,name:'Zero Scorer',club:'North FC',ovr:90,status:'Siêu sao',trait:'Sát thủ vòng cấm'},
+   {id:'p2',name:'Assist Maker',club:'North FC',ovr:88,status:'Trụ cột',trait:'Nhạc trưởng'},
+   {id:'p3',name:'Rival Scorer',club:'South FC',ovr:87,status:'Trụ cột',trait:''}
   ],
   clubs:[
    {name:'North FC',domesticLeague:'League One'},
@@ -352,9 +352,15 @@ test('World Intelligence reports league player goal and assist leaders with sour
  assert.equal(scorer.playerId,0);
  assert.equal(scorer.evidence.leaderValue,7);
  assert.equal(scorer.evidence.source,'season.playerSeasonStats');
+ assert.equal(scorer.evidence.leaders[0].ovr,90);
+ assert.equal(scorer.evidence.leaders[0].status,'Siêu sao');
+ assert.equal(scorer.evidence.leaders[0].trait,'Sát thủ vòng cấm');
+ assert.match(scorer.summary,/OVR 90 · Siêu sao · trait Sát thủ vòng cấm/);
  assert.equal(assist.playerId,'p2');
  assert.equal(assist.evidence.leaderValue,8);
  assert.equal(assist.evidence.leaders[0].playerName,'Assist Maker');
+ assert.equal(assist.evidence.leaders[0].ovr,88);
+ assert.equal(assist.evidence.leaders[0].trait,'Nhạc trưởng');
  assert.equal(contributions.playerId,'p2');
  assert.equal(contributions.evidence.leaderValue,9);
  assert.equal(contributions.evidence.leaders[0].value,9);
