@@ -198,3 +198,36 @@ test('red-card discipline recognizes scorerId-only dismissals and normalizes pla
   assert.equal(assisted.assist, null);
   assert.equal(clean.some(event => event.type === 'goal' && event.minute === 25), true);
 });
+
+test('simultaneous dismissals exclude scorerId-only and numeric-ID players from pressure actors', () => {
+  const events = [
+    { type: 'red', team: 'home', minute: 20, scorerId: 0 },
+    { type: 'red', team: 'away', minute: 30, playerId: 'a1' }
+  ];
+  const state = Engine.applyRedCardTacticalEffects(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [
+      { id: 0, name: 'Dismissed Home Player', position: 'ST' },
+      { id: 2, name: 'Active Home Player', position: 'ST' }
+    ],
+    awayPlayers: [
+      { id: 'a1', name: 'Dismissed Away Player', position: 'ST' },
+      { id: 'a2', name: 'Active Away Player', position: 'ST' }
+    ],
+    maxMinute: 90,
+    random: () => 0,
+    pickScorer: pool => pool[0],
+    pickAssister: pool => pool[0]
+  });
+
+  assert.equal(state.redCounts.home, 1);
+  assert.equal(state.redCounts.away, 1);
+  const generated = events.filter(event =>
+    event.note === 'Ép sân và tạo thêm cơ hội nhờ lợi thế hơn người'
+  );
+  assert.equal(generated.length, 4);
+  assert.ok(generated.some(event => event.team === 'home' && event.playerId === 2));
+  assert.ok(generated.some(event => event.team === 'away' && event.playerId === 'a2'));
+  assert.equal(generated.some(event => event.playerId === 0 || event.playerId === 'a1'), false);
+});
