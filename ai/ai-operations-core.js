@@ -84,6 +84,82 @@
     });
     if (matchIds.length) issues.push({ severity: 'critical', code: 'DUPLICATE_MATCH_ID', count: matchIds.length, samples: matchIds.slice(0, 10) });
 
+    const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
+    const cupCounterFields = ['matches', 'goals', 'assists', 'yellow', 'red'];
+    function inspectCupPlayerRows(playerRows, prefix) {
+      let invalidRows = 0, invalidCounters = 0, invalidRatings = 0, ratingCountMismatches = 0;
+      for (const [playerId, row] of Object.entries(playerRows)) {
+        if (!playerId.trim() || !isRecord(row)) {
+          invalidRows++;
+          continue;
+        }
+        if (cupCounterFields.some(field => {
+          if (row[field] === undefined) return false;
+          const value = numeric(row[field]);
+          return value === null || !Number.isSafeInteger(value) || value < 0;
+        })) invalidCounters++;
+        if (Object.prototype.hasOwnProperty.call(row, 'ratings')) {
+          if (!Array.isArray(row.ratings) || Array.from(row.ratings).some(rating => {
+            const value = numeric(rating);
+            return value === null || value < 0 || value > 10;
+          })) invalidRatings++;
+        }
+        const matches = numeric(row.matches);
+        if (Array.isArray(row.ratings) && matches !== null &&
+            Number.isSafeInteger(matches) && matches >= 0 && row.ratings.length > matches) {
+          ratingCountMismatches++;
+        }
+      }
+      if (invalidRows) issues.push({ severity: 'high', code: prefix + '_ROW_INVALID', count: invalidRows });
+      if (invalidCounters) issues.push({ severity: 'medium', code: prefix + '_COUNTER_INVALID', count: invalidCounters });
+      if (invalidRatings) issues.push({ severity: 'medium', code: prefix + '_RATINGS_INVALID', count: invalidRatings });
+      if (ratingCountMismatches) issues.push({ severity: 'high', code: prefix + '_RATING_COUNT_MISMATCH', count: ratingCountMismatches });
+    }
+
+    // Aggregate cup statistics: competition -> player ID -> contribution row.
+    const cupStatsRoot = season.cupStats;
+    if (cupStatsRoot != null) {
+      if (!isRecord(cupStatsRoot)) {
+        issues.push({ severity: 'critical', code: 'CUP_STATS_INVALID', count: 1 });
+      } else {
+        let invalidCompetitions = 0;
+        for (const [competition, playerRows] of Object.entries(cupStatsRoot)) {
+          if (!competition.trim() || !isRecord(playerRows)) {
+            invalidCompetitions++;
+            continue;
+          }
+          inspectCupPlayerRows(playerRows, 'CUP_STATS');
+        }
+        if (invalidCompetitions) issues.push({ severity: 'high', code: 'CUP_STATS_COMPETITION_INVALID', count: invalidCompetitions });
+      }
+    }
+
+    // Reversal ledger: competition -> match ID -> player ID -> contribution row.
+    // Missing ledgers remain compatible with older seasons and are not errors.
+    const cupLedgerRoot = season.cupStatLedger;
+    if (cupLedgerRoot != null) {
+      if (!isRecord(cupLedgerRoot)) {
+        issues.push({ severity: 'critical', code: 'CUP_STAT_LEDGER_INVALID', count: 1 });
+      } else {
+        let invalidCompetitions = 0, invalidMatches = 0;
+        for (const [competition, matchRows] of Object.entries(cupLedgerRoot)) {
+          if (!competition.trim() || !isRecord(matchRows)) {
+            invalidCompetitions++;
+            continue;
+          }
+          for (const [matchId, contribution] of Object.entries(matchRows)) {
+            if (!matchId.trim() || !isRecord(contribution)) {
+              invalidMatches++;
+              continue;
+            }
+            inspectCupPlayerRows(contribution, 'CUP_STAT_LEDGER');
+          }
+        }
+        if (invalidCompetitions) issues.push({ severity: 'high', code: 'CUP_STAT_LEDGER_COMPETITION_INVALID', count: invalidCompetitions });
+        if (invalidMatches) issues.push({ severity: 'high', code: 'CUP_STAT_LEDGER_CONTRIBUTION_INVALID', count: invalidMatches });
+      }
+    }
+
     const standings = season.standings && typeof season.standings === 'object' ? season.standings : {};
     const report = {
       generatedAt: new Date().toISOString(),
