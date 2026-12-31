@@ -88,11 +88,20 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
   const newsDrafts=newsResult.drafts||[];
   const newsHtml=newsDrafts.slice(0,24).map(n=>'<div class="ao-issue" style="display:block"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ao-pill '+esc(n.priority)+'">'+(n.status==='EDITED'?'ĐÃ SỬA':'NHÁP')+'</span><span class="ao-muted">'+(n.matchId?'Trận: '+esc(n.matchId):'Phân tích mùa giải')+' · '+esc(n.competition)+(n.round?' · '+esc(n.round):'')+'</span></div><label class="ao-muted" for="news-title-'+esc(n.id)+'">Tiêu đề</label><input class="ao-news-field" style="margin:5px 0" id="news-title-'+esc(n.id)+'" data-news-title="'+esc(n.id)+'" maxlength="12000" value="'+esc(n.headline)+'"><label class="ao-muted" for="news-body-'+esc(n.id)+'">Nội dung</label><textarea class="ao-news-field ao-news-body" style="margin:5px 0" id="news-body-'+esc(n.id)+'" data-news-body="'+esc(n.id)+'" maxlength="12000">'+esc(n.body)+'</textarea><div class="ao-actions"><button class="btn primary sm" data-news-save="'+esc(n.id)+'">Lưu bản sửa</button><button class="btn sm" data-news-delete="'+esc(n.id)+'">Xoá bản nháp</button></div></div>').join('')||'<div class="ao-empty">Chưa có bản nháp phù hợp.</div>';
   const scoutingSnapshot={players:typeof PLAYERS!=='undefined'?PLAYERS:[],clubs:typeof CLUBS!=='undefined'?CLUBS:[],season:typeof SEASON!=='undefined'?SEASON:{}};
+  // getTeamPowerRating can initialize a missing tactic as a side effect.
+  // Preserve the exact source club state while computing read-only OVR data.
+  const tacticState=scoutingSnapshot.clubs.map(club=>({
+   club,had:Object.prototype.hasOwnProperty.call(club,'tactic'),value:club.tactic
+  }));
   scoutingSnapshot.teamRatings=Object.fromEntries(scoutingSnapshot.clubs.map(club=>{
    let rating=Number(club.powerRating);
    try{if(typeof getTeamPowerRating==='function')rating=Number(getTeamPowerRating(club.name));}catch(error){}
    return [club.name,Number.isFinite(rating)?rating:null];
   }));
+  tacticState.forEach(item=>{
+   if(item.had)item.club.tactic=item.value;
+   else delete item.club.tactic;
+  });
   const scoutEngine=window.FOOTMOTScoutTactics?window.FOOTMOTScoutTactics.create(scoutingSnapshot):null;
   const recruitmentTargets=scoutEngine?.recruitmentTargets({limit:10})||[];
   const recruitmentHtml=recruitmentTargets.length?recruitmentTargets.map(target=>
