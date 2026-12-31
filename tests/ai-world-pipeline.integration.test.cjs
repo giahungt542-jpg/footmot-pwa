@@ -628,3 +628,58 @@ test('Operations Center labels knockout trait spotlights with a readable categor
   'the UI label map must not define the same insight type more than once');
  assert.ok(ui.includes("if(source==='season.brackets.matchDetails.traits')"));
 });
+
+
+test('World Intelligence warns about active clubs with fewer than eleven saved player profiles',()=>{
+ const players=[];
+ for(let i=0;i<10;i++)players.push({id:'north-'+i,name:'North Player '+i,club:'North FC'});
+ for(let i=0;i<11;i++)players.push({id:'east-'+i,name:'East Player '+i,club:'East FC'});
+ players.push({id:'cup-one',name:'Cup Only Player',club:'Cup Only FC'});
+ players.push({id:'duplicate',name:'Duplicate Identity A',club:'Duplicate FC'});
+ players.push({id:'duplicate',name:'Duplicate Identity B',club:'Duplicate FC'});
+ const snapshot={
+  players,
+  clubs:[{name:'North FC'},{name:'East FC'},{name:'South FC'},{name:'Cup Only FC'}],
+  season:{
+   standings:{
+    'League One':[
+     {rank:1,club:'East FC',played:1,win:1,draw:0,loss:0,points:3},
+     {rank:2,club:'North FC',played:1,win:0,draw:1,loss:0,points:1},
+     {rank:3,club:'South FC',played:1,win:0,draw:0,loss:1,points:0}
+    ]
+   },
+   brackets:{
+    'Global Club WC':{
+     qf:[{teamA:'North FC',teamB:'Cup Only FC',detail:null}],
+     sf:[],final:{teamA:'South FC',teamB:'East FC'}
+    }
+   }
+  }
+ };
+ const before=JSON.stringify(snapshot);
+ const result=WorldIntelligence.analyze(snapshot);
+ const report=result.insights.find(item=>item.type==='squad_roster_gaps');
+ assert.ok(report);
+ assert.equal(report.priority,'high');
+ assert.equal(report.evidence.activeClubCount,4);
+ assert.equal(report.evidence.clubsWithRosterGaps,3);
+ assert.equal(report.evidence.clubsWithNoProfiles,1);
+ const byClub=new Map(report.evidence.clubs.map(row=>[row.club,row]));
+ assert.equal(byClub.get('North FC').playerProfiles,10);
+ assert.equal(byClub.get('North FC').missingSlots,1);
+ assert.deepEqual(byClub.get('North FC').competitions,['Global Club WC','League One']);
+ assert.equal(byClub.get('South FC').playerProfiles,0);
+ assert.equal(byClub.get('South FC').missingSlots,11);
+ assert.equal(byClub.get('Cup Only FC').playerProfiles,1);
+ assert.equal(byClub.has('East FC'),false,'a fully registered 11-player club should not be flagged');
+ assert.equal(byClub.has('Duplicate FC'),false,'ambiguous duplicate player identities are excluded from named-roster counts');
+ assert.equal(result.summary.activeClubsInspected,4);
+ assert.equal(result.summary.clubsWithRosterGaps,3);
+ assert.equal(JSON.stringify(snapshot),before,'the roster-quality report must be read-only');
+});
+
+test('Operations Center exposes the active-club roster-gap warning and source provenance',()=>{
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/squad_roster_gaps:'CẢNH BÁO THIẾU HỒ SƠ ĐỘI HÌNH'/);
+ assert.match(ui,/players\\.club\\/season\\.standings\\/season\\.brackets/);
+});
