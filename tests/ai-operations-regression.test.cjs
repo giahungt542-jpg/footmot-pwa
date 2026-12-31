@@ -529,6 +529,9 @@ test('AI Analyst search checks roster and club rows before reading player or clu
  assert.match(ui,/const roster=Array\.isArray\(snapshot\.players\)\?snapshot\.players:\[\]/);
  assert.match(ui,/p&&typeof p==='object'&&!Array\.isArray\(p\)&&norm\(p\.name\)\.includes\(key\)/);
  assert.match(ui,/x&&typeof x==='object'&&!Array\.isArray\(x\)&&norm\(x\.name\)\.includes\(key\)/);
+ assert.match(ui,/esc\(p\.matches\?\?'Chưa có'\)/);
+ assert.match(ui,/esc\(p\.goals\?\?'Chưa có'\)/);
+ assert.match(ui,/esc\(p\.assists\?\?'Chưa có'\)/);
 });
 
 test('analytics reports combined goal contributions, ranks players and lists club leaders',()=>{
@@ -584,3 +587,28 @@ test('analytics suppresses overflowed contribution totals and ambiguous club rep
  assert.ok(engine.clubReport('South FC'));
 });
 
+
+
+test('analytics never substitutes cumulative career matches for missing season match totals', () => {
+  const engine = Analytics.create({
+    players: [
+      { id: 'legacy-total', name: 'Legacy Total', club: 'North FC', matches: 145, goals: 80, assists: 30 },
+      { id: 'missing-season', name: 'Missing Season Row', club: 'North FC', matches: 50, goals: 20, assists: 15 }
+    ],
+    clubs: [{ name: 'North FC', domesticLeague: 'League One' }],
+    season: {
+      playerSeasonStats: {
+        'legacy-total': { goals: null, assists: null, minutes: null, ratings: [] },
+        'missing-season': {}
+      }
+    }
+  });
+
+  const legacy = engine.playerReport('legacy-total');
+  const missing = engine.playerReport('missing-season');
+  assert.equal(legacy.matches, null);
+  assert.equal(missing.matches, null);
+  assert.ok(legacy.findings.some(item => item.kind === 'data_gap' && item.text.includes('không thay bằng tổng số trận sự nghiệp')));
+  assert.ok(missing.findings.some(item => item.kind === 'data_gap' && item.text.includes('không thay bằng tổng số trận sự nghiệp')));
+  assert.equal(engine.playerRanking('ovr').length, 0);
+});

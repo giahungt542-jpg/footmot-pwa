@@ -380,6 +380,12 @@ The current application frequently mutates shared objects in place before callin
 - All results remain read-only and grounded in the saved player-season ledger.
 
 
+## Season analytics must not substitute career totals for missing season matches (31 December 2026)
+
+- Player reports now read match counts only from `season.playerSeasonStats`. The cumulative `players[].matches` career total is no longer used as a fallback in season analytics.
+- When a season match count is absent or invalid, the report leaves it unknown and emits a data-gap finding. This avoids presenting a player's accumulated career appearances as if they were current-season appearances.
+- Added regression coverage for a missing stat row and an existing row with null season counters, even when cumulative career totals are populated.
+
 ## Player / cup / career ledger integrity
 
 - Player IDs are mapped consistently across numeric and string representations without trimming saved non-empty string IDs; numeric ID `0` is valid, while generated `gen-*` IDs remain excluded from real-player aggregates.

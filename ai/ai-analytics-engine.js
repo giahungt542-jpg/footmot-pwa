@@ -39,7 +39,9 @@
    const prior=trailingValid?trailing.slice(0,5):[];
    const recent=trailingValid?trailing.slice(5):[];
    const recentAvg=trailingValid?mean(recent):null,priorAvg=trailingValid?mean(prior):null;
-   const matches=num(st.matches)??num(p.matches),goals=num(st.goals),assists=num(st.assists),minutes=num(st.minutes);
+   // Season analytics must never substitute the player's cumulative career total.
+   // A missing season match count stays unknown rather than becoming a misleading value.
+   const matches=num(st.matches),goals=num(st.goals),assists=num(st.assists),minutes=num(st.minutes);
    const goalContributions=goals!==null&&assists!==null&&Number.isSafeInteger(goals)&&goals>=0&&
     Number.isSafeInteger(assists)&&assists>=0&&Number.isSafeInteger(goals+assists)?goals+assists:null;
    const per90=minutes!==null&&minutes>0&&goalContributions!==null?round(goalContributions*90/minutes):null;
@@ -50,6 +52,7 @@
    if(per90!==null)findings.push({kind:'output',text:'Đóng góp bàn thắng mỗi 90 phút: '+per90+'.',evidence:{goals,assists,minutes,per90}});
    if(!ratings.length)findings.push({kind:'data_gap',text:'Chưa có chuỗi rating để đánh giá phong độ theo trận.',evidence:{ratingSampleSize:0}});
    else if(!trailingValid)findings.push({kind:'data_gap',text:'10 rating gần nhất có mẫu bị thiếu hoặc không hợp lệ; không kết luận xu hướng ngắn hạn.',evidence:{ratingSampleSize:ratings.length,trailingEntryCount:trailing.length}});
+   if(matches===null)findings.push({kind:'data_gap',text:'Chưa có số trận hợp lệ trong thống kê mùa; không thay bằng tổng số trận sự nghiệp.',evidence:{matches:null}});
    if(!minutes)findings.push({kind:'data_gap',text:'Thiếu số phút thi đấu hợp lệ; không tính đóng góp mỗi 90 phút.',evidence:{minutes}});
    return {...report,findings};
   }
