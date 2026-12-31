@@ -776,3 +776,30 @@ test('event diversification reserves numeric zero IDs before assigning repeated 
   assert.equal(zeroGoal.playerId, 0);
   assert.equal(repeatedYellow.playerId, 'mate');
 });
+
+
+test('knockout availability journal reverses a numeric zero player ID and removes a newly created row', () => {
+  const season = { brackets: {}, playerSeasonStats: {} };
+  const players = [{ id: 0, matches: 0, goals: 0, assists: 0 }];
+  const ctx = knockoutHarness(season, players);
+  const detail = {
+    id: 'knockout-availability-zero-id',
+    availabilityJournal: {
+      version: 1,
+      changes: [{
+        playerId: 0,
+        existedBefore: false,
+        before: { injured: 0, suspended: 0, hasInjured: false, hasSuspended: false },
+        after: { injured: 2, suspended: 1, hasInjured: true, hasSuspended: true }
+      }]
+    }
+  };
+
+  assert.equal(ctx.applyKnockoutAvailability(detail, 'forward'), true);
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, '0'), true);
+  assert.equal(season.playerSeasonStats['0'].injured, 2);
+  assert.equal(season.playerSeasonStats['0'].suspended, 1);
+
+  assert.equal(ctx.applyKnockoutAvailability(detail, 'reverse'), true);
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, '0'), false);
+});
