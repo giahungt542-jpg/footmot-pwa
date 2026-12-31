@@ -61,6 +61,15 @@ test('Windows installer build and install smoke test runs for pull requests that
     'the installer workflow must use read-only repository permissions');
   assert.ok(workflow.includes('Build Windows x64 NSIS installer'));
   assert.ok(workflow.includes('Install and smoke-test packaged Windows app'));
+  const pushStart = normalizedWorkflow.indexOf('  push:');
+  assert.ok(pushStart >= 0, 'the existing push trigger must remain');
+  const pushPathsStart = normalizedWorkflow.indexOf('    paths:', pushStart);
+  const pushPathsEnd = normalizedWorkflow.indexOf('\\n\\npermissions:', pushPathsStart);
+  assert.ok(pushPathsStart > pushStart && pushPathsEnd > pushPathsStart,
+    'the push trigger must keep its packaging path filter');
+  const pushPaths = normalizedWorkflow.slice(pushPathsStart, pushPathsEnd);
+  assert.ok(pushPaths.includes('      - "scripts/create-win-icon.cjs"'),
+    'the icon generator must also trigger packaging on direct pushes');
   assert.equal(workflow.includes('pull_request_target:'), false,
     'packaging must use the unprivileged pull_request event');
 });
