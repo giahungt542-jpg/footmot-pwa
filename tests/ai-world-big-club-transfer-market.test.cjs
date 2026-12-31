@@ -44,7 +44,11 @@ function marketContext(){
  const context={
   PLAYERS,CLUBS:[{name:'Small FC'},{name:'Big FC'},{name:'Elite FC'}],SEASON,
   MK_MAX_DEALS:5,
-  getTeamPowerRating:name=>teamOVR[name],
+  getTeamPowerRating:name=>{
+   const club=context.CLUBS.find(row=>row.name===name);
+   if(club&&!Object.prototype.hasOwnProperty.call(club,'tactic'))club.tactic='press';
+   return teamOVR[name];
+  },
   window:{FOOTMOTScoutTactics:{create:()=>({recruitmentTargets:()=>targets})}},
   cloneFootmotValue:value=>value==null?value:JSON.parse(JSON.stringify(value)),
   persistMutationOrRollback:async()=>true,
@@ -68,6 +72,8 @@ test('AI transfer proposals prioritize young proven players for OVR-above-84 clu
  assert.match(proposals[0].reason,/rating 7.8\/10 qua 8 trận/);
  assert.equal(proposals[1].playerId,'prospect-2');
  assert.equal(proposals[1].to,'Big FC');
+ assert.ok(context.CLUBS.every(club=>!Object.prototype.hasOwnProperty.call(club,'tactic')),
+  'calculating OVR for recruitment ranking must not persist default tactics');
  assert.equal(context.PLAYERS.find(p=>p.id==='prospect-1').club,'Small FC',
   'AI suggestions must not move a player before explicit confirmation');
 });
