@@ -7299,29 +7299,38 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   let yellows = 0;
   for (let p = Math.random(), L = Math.exp(-meanY); p > L && yellows < 9; p *= Math.random()) yellows++;
   const addCard = (side, p, type, minute, of) => events.push({ minute, team: side, type, player: p.name, playerId: p.id, ...(of ? { of: true } : {}) });
-  const yellowCounts = { home: 0, away: 0 };
+  const primaryCardCount = side => events.filter(event =>
+    event && event.team === side &&
+    (event.type === 'yellow' || (event.type === 'red' && !event.of))
+  ).length;
+  const yellowCounts = {
+    home: primaryCardCount('home'),
+    away: primaryCardCount('away')
+  };
   const pickSide = () => {
-    let side = FOOTMOTMatchEventEngine.chooseCardSide(yellowCounts.home, yellowCounts.away);
-    let pool = side === 'home' ? homePlayers : awayPlayers;
-    if (!pool.length) {
-      side = side === 'home' ? 'away' : 'home';
-      pool = side === 'home' ? homePlayers : awayPlayers;
-    }
-    return [side, pool];
+    const freshBySide = {
+      home: homePlayers.filter(player => !events.some(event =>
+        event && event.playerId === player.id && (event.type === 'yellow' || event.type === 'red')
+      )),
+      away: awayPlayers.filter(player => !events.some(event =>
+        event && event.playerId === player.id && (event.type === 'yellow' || event.type === 'red')
+      ))
+    };
+    const eligibleSides = ['home', 'away'].filter(side => {
+      const nextHome = yellowCounts.home + (side === 'home' ? 1 : 0);
+      const nextAway = yellowCounts.away + (side === 'away' ? 1 : 0);
+      return Math.abs(nextHome - nextAway) <= 2 && freshBySide[side].length > 0;
+    });
+    if (!eligibleSides.length) return [null, []];
+    const preferred = FOOTMOTMatchEventEngine.chooseCardSide(yellowCounts.home, yellowCounts.away);
+    const side = eligibleSides.includes(preferred) ? preferred : eligibleSides[0];
+    return [side, freshBySide[side]];
   };
   for (let n = 0; n < yellows; n++) {
-    let side = FOOTMOTMatchEventEngine.chooseCardSide(yellowCounts.home, yellowCounts.away);
-    let pool = side === 'home' ? homePlayers : awayPlayers;
-    let fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
-    if (!fresh.length) {
-      side = side === 'home' ? 'away' : 'home';
-      pool = side === 'home' ? homePlayers : awayPlayers;
-      fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
-    }
-    if (fresh.length) {
-      addCard(side, pickCardPlayer(fresh, false), 'yellow', 1 + Math.floor(Math.random() * 90));
-      yellowCounts[side]++;
-    }
+    const [side, fresh] = pickSide();
+    if (!side) break;
+    addCard(side, pickCardPlayer(fresh, false), 'yellow', 1 + Math.floor(Math.random() * 90));
+    yellowCounts[side]++;
   }
   // thẻ vàng thứ hai
   if (Math.random() < redRates.secondYellow) {
