@@ -391,3 +391,36 @@ test('World Intelligence skips incomplete table rows before deduplicating repeat
  assert.equal(pulse.evidence.tableRows,2);
  assert.equal(pulse.evidence.runnerUp.club,'South FC');
 });
+
+test('World Intelligence skips player league leaderboards when club identity is ambiguous',()=>{
+ const result=WorldIntelligence.analyze({
+  players:[{id:'p1',name:'North Player',club:'North FC'}],
+  clubs:[
+   {name:'North FC',domesticLeague:'League One'},
+   {name:' north fc ',domesticLeague:'La Liga'}
+  ],
+  season:{
+   standings:{
+    'League One':[{rank:1,club:'North FC',played:3,points:9}],
+    'La Liga':[{rank:1,club:'Other FC',played:3,points:9}]
+   },
+   playerSeasonStats:{p1:{matches:3,goals:10,assists:3}}
+  }
+ });
+ assert.equal(result.summary.ambiguousClubNames,1);
+ assert.equal(result.insights.some(item=>item.type.startsWith('player_top_')),false);
+});
+
+test('World Intelligence does not overflow goal-contribution totals beyond safe integers',()=>{
+ const result=WorldIntelligence.analyze({
+  players:[{id:'p1',name:'Large Counter Player',club:'North FC'}],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{
+   standings:{'League One':[{rank:1,club:'North FC',played:3,points:9}]},
+   playerSeasonStats:{p1:{matches:3,goals:Number.MAX_SAFE_INTEGER,assists:1}}
+  }
+ });
+ assert.ok(result.insights.some(item=>item.type==='player_top_scorer'));
+ assert.equal(result.insights.some(item=>item.type==='player_top_contributions'),false);
+});
+
