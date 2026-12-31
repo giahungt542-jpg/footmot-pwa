@@ -88,6 +88,8 @@ test('push refuses invalid local data and active editors before cloud writes', a
   assert.equal(empty.state.rpcCalls.length, 0);
 
   for (const [field, malformedRows] of [
+    ['players', new Array(1)],
+    ['clubs', new Array(1)],
     ['players', [null]],
     ['players', ['not-an-object']],
     ['players', [[]]],
