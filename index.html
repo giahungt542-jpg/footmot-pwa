@@ -5070,6 +5070,7 @@ function simulateGhostMatchForClub(clubName, goalsFor, goalsAgainst, league, pha
 }
 function applyDetailToStandings(rowH, rowA, detail) {
   const validRow = row => row && typeof row === 'object' && !Array.isArray(row) &&
+    (row.form == null || Array.isArray(row.form)) &&
     ['played', 'win', 'draw', 'loss', 'gf', 'ga'].every(key => {
       const value = row[key] == null ? 0 : Number(row[key]);
       return Number.isSafeInteger(value) && value >= 0;
