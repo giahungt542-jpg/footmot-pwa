@@ -11,8 +11,8 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 test('Electron packaging manifest defines a pinned desktop runtime and Windows installer', () => {
   assert.equal(pkg.name, 'footmot');
   assert.equal(pkg.main, 'main.js');
-  assert.equal(pkg.devDependencies.electron, '35.7.5');
-  assert.equal(pkg.devDependencies['electron-builder'], '26.0.12');
+  assert.equal(pkg.devDependencies.electron, '45.8.3');
+  assert.equal(pkg.devDependencies['electron-builder'], '26.18.1');
   assert.equal(pkg.scripts['dist:win'], 'node scripts/create-win-icon.cjs && electron-builder --win nsis --x64 --publish never');
   assert.equal(pkg.build.appId, 'vn.footmot.desktop');
   assert.equal(pkg.build.productName, 'FOOTMOT');
@@ -58,4 +58,10 @@ test('Electron package allowlist includes every required local runtime asset', (
   }
   assert.ok(!pkg.build.files.includes('tests/**/*'));
   assert.ok(!pkg.build.files.includes('supabase/**/*'));
+});
+
+
+test('desktop toolchain requires the supported Node.js 24 runtime and pinned browser tests', () => {
+  assert.equal(pkg.engines.node, '>=24');
+  assert.equal(pkg.devDependencies.playwright, '1.66.0');
 });
