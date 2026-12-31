@@ -45,11 +45,11 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
         scoreAway: 0,
         events: [
           { type: 'red', team: 'South FC' },
-          { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
-          { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
-          { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
-          { type: 'trait', team: 'North FC', playerId: 0, player: 'A. Player', traitName: 'Sát thủ vòng cấm', traitDesc: 'A. Player tạo khác biệt bằng pha kết thúc sở trường.' },
-          { type: 'trait', team: 'North FC', playerId: 0, player: 'A. Player', traitName: 'Sát thủ vòng cấm', traitDesc: 'A. Player tạo khác biệt bằng pha kết thúc sở trường.' }
+          { type: 'goal', team: 'North FC', minute: 60, scorerId: 0, scorer: 'A. Player', traitName: 'Sát thủ vòng cấm', traitDesc: 'A. Player tạo khác biệt bằng pha kết thúc sở trường.' },
+          { type: 'goal', team: 'North FC', minute: 70, scorerId: 0, scorer: 'A. Player' },
+          { type: 'goal', team: 'North FC', minute: 80, scorerId: 0, scorer: 'A. Player' },
+          { type: 'trait', team: 'North FC', minute: 60, playerId: 0, player: 'A. Player', traitName: 'Sát thủ vòng cấm', traitDesc: 'A. Player tạo khác biệt bằng pha kết thúc sở trường.' },
+          { type: 'trait', team: 'North FC', minute: 72, playerId: 0, player: 'A. Player', traitName: 'Sát thủ vòng cấm', traitDesc: 'A. Player tạo khác biệt bằng pha kết thúc sở trường.' }
         ]
       }]
     }
@@ -69,6 +69,8 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
   assert.equal(traitSpotlight.evidence.source, 'match.events');
   assert.equal(traitSpotlight.actionCount, 2, 'identical descriptions must still count as two saved actions');
   assert.equal(traitSpotlight.evidence.actionCount, 2);
+  assert.deepEqual([...traitSpotlight.evidence.eventTypes].sort(), ['goal', 'trait'],
+    'a goal and its same-minute trait highlight are one action while the later repeated highlight is another');
 
   const drafts = Newsroom.generate(events);
   assert.equal(drafts.length, events.length);
