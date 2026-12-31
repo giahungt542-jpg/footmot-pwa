@@ -394,17 +394,17 @@ test('saved manager formations now drive league and knockout XI selection and ar
   const managerSource = source.slice(managerStart, managerEnd);
   const lineupSource = sliceBetween(
     'function getClubMatchLineup(',
-    '\\nfunction buildPlayingPool',
+    '\nfunction buildPlayingPool',
     'shared matchday lineup selector'
   );
   const leagueMatch = sliceBetween(
     'function simulateMatchDetail(',
-    '\\nfunction simulateGhostMatchForClub',
+    '\nfunction simulateGhostMatchForClub',
     'league match'
   );
   const knockoutMatch = sliceBetween(
     'function simulateKnockoutMatch(',
-    '\\nfunction simulateKnockoutMatchStaged',
+    '\nfunction simulateKnockoutMatchStaged',
     'knockout match'
   );
 
