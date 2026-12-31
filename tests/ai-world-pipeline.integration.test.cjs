@@ -424,3 +424,25 @@ test('World Intelligence does not overflow goal-contribution totals beyond safe 
  assert.equal(result.insights.some(item=>item.type==='player_top_contributions'),false);
 });
 
+
+
+test('World Intelligence flags only high-OVR profiles missing both superstar status and a trait',()=>{
+ const snapshot={players:[
+  {id:'review',name:'Review Candidate',club:'North FC',ovr:89,status:'Trụ cột',trait:''},
+  {id:'trait',name:'Trait Profile',club:'North FC',ovr:88,status:'Trụ cột',trait:'Vua sút phạt'},
+  {id:'star',name:'Star Profile',club:'South FC',ovr:90,status:'Siêu sao',trait:''},
+  {id:'below',name:'Below Threshold',club:'South FC',ovr:87,status:'Trụ cột',trait:''},
+  {id:'duplicate',name:'Duplicate A',club:'South FC',ovr:95,status:'Trụ cột',trait:''},
+  {id:'duplicate',name:'Duplicate B',club:'South FC',ovr:94,status:'Trụ cột',trait:''}
+ ]};
+ const before=JSON.stringify(snapshot);
+ const result=WorldIntelligence.analyze(snapshot);
+ const report=result.insights.find(item=>item.type==='elite_profile_review');
+ assert.ok(report);
+ assert.deepEqual(report.evidence.candidates.map(player=>player.playerId),['review']);
+ assert.equal(report.evidence.elitePlayerCount,3);
+ assert.equal(report.evidence.superstarLabelCount,1);
+ assert.equal(report.evidence.traitCount,1);
+ assert.equal(result.summary.eliteReviewCandidates,1);
+ assert.equal(JSON.stringify(snapshot),before);
+});
