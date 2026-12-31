@@ -25,7 +25,7 @@ const bundle = players => ({ players, clubs: [], season: {} });
 test('numeric zero and string zero are treated as the same stable player ID', () => {
   const local = bundle([{ id: 0, name: 'Zero ID', position: 'CB' }]);
   const cloud = bundle([{ id: '0', name: 'Zero ID', position: 'CB' }]);
-  assert.match(differ(local, cloud), /^Khác nhau: 0 cầu thủ, 0 CLB, mùa giải giống nhau\\.$/);
+  assert.match(differ(local, cloud), /^Khác nhau: 0 cầu thủ, 0 CLB, mùa giải giống nhau\.$/);
 });
 
 test('a changed player with ID zero is reported as one changed player', () => {
