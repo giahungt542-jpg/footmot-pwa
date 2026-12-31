@@ -93,6 +93,41 @@ test('knockout trait bonuses and counters are restricted to the selected match s
 });
 
 
+
+
+test('knockout availability never restores injured or suspended players when fewer than seven remain', () => {
+  const start = source.indexOf('function simulateKnockoutMatch(');
+  const splitStart = source.indexOf('const split = name => {', start);
+  const splitEnd = source.indexOf('\n  };', splitStart) + 5;
+  assert.ok(start >= 0 && splitStart > start && splitEnd > splitStart, 'knockout availability split markers must exist');
+
+  const squad = Array.from({ length: 11 }, (_, index) => ({
+    id: 'p' + index,
+    name: 'Player ' + index,
+    position: index === 0 ? 'GK' : 'CB'
+  }));
+  const stats = Object.create(null);
+  const context = {
+    getSquad: () => squad,
+    ensureSeasonPlayerStats: id => stats[id] || { injured: 0, suspended: 0 }
+  };
+  const split = vm.runInNewContext(source.slice(splitStart, splitEnd) + '\nsplit;', context);
+
+  for (let index = 0; index < 5; index++) stats['p' + index] = { injured: 1, suspended: 0 };
+  assert.throws(() => split('Home FC'), /7 cầu thủ sẵn sàng/,
+    'the match must stop rather than put unavailable players back on the pitch');
+
+  delete stats.p4;
+  assert.throws(() => split('Home FC'), /7 cầu thủ sẵn sàng/,
+    'six eligible players are still below the minimum');
+
+  delete stats.p3;
+  const result = split('Home FC');
+  assert.equal(result.available.length, 7);
+  assert.deepEqual(Array.from(result.available, player => player.id), ['p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'].slice(-7));
+  assert.equal(result.available.some(player => Number(stats[player.id]?.injured || 0) > 0), false);
+});
+
 test('knockout match engine builds the actual starting XIs before calculating trait bonuses', () => {
   const start = source.indexOf('function simulateKnockoutMatch(');
   const end = source.indexOf('\nfunction ', start + 1);
