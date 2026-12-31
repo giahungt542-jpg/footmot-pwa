@@ -45,12 +45,26 @@
     ['season.standings','season.matchHistory','season.playerSeasonStats.ratings'].includes(e.evidence.source);
   }
   if(e.type==='player_top_scorer'||e.type==='player_top_assist'||e.type==='player_top_contributions'){
-   return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
-    e.evidence.source==='season.playerSeasonStats'&&
-    (e.type==='player_top_scorer'?e.evidence.statistic==='goals':
-     e.type==='player_top_assist'?e.evidence.statistic==='assists':e.evidence.statistic==='goalContributions')&&
-    Number.isSafeInteger(e.evidence.leaderValue)&&e.evidence.leaderValue>0&&
-    Array.isArray(e.evidence.leaders)&&e.evidence.leaders.length>0;
+   const evidence=e.evidence;
+   if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
+      evidence.source!=='season.playerSeasonStats'||
+      (e.type==='player_top_scorer'?evidence.statistic!=='goals':
+       e.type==='player_top_assist'?evidence.statistic!=='assists':evidence.statistic!=='goalContributions')||
+      !Number.isSafeInteger(evidence.leaderValue)||evidence.leaderValue<=0||
+      !Number.isSafeInteger(evidence.trackedPlayers)||evidence.trackedPlayers<=0||
+      !Array.isArray(evidence.leaders)||!evidence.leaders.length||
+      evidence.leaders.length>evidence.trackedPlayers) return false;
+   const seenPlayerIds=new Set();
+   for(const leader of evidence.leaders){
+    if(!isRecord(leader)||
+       !((typeof leader.playerId==='string'&&!!leader.playerId.trim())||
+         (typeof leader.playerId==='number'&&Number.isSafeInteger(leader.playerId)))||
+       !text(leader.playerName)||!text(leader.club)||leader.value!==evidence.leaderValue) return false;
+    const playerKey=String(leader.playerId);
+    if(seenPlayerIds.has(playerKey)) return false;
+    seenPlayerIds.add(playerKey);
+   }
+   return true;
   }
   return false;
  }
