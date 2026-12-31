@@ -48,6 +48,7 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
           { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
           { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
           { type: 'goal', team: 'North FC', scorerId: 0, scorer: 'A. Player' },
+          { type: 'trait', team: 'North FC', playerId: 0, player: 'A. Player', traitName: 'Sát thủ vòng cấm', traitDesc: 'A. Player tạo khác biệt bằng pha kết thúc sở trường.' },
           { type: 'trait', team: 'North FC', playerId: 0, player: 'A. Player', traitName: 'Sát thủ vòng cấm', traitDesc: 'A. Player tạo khác biệt bằng pha kết thúc sở trường.' }
         ]
       }]
@@ -66,6 +67,8 @@ test('AI World Events, Task Center and Newsroom stay aligned on one completed ma
   const traitSpotlight = events.find(event => event.type === 'trait_spotlight');
   assert.equal(traitSpotlight.playerId, 0);
   assert.equal(traitSpotlight.evidence.source, 'match.events');
+  assert.equal(traitSpotlight.actionCount, 2, 'identical descriptions must still count as two saved actions');
+  assert.equal(traitSpotlight.evidence.actionCount, 2);
 
   const drafts = Newsroom.generate(events);
   assert.equal(drafts.length, events.length);
