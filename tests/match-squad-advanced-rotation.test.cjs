@@ -187,6 +187,43 @@ test('half-time selection uses its baseline rate and rises for pressing or a two
   assert.equal(firstSubMinute('balanced', twoGoalDeficit, 0.31), 57);
 });
 
+
+test('a dismissal late in the match does not make earlier substitutions defensive', () => {
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 85, team: 'home', type: 'red', playerId: 'home-cb1' }
+    ],
+    home: side('home', makeSquad('home')),
+    away: side('away', makeSquad('away')),
+    random: () => 0.1
+  });
+
+  const changes = result.sides.home.substitutions;
+  assert.ok(changes.length > 0);
+  assert.ok(changes.every(event => event.minute < 85));
+  assert.ok(changes.every(event => event.tacticalIntent === 'fresh'),
+    'the team should not defend with ten before the dismissal actually happens');
+});
+
+test('a dismissal changes substitution intent only for waves after the red card', () => {
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 70, team: 'home', type: 'red', playerId: 'home-cb1' }
+    ],
+    home: side('home', makeSquad('home')),
+    away: side('away', makeSquad('away')),
+    random: () => 0.1
+  });
+
+  const changes = result.sides.home.substitutions;
+  const beforeDismissal = changes.filter(event => event.minute < 70);
+  const afterDismissal = changes.filter(event => event.minute > 70);
+  assert.ok(beforeDismissal.length > 0);
+  assert.ok(afterDismissal.length > 0);
+  assert.ok(beforeDismissal.every(event => event.tacticalIntent === 'fresh'));
+  assert.ok(afterDismissal.every(event => event.tacticalIntent === 'defend'));
+});
+
 test('extra-time knockouts can use a fourth window and a sixth substitution', () => {
   const values = [0.5, 0.1, 0.5, 0.4, 0.5, 0.9, 0.5, 0.9, 0.5];
   let cursor = 0;
