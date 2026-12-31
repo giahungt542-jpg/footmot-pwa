@@ -5561,13 +5561,17 @@ function openSeasonSummaryModal() {
   $('#seasonSummaryModal').classList.add('show');
 }
 
-function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
+function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory, standings, schedule, playerSeasonStats, cupStats) {
   return {
     seasonId,
     leagues: {},
     brackets: cloneFootmotValue(brackets || {}),
     matchHistory: cloneFootmotValue(Array.isArray(matchHistory) ? matchHistory : []),
-    ghostHistory: cloneFootmotValue(Array.isArray(ghostHistory) ? ghostHistory : [])
+    ghostHistory: cloneFootmotValue(Array.isArray(ghostHistory) ? ghostHistory : []),
+    standings: cloneFootmotValue(standings && typeof standings === 'object' && !Array.isArray(standings) ? standings : {}),
+    schedule: cloneFootmotValue(schedule && typeof schedule === 'object' && !Array.isArray(schedule) ? schedule : {}),
+    playerSeasonStats: cloneFootmotValue(playerSeasonStats && typeof playerSeasonStats === 'object' && !Array.isArray(playerSeasonStats) ? playerSeasonStats : {}),
+    cupStats: cloneFootmotValue(cupStats && typeof cupStats === 'object' && !Array.isArray(cupStats) ? cupStats : {})
   };
 }
 
@@ -5607,7 +5611,11 @@ async function confirmCloseSeason() {
     oldId,
     SEASON.brackets,
     SEASON.matchHistory,
-    SEASON.ghostHistory
+    SEASON.ghostHistory,
+    SEASON.standings,
+    SEASON.sched,
+    SEASON.playerSeasonStats,
+    SEASON.cupStats
   );
 
   // 1. Cộng stats VĐQG vào sự nghiệp
