@@ -244,10 +244,16 @@
   for(const row of knockoutMatches){
    const detail=row.detail;
    const ratings=record(detail.ratings)?detail.ratings:{};
+   const hasCompleteLineups=Array.isArray(detail.homePlayers)&&Array.isArray(detail.awayPlayers);
+   const homeLineup=hasCompleteLineups?new Set(detail.homePlayers.map(value=>String(value))):null;
+   const awayLineup=hasCompleteLineups?new Set(detail.awayPlayers.map(value=>String(value))):null;
+   const belongsToSide=(side,playerId)=>!hasCompleteLineups||
+    (side==='home'?homeLineup:awayLineup).has(String(playerId));
    for(const [rawId,rawRating] of Object.entries(ratings)){
     const key=playerKeyForEvent(rawId),player=key===null?null:playerById.get(key);
     const rating=number(rawRating);
-    if(!player||rating===null||rating<0||rating>10)continue;
+    if(!player||rating===null||rating<0||rating>10||
+       (hasCompleteLineups&&!homeLineup.has(key)&&!awayLineup.has(key)))continue;
     const aggregate=getKnockoutPlayerRow(row.competition,player);
     aggregate.ratings.push(rating);
     aggregate.matchIds.add(row.id);
@@ -261,7 +267,7 @@
     if(event.type==='trait'){
      const actorKey=playerKeyForEvent(event.playerId??event.scorerId);
      const actor=actorKey===null?null:playerById.get(actorKey);
-     if(actor){
+     if(actor&&belongsToSide(side,actor.id)){
       const aggregate=getKnockoutPlayerRow(row.competition,actor);
       aggregate.traitHighlights++;
       // Only the trait name saved on the historical event is evidence.
@@ -279,7 +285,9 @@
     }
     if(event.type!=='goal')continue;
     const scorerKey=playerKeyForEvent(event.scorerId??event.playerId);
-    const scorer=scorerKey===null?null:playerById.get(scorerKey);
+    const scorerCandidate=scorerKey===null?null:playerById.get(scorerKey);
+    if(scorerCandidate&&!belongsToSide(side,scorerCandidate.id))continue;
+    const scorer=scorerCandidate;
     if(scorer){
      const aggregate=getKnockoutPlayerRow(row.competition,scorer);
      aggregate.goals++;
@@ -297,7 +305,7 @@
     }
     const assistKey=playerKeyForEvent(event.assistId);
     const assister=assistKey===null?null:playerById.get(assistKey);
-    if(assister&&(!scorer||String(assister.id)!==String(scorer.id))){
+    if(assister&&belongsToSide(side,assister.id)&&(!scorer||String(assister.id)!==String(scorer.id))){
      const aggregate=getKnockoutPlayerRow(row.competition,assister);
      aggregate.assists++;
      aggregate.matchIds.add(row.id);
