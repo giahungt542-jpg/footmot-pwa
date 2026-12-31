@@ -391,3 +391,113 @@ test('World Intelligence skips incomplete table rows before deduplicating repeat
  assert.equal(pulse.evidence.tableRows,2);
  assert.equal(pulse.evidence.runnerUp.club,'South FC');
 });
+test('Newsroom converts World Intelligence insights into evidence-grounded drafts',()=>{
+ const snapshot={
+  players:[{id:0,name:'Rising Player',club:'North FC',position:'CM'}],
+  clubs:[{name:'North FC'},{name:'South FC'}],
+  season:{
+   matchHistory:[
+    {id:'pulse-1',competition:'League One',home:'North FC',away:'South FC',scoreHome:2,scoreAway:0},
+    {id:'pulse-2',competition:'League One',home:'North FC',away:'East FC',scoreHome:1,scoreAway:0},
+    {id:'pulse-3',competition:'League One',home:'West FC',away:'North FC',scoreHome:0,scoreAway:3}
+   ],
+   standings:{'League One':[
+    {rank:1,club:'North FC',played:3,win:3,draw:0,loss:0,gf:6,ga:0,form:['W','W','W']},
+    {rank:2,club:'South FC',played:3,win:2,draw:0,loss:1,gf:4,ga:2,form:['W','L','W']}
+   ]},
+   playerSeasonStats:{0:{ratings:[6,6,6,6,6,7,7,8,8,9]}}
+  }
+ };
+ const report=WorldIntelligence.analyze(snapshot);
+ const leagueInsight=report.insights.find(item=>item.type==='league_pulse');
+ assert.ok(leagueInsight,JSON.stringify(report.insights));
+ assert.equal(Newsroom.validEvent(leagueInsight),true,JSON.stringify(leagueInsight));
+ const leagueDraft=Newsroom.generate([leagueInsight]);
+ assert.equal(leagueDraft.length,1,JSON.stringify(leagueInsight));
+ const drafts=Newsroom.generate(report.insights);
+ assert.ok(drafts.some(d=>d.type==='league_pulse'&&d.headline.includes('League One')),JSON.stringify(drafts));
+ assert.ok(drafts.some(d=>d.type==='winning_streak'&&d.body.includes('3 trận liên tiếp')));
+ assert.ok(drafts.some(d=>d.type==='player_rising'&&d.body.includes('7.8')));
+ assert.ok(drafts.every(d=>d.status==='DRAFT'));
+ assert.ok(drafts.every(d=>d.sourceEventId.startsWith('world:')));
+ assert.ok(drafts.every(d=>d.matchId===null));
+ const db=memoryStorage(),storage=NewsStorage.create(db);
+ const saved=storage.syncGenerated(drafts);
+ assert.equal(saved.ok,true);
+ assert.equal(saved.drafts.length,drafts.length);
+ assert.ok(saved.drafts.every(d=>d.status==='DRAFT'));
+});
+
+test('Newsroom rejects World Intelligence records without a recognized evidence source',()=>{
+ const valid={
+  id:'world:fake:1',type:'form_drop',title:'Form drops',
+  summary:'A team lost points.',evidence:{source:'external-model'}
+ };
+ assert.equal(Newsroom.validEvent(valid),false);
+ assert.deepEqual(Newsroom.generate([valid]),[]);
+});
+
+test('World Intelligence Newsroom drafts refresh when evidence-backed summaries change and preserve edits',()=>{
+ const first={id:'world:form:test',type:'form_drop',title:'North form drops',
+  summary:'North lost five points.',competition:'League One',
+  evidence:{source:'season.matchHistory'}};
+ const updated={...first,title:'North form falls further',summary:'North lost eight points.'};
+ const db=memoryStorage(),storage=NewsStorage.create(db);
+ const generated=Newsroom.generate([first]);
+ assert.equal(generated.length,1,JSON.stringify(first));
+ const firstDraft=generated[0];
+ const initial=storage.syncGenerated(generated);
+ assert.equal(initial.ok,true,JSON.stringify(initial));
+ assert.equal(initial.drafts.length,1,JSON.stringify(initial));
+ const edit=storage.save(firstDraft.id,'Editor headline','Editor body');
+ assert.equal(edit.ok,true,JSON.stringify(edit));
+ const refreshed=storage.syncGenerated(Newsroom.generate([updated]));
+ assert.equal(refreshed.ok,true);
+ assert.equal(refreshed.drafts[0].headline,'Editor headline');
+ assert.equal(refreshed.drafts[0].body,'Editor body');
+ assert.equal(refreshed.drafts[0].status,'EDITED');
+});
+
+
+test('Newsroom converts player goal and assist leaders into factual season-analysis drafts',()=>{
+ const snapshot={
+  players:[
+   {id:0,name:'Zero Scorer',club:'North FC'},
+   {id:'maker',name:'Assist Maker',club:'North FC'},
+   {id:'rival',name:'Rival Scorer',club:'South FC'}
+  ],
+  clubs:[
+   {name:'North FC',domesticLeague:'League One'},
+   {name:'South FC',domesticLeague:'League One'}
+  ],
+  season:{
+   standings:{'League One':[
+    {rank:1,club:'North FC',played:3,win:3,draw:0,loss:0,gf:7,ga:1},
+    {rank:2,club:'South FC',played:3,win:2,draw:0,loss:1,gf:4,ga:3}
+   ]},
+   playerSeasonStats:{
+    0:{matches:3,goals:7,assists:1},
+    maker:{matches:3,goals:1,assists:8},
+    rival:{matches:3,goals:5,assists:0}
+   }
+  }
+ };
+ const report=WorldIntelligence.analyze(snapshot);
+ const scorer=report.insights.find(item=>item.type==='player_top_scorer');
+ const assist=report.insights.find(item=>item.type==='player_top_assist');
+ const contributions=report.insights.find(item=>item.type==='player_top_contributions');
+ assert.ok(scorer);
+ assert.ok(assist);
+ assert.ok(contributions);
+ assert.equal(Newsroom.validEvent(scorer),true);
+ assert.equal(Newsroom.validEvent(assist),true);
+ assert.equal(Newsroom.validEvent(contributions),true);
+ const drafts=Newsroom.generate([scorer,assist,contributions]);
+ assert.equal(drafts.length,3);
+ assert.ok(drafts.every(draft=>draft.status==='DRAFT'&&draft.matchId===null));
+ assert.ok(drafts.every(draft=>draft.competition==='League One'));
+ assert.ok(drafts.some(draft=>draft.headline.includes('vua phá lưới')));
+ assert.ok(drafts.some(draft=>draft.headline.includes('kiến tạo')));
+ assert.ok(drafts.every(draft=>draft.body.includes('hồ sơ cầu thủ có thống kê hợp lệ')));
+ assert.equal(Newsroom.validEvent({...scorer,evidence:{...scorer.evidence,source:'external-model'}}),false);
+});
