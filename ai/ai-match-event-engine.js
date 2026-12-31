@@ -118,8 +118,8 @@
       }
 
       const minute = Number(event.minute);
-      const actorId = event.playerId || event.scorerId;
-      const dismissal = actorId != null ? firstOff.get(String(actorId)) : null;
+      const actorId = event.playerId ?? event.scorerId;
+      const dismissal = actorId != null && actorId !== '' ? firstOff.get(String(actorId)) : null;
       if (dismissal && minute >= dismissal.minute && !secondYellowEvents.has(event)) continue;
 
       if (event.type === 'goal' && event.assistId) {
@@ -229,7 +229,8 @@
       player && player.id != null &&
       !/^GK/i.test(String(player.position || '')) &&
       !events.some(event =>
-        event && event.playerId === player.id &&
+        event &&
+        String(event.playerId ?? event.scorerId ?? '') === String(player.id) &&
         (event.type === 'red' || event.type === 'injury') &&
         Number(event.minute) <= minute
       )
