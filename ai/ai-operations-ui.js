@@ -62,7 +62,8 @@
    player_rising:'CẦU THỦ TIẾN BỘ',player_falling:'RATING GIẢM',
    player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',elite_profile_review:'HỒ SƠ CẦU THỦ OVR CAO',
    knockout_top_scorer:'VUA PHÁ LƯỚI KNOCKOUT',knockout_top_assist:'KIẾN TẠO KNOCKOUT',
-   knockout_player_impact:'DẤU ẤN CẦU THỦ Ở CÚP',knockout_top_rated:'RATING KNOCKOUT NỔI BẬT'
+   knockout_player_impact:'DẤU ẤN CẦU THỦ Ở CÚP',knockout_top_rated:'RATING KNOCKOUT NỔI BẬT',
+   knockout_elite_performance:'HỒ SƠ NGÔI SAO Ở KNOCKOUT'
   };
   const evidenceSource=e=>{
    const source=e.evidence?.source;
@@ -70,6 +71,8 @@
    if(source==='season.matchHistory')return 'Nguồn: Lịch sử trận đấu';
    if(source==='season.playerSeasonStats.ratings')return 'Nguồn: Chuỗi rating cầu thủ';
    if(source==='season.playerSeasonStats')return 'Nguồn: Thống kê bàn thắng/kiến tạo mùa';
+   if(source==='season.brackets.matchDetails')return 'Nguồn: Chi tiết trận knockout đã lưu';
+   if(source==='season.brackets.matchDetails.ratings')return 'Nguồn: Rating trận knockout đã lưu';
    if(source==='players.ovr/status/trait')return 'Nguồn: OVR, nhãn và trait cầu thủ';
    if(source==='season.brackets.matchDetails')return 'Nguồn: Sự kiện trận đấu tại nhánh cúp';
    if(source==='season.brackets.matchDetails.ratings')return 'Nguồn: Rating các trận đấu tại nhánh cúp';
