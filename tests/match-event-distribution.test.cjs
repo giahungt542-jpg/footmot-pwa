@@ -70,3 +70,86 @@ test('simulated assist selection reflects playmaker traits and the shared OVR mu
   ], 'assist', 505);
   assertNearRatio(ovrRatio, Math.pow(1.12, 10), 0.035, 'OVR 90 vs OVR 80 in assist selection');
 });
+
+
+test('default 220-player roster sampling reports observed goal and assist selection by elite profile', () => {
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'footmot-data.json'), 'utf8'));
+  const players = Array.isArray(data.players) ? data.players : [];
+  const season = data.season && typeof data.season === 'object' ? data.season : {};
+  const stats = season.playerSeasonStats && typeof season.playerSeasonStats === 'object'
+    ? season.playerSeasonStats : {};
+  const clubs = [...new Set(players.map(player => player.club).filter(Boolean))];
+  const metricDefs = {
+    goal: {
+      ovr88: player => Number(player.ovr) >= 88,
+      superstar: player => player.status === 'Siêu sao',
+      goalTrait: player => ['Nỗ lực đến cùng', 'Bậc thầy không chiến', 'Sát thủ vòng cấm', 'Sút 1 chạm', 'Bậc thầy chạy chỗ'].includes(player.trait)
+    },
+    assist: {
+      ovr88: player => Number(player.ovr) >= 88,
+      superstar: player => player.status === 'Siêu sao',
+      assistTrait: player => ['Nhạc trưởng', 'Ảo thuật gia', 'Nỗ lực đến cùng'].includes(player.trait)
+    }
+  };
+  const totals = Object.fromEntries(Object.keys(metricDefs).map(role => [
+    role,
+    Object.fromEntries(Object.keys(metricDefs[role]).map(metric => [metric, { candidates: 0, uniformShare: 0, selected: 0 }]))
+  ]));
+  let totalDraws = 0;
+  let seed = 0x51f15e;
+
+  for (const club of clubs) {
+    const pool = players.filter(player => {
+      if (player.club !== club) return false;
+      const stat = Object.prototype.hasOwnProperty.call(stats, String(player.id)) ? stats[String(player.id)] : null;
+      return !(Number(stat?.injured || 0) > 0 || Number(stat?.suspended || 0) > 0);
+    });
+    if (!pool.length) continue;
+    for (const role of Object.keys(metricDefs)) {
+      const math = Object.create(Math);
+      math.random = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 0x100000000;
+      };
+      const context = {
+        Math: math,
+        SEASON: season,
+        seasonGoals: player => Number(stats[String(player.id)]?.goals || 0)
+      };
+      vm.runInNewContext(scorerSource, context);
+      const metrics = metricDefs[role];
+      for (const [metric, predicate] of Object.entries(metrics)) {
+        const candidateCount = pool.filter(predicate).length;
+        totals[role][metric].candidates += candidateCount;
+        totals[role][metric].uniformShare += candidateCount / pool.length;
+      }
+      for (let draw = 0; draw < 5000; draw++) {
+        const selected = context.pickScorerWeighted(pool, role, false, false);
+        assert.ok(pool.some(player => player.id === selected.id), 'selection must remain inside the available club pool');
+        for (const [metric, predicate] of Object.entries(metrics)) {
+          if (predicate(selected)) totals[role][metric].selected++;
+        }
+      }
+      totalDraws += 5000;
+    }
+  }
+
+  const report = { players: players.length, clubs: clubs.length, draws: totalDraws, roles: {} };
+  for (const [role, metrics] of Object.entries(totals)) {
+    report.roles[role] = {};
+    for (const [metric, values] of Object.entries(metrics)) {
+      const uniformShare = values.uniformShare / clubs.length;
+      const observedShare = values.selected / (totalDraws / 2);
+      report.roles[role][metric] = {
+        candidateCount: values.candidates,
+        uniformShare: Number(uniformShare.toFixed(4)),
+        observedShare: Number(observedShare.toFixed(4)),
+        lift: uniformShare > 0 ? Number((observedShare / uniformShare).toFixed(3)) : null
+      };
+      assert.ok(values.candidates > 0, role + ' ' + metric + ' should have current roster examples');
+    }
+  }
+  console.log('[FOOTMOT actual-roster event distribution]', JSON.stringify(report));
+  assert.ok(players.length >= 200, 'sample should include the current complete roster-scale data set');
+  assert.ok(totalDraws >= 100000, 'the actual roster sample should contain enough selection draws');
+});
