@@ -1579,9 +1579,11 @@ function ensureClubSquadDepth(clubName) {
   if (!club || !engine || typeof engine.createDepthPlayers !== 'function') return false;
   const target = Math.max(18, Math.min(28, Math.floor(Number(club.size || 22) || 22)));
   const seededTarget = Number(club.rosterDepthSeedTarget || 0);
-  if (Number(club.rosterDepthSeedVersion || 0) >= 1 && seededTarget >= target) return false;
-
   const existing = PLAYERS.filter(player => player.club === clubName);
+  // Repair partial/older saves: the seed marker alone is not proof that the
+  // roster still contains the generated depth players.
+  if (Number(club.rosterDepthSeedVersion || 0) >= 1 &&
+      seededTarget >= target && existing.length >= target) return false;
   const additions = engine.createDepthPlayers(club, existing, target);
   if (additions.length) PLAYERS.push(...additions);
   const metadataChanged = Number(club.rosterDepthSeedVersion || 0) < 1 || seededTarget < target;
@@ -4397,10 +4399,14 @@ function starsOf(name) {
   return starsFromPlayers(squadOf(name));
 }
 function computeBasePowerRating(clubName){
-  const top11 = bestRatedXI(squadOf(clubName));
+  const roster = squadOf(clubName);
+  const lineup = typeof getClubMatchLineup === 'function'
+    ? getClubMatchLineup(clubName, roster) : null;
+  const top11 = Array.isArray(lineup?.starters) && lineup.starters.length
+    ? lineup.starters : bestRatedXI(roster);
   if (!top11.length) return 72;
   const avg = top11.reduce((t, p) => t + Number(p.ovr || 75), 0) / top11.length;
-  const bonus = Math.min(2.5, starsOf(clubName).reduce((t, p) => t + 1.5 * starTier(p.ovr), 0));
+  const bonus = Math.min(2.5, starsFromPlayers(top11).reduce((t, p) => t + 1.5 * starTier(p.ovr), 0));
   return Math.round((avg + bonus) * 10) / 10;
 }
 // Đội đủ người thì tính động, đội thiếu người giữ số đã đặt
@@ -4424,7 +4430,10 @@ function computeMatchPowerRating(clubName, eligiblePlayers) {
   if (squad.length < 7) {
     throw new Error(clubName + ' không đủ 7 cầu thủ sẵn sàng thi đấu trong trận.');
   }
-  const top11 = bestRatedXI(squad);
+  const lineup = typeof getClubMatchLineup === 'function'
+    ? getClubMatchLineup(clubName, squad) : null;
+  const top11 = Array.isArray(lineup?.starters) && lineup.starters.length
+    ? lineup.starters : bestRatedXI(squad);
   const avg = top11.reduce((total, player) => total + Number(player.ovr || 75), 0) / top11.length;
   const bonus = Math.min(2.5, starsFromPlayers(top11).reduce(
     (total, player) => total + 1.5 * starTier(player.ovr), 0
@@ -4960,7 +4969,13 @@ function getClubMatchLineup(clubName, eligiblePlayers) {
     ? preferredFormation
     : engine.FORMATIONS[tacticFormation] ? tacticFormation : '4-3-3';
   const preferredIds = Array.isArray(plan?.xi) ? plan.xi : [];
-  return engine.selectStartingXI(eligiblePlayers, { formation, preferredIds });
+  const selected = engine.selectStartingXI(eligiblePlayers, { formation, preferredIds });
+  // Match-only emergency fillers may cover an undersized XI, but are never
+  // valid substitutes. A real bench consists only of registered squad players.
+  selected.bench = selected.bench.filter(player =>
+    player && player.id != null && !String(player.id).startsWith('gen-')
+  );
+  return selected;
 }
 
 function buildPlayingPool(pool) {
@@ -5381,7 +5396,10 @@ function applyRealStats(detail) {
     const st = ensureSeasonPlayerStats(pid);
     if (st) {
       st.matches = Number(st.matches||0) + 1;
-      st.minutes = Number(st.minutes||0) + 90;
+      const recordedMinutes = Number(detail.minutes?.[pid] ?? 90);
+      st.minutes = Number(st.minutes||0) + (
+        Number.isFinite(recordedMinutes) ? Math.max(0, Math.min(120, recordedMinutes)) : 90
+      );
       st.ratings.push(r);
     }
   });
@@ -7908,6 +7926,12 @@ function cupDetailContribution(detail) {
       const st = row(e.playerId); if (st) st.red++;
     }
   });
+  // Knock-out appearances are tracked independently from domestic season
+  // totals, but preserve actual minutes for the match-level cup ledger.
+  Object.keys(people).forEach(pid => {
+    const minutes = Number(detail?.minutes?.[pid] ?? 90);
+    people[pid].minutes = Number.isFinite(minutes) ? Math.max(0, Math.min(120, minutes)) : 90;
+  });
   return people;
 }
 
@@ -7929,7 +7953,7 @@ function applyCupContribution(competition, contribution, sign) {
           }
         }
       }
-      for (const field of ['matches','goals','assists','yellow','red']) {
+      for (const field of ['matches','goals','assists','yellow','red','minutes']) {
         if (Number(st[field] || 0) < Number(delta[field] || 0)) {
           throw new Error('Thống kê cúp không đủ để hoàn tác: ' + pid + ' · ' + field);
         }
@@ -7944,8 +7968,8 @@ function applyCupContribution(competition, contribution, sign) {
   }
 
   for (const [pid, delta] of Object.entries(contribution || {})) {
-    const st = cs[pid] || (cs[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
-    ['matches','goals','assists','yellow','red'].forEach(field => {
+    const st = cs[pid] || (cs[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, minutes:0, ratings:[] });
+    ['matches','goals','assists','yellow','red','minutes'].forEach(field => {
       st[field] = Math.max(0, Number(st[field] || 0) + sign * Number(delta[field] || 0));
     });
     if (!Array.isArray(st.ratings)) st.ratings = [];
@@ -7958,7 +7982,7 @@ function applyCupContribution(competition, contribution, sign) {
     addCareer(pid, 'goals', sign * Number(delta.goals || 0));
     addCareer(pid, 'assists', sign * Number(delta.assists || 0));
     if (sign < 0 &&
-        ['matches','goals','assists','yellow','red'].every(field => Number(st[field] || 0) === 0) &&
+        ['matches','goals','assists','yellow','red','minutes'].every(field => Number(st[field] || 0) === 0) &&
         st.ratings.length === 0) {
       delete cs[pid];
     }
@@ -8716,8 +8740,13 @@ function renderMatchDetailHtml(d) {
     const traitMini = e.traitName
       ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
-    const assistHtml = (e.type === 'goal' && e.assist) ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>` : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
-    const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(e.player || '')}${assistHtml}${traitMini}</div>`;
+    const assistHtml = e.type === 'substitution'
+      ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')}</span>`
+      : (e.type === 'goal' && e.assist)
+        ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>`
+        : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
+    const actorName = e.type === 'substitution' ? (e.playerOn || e.player || '') : (e.player || '');
+    const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(actorName)}${assistHtml}${traitMini}</div>`;
 
     parts.push(`
       <div class="md-row">
@@ -8745,6 +8774,7 @@ function renderMatchDetailHtml(d) {
         ${penHtml}
         <div class="md-sub" style="color:#f5c542;font-weight:800">${getFeats(d)}</div>
         ${d.tactics ? `<div class="md-sub">${TACTICS[d.tactics.home].name} vs ${TACTICS[d.tactics.away].name}</div>` : ''}
+        ${d.formation ? `<div class="md-sub">Sơ đồ: ${escapeAttr(d.formation.home || '4-3-3')} vs ${escapeAttr(d.formation.away || '4-3-3')}</div>` : ''}
       </div>
       <div class="md-team away">
         <div>${escapeAttr(d.away)}</div>
