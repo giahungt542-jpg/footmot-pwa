@@ -659,3 +659,64 @@ test('data audit flags malformed cup roots but accepts legacy seasons without cu
   assert.ok(malformed.issues.some(issue => issue.code === 'CUP_STATS_INVALID'));
   assert.ok(malformed.issues.some(issue => issue.code === 'CUP_STAT_LEDGER_INVALID'));
 });
+
+test('data audit reconciles cup aggregates against per-match ledger without mutating either source', () => {
+  const snapshot = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      cupStats: {
+        'National Cup': {
+          p1: { matches: 2, goals: 1, assists: 1, yellow: 1, red: 0, ratings: [7, 8] }
+        }
+      },
+      cupStatLedger: {
+        'National Cup': {
+          'cup-match-1': {
+            p1: { matches: 1, goals: 1, assists: 0, yellow: 1, red: 0, ratings: [7] }
+          },
+          'cup-match-2': {
+            p1: { matches: 1, goals: 0, assists: 1, yellow: 0, red: 0, ratings: [8] }
+          }
+        }
+      }
+    }
+  };
+  const before = structuredClone(snapshot);
+  assert.equal(Audit.audit(snapshot).issues.some(issue => issue.code === 'CUP_STAT_LEDGER_AGGREGATE_MISMATCH'), false);
+  assert.deepEqual(snapshot, before);
+
+  snapshot.season.cupStats['National Cup'].p1.goals = 2;
+  snapshot.season.cupStats['National Cup'].p1.ratings = [7, 7];
+  const report = Audit.audit(snapshot);
+  const mismatch = report.issues.find(issue => issue.code === 'CUP_STAT_LEDGER_AGGREGATE_MISMATCH');
+  assert.equal(mismatch?.severity, 'high');
+  assert.equal(mismatch?.count, 1);
+});
+
+test('data audit detects cup ledger players missing from aggregate totals', () => {
+  const snapshot = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      cupStats: { 'National Cup': {} },
+      cupStatLedger: {
+        'National Cup': {
+          'cup-match-1': {
+            p1: { matches: 1, goals: 0, assists: 0, yellow: 0, red: 0, ratings: [7] }
+          }
+        }
+      }
+    }
+  };
+  const report = Audit.audit(snapshot);
+  assert.equal(
+    report.issues.find(issue => issue.code === 'CUP_STAT_LEDGER_AGGREGATE_MISMATCH')?.count,
+    1
+  );
+});
+
