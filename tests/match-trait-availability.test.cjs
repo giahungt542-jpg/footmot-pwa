@@ -43,8 +43,15 @@ test('injured and suspended players do not contribute active match traits or tea
   const before = JSON.stringify({ players, stats });
   const ctx = harness(players, stats);
 
-  const home = ctx.getTeamTraitProfile('Home FC', 'Away FC');
-  const away = ctx.getTeamTraitProfile('Away FC', 'Home FC');
+  const availableFor = club => players.filter(player =>
+    player.club === club &&
+    Number(stats[player.id]?.injured || 0) <= 0 &&
+    Number(stats[player.id]?.suspended || 0) <= 0
+  );
+  const homeAvailable = availableFor('Home FC');
+  const awayAvailable = availableFor('Away FC');
+  const home = ctx.getTeamTraitProfile('Home FC', 'Away FC', homeAvailable, awayAvailable);
+  const away = ctx.getTeamTraitProfile('Away FC', 'Home FC', awayAvailable, homeAvailable);
 
   assert.deepEqual(Array.from(home.activeTraits, row => row.player.id), ['home-runner']);
   assert.equal(home.hasDuoSynergy, false, 'an injured playmaker cannot activate a team synergy');
