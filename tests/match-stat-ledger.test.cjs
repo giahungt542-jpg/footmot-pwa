@@ -33,6 +33,7 @@ function cupHarness(season, players) {
     inSandbox: () => false
   };
   const code = [
+    section('function playerIdKey(value) {', '\nconst LS_BUNDLE'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function cupDetailContribution(detail) {', '\nfunction readAvailability')
   ].join('\n');
@@ -114,7 +115,7 @@ test('cup match ledger makes stat application idempotent and reverses exactly on
     { id: 'p1', matches: 0, goals: 0, assists: 0 },
     { id: 'p2', matches: 0, goals: 0, assists: 0 }
   ];
-  const season = { brackets: {} };
+  const season = { brackets: {}, cupCareerDone: true };
   const ctx = cupHarness(season, players);
   const detail = {
     id: 'cup-match-1',
@@ -147,7 +148,7 @@ test('cup reversal validates every contributor before mutating any statistics', 
     { id: 'p1', matches: 0, goals: 0, assists: 0 },
     { id: 'p2', matches: 0, goals: 0, assists: 0 }
   ];
-  const season = { brackets: {} };
+  const season = { brackets: {}, cupCareerDone: true };
   const ctx = cupHarness(season, players);
   const detail = {
     id: 'cup-match-2',
@@ -185,6 +186,7 @@ test('legacy cup bracket records seed the ledger without applying their statisti
         final: { teamA: null, teamB: null, winner: null }
       }
     },
+    cupCareerDone: true,
     cupStats: {
       'Test Cup': {
         p1: { matches: 1, goals: 1, assists: 0, yellow: 0, red: 0, ratings: [8] }
@@ -211,6 +213,7 @@ function knockoutHarness(season, players) {
     cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
   };
   const code = [
+    section('function playerIdKey(value) {', '\nconst LS_BUNDLE'),
     section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function cupDetailContribution(detail) {', '\nfunction readAvailability'),
@@ -237,7 +240,7 @@ function availabilityChange(playerId, before, after, existedBefore) {
 
 test('two-leg cup rollback reverses availability and player contributions in reverse order', () => {
   const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
-  const season = { brackets: {}, playerSeasonStats: {} };
+  const season = { brackets: {}, playerSeasonStats: {}, cupCareerDone: true };
   const ctx = knockoutHarness(season, players);
   const beforeAbsent = { injured: 0, suspended: 0, hasInjured: false, hasSuspended: false };
   const afterFirst = { injured: 2, suspended: 0, hasInjured: true, hasSuspended: true };
@@ -287,7 +290,7 @@ test('two-leg cup rollback reverses availability and player contributions in rev
 
 test('failed two-leg cup rollback can restore the complete pre-transaction snapshot', () => {
   const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
-  const season = { brackets: {}, playerSeasonStats: {} };
+  const season = { brackets: {}, playerSeasonStats: {}, cupCareerDone: true };
   const ctx = knockoutHarness(season, players);
   const beforeAbsent = { injured: 0, suspended: 0, hasInjured: false, hasSuspended: false };
   const afterFirst = { injured: 2, suspended: 0, hasInjured: true, hasSuspended: true };
