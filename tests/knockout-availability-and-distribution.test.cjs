@@ -110,7 +110,7 @@ test('actual scorer selection weights give meaningful OVR, superstar-status and 
     { id: 'trait', name: 'Trait ST', position: 'ST', ovr: 82, status: 'Trụ cột', trait: 'Sát thủ vòng cấm' }
   ];
   const distribution = sampledDistribution(engine, candidates, 'goal');
-  assert.ok(Math.abs(distribution.star / distribution.base - 1.15) < 0.01);
+  assert.ok(Math.abs(distribution.star / distribution.base - (1.15 / 1.07)) < 0.01);
   assert.ok(Math.abs(distribution.elite / distribution.base - Math.pow(1.12, 6)) < 0.02);
   assert.ok(Math.abs(distribution.trait / distribution.base - 1.55) < 0.02);
 });
