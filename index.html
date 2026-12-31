@@ -7416,8 +7416,12 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const awayStatus = split(awayClub);
   const homeAvail = homeStatus.available;
   const awayAvail = awayStatus.available;
-  const homePlayers = strongestEleven(homeAvail);
-  const awayPlayers = strongestEleven(awayAvail);
+  const homeLineup = getClubMatchLineup(homeClub, homeAvail);
+  const awayLineup = getClubMatchLineup(awayClub, awayAvail);
+  const homePlayers = homeLineup.starters;
+  const awayPlayers = awayLineup.starters;
+  const homeBench = homeLineup.bench;
+  const awayBench = awayLineup.bench;
   const baseH = computeMatchPowerRating(homeClub, homePlayers);
   const baseA = computeMatchPowerRating(awayClub, awayPlayers);
 
@@ -7595,7 +7599,14 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     const pool = side === 'home' ? homePlayers : awayPlayers;
     if (!pool.length) return;
     const p = pool[Math.floor(Math.random() * pool.length)];
-    events.push({ minute: 1 + Math.floor(Math.random() * 90), team: side, type: 'injury', player: p.name, playerId: p.id });
+    events.push({
+      minute: 12 + Math.floor(Math.random() * 72),
+      team: side,
+      type: 'injury',
+      player: p.name,
+      playerId: p.id,
+      note: 'Chấn thương, cần rời sân'
+    });
   });
 
   // 2 thẻ vàng = thẻ đỏ
@@ -7692,35 +7703,10 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     events = enforceRedCardDiscipline(events);
     scoreHome = events.filter(e => e.type === 'goal' && e.team === 'home').length;
     scoreAway = events.filter(e => e.type === 'goal' && e.team === 'away').length;
-
-    if (level()) {
-      const so = shootout([homePlayers, awayPlayers].map(l => l.filter(p => !events.some(e => e.playerId === p.id && (e.type === 'red' || e.type === 'injury')))));
-      pens = { home: so.home, away: so.away };
-      kicks = so.kicks;
-    }
   }
-
-  const th = scoreHome + ag[0], ta = scoreAway + ag[1];
-  const winner = opts.noET ? null : th > ta ? homeClub : ta > th ? awayClub
-    : (pens && pens.away > pens.home ? awayClub : homeClub);
 
   const ratings = {};
   diversifyEvents(events, { home: homePlayers, away: awayPlayers });
-  const rate = (list, gf, ga) => Object.assign(ratings, rateSquad(list.filter(p => !String(p.id).startsWith('gen-')), gf, ga, events));
-  rate(homePlayers, scoreHome, scoreAway);
-  rate(awayPlayers, scoreAway, scoreHome);
-
-  tickUnavailableForMatch([...homeStatus.unavailable, ...awayStatus.unavailable]);
-  events.forEach(e => {
-    if (e.type !== 'red' && e.type !== 'injury') return;
-    const playerId = e.playerId ?? e.scorerId;
-    // Emergency generated players exist for one match only; do not persist their availability.
-    if (playerId == null || String(playerId).startsWith('gen-')) return;
-    const st = ensureSeasonPlayerStats(playerId);
-    if (!st) return;
-    if (e.type === 'red') st.suspended = 1;
-    else st.injured = 1 + Math.floor(Math.random() * 3);
-  });
 
   addStoppage(events, stoppage);
   FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
@@ -7732,6 +7718,61 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
       .sort((a, b) => Number(a.minute) - Number(b.minute))[0];
     if (firstDismissal) shift.minute = Number(firstDismissal.minute) || shift.minute;
   });
+
+  const aggregateScore = { home: Number(ag[0] || 0), away: Number(ag[1] || 0) };
+  const substitutionState = window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
+    events,
+    home: {
+      sideKey: 'home', eventKey: 'home', teamName: homeClub,
+      tactic: initialTactics.home, starters: homePlayers, bench: homeBench
+    },
+    away: {
+      sideKey: 'away', eventKey: 'away', teamName: awayClub,
+      tactic: initialTactics.away, starters: awayPlayers, bench: awayBench
+    },
+    duration: aet ? 120 : 90,
+    maxSubstitutions: aet ? 6 : 5,
+    maxWindows: aet ? 4 : 3,
+    scoreContext: aggregateScore
+  });
+  if (substitutionState) events = substitutionState.events;
+  const homeMatch = substitutionState?.sides?.home || {
+    participants: homePlayers,
+    activePlayers: homePlayers,
+    minutes: Object.fromEntries(homePlayers.map(player => [player.id, aet ? 120 : 90]))
+  };
+  const awayMatch = substitutionState?.sides?.away || {
+    participants: awayPlayers,
+    activePlayers: awayPlayers,
+    minutes: Object.fromEntries(awayPlayers.map(player => [player.id, aet ? 120 : 90]))
+  };
+  const homeParticipants = homeMatch.participants || homePlayers;
+  const awayParticipants = awayMatch.participants || awayPlayers;
+  const minutes = { ...(homeMatch.minutes || {}), ...(awayMatch.minutes || {}) };
+
+  scoreHome = events.filter(event => event.type === 'goal' && event.team === 'home').length;
+  scoreAway = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+  if (aet && !opts.noET && scoreHome + ag[0] === scoreAway + ag[1]) {
+    const shootoutPlayers = [homeMatch.activePlayers || homeParticipants, awayMatch.activePlayers || awayParticipants]
+      .map(list => list.filter(player => !events.some(event =>
+        event.playerId === player.id && (event.type === 'red' || event.type === 'injury')
+      )));
+    const shootoutResult = shootout(shootoutPlayers);
+    pens = { home: shootoutResult.home, away: shootoutResult.away };
+    kicks = shootoutResult.kicks;
+  }
+
+  const th = scoreHome + ag[0], ta = scoreAway + ag[1];
+  const winner = opts.noET ? null : th > ta ? homeClub : ta > th ? awayClub
+    : (pens && pens.away > pens.home ? awayClub : homeClub);
+
+  Object.assign(ratings,
+    rateSquad(homeParticipants, scoreHome, scoreAway, events, homeMatch.minutes),
+    rateSquad(awayParticipants, scoreAway, scoreHome, events, awayMatch.minutes)
+  );
+
+  tickUnavailableForMatch([...homeStatus.unavailable, ...awayStatus.unavailable]);
+  applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events);
   events.sort((a, b) => a.minute - b.minute);
 
   return {
@@ -7739,11 +7780,12 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     competition, round: roundLabel,
     home: homeClub, away: awayClub,
     tactics: { home: initialTactics.home, away: initialTactics.away },
+    formation: { home: homeLineup.formation, away: awayLineup.formation },
     tacticalShifts,
-    positions: rollPositions([...homePlayers, ...awayPlayers].map(p => p.id)),
+    positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
     scoreHome, scoreAway, aet, pens, kicks, winner, stoppage, agg: opts.agg || null,
-    events, ratings,
-    homePlayers: homePlayers.map(p => p.id), awayPlayers: awayPlayers.map(p => p.id)
+    events, ratings, minutes,
+    homePlayers: homeParticipants.map(p => p.id), awayPlayers: awayParticipants.map(p => p.id)
   };
 }
 
