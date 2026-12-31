@@ -22,7 +22,9 @@ jobs:
         with:
           node-version: 24
       - name: Generate a complete lockfile without running package scripts
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Apply non-breaking fixes within declared version ranges
         run: npm audit fix --package-lock-only --no-fund || true
       - name: Install exactly the locked dependency graph
