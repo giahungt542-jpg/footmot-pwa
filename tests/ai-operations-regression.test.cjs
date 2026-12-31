@@ -529,6 +529,9 @@ test('AI Analyst search checks roster and club rows before reading player or clu
  assert.match(ui,/const roster=Array\.isArray\(snapshot\.players\)\?snapshot\.players:\[\]/);
  assert.match(ui,/p&&typeof p==='object'&&!Array\.isArray\(p\)&&norm\(p\.name\)\.includes\(key\)/);
  assert.match(ui,/x&&typeof x==='object'&&!Array\.isArray\(x\)&&norm\(x\.name\)\.includes\(key\)/);
+ assert.match(ui,/esc\(p\.matches\?\?'Chưa có'\)/);
+ assert.match(ui,/esc\(p\.goals\?\?'Chưa có'\)/);
+ assert.match(ui,/esc\(p\.assists\?\?'Chưa có'\)/);
 });
 
 test('analytics reports combined goal contributions, ranks players and lists club leaders',()=>{
