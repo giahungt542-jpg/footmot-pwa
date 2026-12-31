@@ -7714,9 +7714,46 @@ function applyCupContribution(competition, contribution, sign) {
   }
 }
 
+function isValidCupStatContribution(contribution) {
+  if (!contribution || typeof contribution !== 'object' || Array.isArray(contribution)) return false;
+  const fields = ['matches', 'goals', 'assists', 'yellow', 'red'];
+  for (const field of fields) {
+    const raw = contribution[field];
+    if (raw === '' || typeof raw === 'boolean') return false;
+    const value = raw == null ? 0 : Number(raw);
+    if (!Number.isSafeInteger(value) || value < 0) return false;
+  }
+  const ratings = contribution.ratings == null ? [] : contribution.ratings;
+  return Array.isArray(ratings) && ratings.every(rating => {
+    const value = Number(rating);
+    return Number.isFinite(value) && value >= 0 && value <= 10;
+  });
+}
+
+function getCupStatLedger(competition) {
+  if (!SEASON || typeof SEASON !== 'object' || Array.isArray(SEASON)) {
+    throw new Error('Không có mùa giải hợp lệ để ghi nhận thống kê cúp.');
+  }
+  if (SEASON.cupStatLedger == null) SEASON.cupStatLedger = {};
+  if (typeof SEASON.cupStatLedger !== 'object' || Array.isArray(SEASON.cupStatLedger)) {
+    throw new Error('Sổ thống kê cúp không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
+  const root = SEASON.cupStatLedger;
+  if (!Object.prototype.hasOwnProperty.call(root, competition)) root[competition] = {};
+  const ledger = root[competition];
+  if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger)) {
+    throw new Error('Sổ thống kê cúp của giải không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
+  Object.entries(ledger).forEach(([id, contribution]) => {
+    if (!id.trim() || !isValidCupStatContribution(contribution)) {
+      throw new Error('Bản ghi đóng góp thống kê cúp bị lỗi; từ chối thay đổi dữ liệu.');
+    }
+  });
+  return ledger;
+}
+
 function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) {
-  if (!SEASON.cupStatLedger || typeof SEASON.cupStatLedger !== 'object') SEASON.cupStatLedger = {};
-  const ledger = SEASON.cupStatLedger[competition] || (SEASON.cupStatLedger[competition] = {});
+  const ledger = getCupStatLedger(competition);
   if (!br) return ledger;
   const nodes = [];
   ['qf','sf'].forEach(round => (br[round] || []).forEach((node, index) => nodes.push({ node, round, index })));
@@ -7727,9 +7764,17 @@ function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) 
       : node?.detail ? [node.detail] : [];
     details.forEach((detail, legIndex) => {
       if (!detail || typeof detail !== 'object') return;
-      if (!detail.id) detail.id = ['ko-legacy', competition, round, index, legIndex].join('|');
-      const id = String(detail.id);
-      if (!ledger[id]) ledger[id] = cupDetailContribution(detail);
+      const id = String(detail.id || ['ko-legacy', competition, round, index, legIndex].join('|'));
+      if (!ledger[id]) {
+        const contribution = cupDetailContribution(detail);
+        if (!isValidCupStatContribution(contribution)) {
+          throw new Error('Dữ liệu đóng góp của trận cúp không hợp lệ; từ chối khôi phục sổ thống kê.');
+        }
+        if (!detail.id) detail.id = id;
+        ledger[id] = contribution;
+      } else if (!detail.id) {
+        detail.id = id;
+      }
     });
   });
   return ledger;
@@ -7740,21 +7785,25 @@ function updateCupStats(competition, detail, sign = 1) {
   // Seeding is an explicit pre-transaction step. Do not rescan live bracket
   // nodes here: during a multi-match rollback that would re-add a just-removed
   // ledger entry while its node is still waiting to be cleared.
-  if (!SEASON.cupStatLedger || typeof SEASON.cupStatLedger !== 'object') SEASON.cupStatLedger = {};
-  const ledger = SEASON.cupStatLedger[competition] || (SEASON.cupStatLedger[competition] = {});
-  if (!detail.id) throw new Error('Trận cúp chưa có ID ổn định, từ chối cập nhật thống kê.');
-  const id = String(detail.id);
+  const ledger = getCupStatLedger(competition);
+  if (typeof detail.id !== 'string' || !detail.id.trim()) {
+    throw new Error('Trận cúp chưa có ID ổn định, từ chối cập nhật thống kê.');
+  }
+  const id = detail.id.trim();
 
   if (sign > 0) {
-    if (ledger[id]) return false;
+    if (Object.prototype.hasOwnProperty.call(ledger, id)) return false;
     const contribution = cupDetailContribution(detail);
+    if (!isValidCupStatContribution(contribution)) {
+      throw new Error('Dữ liệu thống kê của trận cúp không hợp lệ; từ chối cộng thống kê.');
+    }
     applyCupContribution(competition, contribution, 1);
     ledger[id] = contribution;
     return true;
   }
 
   const contribution = ledger[id];
-  if (!contribution) return false;
+  if (contribution === undefined) return false;
   applyCupContribution(competition, contribution, -1);
   delete ledger[id];
   return true;
