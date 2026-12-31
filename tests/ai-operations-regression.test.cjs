@@ -506,3 +506,27 @@ test('scout skips ambiguous player IDs, invalid ages and duplicate tactical matc
  assert.equal(tactics.goalsFor,2);
  assert.equal(tactics.goalsAgainst,1);
 });
+
+test('analytics club reports skip null standings rows and invalid form marks',()=>{
+ const engine=Analytics.create({
+  players:[{id:'p1',name:'Player One',club:'North FC',ovr:75}],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{standings:{'League One':[
+   null,
+   {club:'North FC',rank:1,played:2,win:1,draw:1,loss:0,gf:3,ga:2,form:'bad'}
+  ]}}
+ });
+ const report=engine.clubReport('North FC');
+ assert.ok(report);
+ assert.equal(report.standing.club,'North FC');
+ assert.equal(report.standing.goalDifference,1);
+ assert.equal(report.findings.some(item=>item.kind==='form'),false);
+});
+
+test('AI Analyst search checks roster and club rows before reading player or club names',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/const roster=Array\.isArray\(snapshot\.players\)\?snapshot\.players:\[\]/);
+ assert.match(ui,/p&&typeof p==='object'&&!Array\.isArray\(p\)&&norm\(p\.name\)\.includes\(key\)/);
+ assert.match(ui,/x&&typeof x==='object'&&!Array\.isArray\(x\)&&norm\(x\.name\)\.includes\(key\)/);
+});
