@@ -255,6 +255,41 @@ test('season lock stays held while an earlier edit drains and then releases norm
   assert.equal(dom.pageRoot.inert, false);
 });
 
+test('sync mutation drain waits for another tracked workflow but not the current season workflow', async () => {
+  const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
+  const start = syncSource.indexOf('let activeMutationWorkflows = 0;');
+  const end = syncSource.indexOf('\\n\\n  // Global async entry points', start);
+  assert.ok(start >= 0 && end > start, 'the production tracker block must be extractable');
+  const tracker = syncSource.slice(start, end);
+  const context = {
+    window: {},
+    status: () => {},
+    console,
+    Date,
+    Promise,
+    setTimeout
+  };
+  vm.runInNewContext(tracker + `
+    let finishEdit;
+    window.editWorkflow = () => new Promise(resolve => { finishEdit = resolve; });
+    window.seasonWorkflow = async () => window.__footmotWaitForMutationWorkflows(1);
+    trackMutationWorkflow(window, 'editWorkflow');
+    trackMutationWorkflow(window, 'seasonWorkflow');
+    this.startEdit = () => window.editWorkflow();
+    this.startSeason = () => window.seasonWorkflow();
+    this.finishEdit = () => finishEdit();
+  `, context);
+
+  const editPromise = context.startEdit();
+  let seasonResult = null;
+  const seasonPromise = context.startSeason().then(value => { seasonResult = value; });
+  await Promise.resolve();
+  assert.equal(seasonResult, null, 'season transaction must wait while another edit remains active');
+  context.finishEdit();
+  await Promise.all([editPromise, seasonPromise]);
+  assert.equal(seasonResult, true, 'season transaction proceeds after the earlier edit settles');
+});
+
 test('sync mutation tracker exposes a bounded drain for already-running workflows', () => {
   const syncSource = fs.readFileSync(path.join(__dirname, '..', 'footmot-sync.js'), 'utf8');
   assert.match(syncSource, /window\.__footmotWaitForMutationWorkflows\s*=\s*async function/);
