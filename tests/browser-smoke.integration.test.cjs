@@ -200,6 +200,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       matchIntegrity: Boolean(window.FOOTMOTMatchIntegrity),
       matchEventEngine: Boolean(window.FOOTMOTMatchEventEngine),
       worldEvents: Boolean(window.FOOTMOTWorldEvents),
+      worldIntelligence: Boolean(window.FOOTMOTWorldIntelligence),
       tasks: Boolean(window.FOOTMOTTasks),
       newsroom: Boolean(window.FOOTMOTNewsroom),
       assistantContext: Boolean(window.FOOTMOTAssistantContext),
@@ -212,6 +213,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.ok(Object.values(operationsState.modules).every(Boolean), 'every read-only Operations Center module should load');
   assert.ok(operationsState.headings.some(text => text.includes('Data Audit')));
   assert.ok(operationsState.headings.some(text => text.includes('Match Integrity')));
+  assert.ok(operationsState.headings.some(text => text.includes('World Intelligence')));
   assert.equal(operationsState.coreSnapshot, coreBeforeOperations, 'opening Operations Center must not mutate players, clubs or season data');
   // Exercise one real league phase in the isolated Chromium profile. This
   // covers the production match engine, standings, match-history ledger and
