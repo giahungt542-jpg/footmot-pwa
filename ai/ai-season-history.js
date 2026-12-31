@@ -63,7 +63,133 @@
     return archive;
   }
 
-  const api = Object.freeze({ createArchiveSnapshot });
+  function normalizePlayerId(value) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+    return null;
+  }
+
+  function getPlayerStatRow(root, playerKey) {
+    if (!isRecord(root) || !Object.prototype.hasOwnProperty.call(root, playerKey)) return null;
+    const row = root[playerKey];
+    return isRecord(row) ? cloneValue(row) : null;
+  }
+
+  function summarizeCupStats(root, playerKey) {
+    if (!isRecord(root)) return null;
+    const totals = { matches: 0, goals: 0, assists: 0, yellow: 0, red: 0, ratings: [] };
+    const competitions = [];
+    let invalid = false;
+
+    for (const [competition, playerRows] of Object.entries(root)) {
+      if (!isRecord(playerRows) || !Object.prototype.hasOwnProperty.call(playerRows, playerKey)) continue;
+      const row = playerRows[playerKey];
+      if (!isRecord(row)) {
+        invalid = true;
+        continue;
+      }
+      competitions.push(competition);
+      for (const field of ['matches', 'goals', 'assists', 'yellow', 'red']) {
+        const value = row[field] === undefined ? 0 : row[field];
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 ||
+            !Number.isSafeInteger(totals[field] + value)) {
+          invalid = true;
+          continue;
+        }
+        totals[field] += value;
+      }
+      if (row.ratings !== undefined) {
+        if (!Array.isArray(row.ratings) || row.ratings.some(rating =>
+          typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10
+        )) {
+          invalid = true;
+        } else {
+          totals.ratings.push(...row.ratings);
+        }
+      }
+    }
+
+    if (invalid) {
+      return { available: false, invalid: true, competitions };
+    }
+    if (!competitions.length) return { available: false, invalid: false, competitions: [] };
+    return { available: true, invalid: false, competitions, ...totals };
+  }
+
+  function buildPlayerTimeline(input) {
+    const options = isRecord(input) ? input : {};
+    const season = isRecord(options.season) ? options.season : {};
+    const playerKey = normalizePlayerId(options.playerId);
+    if (playerKey === null) {
+      return { rows: [], archiveCount: 0, unavailableArchiveCount: 0 };
+    }
+
+    const archives = Array.isArray(season.history) ? season.history : [];
+    const labelCounts = new Map();
+    archives.forEach(archive => {
+      const label = String(archive?.seasonId ?? archive?.id ?? '').trim();
+      if (label) labelCounts.set(label, (labelCounts.get(label) || 0) + 1);
+    });
+    const labelOccurrences = new Map();
+    const rows = [];
+    let unavailableArchiveCount = 0;
+
+    archives.forEach((archive, index) => {
+      if (!isRecord(archive)) {
+        unavailableArchiveCount++;
+        return;
+      }
+      const label = String(archive.seasonId ?? archive.id ?? '').trim() || 'Mùa không xác định';
+      const occurrence = (labelOccurrences.get(label) || 0) + 1;
+      labelOccurrences.set(label, occurrence);
+      const occurrenceCount = labelCounts.get(label) || 1;
+      const snapshots = Array.isArray(archive.playerSnapshots) ? archive.playerSnapshots : [];
+      const matches = snapshots.filter(row => isRecord(row) && normalizePlayerId(row.id) === playerKey);
+      const player = matches.length === 1 ? cloneValue(matches[0]) : null;
+      const ambiguousSnapshot = matches.length > 1;
+      const stats = ambiguousSnapshot ? null : getPlayerStatRow(archive.playerSeasonStats, playerKey);
+      if (!player && !stats) {
+        if (!isRecord(archive.playerSeasonStats) && !Array.isArray(archive.playerSnapshots)) {
+          unavailableArchiveCount++;
+        }
+        return;
+      }
+      rows.push({
+        isCurrent: false,
+        archiveIndex: index + 1,
+        seasonId: label,
+        displayLabel: occurrenceCount > 1 ? label + ' · Bản lưu ' + occurrence + '/' + occurrenceCount : label,
+        duplicateSeasonLabel: occurrenceCount > 1,
+        clubAtSeasonEnd: player?.clubAtSeasonEnd || null,
+        playerSnapshot: player,
+        stats,
+        cupStats: summarizeCupStats(archive.cupStats, playerKey),
+        ambiguousSnapshot
+      });
+    });
+
+    const currentStats = getPlayerStatRow(season.playerSeasonStats, playerKey);
+    rows.push({
+      isCurrent: true,
+      archiveIndex: null,
+      seasonId: String(season.seasonId ?? '').trim() || 'Mùa hiện tại',
+      displayLabel: (String(season.seasonId ?? '').trim() || 'Mùa hiện tại') + ' · Đang diễn ra',
+      duplicateSeasonLabel: false,
+      clubAtSeasonEnd: null,
+      playerSnapshot: null,
+      stats: currentStats,
+      cupStats: summarizeCupStats(season.cupStats, playerKey),
+      ambiguousSnapshot: false
+    });
+
+    return {
+      rows,
+      archiveCount: archives.length,
+      unavailableArchiveCount
+    };
+  }
+
+  const api = Object.freeze({ createArchiveSnapshot, buildPlayerTimeline });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.FOOTMOTSeasonHistory = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
