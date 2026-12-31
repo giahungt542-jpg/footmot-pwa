@@ -18,6 +18,7 @@
    const summary=typeof e.summary==='string'?e.summary.trim():'';
    return {headline:scorer+' lập hat-trick',body:(summary||scorer+' ghi ít nhất ba bàn trong trận đấu.')+' Tình huống được ghi nhận trong dữ liệu trận đấu.'};
   },
+  trait_spotlight:e=>({headline:e.playerName+' tạo dấu ấn với trait '+e.traitName,body:e.summary+' Dữ liệu được trích từ sự kiện đã lưu trong '+e.competition+(e.round?' · '+e.round:'')+'.'}),
   high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),
   league_pulse:e=>({headline:e.title,body:e.summary}),
   winning_streak:e=>({headline:e.title,body:e.summary}),
@@ -40,6 +41,17 @@
   if(e.type==='match_result') return !!text(e.home)&&!!text(e.away)&&score(e.scoreHome)&&score(e.scoreAway);
   if(e.type==='red_card'||e.type==='high_scoring') return !!text(e.home)&&!!text(e.away)&&!!text(e.summary);
   if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);
+  if(e.type==='trait_spotlight'){
+   const validPlayerId=e.playerId===null||
+    (typeof e.playerId==='string'&&!!e.playerId.trim())||
+    (typeof e.playerId==='number'&&Number.isSafeInteger(e.playerId));
+   return !!text(e.playerName)&&!!text(e.traitName)&&!!text(e.summary)&&
+    !!text(e.matchId)&&!!text(e.competition)&&validPlayerId&&
+    Number.isSafeInteger(e.actionCount)&&e.actionCount>0&&
+    isRecord(e.evidence)&&e.evidence.source==='match.events'&&
+    e.evidence.actionCount===e.actionCount&&Array.isArray(e.evidence.eventTypes)&&
+    e.evidence.eventTypes.length>0&&e.evidence.eventTypes.every(type=>type==='trait'||type==='goal');
+  }
   if(['league_pulse','winning_streak','unbeaten_run','clean_sheet_run','form_rise','form_drop','player_rising','player_falling'].includes(e.type)){
    return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
     ['season.standings','season.matchHistory','season.playerSeasonStats.ratings'].includes(e.evidence.source);
