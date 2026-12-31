@@ -197,3 +197,20 @@ test('duplicate identities and invalid player ratings remain visible', () => {
   assert.ok(codes.includes('DUPLICATE_CLUB_NAME'));
   assert.ok(codes.includes('PLAYER_OVR_INVALID'));
 });
+
+
+test('high-OVR players with an assigned trait are not flagged as missing elite-profile signals', () => {
+  const snapshot = validSnapshot();
+  snapshot.players = [
+    { id: 'p1', name: 'Trait-Qualified Player', ovr: 88, age: 29, status: 'Trụ cột', trait: 'Nhãn quang' },
+    { id: 'p2', name: 'Unqualified Player', ovr: 89, age: 27, status: 'Trụ cột', trait: '' },
+    { id: 'p3', name: 'Already Superstar', ovr: 90, age: 26, status: 'Siêu sao', trait: '' }
+  ];
+  const before = JSON.stringify(snapshot);
+  const report = audit(snapshot);
+  const issue = report.issues.find(row => row.code === 'PLAYER_SUPERSTAR_STATUS_REVIEW');
+
+  assert.equal(issue?.count, 1);
+  assert.deepEqual(issue.samples, ['Unqualified Player (OVR 89)']);
+  assert.equal(JSON.stringify(snapshot), before, 'elite profile review must remain read-only');
+});

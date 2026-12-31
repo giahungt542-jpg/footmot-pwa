@@ -69,8 +69,10 @@
       if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
       const ovr = numeric(p.ovr), age = numeric(p.age);
       const status = typeof p.status === 'string' ? p.status.trim() : '';
+      const trait = typeof p.trait === 'string' ? p.trait.trim() : '';
+      // A meaningful assigned trait is an accepted elite-profile signal, even without the superstar label.
       return ovr !== null && ovr >= 88 && age !== null && age >= 23 && age < 35 &&
-        (status === '' || status === 'Trụ cột' || status === 'Đá chính');
+        !trait && (status === '' || status === 'Trụ cột' || status === 'Đá chính');
     }).map(p => (typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Cầu thủ không rõ') +
       ' (OVR ' + numeric(p.ovr) + ')');
     if (superstarStatusSamples.length) issues.push({
