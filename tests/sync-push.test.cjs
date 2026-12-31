@@ -31,7 +31,11 @@ function harness(overrides = {}) {
   const deps = {
     snap: () => clone(state.data),
     hashOf,
-    valid: value => Array.isArray(value?.players) && value.players.length > 0 && Array.isArray(value?.clubs),
+    valid: value => Array.isArray(value?.players) && value.players.length > 0 &&
+      value.players.every(player => !!player && typeof player === 'object' && !Array.isArray(player)) &&
+      Array.isArray(value?.clubs) &&
+      value.clubs.every(club => !!club && typeof club === 'object' && !Array.isArray(club)) &&
+      !!value.season && typeof value.season === 'object' && !Array.isArray(value.season),
     hasActiveEditor: () => state.activeEditor,
     saveOnDevice: async (payload, reason) => { state.backupCalls.push({ payload: clone(payload), reason }); if (overrides.afterBackup) await overrides.afterBackup(state); },
     db: { rpc: async (name, args) => { state.rpcCalls.push({ name, args: clone(args) }); return overrides.rpc ? overrides.rpc(state, name, args) : { data: 'revision-2', error: null }; } },
@@ -82,6 +86,21 @@ test('push refuses invalid local data and active editors before cloud writes', a
   empty.state.data.players = [];
   await assert.rejects(empty.push(null, 'tu-dong'), /trống/);
   assert.equal(empty.state.rpcCalls.length, 0);
+
+  for (const [field, malformedRows] of [
+    ['players', [null]],
+    ['players', ['not-an-object']],
+    ['players', [[]]],
+    ['clubs', [null]],
+    ['clubs', ['not-an-object']],
+    ['clubs', [[]]]
+  ]) {
+    const invalid = harness();
+    invalid.state.data[field] = malformedRows;
+    await assert.rejects(invalid.push(null, 'tu-dong'), /trống/);
+    assert.equal(invalid.state.backupCalls.length, 0, 'invalid local records must be rejected before backup');
+    assert.equal(invalid.state.rpcCalls.length, 0, 'invalid local records must never reach the cloud RPC');
+  }
 
   const editing = harness();
   editing.state.activeEditor = true;
