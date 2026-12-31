@@ -106,7 +106,7 @@
     // league and ghost history. Only report rows whose recorded appearances are
     // fully represented by rating samples in both sources; otherwise coverage
     // is incomplete and a difference could be a false positive.
-    if (Array.isArray(season.matchHistory) &&
+    if (Array.isArray(season.matchHistory) && matchIds.length === 0 &&
         (season.ghostHistory === undefined || season.ghostHistory === null || Array.isArray(season.ghostHistory)) &&
         isRecord(season.playerSeasonStats)) {
       const playerRows = new Map();
