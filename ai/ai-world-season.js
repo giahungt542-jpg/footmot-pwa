@@ -53,7 +53,7 @@
     leader.club+' đứng đầu bảng '+league+' với '+leader.points+' điểm sau '+leader.played+' trận'+(runner?'; hơn '+runner.club+' '+(leader.points-runner.points)+' điểm.':'.'),
     {competition:league,club:leader.club,points:leader.points,played:leader.played,rank:leader.rank});
    if(runner&&leader.played===runner.played&&leader.points-runner.points<=3){
-    add(key+':title-race','title_race','high','Cuộc đua nhóm đầu '+league đang rất sít sao,
+    add(key+':title-race','title_race','high','Cuộc đua nhóm đầu '+league+' đang rất sít sao,
      leader.club+' có '+leader.points+' điểm, chỉ hơn '+runner.club+' '+(leader.points-runner.points)+' điểm sau cùng số trận ('+leader.played+').',
      {competition:league,leader:leader.club,challenger:runner.club,pointsGap:leader.points-runner.points,played:leader.played});
    }
@@ -65,7 +65,7 @@
    }
    for(const row of formRows.filter(x=>x.losses>=4).slice(0,1)){
     add(key+':poor-form:'+stableKey(row.club),'team_form','high',row.club+' đang sa sút phong độ',
-     row.club nhận '+row.losses+'/5 thất bại trong 5 kết quả gần nhất ('+row.form.slice(-5).join(' · ')+').',
+     row.club+' nhận '+row.losses+'/5 thất bại trong 5 kết quả gần nhất ('+row.form.slice(-5).join(' · ')+').',
      {competition:league,club:row.club,lossesInLastFive:row.losses,form:row.form.slice(-5),trend:'poor'});
    }
    const scored=rows.filter(x=>x.gf!==null).sort((a,b)=>b.gf-a.gf);
@@ -77,7 +77,7 @@
    const conceded=rows.filter(x=>x.ga!==null).sort((a,b)=>a.ga-b.ga);
    if(conceded.length>=2&&conceded[0].played>0){
     add(key+':defence','league_defence','normal','Hàng thủ chắc chắn nhất '+league,
-     conceded[0].club đang có số bàn thua thấp nhất bảng: '+conceded[0].ga+' bàn sau '+conceded[0].played+' trận.',
+     conceded[0].club+' đang có số bàn thua thấp nhất bảng: '+conceded[0].ga+' bàn sau '+conceded[0].played+' trận.',
      {competition:league,club:conceded[0].club,goalsAgainst:conceded[0].ga});
    }
    const leaguePlayers=players.filter(p=>clean(clubByName.get(clean(p.club))?.domesticLeague)===league);
