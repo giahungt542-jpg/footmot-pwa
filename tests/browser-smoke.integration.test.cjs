@@ -554,6 +554,11 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
       }));
 
       delete SEASON.playerSeasonStats['0'];
+      const availabilityDebug = {
+        key:footmotPlayerIdKey(0),
+        ownRow:footmotHasOwn(SEASON.playerSeasonStats, '0'),
+        before:readAvailability(0)
+      };
       const availabilityJournal = {
         version:1,
         changes:[{
@@ -589,7 +594,7 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
         cupApplied,cupDuplicate,cupBeforeReverse,cupPrototypeRow,cupLedgerHasSpecialId,
         cupReversed,cupDuplicateReverse,cupAfterReverse,
         careerBeforeReverse,careerAfterReverse,
-        availabilityApplied,availabilityAfterApply,availabilityReversed,availabilityRowRemoved,
+        availabilityApplied,availabilityAfterApply,availabilityReversed,availabilityRowRemoved,availabilityDebug,
         backfillFirst,backfillSecond,careerAfterBackfill,cupCareerDone:SEASON.cupCareerDone
       };
     } finally {
@@ -622,7 +627,7 @@ test('player stat ledgers preserve numeric and prototype-like IDs across league,
     { id:0, matches:10, goals:4, assists:2 },
     { id:'__proto__', matches:5, goals:1, assists:1 }
   ]);
-  assert.equal(result.availabilityApplied, true);
+  assert.equal(result.availabilityApplied, true, JSON.stringify(result.availabilityDebug));
   assert.equal(result.availabilityAfterApply, 1);
   assert.equal(result.availabilityReversed, true);
   assert.equal(result.availabilityRowRemoved, true);
