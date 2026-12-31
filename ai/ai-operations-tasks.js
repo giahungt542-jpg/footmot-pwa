@@ -106,8 +106,10 @@
     // Approved or closed tasks are historical decisions; flag drift but never rewrite them.
     const baseline=typeof current.sourceFingerprint==='string'
      ?current.sourceFingerprint:fingerprint;
-    next={...current,sourceFingerprint:baseline,
-     sourceChanged:baseline!==fingerprint,sourceUnavailable:false};
+    next={...current,matchId:current.matchId||task.matchId,
+     competition:current.competition||task.competition,round:current.round||task.round,
+     sourceFingerprint:baseline,sourceChanged:baseline!==fingerprint,
+     sourceUnavailable:false};
    }
    if(JSON.stringify(next)!==JSON.stringify(current)){
     store[task.id]=next;
