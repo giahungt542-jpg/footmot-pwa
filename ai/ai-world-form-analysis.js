@@ -91,7 +91,7 @@
     group.team+' đang trải qua chuỗi '+losing.length+' thất bại liên tiếp tại '+group.competition+'.');
    else if(winless.length>=4)addStory('winless_run',winless,
     group.team+' chưa thắng '+winless.length+' trận',
-    group.team chưa thắng trong '+winless.length+' trận liên tiếp tại '+group.competition+' ('+winless.filter(row=>row.result==='L').length+' thua, '+winless.filter(row=>row.result==='D').length+' hòa).');
+    group.team+' chưa thắng trong '+winless.length+' trận liên tiếp tại '+group.competition+' ('+winless.filter(row=>row.result==='L').length+' thua, '+winless.filter(row=>row.result==='D').length+' hòa).');
    const cleanSheets=trailingRun(rows,row=>row.goalsAgainst===0);
    if(cleanSheets.length>=3)addStory('clean_sheet_run',cleanSheets,
     group.team+' giữ sạch lưới '+cleanSheets.length+' trận liên tiếp',
