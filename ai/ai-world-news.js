@@ -18,6 +18,14 @@
    const summary=typeof e.summary==='string'?e.summary.trim():'';
    return {headline:scorer+' lập hat-trick',body:(summary||scorer+' ghi ít nhất ba bàn trong trận đấu.')+' Tình huống được ghi nhận trong dữ liệu trận đấu.'};
   },
+  brace:e=>{
+   const scorer=text(e.playerName)||'Cầu thủ';
+   return {headline:scorer+' lập cú đúp',body:text(e.summary)+' Thành tích được ghi nhận trong dữ liệu trận đấu.'};
+  },
+  multi_assist:e=>{
+   const creator=text(e.playerName)||'Cầu thủ';
+   return {headline:creator+' tỏa sáng với nhiều pha kiến tạo',body:text(e.summary)+' Thống kê được trích từ sự kiện trận đấu đã lưu.'};
+  },
   high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),
   league_pulse:e=>({headline:e.title,body:e.summary}),
   winning_streak:e=>({headline:e.title,body:e.summary}),
@@ -40,6 +48,10 @@
   if(e.type==='match_result') return !!text(e.home)&&!!text(e.away)&&score(e.scoreHome)&&score(e.scoreAway);
   if(e.type==='red_card'||e.type==='high_scoring') return !!text(e.home)&&!!text(e.away)&&!!text(e.summary);
   if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);
+  if(e.type==='brace'||e.type==='multi_assist'){
+   return !!text(e.playerName)&&!!text(e.summary)&&Number.isSafeInteger(e.type==='brace'?e.goals:e.assists)&&
+    (e.type==='brace'?e.goals:e.assists)>=2&&!!text(e.matchId)&&!!text(e.competition);
+  }
   if(['league_pulse','winning_streak','unbeaten_run','clean_sheet_run','form_rise','form_drop','player_rising','player_falling'].includes(e.type)){
    return !!text(e.title)&&!!text(e.summary)&&isRecord(e.evidence)&&
     ['season.standings','season.matchHistory','season.playerSeasonStats.ratings'].includes(e.evidence.source);
