@@ -97,6 +97,23 @@ test('AI World storyline IDs stay stable while latest-match evidence refreshes',
  assert.equal(second.matchId,'m4');
 });
 
+test('AI World assigns a new stable identity when the same trend restarts after a break',()=>{
+ const firstHistory=[
+  match('m1','North FC','A',1,0),match('m2','North FC','B',2,0),match('m3','North FC','C',3,0)
+ ];
+ const first=Form.analyze({matchHistory:firstHistory}).storylines.find(x=>x.team==='North FC'&&x.trendType==='winning_streak');
+ const restarted=Form.analyze({matchHistory:[
+  ...firstHistory,
+  match('m4','North FC','D',0,1),
+  match('m5','North FC','E',1,0),match('m6','North FC','F',2,0),match('m7','North FC','G',3,0)
+ ]}).storylines.find(x=>x.team==='North FC'&&x.trendType==='winning_streak');
+ assert.ok(first);
+ assert.ok(restarted);
+ assert.notEqual(restarted.id,first.id);
+ assert.equal(restarted.runLength,3);
+ assert.deepEqual(restarted.sampleMatchIds,['m5','m6','m7']);
+});
+
 test('Newsroom creates a grounded draft for a validated team-form storyline',()=>{
  const story=Form.analyze({matchHistory:[
   match('m1','North FC','A',1,0),match('m2','North FC','B',2,0),match('m3','North FC','C',3,0)
