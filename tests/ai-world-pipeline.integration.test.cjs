@@ -1,0 +1,182 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const WorldEvents = require('../ai/ai-world-events.js');
+const Newsroom = require('../ai/ai-world-news.js');
+const NewsStorage = require('../ai/ai-world-news-storage.js');
+const tasksSource = fs.readFileSync(path.join(__dirname, '..', 'ai', 'ai-operations-tasks.js'), 'utf8');
+
+function createTaskHarness() {
+  let raw = null;
+  const storage = {
+    getItem() { return raw; },
+    setItem(_key, value) { raw = value; }
+  };
+  const context = vm.createContext({ localStorage: storage });
+  vm.runInContext(tasksSource, context, { filename: 'ai-operations-tasks.js' });
+  return context.FOOTMOTTasks;
+}
+
+function memoryStorage() {
+  let raw = null;
+  return {
+    getItem() { return raw; },
+    setItem(_key, value) { raw = value; },
+    raw() { return raw; }
+  };
+}
+
+test('AI World Events, Task Center and Newsroom stay aligned on one completed match', () => {
+  const snapshot = {
+    season: {
+      matchHistory: [{
+        id: 'integration-match-01',
+        home: 'North FC',
+        away: 'South FC',
+        competition: 'League One',
+        round: 'Vòng 8',
+        scoreHome: 5,
+        scoreAway: 0,
+        events: [
+          { type: 'red', team: 'South FC' },
+          { type: 'goal', team: 'North FC', scorerId: 'player-1', scorer: 'A. Player' },
+          { type: 'goal', team: 'North FC', scorerId: 'player-1', scorer: 'A. Player' },
+          { type: 'goal', team: 'North FC', scorerId: 'player-1', scorer: 'A. Player' }
+        ]
+      }]
+    }
+  };
+
+  const events = WorldEvents.detect(snapshot);
+  assert.deepEqual(
+    events.map(event => event.type).sort(),
+    ['hat_trick', 'high_scoring', 'match_result', 'red_card']
+  );
+  assert.equal(new Set(events.map(event => event.id)).size, events.length);
+  assert.ok(events.every(event => event.matchId === 'integration-match-01'));
+
+  const drafts = Newsroom.generate(events);
+  assert.equal(drafts.length, events.length);
+  assert.deepEqual(
+    drafts.map(draft => draft.sourceEventId).sort(),
+    events.map(event => event.id).sort()
+  );
+  assert.ok(drafts.every(draft => draft.status === 'DRAFT' && draft.headline && draft.body));
+  assert.ok(drafts.every(draft => draft.round === 'Vòng 8'));
+
+  const db = memoryStorage();
+  const newsroom = NewsStorage.create(db);
+  const firstSave = newsroom.syncGenerated(drafts);
+  assert.equal(firstSave.ok, true);
+  assert.equal(firstSave.drafts.length, drafts.length);
+
+  const editedId = drafts.find(draft => draft.type === 'match_result').id;
+  assert.equal(newsroom.save(editedId, 'Tiêu đề do người dùng sửa', 'Nội dung đã biên tập.').ok, true);
+  const refreshed = newsroom.syncGenerated(Newsroom.generate(WorldEvents.detect(snapshot)));
+  assert.equal(refreshed.ok, true);
+  assert.equal(refreshed.drafts.length, drafts.length);
+  assert.equal(refreshed.drafts.find(draft => draft.id === editedId).headline, 'Tiêu đề do người dùng sửa');
+
+  const tasks = createTaskHarness();
+  const taskResult = tasks.sync(events);
+  assert.equal(taskResult.ok, true);
+  assert.ok(taskResult.tasks.every(task => task.matchId === 'integration-match-01' && task.competition === 'League One' && task.round === 'Vòng 8'));
+  assert.deepEqual(
+    Array.from(taskResult.tasks, task => task.sourceEventId).sort(),
+    events.filter(event => event.type === 'red_card' || event.type === 'hat_trick')
+      .map(event => event.id).sort()
+  );
+  assert.equal(tasks.sync(events).tasks.length, taskResult.tasks.length);
+});
+
+
+test('AI World includes saved knockout legs with competition and leg-specific provenance', () => {
+  const firstLeg = {
+    id: 'ko-first-leg-001', home: 'North FC', away: 'South FC',
+    scoreHome: 3, scoreAway: 0,
+    events: [
+      { type: 'red', team: 'South FC' },
+      { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' },
+      { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' },
+      { type: 'goal', team: 'North FC', scorerId: 'cup-player', scorer: 'Cup Player' }
+    ]
+  };
+  const secondLeg = {
+    id: 'ko-second-leg-001', home: 'South FC', away: 'North FC',
+    scoreHome: 2, scoreAway: 3,
+    events: []
+  };
+  const snapshot = {
+    season: {
+      matchHistory: [],
+      brackets: {
+        'Champions League': {
+          qf: [{ teamA: 'North FC', teamB: 'South FC', legs: [firstLeg, secondLeg], detail: secondLeg }],
+          sf: [],
+          final: null
+        }
+      }
+    }
+  };
+
+  const events = WorldEvents.detect(snapshot);
+  assert.equal(events.length, 5);
+  assert.equal(new Set(events.map(event => event.id)).size, events.length);
+  assert.ok(events.every(event => event.competition === 'Champions League'));
+  assert.equal(events.filter(event => event.matchId === firstLeg.id).length, 3);
+  assert.equal(events.filter(event => event.matchId === secondLeg.id).length, 2);
+  assert.ok(events.filter(event => event.matchId === firstLeg.id).every(event => event.round === 'Tứ kết · Lượt đi'));
+  assert.ok(events.filter(event => event.matchId === secondLeg.id).every(event => event.round === 'Tứ kết · Lượt về'));
+  assert.ok(events.some(event => event.type === 'hat_trick' && event.matchId === firstLeg.id));
+  assert.ok(events.some(event => event.type === 'red_card' && event.matchId === firstLeg.id));
+
+  const drafts = Newsroom.generate(events);
+  assert.equal(drafts.length, events.length);
+  assert.ok(drafts.every(draft => draft.matchId && draft.competition === 'Champions League'));
+  assert.ok(drafts.every(draft => draft.round === 'Tứ kết · Lượt đi' || draft.round === 'Tứ kết · Lượt về'));
+  assert.ok(drafts.some(draft => draft.matchId === firstLeg.id && draft.type === 'hat_trick'));
+
+  const tasks = createTaskHarness();
+  const result = tasks.sync(events);
+  assert.equal(result.ok, true);
+  assert.equal(result.tasks.length, 2);
+  assert.ok(result.tasks.every(task => task.matchId === firstLeg.id && task.competition === 'Champions League' && task.round === 'Tứ kết · Lượt đi'));
+});
+
+test('AI World suppresses a duplicate match ID shared by league and knockout history', () => {
+  const shared = {
+    id: 'shared-match-id', home: 'North FC', away: 'South FC',
+    scoreHome: 3, scoreAway: 0,
+    events: [
+      { type: 'goal', scorerId: 'p1', scorer: 'Player One' },
+      { type: 'goal', scorerId: 'p1', scorer: 'Player One' },
+      { type: 'goal', scorerId: 'p1', scorer: 'Player One' }
+    ]
+  };
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [shared],
+      brackets: {
+        'Global Club WC': {
+          qf: [{ detail: { ...shared, scoreHome: 0, scoreAway: 3 } }],
+          sf: [],
+          final: null
+        }
+      }
+    }
+  });
+  assert.deepEqual(events, []);
+});
+
+
+test('Operations Center shows source match, competition and round on World, Task and Newsroom rows', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'ai', 'ai-operations-ui.js'), 'utf8');
+  assert.match(ui, /Trận: \$\{esc\(e\.matchId\)\} · \$\{esc\(e\.competition\)\}/);
+  assert.match(ui, /t\.round\?' · '\+esc\(t\.round\)/);
+  assert.match(ui, /n\.round\?' · '\+esc\(n\.round\)/);
+});

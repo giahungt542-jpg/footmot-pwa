@@ -1,0 +1,44 @@
+name: Validate JavaScript
+
+on:
+  push:
+    branches: ["main", "feat/footmot-autonomous-world"]
+  pull_request:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check standalone JavaScript
+        run: |
+          node --check main.js
+          node --check footmot-sync.js
+          for file in ai/*.js; do node --check "$file"; done
+      - name: Install desktop runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Install Chromium and Electron smoke-test runtimes
+        run: |
+          npm install --no-save --no-package-lock playwright@1.66.0 electron@35.7.5
+          npx playwright install --with-deps chromium
+      - name: Run sync persistence and Electron runtime regression tests
+        run: timeout --signal=TERM --kill-after=30s 15m xvfb-run -a node --test --test-reporter=spec tests/*.test.cjs
+      - name: Extract and check inline application scripts
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script\b([^>]*)>([\s\S]*?)</script\s*>', html, re.I)
+          inline = [(attrs, body) for attrs, body in scripts if not re.search(r'\bsrc\s*=', attrs, re.I)]
+          if not inline:
+              raise SystemExit("No inline scripts found")
+          for index, (_, body) in enumerate(inline):
+              Path(f"/tmp/footmot-inline-{index}.js").write_text(body, encoding="utf-8")
+          print(f"Extracted {len(inline)} inline scripts")
+          PY
+          for file in /tmp/footmot-inline-*.js; do node --check "$file"; done

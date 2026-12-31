@@ -1,0 +1,442 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const Audit = require('../ai/ai-operations-core.js');
+const Analytics = require('../ai/ai-analytics-engine.js');
+const ScoutTactics = require('../ai/ai-scout-tactical-analyst.js');
+const MatchIntegrity = require('../ai/ai-match-integrity.js');
+const WorldEvents = require('../ai/ai-world-events.js');
+const Newsroom = require('../ai/ai-world-news.js');
+
+test('data audit reports malformed identity and numeric fields without throwing', () => {
+  const report = Audit.audit({
+    players: [
+      null,
+      { id: ' ', name: '', ovr: null, matches: '', goals: -1, assists: 0 }
+    ],
+    clubs: [null, { name: 7 }, { name: 'North FC' }, { name: ' north fc ' }],
+    season: { matchHistory: [null, { id: 'same' }, { id: 'same' }] }
+  });
+
+  const codes = new Set(report.issues.map(issue => issue.code));
+  assert.ok(codes.has('PLAYER_IDENTITY_MISSING'));
+  assert.ok(codes.has('PLAYER_OVR_INVALID'));
+  assert.ok(codes.has('PLAYER_STATS_INVALID'));
+  assert.ok(codes.has('CLUB_IDENTITY_MISSING'));
+  assert.ok(codes.has('DUPLICATE_CLUB_NAME'));
+  assert.ok(codes.has('DUPLICATE_MATCH_ID'));
+});
+
+test('analytics preserves missing values instead of treating them as zero', () => {
+  const engine = Analytics.create({
+    players: [
+      { id: 'unknown', name: 'Unknown Player', club: 'North FC', age: null, ovr: null },
+      { id: 'known', name: 'Known Player', club: 'North FC', age: 21, ovr: 80 }
+    ],
+    clubs: [{ name: 'North FC', domesticLeague: 'League One' }],
+    season: {
+      playerSeasonStats: {
+        unknown: { matches: null, goals: null, assists: null, minutes: null, ratings: [null, '', 7, 8], injured: null },
+        known: { matches: 3, goals: 2, assists: 1, minutes: 270, ratings: [7, 8, 9], injured: 0 }
+      },
+      standings: {
+        'League One': [{ club: 'North FC', rank: 1, played: 3, win: 2, draw: 1, loss: 0, gf: null, ga: 1, form: ['W', 'D', 'W'] }]
+      }
+    }
+  });
+
+  const unknown = engine.playerReport('unknown');
+  assert.equal(unknown.age, null);
+  assert.equal(unknown.ovr, null);
+  assert.equal(unknown.averageRating, 7.5);
+  assert.equal(unknown.ratingSampleSize, 2);
+  assert.equal(unknown.goals, null);
+  assert.equal(unknown.assists, null);
+  assert.equal(unknown.goalContributionsPer90, null);
+  assert.equal(unknown.injuryCount, null);
+
+  assert.deepEqual(engine.playerRanking('goals').map(player => player.id), ['known']);
+  const club = engine.clubReport('North FC');
+  assert.equal(club.standing.goalDifference, null);
+  assert.equal(club.topScorers.length, 1);
+  assert.equal(club.topScorers[0].id, 'known');
+  assert.ok(club.findings.some(item => item.kind === 'data_gap' && item.text.includes('không tính hiệu số')));
+});
+
+test('scout excludes null rating samples and tactical averages exclude matches without scores', () => {
+  const engine = ScoutTactics.create({
+    players: [
+      { id: 'valid', name: 'Valid Prospect', club: 'North FC', age: 21, ovr: 70, position: 'CM' },
+      { id: 'unknown-age', name: 'Unknown Age', club: 'North FC', age: null, ovr: null, position: 'CM' },
+      { id: 'no-samples', name: 'No Samples', club: 'North FC', age: 20, ovr: 75, position: 'CM' }
+    ],
+    clubs: [{ name: 'North FC', tactic: 'press' }],
+    season: {
+      playerSeasonStats: {
+        valid: { ratings: [null, '', 7, 8], matches: 2, goals: 1, assists: 0 },
+        'unknown-age': { ratings: [8, 8, 8, 8, 8], matches: 5 },
+        'no-samples': { ratings: [null, ''], matches: 0 }
+      },
+      matchHistory: [
+        { id: 'm1', home: 'North FC', away: 'South FC', scoreHome: 2, scoreAway: 1, tactics: { home: 'press' } },
+        { id: 'm2', home: 'North FC', away: 'East FC', scoreHome: null, scoreAway: 0, tactics: { home: 'press' } },
+        { id: 'm3', home: 'West FC', away: 'North FC', scoreHome: 0, scoreAway: 0, tactics: { away: 'press' } }
+      ]
+    }
+  });
+
+  const prospects = engine.scout({ maxAge: 23, minRating: 7, minMatches: 2 });
+  assert.deepEqual(prospects.map(player => player.id), ['valid']);
+  assert.equal(prospects[0].averageRating, 7.5);
+  assert.equal(prospects[0].ratingSampleSize, 2);
+
+  const tactic = engine.clubTactics('North FC').tactics[0];
+  assert.equal(tactic.matches, 3);
+  assert.equal(tactic.resultMatches, 2);
+  assert.equal(tactic.scoredMatches, 2);
+  assert.equal(tactic.wins, 1);
+  assert.equal(tactic.draws, 1);
+  assert.equal(tactic.pointsPerMatch, 2);
+  assert.equal(tactic.goalsFor, 2);
+  assert.equal(tactic.goalsAgainst, 1);
+  assert.equal(tactic.goalDifference, 1);
+});
+
+test('match integrity handles null events and treats explicit null scores/minutes as missing', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: null,
+    scoreAway: 0,
+    events: [
+      null,
+      { type: 'goal', team: 'North FC', minute: null }
+    ]
+  });
+
+  const codes = new Set(report.issues.map(issue => issue.code));
+  assert.ok(codes.has('SCORE_INVALID'));
+  assert.ok(codes.has('EVENT_MINUTE_INVALID'));
+  assert.ok(codes.has('EVENT_TEAM_INVALID'));
+  assert.equal(report.valid, false);
+});
+
+test('world events ignore incomplete scores and safely identify hat-trick scorers', () => {
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [
+        { id: 'incomplete', home: 'North FC', away: 'South FC', scoreHome: null, scoreAway: 2 },
+        {
+          id: 'complete', home: 'North FC', away: 'South FC', scoreHome: 5, scoreAway: 0,
+          events: [
+            { type: 'goal', team: 'North FC', scorerId: '__proto__', scorer: 'A. Player' },
+            { type: 'goal', team: 'North FC', scorerId: '__proto__', scorer: 'A. Player' },
+            { type: 'goal', team: 'North FC', scorerId: '__proto__', scorer: 'A. Player' }
+          ]
+        }
+      ]
+    }
+  });
+
+  assert.ok(events.every(event => event.matchId === 'complete'));
+  const hatTrick = events.find(event => event.type === 'hat_trick');
+  assert.ok(hatTrick);
+  assert.equal(hatTrick.playerId, '__proto__');
+  assert.equal(hatTrick.goals, 3);
+});
+
+test('high-scoring newsroom draft uses a factual rather than inferred headline', () => {
+  const [draft] = Newsroom.generate([{
+    id: 'match:test:high-scoring',
+    type: 'high_scoring',
+    home: 'North FC',
+    away: 'South FC',
+    summary: 'Có 5 bàn thắng được ghi.',
+    matchId: 'test',
+    competition: 'League One'
+  }]);
+
+  assert.match(draft.headline, /Trận đấu nhiều bàn thắng/);
+  assert.doesNotMatch(draft.headline, /rượt đuổi/);
+});
+
+
+test('newsroom validates event identity and fields and never calls inherited template keys', () => {
+  const drafts = Newsroom.generate([
+    { id: 'valid-red', type: 'red_card', home: 'North FC', away: 'South FC', summary: 'Một thẻ đỏ.' },
+    { id: 'valid-hat', type: 'hat_trick', playerName: 'A. Player', summary: '' },
+    { id: 'bad-id', type: 'red_card', home: 'North FC', away: 'South FC', summary: 'Thẻ đỏ.', id: 42 },
+    { id: 'bad-score', type: 'match_result', home: 'North FC', away: 'South FC', scoreHome: '2', scoreAway: 1, competition: 'League' },
+    { id: 'missing-summary', type: 'high_scoring', home: 'North FC', away: 'South FC', summary: null },
+    { id: 'constructor', type: 'constructor' },
+    { id: 'to-string', type: 'toString' },
+    { id: 'proto', type: '__proto__' },
+    null,
+    []
+  ]);
+
+  assert.equal(drafts.length, 2);
+  assert.deepEqual(drafts.map(draft => draft.id), ['news:valid-red', 'news:valid-hat']);
+  assert.equal(drafts[0].status, 'DRAFT');
+  assert.equal(drafts[1].headline, 'A. Player lập hat-trick');
+  assert.ok(drafts.every(draft => typeof draft.headline === 'string' && draft.headline.length));
+  assert.ok(drafts.every(draft => typeof draft.body === 'string' && draft.body.length));
+});
+
+test('newsroom skips malformed collections and safely drafts a hat-trick with missing summary', () => {
+  assert.deepEqual(Newsroom.generate(null), []);
+  assert.deepEqual(Newsroom.generate({}), []);
+  const [draft] = Newsroom.generate([{
+    id: 'hat-player',
+    type: 'hat_trick',
+    playerName: 'B. Player',
+    summary: null
+  }]);
+  assert.equal(draft.headline, 'B. Player lập hat-trick');
+  assert.match(draft.body, /ít nhất ba bàn/);
+});
+
+
+test('AI World suppresses all duplicate match IDs instead of creating ambiguous event links', () => {
+  const duplicate = {
+    id: 'same-match-id', home: 'North FC', away: 'South FC',
+    scoreHome: 3, scoreAway: 0, competition: 'League One',
+    events: [
+      { type: 'goal', scorerId: 'player-1', scorer: 'A. Player', team: 'North FC' },
+      { type: 'goal', scorerId: 'player-1', scorer: 'A. Player', team: 'North FC' },
+      { type: 'goal', scorerId: 'player-1', scorer: 'A. Player', team: 'North FC' },
+      { type: 'red', team: 'South FC' }
+    ]
+  };
+  const unique = {
+    id: 'unique-match-id', home: 'East FC', away: 'West FC',
+    scoreHome: 1, scoreAway: 0, competition: 'League Two', events: []
+  };
+  const events = WorldEvents.detect({
+    season: { matchHistory: [duplicate, { ...duplicate, scoreHome: 0, scoreAway: 4 }, unique] }
+  });
+  assert.ok(events.length > 0);
+  assert.ok(events.every(event => event.matchId === 'unique-match-id'));
+  assert.equal(new Set(events.map(event => event.id)).size, events.length);
+});
+
+test('AI World rejects malformed match identities and non-numeric score types', () => {
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [
+        { id: 123, home: 'North FC', away: 'South FC', scoreHome: 1, scoreAway: 0 },
+        { id: {}, home: 'North FC', away: 'South FC', scoreHome: 1, scoreAway: 0 },
+        { id: 'boolean-score', home: 'North FC', away: 'South FC', scoreHome: true, scoreAway: 0 },
+        { id: 'object-score', home: 'North FC', away: 'South FC', scoreHome: {}, scoreAway: 0 },
+        { id: 'same-teams', home: 'North FC', away: 'North FC', scoreHome: 1, scoreAway: 0 }
+      ]
+    }
+  });
+  assert.deepEqual(events, []);
+});
+
+
+test('AI World extracts distinct cup-leg events with competition and round provenance', () => {
+  const legOne = {
+    id: 'cup-leg-one', home: 'North FC', away: 'South FC',
+    scoreHome: 3, scoreAway: 1, events: [
+      { type: 'goal', scorerId: 'cup-player', scorer: 'A. Player', team: 'home' },
+      { type: 'goal', scorerId: 'cup-player', scorer: 'A. Player', team: 'home' },
+      { type: 'goal', scorerId: 'cup-player', scorer: 'A. Player', team: 'home' },
+      { type: 'red', playerId: 'south-player', team: 'away' }
+    ]
+  };
+  const legTwo = {
+    id: 'cup-leg-two', home: 'South FC', away: 'North FC',
+    scoreHome: 0, scoreAway: 2, events: [
+      { type: 'goal', scorerId: 'north-player', scorer: 'B. Player', team: 'away' },
+      { type: 'goal', scorerId: 'north-player', scorer: 'B. Player', team: 'away' }
+    ]
+  };
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [],
+      brackets: {
+        'Champions League': {
+          qf: [{ legs: [legOne, legTwo] }],
+          sf: [],
+          final: null
+        }
+      }
+    }
+  });
+  const legOneEvents = events.filter(event => event.matchId === 'cup-leg-one');
+  const legTwoEvents = events.filter(event => event.matchId === 'cup-leg-two');
+  assert.ok(legOneEvents.some(event => event.type === 'red_card'));
+  assert.ok(legOneEvents.some(event => event.type === 'hat_trick'));
+  assert.ok(legTwoEvents.some(event => event.type === 'match_result'));
+  assert.ok(events.every(event => event.competition === 'Champions League'));
+  assert.ok(legOneEvents.every(event => event.round === 'Tứ kết · Lượt đi'));
+  assert.ok(legTwoEvents.every(event => event.round === 'Tứ kết · Lượt về'));
+  assert.equal(new Set(events.map(event => event.id)).size, events.length);
+});
+
+test('AI World suppresses duplicate match IDs across league history and cup brackets', () => {
+  const shared = {
+    id: 'shared-match', home: 'North FC', away: 'South FC',
+    scoreHome: 1, scoreAway: 0, events: []
+  };
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [shared],
+      brackets: {
+        'National Cup': { qf: [{ detail: { ...shared } }], sf: [], final: null }
+      }
+    }
+  });
+  assert.deepEqual(events, []);
+});
+
+test('AI World ignores malformed knockout bracket containers and match details', () => {
+  const events = WorldEvents.detect({
+    season: {
+      matchHistory: [],
+      brackets: {
+        'Broken Cup': {
+          qf: [null, [], { legs: [null, 'not-a-match', { id: 7, scoreHome: 1, scoreAway: 0 }] }],
+          sf: {},
+          final: []
+        }
+      }
+    }
+  });
+  assert.deepEqual(events, []);
+});
+
+
+test('match integrity catches score/event mismatches, duplicate event IDs and invalid knockout winners', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 3,
+    scoreAway: 0,
+    winner: 'East FC',
+    events: [
+      { id: 'goal-1', type: 'goal', team: 'North FC', minute: 12 },
+      { id: 'goal-1', type: 'goal', team: 'North FC', minute: 31 }
+    ]
+  });
+  const codes = new Set(report.issues.map(issue => issue.code));
+  assert.ok(codes.has('HOME_GOAL_MISMATCH'));
+  assert.ok(codes.has('DUPLICATE_EVENT_ID'));
+  assert.ok(codes.has('WINNER_INVALID'));
+  assert.equal(report.valid, false);
+});
+
+test('match integrity rejects events after dismissal and penalty logs that disagree with the score', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 0,
+    scoreAway: 0,
+    aet: true,
+    pens: { home: 2, away: 1 },
+    kicks: [
+      { side: 0, goal: true },
+      { side: 1, goal: true },
+      { side: 0, goal: false }
+    ],
+    winner: 'North FC',
+    events: [
+      { id: 'red-1', type: 'red', team: 'South FC', playerId: 'p1', minute: 40 },
+      { id: 'goal-after-red', type: 'goal', team: 'South FC', scorerId: 'p1', minute: 55 }
+    ]
+  });
+  const codes = new Set(report.issues.map(issue => issue.code));
+  assert.ok(codes.has('EVENT_AFTER_RED_CARD'));
+  assert.ok(codes.has('PENALTY_KICK_LOG_MISMATCH'));
+  assert.equal(report.valid, false);
+});
+
+test('match integrity accepts a consistent extra-time penalty decision', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 1,
+    scoreAway: 1,
+    aet: true,
+    pens: { home: 4, away: 3 },
+    kicks: [
+      { side: 0, goal: true }, { side: 1, goal: true },
+      { side: 0, goal: true }, { side: 1, goal: true },
+      { side: 0, goal: true }, { side: 1, goal: true },
+      { side: 0, goal: true }, { side: 1, goal: false }
+    ],
+    winner: 'North FC',
+    events: [
+      { id: 'home-goal', type: 'goal', team: 'North FC', minute: 20 },
+      { id: 'away-goal', type: 'goal', team: 'South FC', minute: 75 }
+    ]
+  });
+  assert.equal(report.valid, true);
+  assert.equal(report.issueCount, 0);
+});
+
+test('match integrity accepts legacy penalty results without a kick-by-kick log', () => {
+  const report = MatchIntegrity.auditMatch({
+    id: 'legacy-penalty-match',
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 2,
+    scoreAway: 2,
+    aet: true,
+    pens: { home: 3, away: 4 },
+    winner: 'South FC',
+    events: [
+      { id: 'legacy-home-1', type: 'goal', team: 'North FC', minute: 15 },
+      { id: 'legacy-home-2', type: 'goal', team: 'North FC', minute: 70 },
+      { id: 'legacy-away-1', type: 'goal', team: 'South FC', minute: 28 },
+      { id: 'legacy-away-2', type: 'goal', team: 'South FC', minute: 81 }
+    ]
+  });
+  assert.equal(report.valid, true);
+  assert.equal(report.issueCount, 0);
+});
+
+test('match integrity reports malformed null events without throwing', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC',
+    away: 'South FC',
+    scoreHome: 0,
+    scoreAway: 0,
+    events: [null]
+  });
+  assert.equal(report.valid, false);
+  assert.ok(report.issues.some(issue => issue.code === 'EVENT_TEAM_INVALID'));
+});
+
+
+test('match integrity accepts a correctly linked second-yellow dismissal', () => {
+  const firstYellow = { id: 'yellow-1', type: 'yellow', team: 'North FC', playerId: 'p1', minute: 22 };
+  const secondYellow = { id: 'yellow-2', type: 'yellow', team: 'North FC', playerId: 'p1', minute: 61 };
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC', away: 'South FC', scoreHome: 0, scoreAway: 0,
+    events: [
+      firstYellow,
+      secondYellow,
+      { id: 'red-1', type: 'red', team: 'North FC', playerId: 'p1', minute: 61, of: secondYellow }
+    ]
+  });
+  assert.equal(report.valid, true);
+  assert.equal(report.issueCount, 0);
+});
+
+test('match integrity rejects a red event whose second-yellow link is inconsistent', () => {
+  const report = MatchIntegrity.auditMatch({
+    home: 'North FC', away: 'South FC', scoreHome: 0, scoreAway: 0,
+    events: [
+      { id: 'yellow-1', type: 'yellow', team: 'North FC', playerId: 'p1', minute: 22 },
+      { id: 'yellow-2', type: 'yellow', team: 'North FC', playerId: 'p1', minute: 61 },
+      { id: 'red-1', type: 'red', team: 'North FC', playerId: 'p1', minute: 61,
+        of: { type: 'yellow', team: 'South FC', playerId: 'p1', minute: 61 } }
+    ]
+  });
+  assert.ok(report.issues.some(issue => issue.code === 'SECOND_YELLOW_SEQUENCE_INVALID'));
+});

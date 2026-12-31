@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#070b10" />
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="icon" type="image/png" href="./icon-192.png" />
+<link rel="apple-touch-icon" href="./icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="FOOTMOT" />
 <title>FOOTMOT — Dữ liệu cầu thủ & CLB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
@@ -859,7 +865,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
   .logo .mark { width: 30px; height: 30px; border-radius: 9px; font-size: 13px; }
   .search { order: initial; grid-column: 1 / -1; flex: none; width: 100%; min-width: 0; max-width: none; margin: 0; }
   .search input { height: 40px; font-size: 14px; }
-  .tabs:not(#bracket-tabs) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 120; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); border-radius: 15px 15px 0 0; background: rgba(14,21,31,.98); box-shadow: 0 -8px 26px rgba(0,0,0,.35); }
+  .tabs:not(#bracket-tabs) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 120; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); border-radius: 15px 15px 0 0; background: rgba(14,21,31,.98); box-shadow: 0 -8px 26px rgba(0,0,0,.35); }
   .tabs:not(#bracket-tabs) .tab { min-width: 0; padding: 10px 3px; border-radius: 9px; font-size: 11px; line-height: 1.2; white-space: normal; }
   .hactions { grid-column: 1 / -1; margin: 0; width: 100%; display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 1px 0 3px; }
   .hactions::-webkit-scrollbar { display: none; }
@@ -965,6 +971,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
       <button class="tab" data-view="players">Cầu thủ</button>
       <button class="tab" data-view="clubs">Đội bóng</button>
       <button class="tab" data-view="season">Mùa giải</button>
+      <button class="tab" data-view="aiops">AI Operations</button>
     </div>
     <div class="hactions">
       <button class="btn primary" onclick="openPlayerModal()">+ Cầu thủ</button>
@@ -1058,7 +1065,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
   <div class="season-bar">
     <select id="f-league-select"></select>
     <button class="btn sm" onclick="openEditStandingsModal()">Chỉnh sửa BXH</button>
-    <button class="btn sm" onclick="autoRankCurrentLeague(); saveData(); renderSeason();">Xếp hạng theo điểm</button>
+    <button class="btn sm" onclick="autoRankAndSave()">Xếp hạng theo điểm</button>
     <button class="btn sm" onclick="openChangeSeasonModal()">📅 Đổi mùa</button>
     <button class="btn primary sm" onclick="openSeasonSummaryModal()">🏆 Tổng kết & Chốt mùa</button>
   </div>
@@ -1083,6 +1090,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
     <div class="section-title" style="margin-top:26px">Lịch sử trận đấu (Đội thật gặp nhau)</div>
     <div id="match-history-list"></div>
   </section>
+  <section class="wrap" id="view-aiops" style="display:none"><div class="ao-head"><h1>FOOTMOT <em>Operations Center</em></h1><p>Trung tâm giám sát dữ liệu và vận hành. Các báo cáo ở giai đoạn này chỉ đọc dữ liệu, không tự thay đổi thế giới FOOTMOT.</p></div><div id="ao-content"><div class="ao-empty">Đang khởi tạo kiểm tra dữ liệu…</div></div></section>
 </main>
 
 <footer>
@@ -1553,11 +1561,20 @@ let SEASON = null;
 const state = { view:'home', q:'', club:'all', pos:'all', status:'all', sort:'ovr', clubSort:'value', league:'Premier League', bracket:'Champions League' };
 
 const LS_BUNDLE = 'footmot_v5_bundle';
+function isFootmotBundleShapeValid(data) {
+  return Boolean(
+    data && typeof data === 'object' && !Array.isArray(data) &&
+    Array.isArray(data.players) && Array.isArray(data.clubs) &&
+    (data.season == null || (typeof data.season === 'object' && !Array.isArray(data.season)))
+  );
+}
+
 async function loadData(){
   try {
     if (window.footmot && typeof window.footmot.loadData === 'function') {
       const d = await window.footmot.loadData();
-      if (d && Array.isArray(d.players) && Array.isArray(d.clubs)) {
+      if (d != null) {
+        if (!isFootmotBundleShapeValid(d)) throw new Error('Bundle desktop có cấu trúc không hợp lệ');
         PLAYERS = d.players;
         CLUBS   = d.clubs;
         SEASON  = d.season ? d.season : JSON.parse(JSON.stringify(DEFAULT_SEASON));
@@ -1570,61 +1587,154 @@ async function loadData(){
           };
         });
         migrateData();
-        if (!d.season) await saveData();
+        if (!d.season) await saveData({ strict:true });
         return;
       }
     }
-  } catch(e) { console.error('loadData IPC:', e); }
+  } catch(e) {
+    console.error('loadData IPC:', e);
+    // Electron's data directory is authoritative. Falling back to an older
+    // browser cache here could later overwrite the only current desktop copy.
+    if (window.footmot && typeof window.footmot.loadData === 'function') {
+      alert('Không thể đọc dữ liệu chính trên máy tính. App đã dừng nạp để tránh dùng nhầm bản cũ. Hãy kiểm tra thư mục data và sao lưu trước khi thử lại.');
+      throw new Error('Không thể đọc dữ liệu desktop an toàn: ' + (e?.message || e));
+    }
+  }
 
-  try {
-    const raw = localStorage.getItem(LS_BUNDLE);
-    if (raw) {
-      const d = JSON.parse(raw);
-      if (d && Array.isArray(d.players) && Array.isArray(d.clubs)) {
-        PLAYERS = d.players;
-        CLUBS   = d.clubs;
-        SEASON  = d.season || JSON.parse(JSON.stringify(DEFAULT_SEASON));
-        migrateData();
-        return;
-      }
+  const raw = localStorage.getItem(LS_BUNDLE);
+  if (raw !== null) {
+    let d;
+    try {
+      d = JSON.parse(raw);
+    } catch(e) {
+      alert('Dữ liệu FOOTMOT trong bộ nhớ trình duyệt bị lỗi định dạng. Ứng dụng đã dừng nạp và giữ nguyên bản dữ liệu gốc để tránh ghi đè.');
+      throw new Error('Không thể đọc bundle trình duyệt: ' + (e?.message || e));
     }
-  } catch(e) {}
+    if (!isFootmotBundleShapeValid(d)) {
+      alert('Dữ liệu FOOTMOT trong bộ nhớ trình duyệt không đúng cấu trúc. Ứng dụng đã dừng nạp và giữ nguyên bản dữ liệu gốc để tránh ghi đè.');
+      throw new Error('Bundle trình duyệt không hợp lệ');
+    }
+    PLAYERS = d.players;
+    CLUBS   = d.clubs;
+    SEASON  = d.season || JSON.parse(JSON.stringify(DEFAULT_SEASON));
+    migrateData();
+    return;
+  }
 
   PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
   CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
   SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
   migrateData();
-  await saveData();
+  await saveData({ strict:true });
 }
 
-async function saveData(){
+async function saveData(options = {}){
+  const strict = options?.strict === true;
   const payload = { players: PLAYERS, clubs: CLUBS, season: SEASON };
-  try { localStorage.setItem(LS_BUNDLE, JSON.stringify(payload)); } catch(e) {}
+  const hasDesktopStore = Boolean(window.footmot && typeof window.footmot.saveData === 'function');
+  let localError = null;
   try {
-    if (window.footmot && typeof window.footmot.saveData === 'function') {
-      const r = await window.footmot.saveData(payload);
-      if (r && !r.ok) console.error('saveData failed:', r.error);
+    localStorage.setItem(LS_BUNDLE, JSON.stringify(payload));
+  } catch(error) {
+    localError = error;
+    console.error('saveData localStorage:', error);
+  }
+
+  if (hasDesktopStore) {
+    // Electron's userData bundle is authoritative. A full/blocked browser
+    // cache must not prevent the actual desktop save from being attempted.
+    try {
+      const result = await window.footmot.saveData(payload);
+      if (!result || result.ok !== true) {
+        throw new Error('Không thể lưu dữ liệu vào thư mục data: ' + (result?.error || 'không có xác nhận thành công'));
+      }
+    } catch(error) {
+      if (strict) throw error;
+      console.error('saveData IPC:', error);
     }
-  } catch(e) { console.error('saveData IPC:', e); }
+    // In desktop mode a confirmed userData write is the durable commit.
+    if (strict) return;
+    return;
+  }
+
+  // In browser mode localStorage is the only durable source of truth.
+  if (strict && localError) {
+    throw new Error('Không thể lưu dữ liệu vào bộ nhớ trình duyệt: ' + (localError?.message || localError));
+  }
 }
+async function rollbackMutationSnapshot(snapshot, restore, label, cause) {
+  try { restore(snapshot); }
+  catch (restoreError) {
+    console.error(label + ' in-memory rollback failed:', restoreError);
+  }
+  let rollbackError = null;
+  try { await saveData({ strict:true }); }
+  catch (saveError) {
+    rollbackError = saveError;
+    console.error(label + ' durable rollback failed:', saveError);
+  }
+  alert(
+    label + ': thao tác chưa được xác nhận lưu thành công và trạng thái trước đó đã được khôi phục trong ứng dụng.' +
+    (rollbackError
+      ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục. Hãy giữ nguyên ứng dụng và xuất/sao lưu dữ liệu trước khi thử lại: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+      : '\nBản lưu trước thao tác đã được khôi phục.') +
+    '\n' + (cause?.message || cause || 'Lỗi không xác định.')
+  );
+  return false;
+}
+
+async function persistMutationOrRollback(snapshot, restore, label) {
+  try {
+    await saveData({ strict:true });
+    return true;
+  } catch (error) {
+    return rollbackMutationSnapshot(snapshot, restore, label, error);
+  }
+}
+
 async function resetDefaultData() {
   if (blockedInSandbox()) return;
   if (!await askConfirm('Khôi phục lại toàn bộ 15 CLB (kèm lore) và 165 cầu thủ gốc? Mọi thay đổi tự thêm sẽ mất.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Toàn bộ dữ liệu bạn tự thêm sẽ mất.')) return;
-  overlayStack = [];
-  PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
-  CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
-  SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
-  migrateData();
+
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
   try {
-    if (window.footmot && typeof window.footmot.resetData === 'function') {
-      await window.footmot.resetData({ players: PLAYERS, clubs: CLUBS, season: SEASON });
-    }
-  } catch (e) { console.error('resetData IPC:', e); }
+    PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
+    CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
+    SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
+    migrateData();
+    // Use the common strict persistence path on web and Electron. The old
+    // reset-only IPC path did not persist browser localStorage and ignored
+    // an Electron { ok:false } response.
+    await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = rollbackSnapshot.players;
+    CLUBS = rollbackSnapshot.clubs;
+    SEASON = rollbackSnapshot.season;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Default data reset rollback persistence:', saveError); }
+    try { initFilters(); render(); }
+    catch (renderError) { console.error('Default data reset rollback render:', renderError); }
+    alert(
+      'Không thể khôi phục dữ liệu gốc. Dữ liệu trước thao tác đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\nBản lưu trước thao tác đã được khôi phục.') +
+      '\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
+
+  overlayStack = [];
   initFilters();
   render();
   closeOverlay();
-  alert('Đã khôi phục dữ liệu gốc v5 và ghi đè file JSON!');
+  alert('Đã khôi phục dữ liệu gốc v5 và lưu thành công!');
 }
 
 /* ============================================================
@@ -1690,31 +1800,40 @@ function initFilters(){
   } 
 }
 
+window.__footmotDataReady = false;
+window.__footmotDataError = null;
 async function init(){
-  await loadData();
-  migrateData();
-  await saveData();
-  initFilters();
-  updateStrips();
+  try {
+    await loadData();
+    migrateData();
+    await reconcileBracketState();
+    await saveData({ strict:true });
+    initFilters();
+    updateStrips();
 
-  $('#searchInput').addEventListener('input', e=>{ state.q = e.target.value.trim(); render(); });
-  $('#f-club').addEventListener('change', e=>{ state.club = e.target.value; renderPlayers(); });
-  $('#f-pos').addEventListener('change', e=>{ state.pos = e.target.value; renderPlayers(); });
-  $('#f-status').addEventListener('change', e=>{ state.status = e.target.value; renderPlayers(); });
-  $('#f-sort').addEventListener('change', e=>{ state.sort = e.target.value; renderPlayers(); });
-  $('#f-clubsort').addEventListener('change', e=>{ state.clubSort = e.target.value; renderClubs(); });
-  $('#f-league-select').addEventListener('change', e=>{ state.league = e.target.value; renderSeason(); });
-$$('#bracket-tabs .tab').forEach(t => t.addEventListener('click', () => { state.bracket = t.dataset.bracket; renderBracket(); }));
-  $$('.tab[data-view]').forEach(t=>t.addEventListener('click', ()=>switchView(t.dataset.view)));
+    $('#searchInput').addEventListener('input', e=>{ state.q = e.target.value.trim(); render(); });
+    $('#f-club').addEventListener('change', e=>{ state.club = e.target.value; renderPlayers(); });
+    $('#f-pos').addEventListener('change', e=>{ state.pos = e.target.value; renderPlayers(); });
+    $('#f-status').addEventListener('change', e=>{ state.status = e.target.value; renderPlayers(); });
+    $('#f-sort').addEventListener('change', e=>{ state.sort = e.target.value; renderPlayers(); });
+    $('#f-clubsort').addEventListener('change', e=>{ state.clubSort = e.target.value; renderClubs(); });
+    $('#f-league-select').addEventListener('change', e=>{ state.league = e.target.value; renderSeason(); });
+    $$('#bracket-tabs .tab').forEach(t => t.addEventListener('click', () => { state.bracket = t.dataset.bracket; renderBracket(); }));
+    $$('.tab[data-view]').forEach(t=>t.addEventListener('click', ()=>switchView(t.dataset.view)));
 
-  document.addEventListener('click', e=>{
-    const pc = e.target.closest('[data-pid]');
-    if(pc){ openPlayer(pc.dataset.pid); return; }
-    const cc = e.target.closest('[data-club]');
-    if(cc){ openClub(cc.dataset.club); return; }
-  });
+    document.addEventListener('click', e=>{
+      const pc = e.target.closest('[data-pid]');
+      if(pc){ openPlayer(pc.dataset.pid); return; }
+      const cc = e.target.closest('[data-club]');
+      if(cc){ openClub(cc.dataset.club); return; }
+    });
 
-  render();
+    render();
+    window.__footmotDataReady = true;
+  } catch (error) {
+    window.__footmotDataError = String(error?.message || error || 'Không rõ lỗi khởi tạo');
+    throw error;
+  }
 }
 
 function updateStrips(){
@@ -1747,6 +1866,8 @@ overlayStack = [];
   if (SEASON) document.querySelectorAll('.season-now').forEach(el => el.textContent = SEASON.seasonId);
   $('#view-clubs').style.display = v==='clubs' ? '' : 'none';
   $('#view-season').style.display = v==='season' ? '' : 'none';
+  const ao = $('#view-aiops'); if (ao) ao.style.display = v==='aiops' ? '' : 'none';
+  if (v==='aiops' && window.FOOTMOTRenderOperations) window.FOOTMOTRenderOperations();
   render();
 }
 
@@ -2011,15 +2132,20 @@ function calcRatingAvg(ratings) {
   return (sum / ratings.length).toFixed(2);
 }
 
-function updateSeasonField(pid, field, val) {
+async function updateSeasonField(pid, field, val) {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const s = ensureSeasonPlayerStats(pid);
   if (!s) return;
   s[field] = Math.max(0, Number(val) || 0);
-  saveData();
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu thống kê mùa giải của cầu thủ'
+  )) { openPlayer(pid); return; }
   openPlayer(pid);
 }
 
-function addMatchRating(pid) {
+async function addMatchRating(pid) {
   const inp = document.getElementById('rating-new-input');
   if (!inp) return;
   let v = Number(inp.value);
@@ -2028,17 +2154,28 @@ function addMatchRating(pid) {
     return;
   }
   v = Math.round(v * 100) / 100;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const s = ensureSeasonPlayerStats(pid);
+  if (!s) return;
   s.ratings.push(v);
-  saveData();
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu rating trận đấu'
+  )) { openPlayer(pid); return; }
   openPlayer(pid);
 }
 
-function removeMatchRating(pid, idx) {
+async function removeMatchRating(pid, idx) {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const s = ensureSeasonPlayerStats(pid);
-  if (!s) return;
-  s.ratings.splice(idx, 1);
-  saveData();
+  if (!s || !Number.isInteger(Number(idx)) || Number(idx) < 0 || Number(idx) >= s.ratings.length) return;
+  s.ratings.splice(Number(idx), 1);
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể xóa rating trận đấu'
+  )) { openPlayer(pid); return; }
   openPlayer(pid);
   const modal = document.getElementById('allRatingsModal');
   if (modal && modal.classList.contains('show')) {
@@ -2528,16 +2665,22 @@ function fillPositions(pos) {
 // Lưu rồi vẽ lại trang CLB, giữ nguyên chỗ đang cuộn
 function refreshClub(club) {
   const y = document.querySelector('#overlay').scrollTop;
-  saveData();
   openClub(club, y);
 }
 
-function setMainPos(id, pos) {
+async function setMainPos(id, pos) {
   const p = PLAYERS.find(x => x.id === id);
   if (!p) return;
+  const club = p.club;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   p.position = [pos, ...posList(p.position).filter(x => x !== pos)].join('/');
   delete p.slot;
-  refreshClub(p.club);
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu vị trí cầu thủ'
+  )) { refreshClub(club); return; }
+  refreshClub(club);
 }
 
 const MIRROR = { LB: 'RB', RB: 'LB', LWB: 'RWB', RWB: 'LWB', LM: 'RM', RM: 'LM', LW: 'RW', RW: 'LW' };
@@ -2549,28 +2692,42 @@ function posChips(p) {
   return `<b style="font-size:13px;color:var(--text)">${main}</b>${MIRROR[main] ? chip(MIRROR[main], '⇄', 'font-size:11px') : ''}${rest.map(x => chip(x, x, 'font-size:10px;opacity:.75')).join('')}`;
 }
 
-function dropPlayer(ev, group) {
+async function dropPlayer(ev, group) {
   ev.preventDefault();
   const p = PLAYERS.find(x => x.id === ev.dataTransfer.getData('text'));
   if (!p || posGroup(p.position) === group) return;
+  const club = p.club;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   const list = posList(p.position);
   const main = list.find(x => posGroup(x) === group) || { GK: 'GK', DEF: 'CB', MID: 'CM', FWD: 'ST' }[group];
   p.position = [main, ...list.filter(x => x !== main)].join('/');
   delete p.slot;
-  refreshClub(p.club);
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu vị trí cầu thủ'
+  )) { refreshClub(club); return; }
+  refreshClub(club);
 }
 
 // Thả lên thẻ cùng hàng thì đổi chỗ trái/phải cho nhau
-function swapPlayers(ev, targetId) {
+async function swapPlayers(ev, targetId) {
   const a = PLAYERS.find(x => x.id === ev.dataTransfer.getData('text')), b = PLAYERS.find(x => x.id === targetId);
   if (!a || !b || a === b || a.club !== b.club || posGroup(a.position) !== posGroup(b.position)) return; // khác hàng: để hàng xử lý
   ev.preventDefault();
   ev.stopPropagation();
+  const club = a.club;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   const cards = [...ev.currentTarget.parentNode.children].map(el => PLAYERS.find(x => x.id === el.dataset.pid));
   const i = cards.indexOf(a), k = cards.indexOf(b);
   [cards[i], cards[k]] = [cards[k], cards[i]];
   cards.forEach((p, n) => p.slot = n);
-  refreshClub(a.club);
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu thứ tự cầu thủ'
+  )) { refreshClub(club); return; }
+  refreshClub(club);
 }
 
 // Mùa 2035/36 thì nhập được tối đa đến tháng 6/2036
@@ -2993,6 +3150,7 @@ async function savePlayer(){
     if(!await askConfirm(`Bạn có chắc muốn tạo cầu thủ "${name}" với trait "${trait}"?\nHiệu ứng: ${info ? info.desc : ''}`)) return;
   }
 
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   if(id){
     const p = PLAYERS.find(x=>x.id===id);
     if(p){
@@ -3003,7 +3161,11 @@ async function savePlayer(){
     PLAYERS.push({id:newId, name, club, position:pos, nationality:nat, flag, ovr, age, valueNum:val, valueLabel:vlabel, status, trait, matches, goals, assists, trophies, bio, transfers: readTransfers()});
   }
 
-  saveData();
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu thay đổi cầu thủ'
+  )) return;
   closeModal('playerModal');
   initFilters();
   render();
@@ -3015,8 +3177,13 @@ async function deletePlayer(id){
   const p = PLAYERS.find(x=>x.id===id);
   if(!p) return;
   if(!await askConfirm(`Xóa cầu thủ ${p.name} (${p.club})?`)) return;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   PLAYERS = PLAYERS.filter(x=>x.id!==id);
-  saveData();
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể xóa cầu thủ'
+  )) return;
   closeOverlay();
   initFilters();
   render();
@@ -3057,7 +3224,7 @@ function openClubModal(name){
   $('#clubModal').classList.add('show');
 }
 
-function saveClub(){
+async function saveClub(){
   const name = $('#cm-name').value.trim();
   const value = Math.max(0.1, Number($('#cm-value').value) || 1.0);
   const size = Math.max(11, Number($('#cm-size').value) || 23);
@@ -3070,6 +3237,7 @@ function saveClub(){
     return;
   }
   const original = $('#cm-original').value;
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   if(original){
     const c = CLUBS.find(x=>x.name===original);
     if(c){
@@ -3132,7 +3300,11 @@ function saveClub(){
     if (original && original !== name) delete SEASON.teamPowerMods[original];
     SEASON.teamPowerMods[name] = powerMod;
   } 
- saveData();
+ if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu thay đổi CLB'
+  )) return;
   closeModal('clubModal');
   initFilters();
   render();
@@ -3145,9 +3317,21 @@ async function deleteClub(name){
   if(!c) return;
   const count = PLAYERS.filter(p=>p.club===name).length;
   if(!await askConfirm(`Xóa CLB "${name}" và ${count} cầu thủ thuộc CLB này?`)) return;
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   CLUBS = CLUBS.filter(x=>x.name!==name);
   PLAYERS = PLAYERS.filter(p=>p.club!==name);
-  saveData();
+  if (SEASON?.standings && typeof SEASON.standings === 'object') {
+    Object.keys(SEASON.standings).forEach(league => {
+      const rows = SEASON.standings[league];
+      if (Array.isArray(rows)) SEASON.standings[league] = rows.filter(row => row?.club !== name);
+    });
+  }
+  if (SEASON?.teamPowerMods) delete SEASON.teamPowerMods[name];
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể xóa CLB'
+  )) return;
   closeOverlay();
   initFilters();
   render();
@@ -3562,8 +3746,9 @@ function syncGdInput(el){
   const gdEl = row.querySelector('.sr-gd');
   if(gdEl) gdEl.value = gf - ga;
 }
-function saveStandings(){
+async function saveStandings(){
   if(!SEASON) return;
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   const newId = $('#sm-season-id').value.trim();
   if(newId) SEASON.seasonId = newId;
   if(!SEASON.standings) SEASON.standings = {};
@@ -3601,7 +3786,11 @@ function saveStandings(){
   });
 
   SEASON.standings[state.league] = arr;
-  saveData();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu bảng xếp hạng'
+  )) return;
   closeModal('standingsModal');
   renderSeason();
 }
@@ -3610,35 +3799,92 @@ function saveStandings(){
    ============================================================ */
 let bracketSlotTarget = null;
 
-function syncBracket(br){
-  if(!br) return;
-  if(!br.qf) br.qf = [];
-  if(!br.sf) br.sf = [];
-  if(!br.final) br.final = { teamA:null, teamB:null, winner:null };
+let bracketSyncLastChanged = false;
+function syncBracket(br, competition = state.bracket) {
+  bracketSyncLastChanged = false;
+  if (!br) return false;
+  const structureMissing = !Array.isArray(br.qf) || !Array.isArray(br.sf) || !br.final || br.sf.length < 2;
+  if (!Array.isArray(br.qf)) br.qf = [];
+  if (!Array.isArray(br.sf)) br.sf = [];
+  if (!br.final) br.final = { teamA:null, teamB:null, winner:null };
+  while (br.sf.length < 2) br.sf.push({ teamA:null, teamB:null, winner:null });
 
-  // Đẩy đội thắng Tứ kết vào Bán kết
-  br.sf[0] = br.sf[0] || { teamA:null, teamB:null, winner:null };
-  br.sf[1] = br.sf[1] || { teamA:null, teamB:null, winner:null };
-  br.sf[0].teamA = br.qf[0]?.winner || null;
-  br.sf[0].teamB = br.qf[1]?.winner || null;
-  br.sf[1].teamA = br.qf[2]?.winner || null;
-  br.sf[1].teamB = br.qf[3]?.winner || null;
-  [...br.qf, ...br.sf].forEach(m => {
-    if (m?.legs && (m.legs[0].home !== m.teamA || m.legs[0].away !== m.teamB)) {
-      delete m.legs; delete m.guess; m.detail = null; m.winner = null;
-    }
+  const beforeDerived = JSON.stringify({
+    qf:(br.qf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
+    sf:(br.sf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
+    final:br.final ? [br.final.teamA || null,br.final.teamB || null,br.final.winner || null] : null
+  });
+  const targets = new Map();
+  (br.qf || []).forEach(node => targets.set(node, {
+    teamA:node?.teamA || null, teamB:node?.teamB || null
+  }));
+  let semiTargets = [
+    { teamA:br.qf[0]?.winner || null, teamB:br.qf[1]?.winner || null },
+    { teamA:br.qf[2]?.winner || null, teamB:br.qf[3]?.winner || null }
+  ];
+  semiTargets.forEach((target,index) => targets.set(br.sf[index], target));
+  targets.set(br.final, {
+    teamA:br.sf[0]?.winner || null,
+    teamB:br.sf[1]?.winner || null
   });
 
-  // Đẩy đội thắng Bán kết vào Chung kết
+  const stale = node => {
+    const detail = (Array.isArray(node?.legs) && node.legs.length ? node.legs[0] : node?.detail) || null;
+    if (!detail) return false;
+    const target = targets.get(node) || {};
+    return !target.teamA || !target.teamB ||
+      detail.home !== target.teamA || detail.away !== target.teamB;
+  };
+  const staleQf = (br.qf || []).filter(stale);
+  const staleSf = (br.sf || []).filter(stale);
+  const staleFinal = stale(br.final);
+  const hasDetails = node => bracketNodeDetails(node).length > 0;
+  // A discarded quarter-final invalidates both semi-finals and the final;
+  // a discarded semi-final invalidates the final even if its old winner
+  // still happens to match the former final participants.
+  const staleNodes = [
+    ...((staleQf.length || staleSf.length || staleFinal) && hasDetails(br.final) ? [br.final] : []),
+    ...(staleQf.length ? [...(br.sf || [])].reverse().filter(hasDetails) : [...(staleSf)].reverse().filter(hasDetails)),
+    ...[...staleQf].reverse()
+  ];
+
+  if (staleNodes.length) {
+    const snapshot = captureBracketTransaction(competition, br);
+    try {
+      ensureCupStatLedger(competition, br);
+      staleNodes.forEach(node => discardBracketNodeEffects(competition, node));
+    } catch (error) {
+      restoreBracketTransaction(competition, snapshot);
+      const restored = SEASON.brackets[competition];
+      if (restored) restored.integrityWarning = error?.message || 'Không thể hoàn tác trận cũ an toàn.';
+      return false;
+    }
+  }
+
+  // Recompute feeder winners after rollback: a stale QF/SF result may
+  // just have been cleared, so never propagate its former winner.
+  semiTargets = [
+    { teamA:br.qf[0]?.winner || null, teamB:br.qf[1]?.winner || null },
+    { teamA:br.qf[2]?.winner || null, teamB:br.qf[3]?.winner || null }
+  ];
+  semiTargets.forEach((target,index) => {
+    br.sf[index].teamA = target.teamA;
+    br.sf[index].teamB = target.teamB;
+  });
   br.final.teamA = br.sf[0].winner || null;
   br.final.teamB = br.sf[1].winner || null;
-
-  // Xóa winner nếu không còn hợp lệ
-  [br.sf[0], br.sf[1], br.final].forEach(m => {
-    if(m.winner && m.winner !== m.teamA && m.winner !== m.teamB) m.winner = null;
+  [...br.sf, br.final].forEach(node => {
+    if (node.winner && node.winner !== node.teamA && node.winner !== node.teamB) node.winner = null;
   });
+  delete br.integrityWarning;
+  const afterDerived = JSON.stringify({
+    qf:(br.qf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
+    sf:(br.sf || []).map(n => [n?.teamA || null,n?.teamB || null,n?.winner || null]),
+    final:br.final ? [br.final.teamA || null,br.final.teamB || null,br.final.winner || null] : null
+  });
+  bracketSyncLastChanged = structureMissing || staleNodes.length > 0 || beforeDerived !== afterDerived;
+  return true;
 }
-
 const C1 = 'Champions League';
 function prevSeasonId(id) { return formatSeasonFromYear(parseSeasonStartYear(id) - 1); }
 
@@ -3675,6 +3921,14 @@ function cupLeadersHtml(comp) {
 }
 
 // Danh hiệu CLB (lịch sử giải đấu); trả về true nếu vừa thêm mới
+function addPlayerTrophy(player, trophy) {
+  if (!player || typeof trophy !== 'string' || !trophy.trim()) return false;
+  if (!Array.isArray(player.trophies)) player.trophies = [];
+  if (player.trophies.includes(trophy)) return false;
+  player.trophies.push(trophy);
+  return true;
+}
+
 function addClubHonour(clubName, comp, season) {
   const c = CLUBS.find(x => x.name === clubName);
   if (!c) return false;
@@ -3688,7 +3942,7 @@ function addClubHonour(clubName, comp, season) {
 
 // Trao danh hiệu C1 ngay khi có nhà vô địch; đổi kết quả cùng mùa thì thu hồi rồi trao lại
 function awardC1() {
-  if (!SEASON?.brackets?.[C1]) return false;
+  if (!SEASON?.brackets?.[C1] || SEASON.brackets[C1].integrityWarning) return false;
   const season = getC1Season(), winner = SEASON.brackets[C1].final?.winner || null;
   const stats = Object.entries((SEASON.cupStats || {})[C1] || {}).map(([pid, st]) => ({ pid, st,
     avg: (st.ratings || []).length ? st.ratings.reduce((a, b) => a + Number(b), 0) / st.ratings.length : 0 }))
@@ -3706,21 +3960,49 @@ function awardC1() {
   const old = SEASON.c1Award;
   if (old?.key === key || (!winner && old?.season !== season)) return false;
   if (old && old.season === season) {
-    old.players.forEach(([pid, t]) => {
+    // Older saves recorded only awards newly inserted at the time. Recover the
+    // complete recipient list and previous champion from the stable award key
+    // so pre-existing/backfilled honours are also removed when the result changes.
+    const previousPlayers = Array.isArray(old.players) ? old.players.slice() : [];
+    let previousClub = old.club || null;
+    if (typeof old.key === 'string') {
+      try {
+        const previousKey = JSON.parse(old.key);
+        if (Array.isArray(previousKey) && previousKey[0] === season) {
+          if (!previousClub && typeof previousKey[1] === 'string') previousClub = previousKey[1];
+          if (Array.isArray(previousKey[2])) previousPlayers.push(...previousKey[2]);
+        }
+      } catch (error) {
+        console.warn('Could not recover previous C1 award recipients:', error);
+      }
+    }
+    const removed = new Set();
+    previousPlayers.forEach(entry => {
+      if (!Array.isArray(entry) || entry.length < 2) return;
+      const [pid, trophy] = entry;
+      const identity = JSON.stringify([pid, trophy]);
+      if (removed.has(identity)) return;
+      removed.add(identity);
       const p = PLAYERS.find(x => x.id === pid);
-      if (p) p.trophies = (p.trophies || []).filter(x => x !== t);
+      if (p) p.trophies = (p.trophies || []).filter(x => x !== trophy);
     });
-    const c = CLUBS.find(x => x.name === old.club);
+    const c = CLUBS.find(x => x.name === previousClub);
     if (c?.league?.[C1]) c.league[C1] = c.league[C1].filter(y => y !== season);
   }
-  const players = [];
-  wanted.forEach(([pid, t]) => {
+  wanted.forEach(([pid, trophy]) => {
     const p = PLAYERS.find(x => x.id === pid);
+    if (!p) return;
     if (!Array.isArray(p.trophies)) p.trophies = [];
-    if (!p.trophies.includes(t)) { p.trophies.push(t); players.push([pid, t]); }
+    if (!p.trophies.includes(trophy)) p.trophies.push(trophy);
   });
-  const added = winner && addClubHonour(winner, C1, season);
-  SEASON.c1Award = { key, season, players, club: added ? winner : null };
+  if (winner) addClubHonour(winner, C1, season);
+  // Track every intended award, not only items newly inserted. This makes the
+  // next correction fully reversible even when backfill already added an honour.
+  SEASON.c1Award = {
+    key, season,
+    players: wanted.map(([pid, trophy]) => [pid, trophy]),
+    club: winner || null
+  };
   return true;
 }
 
@@ -3772,9 +4054,13 @@ function viewPhase(n) {
 
 // Tải toàn bộ dữ liệu đang lưu trong app ra 1 file để sao lưu / gộp vào bản mới
 async function exportData() {
-  await saveData();
-  const text = localStorage.getItem(LS_BUNDLE);
-  if (!text) return alert('Chưa đọc được dữ liệu đã lưu.');
+  try {
+    await saveData({ strict:true });
+  } catch (error) {
+    return alert('Không thể lưu bản dữ liệu mới nhất nên chưa tạo file xuất. ' + (error?.message || 'Lỗi không xác định.'));
+  }
+  const text = JSON.stringify({ players: PLAYERS, clubs: CLUBS, season: SEASON }, null, 2);
+  if (!text) return alert('Chưa đọc được dữ liệu đang mở.');
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const link = Object.assign(document.createElement('a'), { href: url, download: 'footmot-data.json' });
   document.body.appendChild(link);
@@ -3795,18 +4081,58 @@ function cupHeaderHtml(key) {
     <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-top:8px">${cupLeadersHtml(key)}</div></div>`;
 }
 
+async function reconcileBracketState() {
+  if (!SEASON?.brackets || typeof SEASON.brackets !== 'object') return true;
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
+  const before = JSON.stringify(rollbackSnapshot);
+  try {
+    for (const [key, bracket] of Object.entries(SEASON.brackets)) {
+      if (syncBracket(bracket, key) && bracketSyncLastChanged) {
+        // Changes are included in the one startup commit below.
+      }
+    }
+    if (!inSandbox()) {
+      backfillCupCareer();
+      backfillHonours();
+      awardC1();
+    }
+    const after = JSON.stringify({ players: PLAYERS, clubs: CLUBS, season: SEASON });
+    if (after === before) return true;
+    return await persistMutationOrRollback(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể lưu dữ liệu đồng bộ nhánh đấu và danh hiệu'
+    );
+  } catch (error) {
+    await rollbackMutationSnapshot(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể đồng bộ dữ liệu nhánh đấu khi khởi động',
+      error
+    );
+    return false;
+  }
+}
+
 function renderBracket(){
   syncSandboxBar();
   if(!SEASON || !SEASON.brackets) return;
   const key = state.bracket || 'Champions League';
   const br = SEASON.brackets[key];
   if(!br) return;
-  syncBracket(br);
-  const honoursChanged = !inSandbox() && [backfillCupCareer(), backfillHonours(), awardC1()].some(Boolean);
-  if (honoursChanged) saveData();
+  // Rendering is deliberately read-only. Bracket reconciliation and its
+  // award/career backfills are committed explicitly during startup or inside
+  // the match/edit transaction that caused the state change.
   $$('#bracket-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.bracket === key));
   const wrap = $('#bracket-rounds');
   if(!wrap) return;
+  const integrityNotice = br.integrityWarning
+    ? '<div style="padding:10px 12px;margin-bottom:10px;border:1px solid #a65b47;border-radius:10px;color:#ffb4a2;font-size:12px">⚠️ '+escapeAttr(br.integrityWarning)+' Kết quả cũ đang được giữ nguyên; hãy kiểm tra thủ công trước khi thay đổi nhánh đấu.</div>'
+    : '';
 
   const renderTeamBtn = (round, idx, side, team) => {
     if(!team) return `<div class="b-team empty" onclick="openBracketTeamModal('${round}',${idx},'${side}')"><span>+ Thêm đội</span></div>`;
@@ -3855,7 +4181,7 @@ function renderBracket(){
 
   // tiêu đề ẩn giữ chỗ để thẻ đứng nguyên, chữ hiển thị nằm sát thẻ
   const finalTitle = `🏆 Chung kết — ${br.title || key}`;
-  wrap.innerHTML = `
+  wrap.innerHTML = integrityNotice + `
     <div class="b-col">
       <div class="b-col-title">Tứ kết (4 cặp)</div>
       ${br.qf.map((m, i) => renderMatchBox('qf', i, m)).join('')}
@@ -3892,11 +4218,13 @@ function openBracketTeamModal(round, idx, side){
   setTimeout(() => input.focus(), 50);
 }
 
-function saveBracketTeam(){
+async function saveBracketTeam(){
   if(!bracketSlotTarget || !SEASON || !SEASON.brackets) return;
   const name = $('#btm-team').value.trim();
   if(!name) return alert('Vui lòng nhập tên đội!');
-  const br = SEASON.brackets[state.bracket];
+  const key = state.bracket, br = SEASON.brackets[key];
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
+  const before = cloneFootmotValue(br);
   const { round, idx, side } = bracketSlotTarget;
 
   if(round === 'final'){
@@ -3906,15 +4234,28 @@ function saveBracketTeam(){
     br[round][idx][side] = name;
     if(br[round][idx].winner && br[round][idx].winner !== br[round][idx].teamA && br[round][idx].winner !== br[round][idx].teamB) br[round][idx].winner = null;
   }
-  syncBracket(br);
-  saveData();
+  if (!syncBracket(br, key)) {
+    const warning = SEASON.brackets[key]?.integrityWarning;
+    Object.keys(br).forEach(k => delete br[k]); Object.assign(br, before);
+    if (warning) br.integrityWarning = warning;
+    renderBracket();
+    return alert(warning || 'Không thể đổi đội vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
+  }
+  if (!inSandbox()) awardC1();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu thay đổi nhánh đấu'
+  )) { renderBracket(); return; }
   closeModal('bracketTeamModal');
   renderBracket();
 }
 
-function clearBracketTeam(round, idx, side){
+async function clearBracketTeam(round, idx, side){
   if(!SEASON || !SEASON.brackets) return;
-  const br = SEASON.brackets[state.bracket];
+  const key = state.bracket, br = SEASON.brackets[key];
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
+  const before = cloneFootmotValue(br);
   if(round === 'final'){
     const old = br.final[side];
     br.final[side] = null;
@@ -3924,24 +4265,48 @@ function clearBracketTeam(round, idx, side){
     br[round][idx][side] = null;
     if(br[round][idx].winner === old) br[round][idx].winner = null;
   }
-  syncBracket(br);
-  saveData();
+  if (!syncBracket(br, key)) {
+    const warning = SEASON.brackets[key]?.integrityWarning;
+    Object.keys(br).forEach(k => delete br[k]); Object.assign(br, before);
+    if (warning) br.integrityWarning = warning;
+    renderBracket();
+    return alert(warning || 'Không thể xóa đội vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
+  }
+  if (!inSandbox()) awardC1();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu thay đổi nhánh đấu'
+  )) { renderBracket(); return; }
   renderBracket();
 }
 
 function c1LockReason() {
   return 'Đá xong 5 giải VĐQG rồi bấm "Chốt mùa & đến giải Knock-out" để mở C1.';
 }
-function pickBracketWinner(round, idx, side){
+async function pickBracketWinner(round, idx, side){
   if(!SEASON || !SEASON.brackets) return;
   if (isC1Locked(state.bracket)) return alert(c1LockReason());
-  const br = SEASON.brackets[state.bracket];
+  const key = state.bracket, br = SEASON.brackets[key];
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
+  const before = cloneFootmotValue(br);
   const m = round === 'final' ? br.final : br[round][idx];
   const team = m[side];
   if(!team) return;
   m.winner = (m.winner === team) ? null : team;
-  syncBracket(br);
-  saveData();
+  if (!syncBracket(br, key)) {
+    const warning = SEASON.brackets[key]?.integrityWarning;
+    Object.keys(br).forEach(k => delete br[k]); Object.assign(br, before);
+    if (warning) br.integrityWarning = warning;
+    renderBracket();
+    return alert(warning || 'Không thể đổi đội thắng vì chưa thể hoàn tác dữ liệu trận cũ an toàn.');
+  }
+  if (!inSandbox()) awardC1();
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+    'Không thể lưu kết quả nhánh đấu'
+  )) { renderBracket(); return; }
   renderBracket();
 }
 /* ============================================================
@@ -4051,12 +4416,22 @@ function getTactic(name) {
 }
 
 // Chỉ lưu tên chiến thuật, hiệu ứng tính lại mỗi trận nên đổi là thay hoàn toàn
-function setTactic(name, el) {
+async function setTactic(name, el) {
   const c = CLUBS.find(x => x.name === name);
   if (!c || !TACTICS[el.value]) return;
+  const rollbackSnapshot = cloneFootmotValue(CLUBS);
   c.tactic = el.value;
+  if (!await persistMutationOrRollback(
+    { clubs: rollbackSnapshot },
+    snapshot => { CLUBS = snapshot.clubs; },
+    'Không thể lưu chiến thuật CLB'
+  )) {
+    initFilters();
+    render();
+    renderSeason();
+    return;
+  }
   el.nextElementSibling.innerHTML = tacticDesc(el.value);
-  saveData();
 }
 
 function tacticDesc(key) {
@@ -4463,6 +4838,34 @@ function pickSpread(pick, events) {
   return p;
 }
 
+let footmotMatchIdSequence = 0;
+function createUniqueMatchId(prefix = 'm') {
+  const existing = new Set();
+  const add = detail => { if (detail?.id) existing.add(String(detail.id)); };
+  (SEASON?.matchHistory || []).forEach(add);
+  Object.values(SEASON?.brackets || {}).forEach(br => {
+    ['qf','sf'].forEach(round => (br?.[round] || []).forEach(node => {
+      add(node?.detail);
+      (node?.legs || []).forEach(add);
+    }));
+    add(br?.final?.detail);
+    (br?.final?.legs || []).forEach(add);
+  });
+  let id;
+  do {
+    footmotMatchIdSequence++;
+    const randomPart = Math.random().toString(36).slice(2, 10);
+    let uuidPart = randomPart;
+    try {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        uuidPart = crypto.randomUUID();
+      }
+    } catch (_) {}
+    id = `${prefix}-${Date.now()}-${footmotMatchIdSequence}-${uuidPart}`;
+  } while (existing.has(id));
+  return id;
+}
+
 function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, overrideStrH, overrideStrA, opts = {}) {
   const baseH = (overrideStrH !== undefined) ? overrideStrH : teamStrength(homeClub);
   const baseA = (overrideStrA !== undefined) ? overrideStrA : teamStrength(awayClub);
@@ -4490,10 +4893,13 @@ const effA = Math.max(60, Math.min(capA, baseA + (aGoal * 0.2) + (aWin * 0.35) +
   const homePlayers = homeStatus.available;
   const awayPlayers = awayStatus.available;
 
-  const events = [];
+  let events = [];
 const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   if (!pool.length) return;
-  const scorer = pickSpread(() => pickScorerWeighted(pool, 'goal', oppHasPress, oppHasTackle), events);
+  const scorer = FOOTMOTMatchEventEngine.chooseGoalScorer(
+    pool, events, club,
+    candidates => pickSpread(() => pickScorerWeighted(candidates, 'goal', oppHasPress, oppHasTackle), events)
+  );
   const assistPool = pool.filter(p => p.id !== scorer.id);
   const assister = Math.random() < 0.7 && assistPool.length
     ? pickSpread(() => pickScorerWeighted(assistPool, 'assist', oppHasPress, oppHasTackle), events)
@@ -4507,47 +4913,98 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   for (let i = 0; i < goalsA; i++) pushGoal(homeClub, homePlayers, tH.oppHasPress, tH.oppHasTackle);
   for (let i = 0; i < goalsB; i++) pushGoal(awayClub, awayPlayers, tA.oppHasPress, tA.oppHasTackle);
 
-  // Tổng thẻ theo giải, gồm cả khoảng 0,1 thẻ đỏ trực tiếp/trận
-  // quanh mức trung bình của giải (1-7 thẻ), mỗi đội xấp xỉ một nửa
+  // Thẻ đỏ hiếm hơn nhiều so với thẻ vàng; hai loại thẻ được cân bằng riêng.
   const cardCount = Math.max(1, Math.min(7, Math.round((CARD_RATE[league] || 3.8) - 0.05 + (Math.random() + Math.random() + Math.random() - 1.5) * 2.6)));
-  const firstSide = Math.random() < 0.5;
-  const directRed = Math.random() < 0.08;
+  const redRates = FOOTMOTMatchEventEngine.redCardProbabilities('league');
+  const directRed = Math.random() < redRates.direct;
+  const cardSideCounts = { home: 0, away: 0 };
   for (let i = 0; i < cardCount; i++) {
-    const isHome = (i % 2 === 0) === firstSide ? Math.random() < 0.85 : Math.random() < 0.15;
+    const isRed = directRed && i === 0;
+    const side = isRed
+      ? (Math.random() < 0.5 ? 'home' : 'away')
+      : FOOTMOTMatchEventEngine.chooseCardSide(cardSideCounts.home, cardSideCounts.away);
+    const isHome = side === 'home';
     const club = isHome ? homeClub : awayClub;
     const all = isHome ? homePlayers : awayPlayers;
-    if (!all.length || events.some(e => e.type === 'red' && e.team === club && directRed && i === 0)) continue;
-    const isRed = directRed && i === 0;
+    if (!all.length) continue;
     const booked = id => events.some(e => (e.type === 'yellow' || e.type === 'red') && e.playerId === id);
-    const fresh = all.filter(p => !booked(p.id));
-    const pool = fresh.length && Math.random() > 0.005 ? fresh : all.filter(p => !events.some(e => e.type === 'red' && e.playerId === p.id));
+    // Do not accidentally create an extra second-yellow dismissal here;
+    // all second-yellow incidents use the dedicated calibrated probability below.
+    const pool = all.filter(p => !booked(p.id));
     if (!pool.length) continue;
     const p = pickSpread(() => pickCardPlayer(pool, isRed), events);
     const second = !isRed && booked(p.id);
-    const card = { team: club, type: isRed ? 'red' : 'yellow', minute: Math.floor(Math.random()*90)+1, player: p.name, playerId: p.id };
+    const previousYellow = second
+      ? events.filter(e => e.type === 'yellow' && e.playerId === p.id).sort((a, b) => a.minute - b.minute).at(-1)
+      : null;
+    const randomMinute = Math.floor(Math.random()*90)+1;
+    const minute = previousYellow ? Math.max(randomMinute, Number(previousYellow.minute) + 5) : randomMinute;
+    const card = { team: club, type: isRed ? 'red' : 'yellow', minute, player: p.name, playerId: p.id };
     events.push(card);
-    if (second) events.push({ ...card, type: 'red' });
+    cardSideCounts[side]++;
+    if (second) events.push({ ...card, type: 'red', of: card });
+  }
+
+  // A second-yellow dismissal is rare and only follows an earlier caution
+  // by the same player; it is represented by a distinct yellow + linked red.
+  if (Math.random() < redRates.secondYellow) {
+    const eligible = events.filter(event =>
+      event.type === 'yellow' && Number(event.minute) <= 75 &&
+      !events.some(other => other.type === 'red' && other.playerId === event.playerId)
+    );
+    const first = eligible.length ? eligible[Math.floor(Math.random() * eligible.length)] : null;
+    if (first) {
+      const side = first.team === homeClub ? 'home' : 'away';
+      const other = side === 'home' ? 'away' : 'home';
+      if (cardSideCounts[side] <= cardSideCounts[other] + 1) {
+        const secondMinute = Math.min(90, Number(first.minute) + 5 + Math.floor(Math.random() * 16));
+        if (secondMinute > Number(first.minute)) {
+          const secondYellow = { ...first, minute: secondMinute, type: 'yellow' };
+          events.push(secondYellow, { ...secondYellow, type: 'red', of: secondYellow });
+          cardSideCounts[side]++;
+        }
+      }
+    }
   }
 
   const ratings = {};
   const extra = setPieces(events, [homePlayers, awayPlayers], [homeClub, awayClub]);
   goalsA += extra[0]; goalsB += extra[1];
   capGoals(events, [...homePlayers, ...awayPlayers]);
-  Object.assign(ratings, rateSquad(homePlayers, goalsA, goalsB, events), rateSquad(awayPlayers, goalsB, goalsA, events));
 
+  // Finalize event times and card spacing before applying dismissals. Any
+  // contribution logged at/after a player's dismissal is then removed.
+  spaceGoals(events, homeClub);
+  addStoppage(events, rollStoppage());
+  FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
+  const redTacticalState = FOOTMOTMatchEventEngine.applyRedCardTacticalEffects(events, {
+    homeTeam: homeClub,
+    awayTeam: awayClub,
+    homePlayers,
+    awayPlayers,
+    homeTactic: getTactic(homeClub),
+    awayTactic: getTactic(awayClub),
+    maxMinute: 90,
+    pickScorer: pool => pickScorerWeighted(pool, 'goal'),
+    pickAssister: pool => pickScorerWeighted(pool, 'assist')
+  });
+  events = enforceRedCardDiscipline(events);
+  goalsA = events.filter(e => e.type === 'goal' && e.team === homeClub).length;
+  goalsB = events.filter(e => e.type === 'goal' && e.team === awayClub).length;
+
+  Object.assign(ratings, rateSquad(homePlayers, goalsA, goalsB, events), rateSquad(awayPlayers, goalsB, goalsA, events));
   applyInjuryAndRedCards([...homePlayers, ...awayPlayers], events);
   tickUnavailableForMatch(homeStatus.unavailable);
   tickUnavailableForMatch(awayStatus.unavailable);
 
-  spaceGoals(events, homeClub);
-  addStoppage(events, rollStoppage());
   events.sort((a, b) => a.minute - b.minute);
 
   return {
-    id: 'm-' + Date.now() + '-' + Math.floor(Math.random()*10000),
+    id: createUniqueMatchId('m'),
     competition: league, phase, round: roundLabel,
     home: homeClub, away: awayClub,
     tactics: { home: getTactic(homeClub), away: getTactic(awayClub) },
+    tacticalShifts: redTacticalState.tacticalShifts,
     positions: rollPositions([...homePlayers, ...awayPlayers].map(p => p.id)),
     scoreHome: goalsA, scoreAway: goalsB,
     events: events.sort((a,b) => (a.minute||0) - (b.minute||0)),
@@ -4576,17 +5033,30 @@ function simulateGhostMatchForClub(clubName, goalsFor, goalsAgainst, league, pha
       : null;
     events.push({ team: clubName, type:'goal', minute: Math.floor(Math.random()*90)+1, scorer: scorer.name, scorerId: scorer.id, assist: assister ? assister.name : null, assistId: assister ? assister.id : null });
   }
-  // khoảng 1,7 thẻ vàng mỗi đội, không ai 2 thẻ; thẻ đỏ khoảng 1 lần trong 25 trận
+  // Khoảng 1,7 thẻ vàng mỗi đội; thẻ đỏ dùng cùng xác suất hiếm như trận VĐQG.
   const r = Math.random(), yellowCount = r < 0.14 ? 0 : r < 0.46 ? 1 : r < 0.76 ? 2 : r < 0.93 ? 3 : 4;
+  const ghostRedRates = FOOTMOTMatchEventEngine.redCardProbabilities('league');
   let bookable = [...playing];
   for (let i = 0; i < yellowCount && bookable.length; i++) {
     const p = pickCardPlayer(bookable, false);
     bookable = bookable.filter(x => x !== p);
     events.push({ team: clubName, type: 'yellow', minute: Math.floor(Math.random()*90)+1, player: p.name, playerId: p.id });
   }
-  if (Math.random() < 0.04 && bookable.length) {
+  if (Math.random() < ghostRedRates.direct && bookable.length) {
     const p = pickCardPlayer(bookable, true);
     events.push({ team: clubName, type: 'red', minute: Math.floor(Math.random()*90)+1, player: p.name, playerId: p.id });
+    bookable = bookable.filter(x => x.id !== p.id);
+  }
+  if (Math.random() < ghostRedRates.secondYellow) {
+    const cautions = events.filter(event => event.type === 'yellow' && Number(event.minute) <= 75);
+    const first = cautions.length ? cautions[Math.floor(Math.random() * cautions.length)] : null;
+    if (first) {
+      const secondMinute = Math.min(90, Number(first.minute) + 5 + Math.floor(Math.random() * 16));
+      if (secondMinute > Number(first.minute)) {
+        const secondYellow = { ...first, type: 'yellow', minute: secondMinute };
+        events.push(secondYellow, { ...secondYellow, type: 'red', of: secondYellow });
+      }
+    }
   }
 
   capGoals(events, playing);
@@ -4619,11 +5089,49 @@ function applyDetailToStandings(rowH, rowA, detail) {
   }
 }
 
+function ensureAppliedMatchStatIds() {
+  if (!SEASON || typeof SEASON !== 'object' || Array.isArray(SEASON)) {
+    throw new Error('Không có mùa giải hợp lệ để ghi nhận thống kê trận.');
+  }
+
+  if (!Object.prototype.hasOwnProperty.call(SEASON, 'appliedMatchStatIds')) {
+    const ledger = Object.create(null);
+    (Array.isArray(SEASON.matchHistory) ? SEASON.matchHistory : []).forEach(match => {
+      const id = typeof match?.id === 'string' ? match.id.trim() : '';
+      if (id) ledger[id] = true;
+    });
+    SEASON.appliedMatchStatIds = ledger;
+    return ledger;
+  }
+
+  const saved = SEASON.appliedMatchStatIds;
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+    throw new Error('Sổ ghi nhận thống kê trận không hợp lệ; từ chối cộng thống kê.');
+  }
+  const ledger = Object.create(null);
+  Object.entries(saved).forEach(([id, applied]) => {
+    if (!id.trim() || applied !== true) {
+      throw new Error('Sổ ghi nhận thống kê trận bị lỗi; từ chối cộng thống kê.');
+    }
+    ledger[id] = true;
+  });
+  SEASON.appliedMatchStatIds = ledger;
+  return ledger;
+}
+
 function applyDetailToPlayerStats(detail, ...rest) {
+  const matchId = typeof detail?.id === 'string' ? detail.id.trim() : '';
+  if (!matchId) throw new Error('Trận đấu chưa có ID ổn định; từ chối cập nhật thống kê cầu thủ.');
+
+  const ledger = ensureAppliedMatchStatIds();
+  if (Object.prototype.hasOwnProperty.call(ledger, matchId)) return false;
+
   const real = id => !String(id || '').startsWith('gen-');
-  return applyRealStats({ ...detail,
+  applyRealStats({ ...detail,
     events: (detail.events || []).map(e => ({ ...e, assistId: real(e.assistId) ? e.assistId : null })).filter(e => real(e.scorerId || e.playerId)),
     ratings: Object.fromEntries(Object.entries(detail.ratings || {}).filter(([id]) => real(id))) }, ...rest);
+  ledger[matchId] = true;
+  return true;
 }
 
 function applyRealStats(detail) {
@@ -4667,6 +5175,17 @@ function autoRankCurrentLeague(){
   const newReal = table.filter(r => real.has(r.club));
   SEASON.standings[league] = newReal;
 }
+
+async function autoRankAndSave() {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  autoRankCurrentLeague();
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu thứ hạng bảng xếp hạng'
+  )) { renderSeason(); return; }
+  renderSeason();
+}
 const LEAGUE_SIZE = 20;
 const blankRow = club => ({ club, played: 0, win: 0, draw: 0, loss: 0, gf: 0, ga: 0, form: [] });
 function leagueSchedule(league, rows) {
@@ -4704,7 +5223,13 @@ function roundPairs(teams, n) {
   });
 }
 
+let phaseAdvanceBusy = false;
 async function advancePhase() {
+  if (phaseAdvanceBusy) return;
+  phaseAdvanceBusy = true;
+  let rollbackSnapshot = null;
+  let h2hSnapshot = null;
+  try {
   if (blockedInSandbox()) return;
   if (!SEASON) return;
   const league = state.league;
@@ -4718,12 +5243,37 @@ async function advancePhase() {
   const target = curPhase === 1 ? 7 : curPhase === 2 ? 24 : 38;
 
   if (rows.every(r => Number(r.played||0) >= target)) {
+    const hadPhaseMap = Object.prototype.hasOwnProperty.call(SEASON, 'phaseByLeague');
+    const previousPhaseMap = cloneFootmotValue(SEASON.phaseByLeague);
     SEASON.phaseByLeague[league] = curPhase + 1;
-    saveData(); renderSeason();
+    try {
+      await saveData({ strict:true });
+    } catch (error) {
+      if (hadPhaseMap) SEASON.phaseByLeague = previousPhaseMap;
+      else delete SEASON.phaseByLeague;
+      let rollbackError = null;
+      try { await saveData({ strict:true }); }
+      catch (saveError) { rollbackError = saveError; console.error('Phase marker rollback persistence:', saveError); }
+      return alert(
+        'Không thể lưu mốc chuyển giai đoạn. Trạng thái trong ứng dụng đã được hoàn tác.' +
+        (rollbackError ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu') : '\nBản lưu trước đó đã được khôi phục.') +
+        '\n' + (error?.message || 'Lỗi không xác định.')
+      );
+    }
+    renderSeason();
     return alert(`GĐ${curPhase} đã đạt mốc ${target} trận trước đó. Chuyển sang GĐ${curPhase + 1}.`);
   }
 
   if (!await askConfirm(`Mô phỏng Giai đoạn ${curPhase} (tới ${target} trận/đội) cho ${league}?`)) return;
+
+  rollbackSnapshot = cloneFootmotValue(SEASON);
+  h2hSnapshot = CLUBS.map(c => ({
+    club:c,
+    h2hHad:Object.prototype.hasOwnProperty.call(c,'h2h'),
+    h2hValue:cloneFootmotValue(c.h2h),
+    tacticHad:Object.prototype.hasOwnProperty.call(c,'tactic'),
+    tacticValue:c.tactic
+  }));
 
   const sched = leagueSchedule(league, rows);
   const newHistory = [];
@@ -4799,9 +5349,34 @@ async function advancePhase() {
   SEASON.phaseByLeague[league] = curPhase + 1;
   (SEASON.phaseSnap || (SEASON.phaseSnap = {}))[`${league}|${curPhase}`] = JSON.parse(JSON.stringify(SEASON.standings[league]));
 
-  saveData(); renderSeason();
+  await saveData({ strict:true }); renderSeason();
   const extra = crisisLog.length ? `\nSự kiện đặc biệt: ${crisisLog.join(' | ')}` : '';
   alert(`Đã mô phỏng GĐ${curPhase}! Có ${newHistory.length} trận giữa đội thật.${extra}`);
+  } catch (error) {
+    if (rollbackSnapshot) {
+      Object.keys(SEASON).forEach(k => delete SEASON[k]);
+      Object.assign(SEASON, rollbackSnapshot);
+      (h2hSnapshot || []).forEach(saved => {
+        if (saved.h2hHad) saved.club.h2h = saved.h2hValue;
+        else delete saved.club.h2h;
+        if (saved.tacticHad) saved.club.tactic = saved.tacticValue;
+        else delete saved.club.tactic;
+      });
+      let rollbackError = null;
+      try { await saveData({ strict:true }); }
+      catch (saveError) { rollbackError = saveError; console.error('Phase rollback persistence:', saveError); }
+      renderSeason();
+      alert(
+        'Mô phỏng giai đoạn bị hủy. Dữ liệu trong ứng dụng đã được hoàn tác.' +
+        (rollbackError ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu') : '\\nBản lưu trước thao tác đã được khôi phục.') +
+        '\\n' + (error?.message || 'Lỗi không xác định.')
+      );
+    } else {
+      alert('Không thể bắt đầu mô phỏng: ' + (error?.message || 'Lỗi không xác định.'));
+    }
+  } finally {
+    phaseAdvanceBusy = false;
+  }
 }
 
 function renderPhaseBar() {
@@ -4841,8 +5416,12 @@ function renderMatchHistory() {
       if (e.type === 'goal') return `<span class="event-chip goal">⚽ ${fmtMin(e.minute)}' ${escapeAttr(e.scorer)}${e.assist ? ' (KT: ' + escapeAttr(e.assist) + ')' : ''}</span>`;
       if (e.type === 'yellow') return `<span class="event-chip yellow">🟨 ${fmtMin(e.minute)}' ${escapeAttr(e.player)}</span>`;
       if (e.type === 'red') return `<span class="event-chip red">🟥 ${fmtMin(e.minute)}' ${escapeAttr(e.player)}</span>`;
+      if (e.type === 'chance') return `<span class="event-chip chance">🎯 ${fmtMin(e.minute)}' ${escapeAttr(e.player || 'Cơ hội')} — ${escapeAttr(e.note || '')}</span>`;
       return '';
     }).join('');
+    const tacticsHtml = (m.tacticalShifts || []).map(shift =>
+      `<span class="event-chip tactical">🛡️ ${fmtMin(shift.minute)}' ${escapeAttr(shift.team)} lùi sâu phòng ngự; đối thủ gia tăng sức ép</span>`
+    ).join('');
     const topRatings = Object.entries(m.ratings || {}).map(([pid, r]) => {
       const pl = PLAYERS.find(p => p.id === pid);
       return pl ? { name: pl.name, r } : null;
@@ -4860,7 +5439,7 @@ function renderMatchHistory() {
         <div class="match-score">${m.scoreHome} - ${m.scoreAway}</div>
         <div class="match-team away">${escapeAttr(m.away)}</div>
       </div>
-      <div class="match-events">${eventsHtml}${ratingHtml}</div>
+      <div class="match-events">${eventsHtml}${tacticsHtml}${ratingHtml}</div>
       <details style="margin-top:8px"><summary style="cursor:pointer">Rating cả trận</summary>${renderRatingsHtml(m)}</details>
     </div>`;
   }).join('');
@@ -4870,6 +5449,8 @@ async function resetStandingsZero() {
   if (!SEASON) return;
   if (!await askConfirm('Reset toàn bộ BXH các giải về 0 trận (về GĐ1) và xóa lịch sử trận mô phỏng? Cầu thủ/CLB vẫn giữ nguyên.')) return;
   if (!await askConfirm('Bạn chắc chắn chứ? Lịch sử trận sẽ mất và không lấy lại được.')) return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  try {
   SEASON.phaseSnap = {};
   Object.keys(SEASON.standings || {}).forEach(lg => {
     SEASON.standings[lg] = (SEASON.standings[lg] || []).map((r, idx) => ({
@@ -4881,12 +5462,28 @@ async function resetStandingsZero() {
   SEASON.phaseByLeague = {};
   Object.keys(SEASON.standings || {}).forEach(lg => SEASON.phaseByLeague[lg] = 1);
   SEASON.matchHistory = [];
+  SEASON.appliedMatchStatIds = {};
   SEASON.ghostHistory = [];
   SEASON.phaseSnap = {};
   SEASON.playerSeasonStats = {};
-  saveData();
+    await saveData({ strict:true });
+  } catch (error) {
+    SEASON = rollbackSnapshot;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Standings reset rollback persistence:', saveError); }
+    renderSeason();
+    alert(
+      'Không thể reset BXH. Dữ liệu mùa giải đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước thao tác đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
   renderSeason();
-  alert('Đã reset về GĐ1 (0 trận)! Giờ bấm "Mô phỏng GĐ1" thoải mái.');
+  alert('Đã reset về GĐ1 (0 trận)! Dữ liệu đã được lưu thành công.');
 }
 /* ============================================================
    SEASON SUMMARY & CLOSE SEASON
@@ -4964,6 +5561,16 @@ function openSeasonSummaryModal() {
   $('#seasonSummaryModal').classList.add('show');
 }
 
+function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
+  return {
+    seasonId,
+    leagues: {},
+    brackets: cloneFootmotValue(brackets || {}),
+    matchHistory: cloneFootmotValue(Array.isArray(matchHistory) ? matchHistory : []),
+    ghostHistory: cloneFootmotValue(Array.isArray(ghostHistory) ? ghostHistory : [])
+  };
+}
+
 function getNextSeasonId(id) {
   const m = String(id || '2033/34').match(/^(\d{4})\/(\d{2})$/);
   if (!m) return '2034/35';
@@ -4972,7 +5579,11 @@ function getNextSeasonId(id) {
   return `${y1}/${String(y2).slice(-2)}`;
 }
 
+let closeSeasonBusy = false;
 async function confirmCloseSeason() {
+  if (closeSeasonBusy) return;
+  closeSeasonBusy = true;
+  try {
   if (blockedInSandbox()) return;
   if(!SEASON) return;
   if (!leaguesFinished()) return alert('Cần đá xong cả 5 giải VĐQG rồi mới chốt mùa.');
@@ -4982,13 +5593,22 @@ async function confirmCloseSeason() {
   const koSeason = SEASON.koSeason || oldId; // mùa của giải knock-out đang nằm trên nhánh đấu
   const c1Current = getC1Season() === koSeason;
   if (SEASON.koSeason && !SEASON.brackets[C1].final.winner && !await askConfirm('C1 mùa ' + koSeason + ' chưa đá xong. Chốt mùa là bỏ luôn giải này, tiếp tục?')) return;
+
+  // Checkpoint every data domain changed by season rollover.
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
+  try {
   updateMarketValues(oldId, c1Current);
   const leagues = Object.keys(SEASON.standings || {});
-  const archived = {
-    seasonId: oldId,
-    leagues: {},
-    brackets: JSON.parse(JSON.stringify(SEASON.brackets || {}))
-  };
+  const archived = createSeasonArchive(
+    oldId,
+    SEASON.brackets,
+    SEASON.matchHistory,
+    SEASON.ghostHistory
+  );
 
   // 1. Cộng stats VĐQG vào sự nghiệp
   Object.entries(SEASON.playerSeasonStats || {}).forEach(([pid, st]) => {
@@ -5017,10 +5637,10 @@ async function confirmCloseSeason() {
         if (!p.trophies.includes(`Vô địch ${lg} ${oldId}`)) p.trophies.push(`Vô địch ${lg} ${oldId}`);
       });
     }
-    if (info.topScorer) { const p = info.topScorer.player; if (!Array.isArray(p.trophies)) p.trophies = []; p.trophies.push(`Vua phá lưới ${lg} ${oldId}`); }
-    if (info.topAssist) { const p = info.topAssist.player; if (!Array.isArray(p.trophies)) p.trophies = []; p.trophies.push(`Vua kiến tạo ${lg} ${oldId}`); }
-    if (info.topRating) { const p = info.topRating.player; if (!Array.isArray(p.trophies)) p.trophies = []; p.trophies.push(`Rating TB cao nhất ${lg} ${oldId}`); }
-    if (info.mvp) { const p = info.mvp.player; if (!Array.isArray(p.trophies)) p.trophies = []; p.trophies.push(`MVP ${lg} ${oldId}`); }
+    if (info.topScorer) addPlayerTrophy(info.topScorer.player, `Vua phá lưới ${lg} ${oldId}`);
+    if (info.topAssist) addPlayerTrophy(info.topAssist.player, `Vua kiến tạo ${lg} ${oldId}`);
+    if (info.topRating) addPlayerTrophy(info.topRating.player, `Rating TB cao nhất ${lg} ${oldId}`);
+    if (info.mvp) addPlayerTrophy(info.mvp.player, `MVP ${lg} ${oldId}`);
   });
 
   // 3. Danh hiệu C1/GWC/WC từ bracket cũ
@@ -5065,16 +5685,13 @@ async function confirmCloseSeason() {
       const compShort = comp === 'Champions League' ? 'C1' : (comp === 'Global Club WC' ? 'GWC' : comp);
       const cupSeason = comp === 'Global Club WC' ? koSeason : oldId;
       if (topScorer && topScorer.g > 0) {
-        const p = topScorer.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Vua phá lưới ${compShort} ${cupSeason}`);
+        addPlayerTrophy(topScorer.p, `Vua phá lưới ${compShort} ${cupSeason}`);
       }
       if (topAssist && topAssist.a > 0) {
-        const p = topAssist.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Vua kiến tạo ${compShort} ${cupSeason}`);
+        addPlayerTrophy(topAssist.p, `Vua kiến tạo ${compShort} ${cupSeason}`);
       }
       if (topRating) {
-        const p = topRating.p; if (!Array.isArray(p.trophies)) p.trophies = [];
-        p.trophies.push(`Rating TB cao nhất ${compShort} ${cupSeason}`);
+        addPlayerTrophy(topRating.p, `Rating TB cao nhất ${compShort} ${cupSeason}`);
       }
     });
   }
@@ -5090,10 +5707,12 @@ async function confirmCloseSeason() {
   const nextId = getNextSeasonId(oldId);
   SEASON.seasonId = nextId;
   SEASON.matchHistory = [];
+  SEASON.appliedMatchStatIds = {};
   SEASON.ghostHistory = [];
   SEASON.phaseSnap = {};
   SEASON.playerSeasonStats = {};
   SEASON.cupStats = {};
+  SEASON.cupStatLedger = {};
   SEASON.gwcWinner = '';
   SEASON.phaseByLeague = {};
   leagues.forEach(lg => {
@@ -5109,14 +5728,41 @@ async function confirmCloseSeason() {
   // 7. Tăng tuổi cầu thủ +1
   PLAYERS.forEach(p => { p.age = Number(p.age || 0) + 1; });
 
-  saveData();
+  await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = rollbackSnapshot.players;
+    CLUBS = rollbackSnapshot.clubs;
+    SEASON = rollbackSnapshot.season;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Season close rollback persistence:', saveError); }
+    try {
+      initFilters();
+      render();
+      renderSeason();
+      renderBracket();
+    } catch (renderError) {
+      console.error('Season close rollback render:', renderError);
+    }
+    alert(
+      'Không thể chốt mùa giải. Dữ liệu cầu thủ, CLB và mùa giải đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục. Hãy giữ nguyên ứng dụng và sao lưu dữ liệu đang hiển thị trước khi thử lại: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\nBản lưu trước khi chốt mùa đã được khôi phục.') +
+      '\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
+
   closeModal('seasonSummaryModal');
   initFilters();
   render();
   renderSeason();
   state.bracket = C1;
   renderBracket();
-  alert(`Đã chốt mùa ${oldId}. VĐQG sang mùa ${nextId}, tuổi cầu thủ +1.\n\n${nextBrackets.report}`);
+  alert(`Đã chốt mùa ${oldId}. VĐQG sang mùa ${nextId}, tuổi cầu thủ +1.\n\n${nextBrackets.report}`);  } finally {
+    closeSeasonBusy = false;
+  }
 }
 /* ============================================================
    TRAITS SYSTEM — DATA & SVG ICONS
@@ -5402,15 +6048,21 @@ case 'freekick':
 // Vua tốc độ có 2 vai trò; chưa chọn thì suy ra từ vị trí
 function roleOf(p) { return p?.traitRole || (/^(GK|CB|LB|RB|CDM)/.test(p?.position || '') ? 'def' : 'atk'); }
 function traitKeyFor(name, p) { return name === 'Vua tốc độ' && roleOf(p) === 'def' ? 'speed_def' : TRAITS[name]?.key; }
-function setTraitRole(playerId, role, clubName) {
+async function setTraitRole(playerId, role, clubName) {
   const p = PLAYERS.find(x => x.id === playerId);
   if (!p) return;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   p.traitRole = role;
-  saveData();
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu vai trò đặc tính cầu thủ'
+  )) { openTraitModal('Vua tốc độ', clubName, '', playerId); return; }
   openTraitModal('Vua tốc độ', clubName, '', playerId);
   // vẽ lại logo ở trang đang mở phía sau
-  const key = traitKeyFor('Vua tốc độ', p);
-  document.querySelectorAll(`[data-speed="${p.id}"]`).forEach(el => el.innerHTML = traitIconSvg(key));
+  const updated = PLAYERS.find(x => x.id === playerId);
+  const key = traitKeyFor('Vua tốc độ', updated);
+  document.querySelectorAll(`[data-speed="${playerId}"]`).forEach(el => el.innerHTML = traitIconSvg(key));
 }
 
 function traitDiamondHtml(traitName, sizeClass, player) {
@@ -5726,7 +6378,7 @@ function updateChangeSeasonPreview() {
   }
 }
 
-function applyChangeSeason() {
+async function applyChangeSeason() {
   if (blockedInSandbox()) return;
   if (!SEASON) return;
   const oldY = parseSeasonStartYear(SEASON.seasonId);
@@ -5757,12 +6409,35 @@ function applyChangeSeason() {
     }
   }
 
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    season: cloneFootmotValue(SEASON)
+  };
+  try {
   PLAYERS.forEach(p => {
     p.age = Math.max(15, Number(p.age || 0) + delta);
   });
   SEASON.seasonId = newId;
 
-  saveData();
+    await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = rollbackSnapshot.players;
+    SEASON = rollbackSnapshot.season;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Season date change rollback persistence:', saveError); }
+    try { initFilters(); render(); renderSeason(); }
+    catch (renderError) { console.error('Season date change rollback render:', renderError); }
+    alert(
+      'Không thể đổi mùa giải. Tuổi cầu thủ và mùa giải đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước thao tác đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
+
   closeModal('changeSeasonModal');
   initFilters();
   render();
@@ -5770,24 +6445,46 @@ function applyChangeSeason() {
   alert(`Đã đổi mùa sang ${newId} (tuổi cầu thủ ${delta > 0 ? '+' : ''}${delta}).`);
 }
 
-function confirmDeleteAndChangeSeason() {
+async function confirmDeleteAndChangeSeason() {
   if (blockedInSandbox()) return;
   if (!pendingSeasonChange || !SEASON) return;
   const { newId, delta, underAgeIds } = pendingSeasonChange;
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    season: cloneFootmotValue(SEASON)
+  };
+  try {
   const idSet = new Set(underAgeIds);
 
   PLAYERS = PLAYERS.filter(p => !idSet.has(p.id));
   if (SEASON.playerSeasonStats) {
     underAgeIds.forEach(pid => { delete SEASON.playerSeasonStats[pid]; });
   }
-
   PLAYERS.forEach(p => {
     p.age = Math.max(15, Number(p.age || 0) + delta);
   });
   SEASON.seasonId = newId;
 
+    await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = rollbackSnapshot.players;
+    SEASON = rollbackSnapshot.season;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Under-age player removal rollback persistence:', saveError); }
+    try { initFilters(); render(); renderSeason(); }
+    catch (renderError) { console.error('Under-age player removal rollback render:', renderError); }
+    alert(
+      'Không thể áp dụng thay đổi mùa giải. Danh sách cầu thủ và dữ liệu mùa đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước thao tác đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
+
   pendingSeasonChange = null;
-  saveData();
   closeModal('ageWarningModal');
   closeModal('changeSeasonModal');
   initFilters();
@@ -6267,22 +6964,18 @@ function addStoppage(events, [s1, s2]) {
 }
 
 // Kịch tính knock-out: thẻ đỏ, VAR, phạt đền, bàn phút cuối
-function addDrama(events, pools) {
+function addDrama(events, pools, tacticAt) {
   const rnd = n => Math.floor(Math.random() * n), other = t => t === 'home' ? 'away' : 'home';
   const onPitch = (team, m) => pools[team].filter(p => !events.some(e => e.playerId === p.id && (e.type === 'red' || e.type === 'injury') && e.minute <= m));
-  const drop = e => events.splice(events.indexOf(e), 1);
   const goal = (team, m, extra = {}) => {
-    const pool = onPitch(team, m);
+    const opponent = team === 'home' ? 'away' : 'home';
+    const minute = tacticAt ? tacticMinute(m, tacticAt(team, m), tacticAt(opponent, m)) : m;
+    const pool = onPitch(team, minute);
     if (!pool.length) return;
     const p = pickScorerWeighted(pool, 'goal'), rest = pool.filter(x => x !== p);
     const a = !extra.note && rest.length && Math.random() < 0.7 ? pickScorerWeighted(rest, 'assist') : null;
-    events.push({ minute: m, team, type: 'goal', player: p.name, playerId: p.id, assist: a ? a.name : null, assistId: a ? a.id : null, ...extra });
+    events.push({ minute, team, type: 'goal', player: p.name, playerId: p.id, assist: a ? a.name : null, assistId: a ? a.id : null, ...extra });
   };
-  // Thiếu người: dễ mất bàn đã có sau thẻ đỏ, đối thủ dễ ghi thêm
-  events.filter(e => e.type === 'red').forEach(red => {
-    events.filter(e => e.type === 'goal' && e.team === red.team && e.minute > red.minute).forEach(g => { if (Math.random() < 0.5) drop(g); });
-    if (red.minute < 85 && Math.random() < 0.7 * (90 - red.minute) / 90) goal(other(red.team), red.minute + 4 + rnd(86 - red.minute));
-  });
   // Số bàn từ phút 85: thường 0-2, hiếm khi tới 5
   const r = Math.random(), want = r < 0.58 ? 0 : r < 0.86 ? 1 : r < 0.978 ? 2 : r < 0.993 ? 3 : r < 0.998 ? 4 : 5;
   const goals = () => events.filter(e => e.type === 'goal');
@@ -6399,7 +7092,18 @@ function shootout(pools) {
     const early = n[0] <= 5 && n[1] <= 5 && (score[0] > score[1] + 5 - n[1] || score[1] > score[0] + 5 - n[0]);
     if (early || (n[0] >= 5 && n[0] === n[1] && score[0] !== score[1])) break;
   }
-  if (score[0] === score[1]) score[first]++;
+  // Rất hiếm khi chạm giới hạn 60 quả mà vẫn hoà: phân định bằng
+  // một cặp sudden-death, để hai đội có số lượt sút bằng nhau.
+  if (score[0] === score[1]) {
+    const winningSide = Math.random() < 0.5 ? 0 : 1;
+    [first, 1 - first].forEach(side => {
+      const p = takers[side][n[side] % (takers[side].length || 1)] || { name: 'Cầu thủ' };
+      const goal = side === winningSide;
+      kicks.push({ side, goal, name: p.name, tiebreak: true });
+      if (goal) score[side]++;
+      n[side]++;
+    });
+  }
   return { home: score[0], away: score[1], kicks };
 }
 
@@ -6417,42 +7121,8 @@ function spreadMinutes(events) {
 }
 
 function enforceRedCardDiscipline(events) {
-  events.sort((a, b) => a.minute - b.minute);
-  const redMinute = new Map(); // playerId -> minute
-  const cleaned = [];
-
-  for (const e of events) {
-    // Nếu là sự kiện thẻ đỏ
-    if (e.type === 'red') {
-      if (redMinute.has(e.playerId)) continue; // đã bị đuổi rồi
-      redMinute.set(e.playerId, e.minute);
-      cleaned.push(e);
-      continue;
-    }
-
-    if (e.type === 'injury') {
-      if (redMinute.has(e.playerId)) continue;
-      redMinute.set(e.playerId, e.minute);
-      cleaned.push(e);
-      continue;
-    }
-
-    // Nếu cầu thủ chính đã bị thẻ đỏ trước phút này -> bỏ sự kiện
-    if (e.playerId && redMinute.has(e.playerId) && e.minute >= redMinute.get(e.playerId)) {
-      continue;
-    }
-
-    // Nếu là bàn thắng mà người kiến tạo đã bị thẻ đỏ trước phút này -> xóa kiến tạo
-    if (e.type === 'goal' && e.assistId && redMinute.has(e.assistId) && e.minute >= redMinute.get(e.assistId)) {
-      e.assist = null;
-      e.assistId = null;
-    }
-
-    cleaned.push(e);
-  }
-  return cleaned;
+  return FOOTMOTMatchEventEngine.enforceRedCardDiscipline(events);
 }
-
 // Đội hình knock-out: CLB, hoặc ĐTQG (theo quốc tịch); thiếu người thì bù cầu thủ dự phòng
 function getSquad(name) {
   let list = PLAYERS.filter(p => p.club === name);
@@ -6515,7 +7185,8 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const homePlayers = strongestEleven(homeAvail);
   const awayPlayers = strongestEleven(awayAvail);
 
-  const baseScore = simulateScore(effH, effA, { isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub, tacticA: getTactic(homeClub), tacticB: getTactic(awayClub) });
+  const initialTactics = { home: getTactic(homeClub), away: getTactic(awayClub) };
+  const baseScore = simulateScore(effH, effA, { isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub, tacticA: initialTactics.home, tacticB: initialTactics.away });
 
   let events = [];
   const usedTraitCombo = new Set();
@@ -6534,16 +7205,24 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
     }
     return a;
   };
+  // Khi một đội bị truất quyền thi đấu, chiến thuật hiệu lực chuyển
+  // sang counter từ đúng phút nhận thẻ đỏ; dữ liệu chiến thuật gốc không bị sửa.
+  const tacticAt = (side, minute) => events.some(e =>
+    e.type === 'red' && e.team === side && Number(e.minute) <= Number(minute)
+  ) ? 'counter' : initialTactics[side];
 
 const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssister, forcedTraitName, forcedDesc) => {
-  const minute = tacticMinute(isExtraTime
+  const rawMinute = isExtraTime
     ? 91 + Math.floor(Math.random() * 30)
-    : 1 + Math.floor(Math.random() * 90),
-    getTactic(team === 'home' ? homeClub : awayClub), getTactic(team === 'home' ? awayClub : homeClub));
+    : 1 + Math.floor(Math.random() * 90);
+  const opponentSide = team === 'home' ? 'away' : 'home';
+  const minute = tacticMinute(rawMinute, tacticAt(team, rawMinute), tacticAt(opponentSide, rawMinute));
   pool = pool.filter(p => !events.some(e => e.playerId === p.id && (e.type === 'red' || e.type === 'injury') && e.minute <= minute));
   if (!pool.length) return;
 
-  const scorer = forcedScorer || pickScorerWeighted(pool, 'goal', oppHasPress);
+  const scorer = forcedScorer || FOOTMOTMatchEventEngine.chooseGoalScorer(
+    pool, events, team, candidates => pickScorerWeighted(candidates, 'goal', oppHasPress)
+  );
   if (!scorer) return;
 
   const assister = forcedAssister !== undefined
@@ -6613,31 +7292,74 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     }
   });
 
-  // Thẻ theo số liệu C1: Tứ kết/Bán kết ~4,75 vàng, Chung kết ~3,75; đỏ 0,12-0,18/trận
+  // Thẻ vàng theo mật độ của giải; thẻ đỏ được cấu hình riêng ở mức hiếm hơn nhiều.
   const isFinal = /Chung kết/.test(roundLabel);
+  const redRates = FOOTMOTMatchEventEngine.redCardProbabilities('knockout');
   const meanY = (isFinal ? 3.75 : /Tứ kết|Bán kết/.test(roundLabel) ? 4.75 : 4.3) - (competition === 'Champions League' ? 0 : 0.3);
   let yellows = 0;
   for (let p = Math.random(), L = Math.exp(-meanY); p > L && yellows < 9; p *= Math.random()) yellows++;
   const addCard = (side, p, type, minute, of) => events.push({ minute, team: side, type, player: p.name, playerId: p.id, ...(of ? { of: true } : {}) });
-  const pickSide = () => { const side = Math.random() < 0.5 ? 'home' : 'away'; return [side, side === 'home' ? homePlayers : awayPlayers]; };
+  const yellowCounts = { home: 0, away: 0 };
+  const pickSide = () => {
+    let side = FOOTMOTMatchEventEngine.chooseCardSide(yellowCounts.home, yellowCounts.away);
+    let pool = side === 'home' ? homePlayers : awayPlayers;
+    if (!pool.length) {
+      side = side === 'home' ? 'away' : 'home';
+      pool = side === 'home' ? homePlayers : awayPlayers;
+    }
+    return [side, pool];
+  };
   for (let n = 0; n < yellows; n++) {
-    const [side, pool] = pickSide();
-    const fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
-    if (fresh.length) addCard(side, pickCardPlayer(fresh, false), 'yellow', 1 + Math.floor(Math.random() * 90));
+    let side = FOOTMOTMatchEventEngine.chooseCardSide(yellowCounts.home, yellowCounts.away);
+    let pool = side === 'home' ? homePlayers : awayPlayers;
+    let fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
+    if (!fresh.length) {
+      side = side === 'home' ? 'away' : 'home';
+      pool = side === 'home' ? homePlayers : awayPlayers;
+      fresh = pool.filter(x => !events.some(e => e.type === 'yellow' && e.playerId === x.id));
+    }
+    if (fresh.length) {
+      addCard(side, pickCardPlayer(fresh, false), 'yellow', 1 + Math.floor(Math.random() * 90));
+      yellowCounts[side]++;
+    }
   }
   // thẻ vàng thứ hai
-  if (Math.random() < (isFinal ? 0.03 : 0.07)) {
-    const booked = events.filter(e => e.type === 'yellow' && e.minute <= 75);
+  if (Math.random() < redRates.secondYellow) {
+    const booked = events.filter(e => {
+      if (e.type !== 'yellow' || e.minute > 75) return false;
+      const other = e.team === 'home' ? 'away' : 'home';
+      return yellowCounts[e.team] <= yellowCounts[other] + 1;
+    });
     const first = booked[Math.floor(Math.random() * booked.length)];
     if (first) {
       const p = { id: first.playerId, name: first.player }, minute = first.minute + 10 + Math.floor(Math.random() * (81 - first.minute));
       addCard(first.team, p, 'yellow', minute); // thẻ đỏ được tạo ở bước "2 thẻ vàng" bên dưới
+      yellowCounts[first.team]++;
     }
   }
-  // thẻ đỏ trực tiếp
-  if (Math.random() < (isFinal ? 0.035 : 0.08)) {
-    const [side, pool] = pickSide();
-    if (pool.length) addCard(side, pickCardPlayer(pool, true), 'red', 1 + Math.floor(Math.random() * 90));
+  // Thẻ đỏ trực tiếp phải tôn trọng số tình huống thẻ đã được ghi thực tế.
+  if (Math.random() < redRates.direct) {
+    const primaryCardCount = side => events.filter(event =>
+      event && event.team === side &&
+      (event.type === 'yellow' || (event.type === 'red' && !event.of))
+    ).length;
+    const eligibleSides = ['home', 'away'].map(side => {
+      const other = side === 'home' ? 'away' : 'home';
+      const nextHome = primaryCardCount('home') + (side === 'home' ? 1 : 0);
+      const nextAway = primaryCardCount('away') + (side === 'away' ? 1 : 0);
+      const pool = side === 'home' ? homePlayers : awayPlayers;
+      const fresh = pool.filter(player => !events.some(event =>
+        (event.type === 'yellow' || event.type === 'red') && event.playerId === player.id
+      ));
+      return Math.abs(nextHome - nextAway) <= 2 && fresh.length
+        ? { side, fresh }
+        : null;
+    }).filter(Boolean);
+    if (eligibleSides.length) {
+      const choice = eligibleSides[Math.floor(Math.random() * eligibleSides.length)];
+      addCard(choice.side, pickCardPlayer(choice.fresh, true), 'red', 1 + Math.floor(Math.random() * 90));
+      yellowCounts[choice.side]++;
+    }
   }
 
   ['home', 'away'].forEach(side => {
@@ -6714,74 +7436,31 @@ for (const p of traitCandidates) {
   spaceGoals(events, 'home');
   events = enforceRedCardDiscipline(events);
 
-  addDrama(events, { home: homePlayers, away: awayPlayers });
+  addDrama(events, { home: homePlayers, away: awayPlayers }, tacticAt);
   setPieces(events, [homePlayers, awayPlayers], ['home', 'away']);
   addFouls(events, { home: homePlayers, away: awayPlayers });
   spreadMinutes(events);
   spaceGoals(events, 'home');
   events = enforceRedCardDiscipline(events);
+  FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
+  events = enforceRedCardDiscipline(events);
 
-  // Tác động chiến thuật sau thẻ đỏ: chỉ áp dụng trong engine, không tạo modal/UI.
-  // Đội thiếu người lùi sâu và phản công; đối thủ được tăng hiệu quả tạo cơ hội,
-  // ghi bàn và kiến tạo theo thời gian còn lại của trận.
-  const redCards = events.filter(e => e.type === 'red');
-  const redImpact = { home: 0, away: 0 };
-  redCards.forEach(red => {
-    const disadvantaged = red.team;
-    const advantaged = disadvantaged === 'home' ? 'away' : 'home';
-    const remaining = Math.max(0, Math.min(1, (90 - Number(red.minute || 90)) / 90));
-    // 5% nếu thẻ đỏ rất muộn, tăng dần đến 20% nếu bị đuổi sớm.
-    const bonus = 0.05 + 0.15 * remaining;
-    redImpact[disadvantaged] = Math.min(0.35, redImpact[disadvantaged] + bonus);
-    redImpact[advantaged] = Math.min(0.35, redImpact[advantaged] + bonus);
+  // Resolve the dismissal once, shift the reduced team into a deeper block,
+  // and grant the opponent extra pressure/chances plus a modest scoring lift.
+  const redTacticalState = FOOTMOTMatchEventEngine.applyRedCardTacticalEffects(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers,
+    awayPlayers,
+    homeTactic: initialTactics.home,
+    awayTactic: initialTactics.away,
+    maxMinute: 90,
+    pickScorer: pool => pickScorerWeighted(pool, 'goal'),
+    pickAssister: (pool, event) => pickPartner(pool, event.scorerId || event.playerId)
   });
-
-  // Giảm hiệu quả tấn công của đội thiếu người; tăng cơ hội ghi bàn/kiến tạo
-  // cho đối thủ. Chỉ xét các bàn sau thời điểm thẻ đỏ.
-  if (redCards.length) {
-    const redAt = { home: Infinity, away: Infinity };
-    redCards.forEach(e => { redAt[e.team] = Math.min(redAt[e.team], Number(e.minute || 90)); });
-    events.forEach(e => {
-      if (e.type !== 'goal') return;
-      const ownRedAt = redAt[e.team];
-      const opponent = e.team === 'home' ? 'away' : 'home';
-      if (e.minute > ownRedAt && Math.random() < redImpact[e.team] * 0.45) {
-        // Đội bị thẻ đỏ lùi sâu, giảm khả năng duy trì tấn công.
-        e._redCardSuppressed = true;
-      }
-      if (e.minute > redAt[opponent] && Math.random() < redImpact[opponent] * 0.35) {
-        // Đối thủ tăng hiệu quả phối hợp: ưu tiên có kiến tạo.
-        if (!e.assistId) {
-          const pool = e.team === 'home' ? homePlayers : awayPlayers;
-          const scorer = pool.find(p => p.id === e.scorerId);
-          const mates = pool.filter(p => p.id !== e.scorerId && !events.some(x => x.type === 'red' && x.playerId === p.id && x.minute <= e.minute));
-          const assister = mates.length ? pickPartner(mates, scorer?.id) : null;
-          if (assister) { e.assist = assister.name; e.assistId = assister.id; }
-        }
-      }
-    });
-    events = events.filter(e => !e._redCardSuppressed);
-
-    // Bù thêm cơ hội cho đội còn đủ người theo mức 5–20%, có xét số bàn nền.
-    redCards.forEach(red => {
-      const advantaged = red.team === 'home' ? 'away' : 'home';
-      const remaining = Math.max(0, Math.min(1, (90 - Number(red.minute || 90)) / 90));
-      const bonus = 0.05 + 0.15 * remaining;
-      const baseline = advantaged === 'home' ? baseScore.goalsA : baseScore.goalsB;
-      const attempts = Math.max(1, baseline + 1);
-      for (let i = 0; i < attempts; i++) {
-        if (Math.random() < bonus) {
-          const before = events.length;
-          addGoal(advantaged, advantaged === 'home' ? homePlayers : awayPlayers,
-            advantaged === 'home' ? tA.oppHasPress : tH.oppHasPress,
-            false);
-          const created = events.slice(before).find(e => e.type === 'goal' && e.team === advantaged);
-          if (created && created.minute <= red.minute) created.minute = Math.min(90, red.minute + 1 + Math.floor(Math.random() * Math.max(1, 90 - red.minute)));
-        }
-      }
-    });
-    events = enforceRedCardDiscipline(events);
-  }
+  events = enforceRedCardDiscipline(events);
+  const redAt = redTacticalState.redAt;
+  const tacticalShifts = redTacticalState.tacticalShifts;
 
   const stoppage = rollStoppage();
 
@@ -6794,13 +7473,15 @@ for (const p of traitCandidates) {
   if (!opts.noET && level()) {
     aet = true;
     for (let i = 0; i < 30; i++) {
-      if (Math.random() < 0.025) {
-        if (Math.random() < 0.5) {
-          addGoal('home', homePlayers, tA.oppHasPress, true);
-        } else {
-          addGoal('away', awayPlayers, tH.oppHasPress, true);
-        }
-      }
+      const factorFor = side =>
+        redTacticalState.effects[side].attackFactor *
+        redTacticalState.effects[side].chanceFactor *
+        redTacticalState.effects[side].goalFactor;
+      const homeChance = 0.0125 * factorFor('home');
+      const awayChance = 0.0125 * factorFor('away');
+      const roll = Math.random();
+      if (roll < homeChance) addGoal('home', homePlayers, tA.oppHasPress, true);
+      else if (roll < homeChance + awayChance) addGoal('away', awayPlayers, tH.oppHasPress, true);
     }
     spreadMinutes(events);
     spaceGoals(events, 'home');
@@ -6835,13 +7516,23 @@ for (const p of traitCandidates) {
   });
 
   addStoppage(events, stoppage);
+  FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
+  // Keep the displayed tactical shift on the same stoppage-adjusted minute
+  // as the earliest dismissal that triggered it.
+  redTacticalState.tacticalShifts.forEach(shift => {
+    const firstDismissal = events
+      .filter(event => event.type === 'red' && event.team === shift.side)
+      .sort((a, b) => Number(a.minute) - Number(b.minute))[0];
+    if (firstDismissal) shift.minute = Number(firstDismissal.minute) || shift.minute;
+  });
   events.sort((a, b) => a.minute - b.minute);
 
   return {
-    id: 'ko-' + Date.now() + '-' + Math.floor(Math.random() * 10000),
+    id: createUniqueMatchId('ko'),
     competition, round: roundLabel,
     home: homeClub, away: awayClub,
-    tactics: { home: getTactic(homeClub), away: getTactic(awayClub) },
+    tactics: { home: initialTactics.home, away: initialTactics.away },
+    tacticalShifts,
     positions: rollPositions([...homePlayers, ...awayPlayers].map(p => p.id)),
     scoreHome, scoreAway, aet, pens, kicks, winner, stoppage, agg: opts.agg || null,
     events, ratings,
@@ -6858,6 +7549,7 @@ function addCareer(pid, field, n) {
 // Cộng bù 1 lần các trận cúp đã đá trước khi có tính năng này
 function backfillCupCareer() {
   if (SEASON.cupCareerDone) return false;
+  if (Object.values(SEASON.brackets || {}).some(br => br?.integrityWarning)) return false;
   Object.values(SEASON.cupStats || {}).forEach(comp => Object.entries(comp).forEach(([pid, st]) =>
     ['matches', 'goals', 'assists'].forEach(f => addCareer(pid, f, Number(st[f] || 0)))));
   SEASON.cupCareerDone = true;
@@ -6865,35 +7557,71 @@ function backfillCupCareer() {
 }
 
 // Giải mô phỏng được lưu cùng dữ liệu; chỉ nút "Đóng giải mô phỏng" mới xoá
-const SANDBOX_FIELDS = ['brackets', 'cupStats', 'playerSeasonStats', 'c1Season', 'koSeason', 'cupCareerDone'];
+const SANDBOX_FIELDS = ['brackets', 'cupStats', 'cupStatLedger', 'playerSeasonStats', 'c1Season', 'koSeason', 'cupCareerDone'];
 function inSandbox() { return Boolean(SEASON?.sandboxReal); }
 
 function syncSandboxBar() { document.querySelector('#sandbox-bar')?.remove(); }
 
-function openSandbox() {
+async function openSandbox() {
   if (inSandbox()) return;
+  if (!SEASON || !SEASON.brackets) return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  try {
   const real = {};
   SANDBOX_FIELDS.forEach(f => { if (SEASON[f] !== undefined) real[f] = JSON.parse(JSON.stringify(SEASON[f])); });
   SEASON.sandboxReal = real;
   Object.values(SEASON.brackets).forEach(br => {
     br.qf.forEach(m => { Object.assign(m, { winner: null, detail: null, scoreA: null, scoreB: null }); delete m.legs; delete m.guess; delete m.view; });
     br.sf = []; br.final = null;
-    syncBracket(br);
+    syncBracket(br, 'sandbox');
   });
   SEASON.cupStats = {};
-  saveData();
+  SEASON.cupStatLedger = {};
+    await saveData({ strict:true });
+  } catch (error) {
+    SEASON = rollbackSnapshot;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Sandbox open rollback persistence:', saveError); }
+    renderBracket();
+    alert(
+      'Không thể mở giải mô phỏng. Trạng thái trước đó đã được hoàn tác trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu trước đó đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
   renderBracket();
 }
 
 async function closeSandbox() {
   if (!inSandbox()) return;
   if (!await askConfirm('Đóng giải mô phỏng? Toàn bộ trận trong giải này sẽ bị xoá.')) return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  try {
   const real = SEASON.sandboxReal;
   SANDBOX_FIELDS.forEach(f => { if (f in real) SEASON[f] = real[f]; else delete SEASON[f]; });
   delete SEASON.sandboxReal;
+    await saveData({ strict:true });
+  } catch (error) {
+    SEASON = rollbackSnapshot;
+    let rollbackError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackError = saveError; console.error('Sandbox close rollback persistence:', saveError); }
+    renderBracket();
+    alert(
+      'Không thể đóng giải mô phỏng an toàn. Dữ liệu mô phỏng vẫn được giữ trong ứng dụng.' +
+      (rollbackError
+        ? '\\nCẢNH BÁO: Không xác nhận được bản lưu khôi phục: ' + (rollbackError?.message || 'lỗi lưu dữ liệu')
+        : '\\nBản lưu mô phỏng đã được khôi phục.') +
+      '\\n' + (error?.message || 'Lỗi không xác định.')
+    );
+    return;
+  }
   closeModal('matchDetailModal');
   syncSandboxBar();
-  saveData();
   renderBracket();
 }
 
@@ -6902,103 +7630,518 @@ function blockedInSandbox() {
   return inSandbox();
 }
 
-function updateCupStats(competition, detail, sign = 1) {
+function cloneFootmotValue(value) {
+  return value == null ? value : JSON.parse(JSON.stringify(value));
+}
+
+function cupDetailContribution(detail) {
+  const people = {};
+  const real = id => id && !String(id).startsWith('gen-');
+  const row = pid => {
+    if (!real(pid)) return null;
+    return people[pid] || (people[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
+  };
+  Object.entries(detail?.ratings || {}).forEach(([pid, rating]) => {
+    const st = row(pid);
+    if (st) { st.matches++; st.ratings.push(Number(rating)); }
+  });
+  (detail?.events || []).forEach(e => {
+    if (e.type === 'goal') {
+      const scorer = row(e.scorerId || e.playerId);
+      if (scorer) scorer.goals++;
+      const assister = row(e.assistId);
+      if (assister) assister.assists++;
+    } else if (e.type === 'yellow') {
+      const st = row(e.playerId); if (st) st.yellow++;
+    } else if (e.type === 'red') {
+      const st = row(e.playerId); if (st) st.red++;
+    }
+  });
+  return people;
+}
+
+function applyCupContribution(competition, contribution, sign) {
   if (!SEASON.cupStats) SEASON.cupStats = {};
   if (!SEASON.cupStats[competition]) SEASON.cupStats[competition] = {};
   const cs = SEASON.cupStats[competition];
-  const ensure = pid => {
-    if (!cs[pid]) cs[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] };
-    return cs[pid];
-  };
-  Object.entries(detail.ratings || {}).forEach(([pid, r]) => {
-    const st = ensure(pid); st.matches += sign;
-    addCareer(pid, 'matches', sign);
-    if (sign > 0) st.ratings.push(r);
-    else { const i = st.ratings.indexOf(r); if (i > -1) st.ratings.splice(i, 1); }
-  });
-  (detail.events || []).forEach(e => {
-    if (String(e.playerId).startsWith('gen-')) return;
-    if (e.type === 'goal') {
-      const s = ensure(e.playerId); s.goals += sign; addCareer(e.playerId, 'goals', sign);
-      if (e.assistId) { const a = ensure(e.assistId); a.assists += sign; addCareer(e.assistId, 'assists', sign); }
-    } else if (e.type === 'yellow') {
-      ensure(e.playerId).yellow += sign;
-    } else if (e.type === 'red') {
-      ensure(e.playerId).red += sign;
+
+  // Validate the full reversal before mutating any player row.
+  if (sign < 0) {
+    for (const [pid, delta] of Object.entries(contribution || {})) {
+      const st = cs[pid];
+      if (!st) throw new Error('Không tìm thấy thống kê cúp của cầu thủ ' + pid);
+      const player = PLAYERS.find(p => p.id === pid);
+      if (player && !inSandbox()) {
+        for (const field of ['matches','goals','assists']) {
+          if (Number(player[field] || 0) < Number(delta[field] || 0)) {
+            throw new Error('Thống kê sự nghiệp không đủ để hoàn tác: ' + pid + ' · ' + field);
+          }
+        }
+      }
+      for (const field of ['matches','goals','assists','yellow','red']) {
+        if (Number(st[field] || 0) < Number(delta[field] || 0)) {
+          throw new Error('Thống kê cúp không đủ để hoàn tác: ' + pid + ' · ' + field);
+        }
+      }
+      const ratings = Array.isArray(st.ratings) ? [...st.ratings] : [];
+      for (const rating of delta.ratings || []) {
+        const at = ratings.indexOf(rating);
+        if (at < 0) throw new Error('Không tìm thấy rating cúp để hoàn tác: ' + pid);
+        ratings.splice(at, 1);
+      }
     }
-  });
+  }
+
+  for (const [pid, delta] of Object.entries(contribution || {})) {
+    const st = cs[pid] || (cs[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
+    ['matches','goals','assists','yellow','red'].forEach(field => {
+      st[field] = Math.max(0, Number(st[field] || 0) + sign * Number(delta[field] || 0));
+    });
+    if (!Array.isArray(st.ratings)) st.ratings = [];
+    if (sign > 0) st.ratings.push(...(delta.ratings || []));
+    else for (const rating of delta.ratings || []) {
+      const at = st.ratings.indexOf(rating);
+      if (at >= 0) st.ratings.splice(at, 1);
+    }
+    addCareer(pid, 'matches', sign * Number(delta.matches || 0));
+    addCareer(pid, 'goals', sign * Number(delta.goals || 0));
+    addCareer(pid, 'assists', sign * Number(delta.assists || 0));
+    if (sign < 0 &&
+        ['matches','goals','assists','yellow','red'].every(field => Number(st[field] || 0) === 0) &&
+        st.ratings.length === 0) {
+      delete cs[pid];
+    }
+  }
 }
 
+function ensureCupStatLedger(competition, br = SEASON?.brackets?.[competition]) {
+  if (!SEASON.cupStatLedger || typeof SEASON.cupStatLedger !== 'object') SEASON.cupStatLedger = {};
+  const ledger = SEASON.cupStatLedger[competition] || (SEASON.cupStatLedger[competition] = {});
+  if (!br) return ledger;
+  const nodes = [];
+  ['qf','sf'].forEach(round => (br[round] || []).forEach((node, index) => nodes.push({ node, round, index })));
+  if (br.final) nodes.push({ node:br.final, round:'final', index:0 });
+  nodes.forEach(({node,round,index}) => {
+    const details = Array.isArray(node?.legs) && node.legs.length
+      ? node.legs.filter(Boolean)
+      : node?.detail ? [node.detail] : [];
+    details.forEach((detail, legIndex) => {
+      if (!detail || typeof detail !== 'object') return;
+      if (!detail.id) detail.id = ['ko-legacy', competition, round, index, legIndex].join('|');
+      const id = String(detail.id);
+      if (!ledger[id]) ledger[id] = cupDetailContribution(detail);
+    });
+  });
+  return ledger;
+}
+
+function updateCupStats(competition, detail, sign = 1) {
+  if (!detail || (sign !== 1 && sign !== -1)) return false;
+  // Seeding is an explicit pre-transaction step. Do not rescan live bracket
+  // nodes here: during a multi-match rollback that would re-add a just-removed
+  // ledger entry while its node is still waiting to be cleared.
+  if (!SEASON.cupStatLedger || typeof SEASON.cupStatLedger !== 'object') SEASON.cupStatLedger = {};
+  const ledger = SEASON.cupStatLedger[competition] || (SEASON.cupStatLedger[competition] = {});
+  if (!detail.id) throw new Error('Trận cúp chưa có ID ổn định, từ chối cập nhật thống kê.');
+  const id = String(detail.id);
+
+  if (sign > 0) {
+    if (ledger[id]) return false;
+    const contribution = cupDetailContribution(detail);
+    applyCupContribution(competition, contribution, 1);
+    ledger[id] = contribution;
+    return true;
+  }
+
+  const contribution = ledger[id];
+  if (!contribution) return false;
+  applyCupContribution(competition, contribution, -1);
+  delete ledger[id];
+  return true;
+}
+
+function readAvailability(pid) {
+  const row = SEASON?.playerSeasonStats?.[pid];
+  return {
+    exists: Boolean(row),
+    injured: Number(row?.injured || 0),
+    suspended: Number(row?.suspended || 0),
+    hasInjured: Boolean(row && Object.prototype.hasOwnProperty.call(row, 'injured')),
+    hasSuspended: Boolean(row && Object.prototype.hasOwnProperty.call(row, 'suspended'))
+  };
+}
+
+// Stage injury/suspension counters during simulation, then restore source rows.
+function simulateKnockoutMatchStaged(home, away, competition, roundLabel, opts = {}) {
+  const ids = [...new Set([...getSquad(home), ...getSquad(away)].map(p => p.id).filter(Boolean))];
+  const hadContainer = Boolean(SEASON?.playerSeasonStats);
+  const clubTactics = [home, away].map(name => {
+    const club = CLUBS.find(c => c.name === name);
+    return club ? { club, had:Object.prototype.hasOwnProperty.call(club,'tactic'), value:club.tactic } : null;
+  }).filter(Boolean);
+  const originalRows = new Map(ids.map(pid => [
+    pid,
+    Object.prototype.hasOwnProperty.call(SEASON.playerSeasonStats || {}, pid)
+      ? cloneFootmotValue(SEASON.playerSeasonStats[pid])
+      : null
+  ]));
+  try {
+    const detail = simulateKnockoutMatch(home, away, competition, roundLabel, opts);
+    const changes = [];
+    ids.forEach(pid => {
+      const beforeRow = originalRows.get(pid);
+      const before = {
+        injured:Number(beforeRow?.injured || 0),
+        suspended:Number(beforeRow?.suspended || 0),
+        hasInjured:Boolean(beforeRow && Object.prototype.hasOwnProperty.call(beforeRow,'injured')),
+        hasSuspended:Boolean(beforeRow && Object.prototype.hasOwnProperty.call(beforeRow,'suspended'))
+      };
+      const afterState = readAvailability(pid);
+      if (before.injured !== afterState.injured || before.suspended !== afterState.suspended ||
+          before.hasInjured !== afterState.hasInjured || before.hasSuspended !== afterState.hasSuspended) {
+        changes.push({
+          playerId:pid,
+          existedBefore:beforeRow !== null,
+          before,
+          after:{
+            injured:afterState.injured,
+            suspended:afterState.suspended,
+            hasInjured:afterState.hasInjured,
+            hasSuspended:afterState.hasSuspended
+          }
+        });
+      }
+    });
+    detail.availabilityJournal = { version:1, changes };
+    return detail;
+  } finally {
+    clubTactics.forEach(saved => {
+      if (saved.had) saved.club.tactic = saved.value;
+      else delete saved.club.tactic;
+    });
+    if (!hadContainer) {
+      delete SEASON.playerSeasonStats;
+    } else {
+      if (!SEASON.playerSeasonStats || typeof SEASON.playerSeasonStats !== 'object') SEASON.playerSeasonStats = {};
+      ids.forEach(pid => {
+        const original = originalRows.get(pid);
+        if (original === null) delete SEASON.playerSeasonStats[pid];
+        else SEASON.playerSeasonStats[pid] = original;
+      });
+    }
+  }
+}
+
+function applyKnockoutAvailability(detail, direction = 'forward') {
+  const journal = detail?.availabilityJournal;
+  if (journal?.version !== 1 || !Array.isArray(journal.changes)) return false;
+  const reverse = direction === 'reverse';
+  const seen = new Set();
+  for (const change of journal.changes) {
+    const pid = change?.playerId;
+    if (!pid || seen.has(pid)) return false;
+    seen.add(pid);
+    const current = readAvailability(pid);
+    const expectedExists = reverse ? true : Boolean(change.existedBefore);
+    const expected = reverse ? change.after : change.before;
+    if (current.exists !== expectedExists ||
+        current.injured !== Number(expected?.injured || 0) ||
+        current.suspended !== Number(expected?.suspended || 0) ||
+        (expected?.hasInjured !== undefined && current.hasInjured !== expected.hasInjured) ||
+        (expected?.hasSuspended !== undefined && current.hasSuspended !== expected.hasSuspended)) return false;
+  }
+  for (const change of journal.changes) {
+    const pid = change.playerId;
+    if (reverse && !change.existedBefore) {
+      delete SEASON.playerSeasonStats[pid];
+      continue;
+    }
+    const st = ensureSeasonPlayerStats(pid);
+    const target = reverse ? change.before : change.after;
+    if (target?.hasInjured === false) delete st.injured;
+    else st.injured = Number(target?.injured || 0);
+    if (target?.hasSuspended === false) delete st.suspended;
+    else st.suspended = Number(target?.suspended || 0);
+  }
+  return true;
+}
+
+function bracketNodeDetails(node) {
+  return Array.isArray(node?.legs) && node.legs.length
+    ? node.legs.filter(Boolean)
+    : node?.detail ? [node.detail] : [];
+}
+
+function clearBracketNodeResult(node) {
+  if (!node) return;
+  delete node.detail;
+  delete node.legs;
+  delete node.guess;
+  node.winner = null;
+}
+
+function captureBracketTransaction(competition, br) {
+  return {
+    playerStats: cloneFootmotValue(SEASON.playerSeasonStats || {}),
+    hadPlayerStats: Object.prototype.hasOwnProperty.call(SEASON, 'playerSeasonStats'),
+    cupStats: cloneFootmotValue(SEASON.cupStats || {}),
+    hadCupStats: Object.prototype.hasOwnProperty.call(SEASON, 'cupStats'),
+    cupStatLedger: cloneFootmotValue(SEASON.cupStatLedger || {}),
+    hadCupStatLedger: Object.prototype.hasOwnProperty.call(SEASON, 'cupStatLedger'),
+    bracket: cloneFootmotValue(br),
+    bracketRef: br,
+    careers: PLAYERS.map(p => ({
+      id:p.id,
+      fields:['matches','goals','assists'].map(field => ({
+        field, exists:Object.prototype.hasOwnProperty.call(p, field), value:p[field]
+      }))
+    }))
+  };
+}
+
+function restoreBracketTransaction(competition, snapshot) {
+  if (snapshot.hadPlayerStats) SEASON.playerSeasonStats = snapshot.playerStats;
+  else delete SEASON.playerSeasonStats;
+  if (snapshot.hadCupStats) SEASON.cupStats = snapshot.cupStats;
+  else delete SEASON.cupStats;
+  if (snapshot.hadCupStatLedger) SEASON.cupStatLedger = snapshot.cupStatLedger;
+  else delete SEASON.cupStatLedger;
+  snapshot.careers.forEach(saved => {
+    const p = PLAYERS.find(x => x.id === saved.id);
+    if (!p) return;
+    saved.fields.forEach(({field,exists,value}) => {
+      if (exists) p[field] = value;
+      else delete p[field];
+    });
+  });
+  const target = snapshot.bracketRef || SEASON.brackets[competition];
+  if (target) {
+    Object.keys(target).forEach(key => delete target[key]);
+    Object.assign(target, snapshot.bracket);
+    SEASON.brackets[competition] = target;
+  } else SEASON.brackets[competition] = snapshot.bracket;
+}
+
+function discardBracketNodeEffects(competition, node) {
+  const details = bracketNodeDetails(node).reverse();
+  if (!details.length) { clearBracketNodeResult(node); return; }
+  details.forEach(detail => {
+    if (detail?.availabilityJournal?.version !== 1) {
+      throw new Error('Trận cũ chưa có nhật ký chấn thương/treo giò; không thể hoàn tác an toàn.');
+    }
+  });
+  details.forEach(detail => {
+    if (!applyKnockoutAvailability(detail, 'reverse')) {
+      throw new Error('Trạng thái cầu thủ đã thay đổi kể từ trận cũ; dừng hoàn tác để tránh ghi sai.');
+    }
+    if (!updateCupStats(competition, detail, -1)) {
+      throw new Error('Không tìm thấy bản ghi đóng góp thống kê của trận cũ.');
+    }
+  });
+  clearBracketNodeResult(node);
+}
+
+let bracketSimulationBusy = false;
 async function simulateBracketMatch(round, idx) {
+  if (bracketSimulationBusy) return;
+  bracketSimulationBusy = true;
+  try {
   if (!SEASON || !SEASON.brackets) return;
   const key = state.bracket;
   const br = SEASON.brackets[key];
   if (!br) return;
-  const node = round === 'final' ? br.final : br[round][idx];
+  const node = round === 'final' ? br.final : br[round]?.[idx];
   if (!node || !node.teamA || !node.teamB) return alert('Cần đủ 2 đội mới mô phỏng!');
   if (isC1Locked(key)) return alert(c1LockReason());
+
   const two = round !== 'final' && (node.legs || !node.detail);
   const leg = two ? (node.view || 0) : 0;
   if (leg === 1 && !node.legs?.[0]) return alert('Đá lượt đi trước đã nhé.');
   const old = two ? node.legs?.[leg] : node.detail;
-  if (old && !await askConfirm('Trận này đã mô phỏng. Mô phỏng lại?')) return;
+  const first = leg ? node.legs[0] : null;
   const roundLabel = round === 'qf' ? 'Tứ kết' : (round === 'sf' ? 'Bán kết' : 'Chung kết');
+
+  const downstreamNodes = round === 'qf'
+    ? [br.final, ...(br.sf || []).slice().reverse()]
+    : round === 'sf' ? [br.final] : [];
+  const downstreamDetails = downstreamNodes.flatMap(n => bracketNodeDetails(n).reverse());
+  const currentDetails = old
+    ? (two && leg === 0 ? bracketNodeDetails(node).reverse() : [old])
+    : [];
+  const detailsToRollback = [...downstreamDetails, ...currentDetails];
+  const seenDetails = new Set();
+  const uniqueRollback = detailsToRollback.filter(detail => {
+    if (!detail || seenDetails.has(detail)) return false;
+    seenDetails.add(detail);
+    return true;
+  });
+
+  if (uniqueRollback.length) {
+    const downstreamCount = downstreamNodes.filter(n => bracketNodeDetails(n).length).length;
+    const message = [
+      old ? 'Trận này đã có kết quả.' : 'Một số trận vòng sau đã có kết quả.',
+      'Thao tác sẽ hoàn tác thống kê và trạng thái chấn thương/treo giò của các trận bị thay thế.',
+      downstreamCount ? `${downstreamCount} trận ở vòng sau sẽ bị xóa kết quả và cần mô phỏng lại.` : '',
+      'Tiếp tục?'
+    ].filter(Boolean).join('\n');
+    if (!await askConfirm(message)) return;
+    const legacy = uniqueRollback.find(d => d?.availabilityJournal?.version !== 1);
+    if (legacy) {
+      return alert('Chưa thể mô phỏng lại an toàn: có trận cũ chưa lưu nhật ký chấn thương/treo giò. Tạm giữ nguyên kết quả và thống kê để tránh làm sai dữ liệu.');
+    }
+  }
+
   let guess = typeof node.guess === 'string' ? node.guess : null;
   if (leg === 0) {
     guess = await askPrediction(node.teamA, node.teamB, key, two);
     if (guess === false) return;
   }
+
   const [h, a] = leg ? [node.teamB, node.teamA] : [node.teamA, node.teamB];
-  const first = leg ? node.legs[0] : null;
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
-  const detail = simulateKnockoutMatch(h, a, key, two ? `${roundLabel} · ${leg ? 'Lượt về' : 'Lượt đi'}` : roundLabel, opts);
-  detail.power = { home: getTeamPowerRating(h), away: getTeamPowerRating(a) };
-  if (!two) detail.guess = guess;
-  if (old) updateCupStats(key, old, -1);
-  // đá lại lượt đi thì lượt về cũ không còn giá trị
-  if (two && leg === 0 && node.legs?.[1]) updateCupStats(key, node.legs[1], -1);
-  getKicks(detail);
-  node.detail = detail;
-  if (two) { node.legs = leg ? [first, detail] : [detail]; node.guess = guess; }
-  node.winner = detail.winner;
-  updateCupStats(key, detail);
-  syncBracket(br);
-  saveData();
+  const fullSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
+  let detail;
+  try {
+    ensureCupStatLedger(key, br);
+
+    // Roll back downstream rounds first, then this match. For a two-leg
+    // first-leg replay both old legs are reversed; for a second-leg replay
+    // the first leg remains the base state.
+    uniqueRollback.forEach(saved => {
+      if (!applyKnockoutAvailability(saved, 'reverse')) {
+        throw new Error('Trạng thái chấn thương/treo giò không còn khớp với trận đã lưu; không thể hoàn tác an toàn.');
+      }
+      if (!updateCupStats(key, saved, -1)) {
+        throw new Error('Không tìm thấy đóng góp thống kê đã ghi của trận cũ.');
+      }
+    });
+
+    downstreamNodes.forEach(clearBracketNodeResult);
+    if (two && leg === 0) {
+      clearBracketNodeResult(node);
+    } else if (!two) {
+      clearBracketNodeResult(node);
+    } else {
+      node.detail = first;
+      node.legs = [first];
+      node.winner = null;
+    }
+
+    detail = simulateKnockoutMatchStaged(
+      h, a, key,
+      two ? `${roundLabel} · ${leg ? 'Lượt về' : 'Lượt đi'}` : roundLabel,
+      opts
+    );
+    detail.power = { home: getTeamPowerRating(h), away: getTeamPowerRating(a) };
+    if (!two) detail.guess = guess;
+    getKicks(detail);
+
+    if (!applyKnockoutAvailability(detail, 'forward')) {
+      throw new Error('Không thể áp dụng trạng thái cầu thủ sau trận mới; dữ liệu cũ đã được khôi phục.');
+    }
+
+    node.detail = detail;
+    if (two) { node.legs = leg ? [first, detail] : [detail]; node.guess = guess; }
+    node.winner = detail.winner;
+    if (!updateCupStats(key, detail, 1)) {
+      throw new Error('Trận mới đã tồn tại trong sổ thống kê; từ chối cộng trùng.');
+    }
+    if (!syncBracket(br, key)) {
+      throw new Error(br.integrityWarning || 'Không thể đồng bộ nhánh đấu an toàn.');
+    }
+    if (!inSandbox()) awardC1();
+    await saveData({ strict:true });
+  } catch (error) {
+    PLAYERS = fullSnapshot.players;
+    CLUBS = fullSnapshot.clubs;
+    SEASON = fullSnapshot.season;
+    let rollbackSaveError = null;
+    try { await saveData({ strict:true }); }
+    catch (saveError) { rollbackSaveError = saveError; console.error('Bracket rollback persistence:', saveError); }
+    renderBracket();
+    const suffix = rollbackSaveError
+      ? '\nCẢNH BÁO: Không xác nhận được việc lưu bản khôi phục: ' + (rollbackSaveError?.message || 'lỗi lưu dữ liệu')
+      : '\nDữ liệu trước thao tác đã được lưu lại.';
+    return alert('Đã hủy thao tác và khôi phục dữ liệu trước đó.\n' + (error?.message || 'Lỗi không xác định.') + suffix);
+  }
+
   renderBracket();
   playLive(detail, () => {
     openBracketMatchDetail(round, idx);
     if (guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
   });
+  } finally {
+    bracketSimulationBusy = false;
+  }
 }
 
 // Tổng tỉ số [đội A, đội B] sau 2 lượt
 function legAgg(legs) { return [legs[0].scoreHome + legs[1].scoreAway, legs[0].scoreAway + legs[1].scoreHome]; }
 
-function setLeg(round, idx, v) {
-  SEASON.brackets[state.bracket][round][idx].view = v;
-  saveData();
+async function setLeg(round, idx, v) {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  const node = SEASON?.brackets?.[state.bracket]?.[round]?.[idx];
+  if (!node) return;
+  node.view = v;
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu lượt trận đang xem'
+  )) { renderBracket(); return; }
   renderBracket();
 }
 
 // Dựng từng quả luân lưu khớp đúng tỉ số đã tính (không đổi xác suất thắng)
 function buildKicks(pens) {
-  const win = Math.max(pens.home, pens.away), lose = Math.min(pens.home, pens.away);
-  for (let t = 0; t < 200000; t++) {
-    const k = [], sc = [0, 0], n = [0, 0], first = t % 2, p = Math.max(0.12, Math.min(0.92, (win + lose) / 10 + Math.random() * 0.4 - 0.2));
-    for (let i = 0; i < 40; i++) {
-      const side = (i + first) % 2;
-      const goal = (lose >= 5 && i < 2 * lose) ? true : (lose >= 5 ? (side === 0) === (pens.home > pens.away) : Math.random() < p);
-      k.push({ side, goal }); n[side]++; if (goal) sc[side]++;
-      const over = (n[0] <= 5 && n[1] <= 5)
-        ? sc[0] > sc[1] + (5 - n[1]) || sc[1] > sc[0] + (5 - n[0])
-        : n[0] === n[1] && sc[0] !== sc[1];
-      if (over) break;
-    }
-    if (sc[0] === pens.home && sc[1] === pens.away) return k;
-  }
-  return [];
-}
+  const home = Number(pens?.home), away = Number(pens?.away);
+  if (!Number.isInteger(home) || !Number.isInteger(away) || home < 0 || away < 0 || home === away) return [];
+  const high = Math.max(home, away), low = Math.min(home, away);
+  const winningSide = home > away ? 0 : 1;
+  const first = Math.random() < 0.5 ? 0 : 1;
+  const push = (out, side, goal) => out.push({ side, goal, synthetic: true });
 
+  // Tìm một chuỗi hợp lệ trong 5 lượt đầu, tôn trọng luật dừng sớm.
+  const firstFive = (target, startingSide) => {
+    const walk = (step, taken, score, out) => {
+      if (step === 10) return score[0] === target[0] && score[1] === target[1] ? out : null;
+      const side = (step + startingSide) % 2;
+      const choices = Math.random() < 0.5 ? [true, false] : [false, true];
+      for (const goal of choices) {
+        if (goal && score[side] >= target[side]) continue;
+        const nextTaken = [...taken], nextScore = [...score], nextOut = [...out];
+        nextTaken[side]++;
+        if (goal) nextScore[side]++;
+        push(nextOut, side, goal);
+        const early = nextScore[0] > nextScore[1] + 5 - nextTaken[1] ||
+          nextScore[1] > nextScore[0] + 5 - nextTaken[0];
+        if (early) {
+          if (nextScore[0] === target[0] && nextScore[1] === target[1]) return nextOut;
+          continue;
+        }
+        const found = walk(step + 1, nextTaken, nextScore, nextOut);
+        if (found) return found;
+      }
+      return null;
+    };
+    return walk(0, [0, 0], [0, 0], []);
+  };
+
+  if (high <= 5) return firstFive([home, away], first) || firstFive([home, away], 1 - first) || [];
+
+  // Sudden death: sau 5 lượt hai đội phải hoà; các cặp tiếp theo
+  // giữ tỷ số cân bằng cho đến cặp quyết định cuối cùng.
+  if (low < 5 || high !== low + 1) return [];
+  const common = Math.floor(Math.random() * 6);
+  const kicks = firstFive([common, common], first) || firstFive([common, common], 1 - first);
+  if (!kicks) return [];
+  for (let i = common; i < low; i++) {
+    push(kicks, first, true);
+    push(kicks, 1 - first, true);
+  }
+  push(kicks, first, first === winningSide);
+  push(kicks, 1 - first, 1 - first === winningSide);
+  return kicks;
+}
 // Loạt sút được dựng 1 lần rồi lưu cùng trận, xem lại luôn giống nhau
 function getFeats(d) {
   const win = d.winner === d.home ? 'home' : 'away';
@@ -7014,13 +8157,12 @@ function getFeats(d) {
 
 // Tỉ lệ lấy từ chính bộ mô phỏng (đủ OVR, trait, chiến thuật), không làm đổi dữ liệu
 function matchOdds(h, a, comp, two) {
-  const snap = JSON.stringify(SEASON.playerSeasonStats || {}), n = [0, 0, 0];
+  const n = [0, 0, 0];
   for (let i = 0; i < 600; i++) {
-    const d = simulateKnockoutMatch(h, a, comp, 'x', { noET: true });
+    const d = simulateKnockoutMatchStaged(h, a, comp, 'x', { noET: true });
     let x = d.scoreHome, y = d.scoreAway;
-    if (two) { const r = simulateKnockoutMatch(a, h, comp, 'x', { noET: true }); x += r.scoreAway; y += r.scoreHome; }
+    if (two) { const r = simulateKnockoutMatchStaged(a, h, comp, 'x', { noET: true }); x += r.scoreAway; y += r.scoreHome; }
     n[x === y ? 1 : x > y ? 0 : 2]++;
-    SEASON.playerSeasonStats = JSON.parse(snap);
   }
   return n.map(x => Math.round(x / 6));
 }
@@ -7253,7 +8395,15 @@ function switchMatchTab(btn, i) {
 }
 
 function renderMatchDetailHtml(d) {
-  const allEvents = d.events || [];
+  const tacticalEvents = (d.tacticalShifts || []).map(shift => ({
+    minute: shift.minute,
+    team: shift.side || shift.team,
+    type: 'tactical',
+    player: '',
+    note: `${shift.team === 'home' ? d.home : shift.team === 'away' ? d.away : shift.team} chuyển sang khối thấp, ưu tiên phòng ngự; đối thủ tăng sức ép`
+  }));
+  const allEvents = [...(d.events || []), ...tacticalEvents]
+    .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
   let insertedH2 = false;
   let insertedEt = false;
 
@@ -7278,6 +8428,7 @@ function renderMatchDetailHtml(d) {
       : e.type === 'penmiss' ? '❌'
       : e.type === 'var' ? '📺'
       : e.type === 'foul' ? '✋'
+      : e.type === 'tactical' ? '🛡️'
       : (isDef ? '🛡️' : '💎');
 
     const traitClick = e.traitDesc
@@ -7287,7 +8438,7 @@ function renderMatchDetailHtml(d) {
     const traitMini = e.traitName
       ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
-    const assistHtml = (e.type === 'goal' && e.assist) ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>` : (e.note ? `<span class="md-sub2">${e.note}</span>` : '');
+    const assistHtml = (e.type === 'goal' && e.assist) ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>` : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
     const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(e.player || '')}${assistHtml}${traitMini}</div>`;
 
     parts.push(`
@@ -7380,7 +8531,7 @@ function updateClubPowerPreview(){
   const el = $('#cm-power-preview');
   if (el) el.innerHTML = `TPR dự kiến: <b class="${ti.cls}" style="color:var(--accent)">${tpr.toFixed(1)}</b> (${ti.label}) · Tỉ lệ thắng TB: <b style="color:var(--accent)">${wr.toFixed(1)}%</b>`;
 }
-init();
+init().catch(error => console.error('FOOTMOT initialization failed:', error));
 
 /* ===== VŨ TRỤ: trao giải, phát triển OVR, chuyển nhượng giữa mùa, kỷ lục ===== */
 const uvAvg = s => { const a = (s?.ratings || []).map(x => Number(x?.r ?? x)).filter(x => x > 0); return { n: a.length, avg: a.length ? a.reduce((t, x) => t + x, 0) / a.length : 0 }; };
@@ -7487,18 +8638,25 @@ function uvNominees() {
   }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 5);
 }
 async function uvPickBallon(id) {
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
   const b = SEASON.ballon, list = uvNominees(), win = list.find(x => x.id === id);
   if (!win) return;
   if (!b.frozen && !(getC1Season() === b.season && SEASON.brackets?.[C1]?.final?.winner)
       && !await askConfirm('C1 mùa ' + b.season + ' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?')) return;
   const title = `Quả bóng vàng ${b.season}`;
   PLAYERS.forEach(p => { if (p.trophies?.includes(title)) p.trophies = p.trophies.filter(t => t !== title); });
-  const p = PLAYERS.find(x => x.id === id) || SEASON.retired.find(x => x.id === id);
+  const p = PLAYERS.find(x => x.id === id) || SEASON.retired?.find(x => x.id === id);
+  if (!p) return alert('Không tìm thấy cầu thủ được chọn trong dữ liệu hiện tại.');
   p.trophies = [...(p.trophies || []), title];
   b.frozen = list; b.pick = id;
   const season = uvHall().seasons.find(x => x.id === b.season);
   if (season) season.ball = `${win.name} (${win.club}) · ${win.avg.toFixed(2)}`;
-  await saveData(); uvOpen('ballon');
+  if (!await persistMutationOrRollback(
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+    'Không thể lưu kết quả Quả bóng vàng'
+  )) return;
+  uvOpen('ballon');
 }
 function uvBallonHtml(card, e) {
   const b = SEASON.ballon, list = uvNominees();
@@ -7536,12 +8694,32 @@ confirmCloseSeason = async function () {
   if (!SEASON) return;
   const snap = uvSnapshot();
   await uvCloseOriginal();
-  if (SEASON.seasonId === snap.id) return; // đã bấm huỷ
-  uvAwards(snap); uvDevelop(snap);
-  SEASON.offseasonDue = true; SEASON.lastRanks = snap.ranks;
-  SEASON.ballon = { season: snap.id, champs: snap.champs.map(c => c.club), pick: null, stats: Object.fromEntries(snap.players.filter(x => x.n).map(x => [x.id, { m: x.n, n: x.n, g: x.goals, a: x.assists, sum: x.avg * x.n }])) };
-  await saveData();
-  uvOpen('awards');
+  if (SEASON.seasonId === snap.id) return; // thao tác gốc đã bị hủy hoặc rollback
+  const awardRollback = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
+  try {
+    uvAwards(snap);
+    uvDevelop(snap);
+    SEASON.offseasonDue = true;
+    SEASON.lastRanks = snap.ranks;
+    SEASON.ballon = { season: snap.id, champs: snap.champs.map(c => c.club), pick: null, stats: Object.fromEntries(snap.players.filter(x => x.n).map(x => [x.id, { m: x.n, n: x.n, g: x.goals, a: x.assists, sum: x.avg * x.n }])) };
+    if (!await persistMutationOrRollback(
+      awardRollback,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể lưu danh hiệu và thống kê tổng kết mùa'
+    )) return;
+    uvOpen('awards');
+  } catch (error) {
+    await rollbackMutationSnapshot(
+      awardRollback,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể hoàn tất tổng kết mùa giải',
+      error
+    );
+  }
 };
 /* ----- Kỳ chuyển nhượng: AI chỉ đề xuất, người dùng xác nhận; tối đa 5 giao dịch ----- */
 const mkSquad = c => PLAYERS.filter(p => p.club === c);
@@ -7609,7 +8787,8 @@ function mkMove(p, to, fee, source) {
   m.completedCount = mkDealCount();
   return deal;
 }
-function mkGenerateProposals() {
+async function mkGenerateProposals() {
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   const m = mkEnsureMarket();
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
   const existing = new Set(m.proposals.filter(x => x.status === 'pending').map(x => x.playerId));
@@ -7630,7 +8809,12 @@ function mkGenerateProposals() {
     proposals.push({ id: `proposal-${p.id}-${Date.now()}-${proposals.length}`, playerId: p.id, playerName: p.name, from: p.club, to, fee, reason: `${to} có thể tăng cường chất lượng đội hình; đây chỉ là gợi ý dựa trên OVR và giá trị hiện tại.`, status: 'pending' });
   }
   m.proposals = [...m.proposals.filter(x => x.status !== 'pending'), ...proposals];
-  saveData().then(() => uvOpen('window'));
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu đề xuất chuyển nhượng'
+  )) return;
+  uvOpen('window');
   if (!proposals.length) alert('Chưa tìm được đề xuất phù hợp với đội hình và ngân sách hiện tại.');
 }
 async function mkConfirmProposal(id) {
@@ -7639,20 +8823,53 @@ async function mkConfirmProposal(id) {
   if (!mkWindowOpen()) return alert('Kỳ chuyển nhượng đã khóa vì mùa giải đã bắt đầu.');
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
   const p = PLAYERS.find(x => x.id === q.playerId);
+  if (!p || p.club !== q.from) {
+    const staleSnapshot = cloneFootmotValue(SEASON);
+    q.status = 'stale';
+    if (!await persistMutationOrRollback(
+      { season: staleSnapshot },
+      snapshot => { SEASON = snapshot.season; },
+      'Không thể lưu đề xuất chuyển nhượng đã hết hiệu lực'
+    )) return;
+    alert('Đề xuất đã hết hiệu lực vì cầu thủ không còn ở CLB ban đầu. Hãy tạo đề xuất mới.');
+    uvOpen('window');
+    return;
+  }
+  let rollbackSnapshot = null;
   try {
     const err = mkValidateDeal(p, q.to, Number(q.fee));
     if (err) return alert(err);
     if (!await askConfirm(`Xác nhận ${p.name}: ${q.from} → ${q.to}, phí €${q.fee}M?`)) return;
+    rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
     mkMove(p, q.to, Number(q.fee), 'ai-approved');
     q.status = 'accepted';
-    await saveData(); uvOpen('window');
-  } catch (err) { alert(err.message || 'Không thể hoàn tất thương vụ.'); }
+    if (!await persistMutationOrRollback(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      'Không thể lưu thương vụ đã xác nhận'
+    )) return;
+    uvOpen('window');
+  } catch (err) {
+    if (rollbackSnapshot) await rollbackMutationSnapshot(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      'Không thể hoàn tất thương vụ đã xác nhận',
+      err
+    );
+    else alert(err.message || 'Không thể hoàn tất thương vụ.');
+  }
 }
 async function mkRejectProposal(id) {
-  const q = mkEnsureMarket().proposals.find(x => x.id === id);
+  const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id);
   if (!q || q.status !== 'pending') return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
   q.status = 'rejected';
-  await saveData(); uvOpen('window');
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu trạng thái đề xuất'
+  )) return;
+  uvOpen('window');
 }
 async function mkManual() {
   const playerId = document.getElementById('mk-p')?.value;
@@ -7664,8 +8881,23 @@ async function mkManual() {
   const error = mkValidateDeal(p, to, fee);
   if (error) return alert(error);
   if (!await askConfirm(`Xác nhận ${p.name}: ${p.club} → ${to}, phí €${fee}M?`)) return;
-  try { mkMove(p, to, fee, 'manual'); await saveData(); uvOpen('window'); }
-  catch (err) { alert(err.message || 'Không thể hoàn tất thương vụ.'); }
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
+  try {
+    mkMove(p, to, fee, 'manual');
+    if (!await persistMutationOrRollback(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      'Không thể lưu giao dịch chuyển nhượng'
+    )) return;
+    uvOpen('window');
+  } catch (err) {
+    await rollbackMutationSnapshot(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      'Không thể hoàn tất giao dịch chuyển nhượng',
+      err
+    );
+  }
 }
 function mkHtml(card, e) {
   const m = mkEnsureMarket();
@@ -7686,18 +8918,13 @@ function mkHtml(card, e) {
 // Khóa thay đổi CLB trực tiếp trong form cầu thủ: mọi thay đổi đội bóng phải qua giao dịch xác nhận.
 const mkSaveOriginal = savePlayer;
 savePlayer = async function (...args) {
-  const before = new Map(PLAYERS.map(p => [p.id, p.club]));
+  const playerId = $('#pm-id')?.value;
+  const existing = PLAYERS.find(p => p.id === playerId);
+  const requestedClub = $('#pm-club')?.value;
+  const blocked = Boolean(existing && requestedClub && requestedClub !== existing.club);
+  if (blocked) $('#pm-club').value = existing.club;
   await mkSaveOriginal.apply(this, args);
-  let blocked = false;
-  PLAYERS.forEach(p => {
-    if (before.has(p.id) && before.get(p.id) !== p.club) {
-      p.club = before.get(p.id);
-      blocked = true;
-    }
-  });
   if (blocked) {
-    await saveData();
-    if (typeof render === 'function') render();
     alert('Đã giữ nguyên CLB hiện tại. Muốn đổi CLB, hãy tạo và xác nhận một thương vụ trong mục Vũ trụ → Chuyển hè.');
   }
 };
@@ -7705,8 +8932,28 @@ const mkAdvanceOriginal = advancePhase;
 advancePhase = async function () {
   if (!SEASON?.offseasonDue || inSandbox()) return mkAdvanceOriginal();
   if (SEASON.koSeason && !SEASON.brackets?.[C1]?.final?.winner && !await askConfirm('C1 chưa đá xong. Mở kỳ chuyển hè bây giờ sẽ đổi đội hình, tiếp tục?')) return;
-  mkOffseason();
-  await saveData(); render(); uvOpen('window');
+  const rollbackSnapshot = {
+    players: cloneFootmotValue(PLAYERS),
+    clubs: cloneFootmotValue(CLUBS),
+    season: cloneFootmotValue(SEASON)
+  };
+  try {
+    mkOffseason();
+    if (!await persistMutationOrRollback(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể lưu kỳ chuyển nhượng mới'
+    )) return;
+    render();
+    uvOpen('window');
+  } catch (error) {
+    await rollbackMutationSnapshot(
+      rollbackSnapshot,
+      snapshot => { PLAYERS = snapshot.players; CLUBS = snapshot.clubs; SEASON = snapshot.season; },
+      'Không thể mở kỳ chuyển nhượng mới',
+      error
+    );
+  }
 };
 function uvOpen(tab) {
   let box = document.getElementById('uvBox');
@@ -8121,12 +9368,33 @@ function open(){
 view.oninput=e=>{if(e.target.id==='hsP')career()};
 view.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.uv)uvOpen(d.uv);
-  if(d.save){const o={id:edit||'lg'+Date.now()};view.querySelectorAll('[data-f]').forEach(x=>o[x.dataset.f]=x.value.trim());
+  if(d.save){
+    const o={id:edit||'lg'+Date.now()};
+    view.querySelectorAll('[data-f]').forEach(x=>o[x.dataset.f]=x.value.trim());
     if(!o.name){view.querySelector('[data-f=name]').focus();return}
     if(o.ovr)o.ovr=Math.min(95,Math.max(1,parseInt(o.ovr)||1));
-    SEASON.myLegends=edit?legends().map(x=>x.id===edit?o:x):[...legends(),o];edit=null;await saveData();mine()}
+    const rollbackSnapshot = cloneFootmotValue(SEASON);
+    SEASON.myLegends=edit?legends().map(x=>x.id===edit?o:x):[...legends(),o];
+    if (!await persistMutationOrRollback(
+      { season: rollbackSnapshot },
+      snapshot => { SEASON = snapshot.season; },
+      'Không thể lưu huyền thoại'
+    )) { mine(); return; }
+    edit=null;
+    mine();
+  }
   if(d.edit){edit=d.edit;mine();$i('hsM').scrollIntoView()}
-  if(d.del&&await askConfirm('Xoá huyền thoại này?')){SEASON.myLegends=legends().filter(x=>x.id!==d.del);edit=null;await saveData();mine()}
+  if(d.del&&await askConfirm('Xoá huyền thoại này?')){
+    const rollbackSnapshot = cloneFootmotValue(SEASON);
+    SEASON.myLegends=legends().filter(x=>x.id!==d.del);
+    if (!await persistMutationOrRollback(
+      { season: rollbackSnapshot },
+      snapshot => { SEASON = snapshot.season; },
+      'Không thể xóa huyền thoại'
+    )) { mine(); return; }
+    edit=null;
+    mine();
+  }
   if(d.r)(d.t==='c'?openClub:openPlayer)(d.r);
 };
 const tab=document.createElement('button');tab.className='tab';tab.dataset.view='his';tab.textContent='Lịch sử';
@@ -8167,23 +9435,68 @@ function kopa(){
 }
 const decide=(list,key)=>list.length>1&&hash(key)%10>=7?1:0;
 function give(p,title){PLAYERS.forEach(x=>{if(x.trophies?.includes(title))x.trophies=x.trophies.filter(t=>t!==title)});p.trophies=[...(p.trophies||[]),title]}
-uvPickBallon=async function(id){const b=SEASON.ballon;if(b.pick)return;b.guess=id;await saveData();uvOpen('ballon')};
-window.fmReveal=async function(){
-  const b=SEASON.ballon,list=uvNominees();if(!list.length)return;
-  if(!b.frozen&&!(getC1Season()===b.season&&SEASON.brackets?.[C1]?.final?.winner)&&!await askConfirm('C1 mùa '+b.season+' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?'))return;
+uvPickBallon=async function(id){
+  const b=SEASON.ballon;
+  if(!b || b.pick)return;
+  const exists = uvNominees().some(x => x.id === id);
+  if (!exists) return;
+  const rollbackSnapshot = cloneFootmotValue(SEASON);
+  b.guess=id;
+  if (!await persistMutationOrRollback(
+    { season: rollbackSnapshot },
+    snapshot => { SEASON = snapshot.season; },
+    'Không thể lưu dự đoán Quả bóng vàng'
+  )) return;
+  uvOpen('ballon');
+};
+window.fmReveal=async function(options = {}){
+  const rollbackSnapshot = options.rollbackSnapshot || {
+    players: cloneFootmotValue(PLAYERS),
+    season: cloneFootmotValue(SEASON)
+  };
+  const restore = snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; };
+  const b=SEASON.ballon,list=uvNominees();
+  if(!list.length) {
+    if (options.rollbackSnapshot) restore(rollbackSnapshot);
+    return false;
+  }
+  if(!b.frozen&&!(getC1Season()===b.season&&SEASON.brackets?.[C1]?.final?.winner)&&!await askConfirm('C1 mùa '+b.season+' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?')) {
+    if (options.rollbackSnapshot) restore(rollbackSnapshot);
+    return false;
+  }
   const i=decide(list,'qbv'+b.season),win=list[i];
-  b.frozen=list;b.pick=win.id;b.byApp=true;b.reason='';
-  if(i){const a=list[0],w=titles(find(win.id),b.season),o=titles(find(a.id),b.season);
-    const why=w.length>o.length?`bộ danh hiệu dày hơn (${w.length} so với ${o.length})`:win.goals>a.goals?`ghi nhiều bàn hơn (${win.goals} so với ${a.goals})`:win.assists>a.assists?`kiến tạo nhiều hơn (${win.assists} so với ${a.assists})`:win.avg>a.avg?`phong độ trung bình cao hơn (${win.avg.toFixed(2)} so với ${a.avg.toFixed(2)})`:'hội đồng đánh giá cao dấu ấn ở những trận lớn';
-    b.reason=`Gây tranh cãi: ${a.name} được chấm điểm cao nhất, nhưng phiếu bầu nghiêng về ${win.name} vì ${why}.`}
-  give(find(win.id),`Quả bóng vàng ${b.season}`);
-  const k=kopa();if(k.length){const y=k[decide(k,'kopa'+b.season)].p;give(y,`Kopa Trophy ${b.season}`);b.kopa=y.id}
-  const h=uvHall().seasons.find(x=>x.id===b.season);if(h)h.ball=`${win.name} (${win.club}) · ${win.avg.toFixed(2)}`;
-  await saveData();uvOpen('ballon');
+  const winner=find(win.id);
+  if (!winner) {
+    if (options.rollbackSnapshot) restore(rollbackSnapshot);
+    alert('Không tìm thấy cầu thủ thắng giải trong dữ liệu hiện tại.');
+    return false;
+  }
+  try {
+    b.frozen=list;b.pick=win.id;b.byApp=true;b.reason='';
+    if(i){const a=list[0],w=titles(winner,b.season),o=titles(find(a.id),b.season);
+      const why=w.length>o.length?`bộ danh hiệu dày hơn (${w.length} so với ${o.length})`:win.goals>a.goals?`ghi nhiều bàn hơn (${win.goals} so với ${a.goals})`:win.assists>a.assists?`kiến tạo nhiều hơn (${win.assists} so với ${a.assists})`:win.avg>a.avg?`phong độ trung bình cao hơn (${win.avg.toFixed(2)} so với ${a.avg.toFixed(2)})`:'hội đồng đánh giá cao dấu ấn ở những trận lớn';
+      b.reason=`Gây tranh cãi: ${a.name} được chấm điểm cao nhất, nhưng phiếu bầu nghiêng về ${win.name} vì ${why}.`}
+    give(winner,`Quả bóng vàng ${b.season}`);
+    const k=kopa();if(k.length){const y=k[decide(k,'kopa'+b.season)].p;if(y){give(y,`Kopa Trophy ${b.season}`);b.kopa=y.id;}}
+    const h=uvHall().seasons.find(x=>x.id===b.season);if(h)h.ball=`${win.name} (${win.club}) · ${win.avg.toFixed(2)}`;
+    if (!await persistMutationOrRollback(
+      rollbackSnapshot,
+      restore,
+      'Không thể lưu kết quả danh hiệu mùa giải'
+    )) return false;
+    uvOpen('ballon');
+    return true;
+  } catch (error) {
+    return rollbackMutationSnapshot(rollbackSnapshot,restore,'Không thể công bố danh hiệu mùa giải',error).then(()=>false);
+  }
 };
 window.fmRejudge=async function(){
   if(!await askConfirm('Để app chấm lại mùa này? Người đang giữ Quả bóng vàng mùa này có thể đổi.'))return;
-  const b=SEASON.ballon;delete b.frozen;b.pick=null;await fmReveal();
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
+  const b=SEASON.ballon;
+  delete b.frozen;
+  b.pick=null;
+  await fmReveal({ rollbackSnapshot });
 };
 uvBallonHtml=function(card){
   const b=SEASON.ballon,list=uvNominees();if(!list.length)return card('Đề cử sẽ có sau lần chốt mùa tiếp theo.');
@@ -8206,8 +9519,14 @@ window.fmYouth=async function(){
   if(PLAYERS.filter(p=>p.club===club).length>=14)return msg(club+' đã đủ 14 cầu thủ.');
   const ovr=n('ovr',40,85),age=n('age',15,21),value=Math.max(0,Number(v('value'))||0),pot=Math.max(ovr,n('pot',40,92));
   if(!await askConfirm(`Thêm ${name}, ${age} tuổi, OVR ${ovr}, tiềm năng ${pot} vào ${club}?`))return;
+  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   PLAYERS.push({id:'youth-'+Date.now(),name,club,position:[v('pos'),v('pos2')].filter((x,i,a)=>x&&a.indexOf(x)===i).join('/'),nationality:nat,flag:flagOf(nat)||'🏳️',ovr,age,potential:pot,valueNum:value,valueLabel:value+'M',status:'Tài năng trẻ',trait:'',matches:0,goals:0,assists:0,trophies:[],bio:'Cầu thủ trẻ tự tạo.',transfers:[{m:7,y:mkStartYear(),club,value}]});
-  await saveData();render();uvOpen('window');document.getElementById('fy-msg').textContent='Đã thêm '+name+' vào '+club+'.';
+  if (!await persistMutationOrRollback(
+    { players: rollbackSnapshot },
+    snapshot => { PLAYERS = snapshot.players; },
+    'Không thể lưu cầu thủ trẻ'
+  )) return;
+  render();uvOpen('window');document.getElementById('fy-msg').textContent='Đã thêm '+name+' vào '+club+'.';
 };
 const baseMk=mkHtml;
 mkHtml=function(card,esc){
@@ -8230,6 +9549,29 @@ body[data-view="uni"] header,body[data-view="uni"]::before{background:url("data:
 body[data-view="fun"] header,body[data-view="fun"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M250%200L-10%20800h520z%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27250%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M800%200L540%20800h520z%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27800%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M1350%200L1090%20800h520z%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%271350%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.4%27/%3E%3C/svg%3E") center top/cover no-repeat,var(--bg)!important}
 body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] header,body[data-view="uni"] header,body[data-view="fun"] header{background-attachment:fixed!important}
 </style>
+<script src="ai/ai-operations-core.js"></script>
+<script src="ai/ai-world-events.js"></script>
+<script src="ai/ai-world-news.js"></script>
+<script src="ai/ai-world-news-storage.js"></script>
+<script src="ai/ai-assistant-context.js"></script>
+<script src="ai/ai-analytics-engine.js"></script>
+<script src="ai/ai-scout-tactical-analyst.js"></script>
+<script src="ai/ai-match-integrity.js"></script>
+<script src="ai/ai-match-event-engine.js"></script>
+<script src="ai/ai-operations-tasks.js"></script>
+<script src="ai/ai-operations-ui.js"></script>
 <script src="footmot-sync.js"></script>
+
+<script>
+// Register the PWA service worker on secure web origins; Electron's file://
+// renderer keeps using its dedicated desktop storage bridge.
+if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(error => {
+      console.warn('FOOTMOT service worker registration failed:', error);
+    });
+  }, { once: true });
+}
+</script>
 </body>
 </html>

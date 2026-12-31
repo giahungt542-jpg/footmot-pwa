@@ -1,0 +1,59 @@
+{
+  "name": "footmot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FOOTMOT football management desktop application",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "dist:win": "node scripts/create-win-icon.cjs && electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "35.7.5",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "vn.footmot.desktop",
+    "productName": "FOOTMOT",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "footmot-sync.js",
+      "footmot-data.json",
+      "manifest.webmanifest",
+      "icon-192.png",
+      "icon-512.png",
+      "ai/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "FOOTMOT-${version}-Setup-${arch}.${ext}",
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "author": "FOOTMOT"
+}

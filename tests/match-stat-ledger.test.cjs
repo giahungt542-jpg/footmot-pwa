@@ -1,0 +1,368 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+
+function section(startMarker, endMarker) {
+  const start = source.indexOf(startMarker);
+  const end = source.indexOf(endMarker, start);
+  assert.ok(start >= 0 && end > start, 'match-stat source markers must exist');
+  return source.slice(start, end);
+}
+
+function leagueHarness(season) {
+  const context = { SEASON: season };
+  const code = [
+    section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
+    section('function ensureAppliedMatchStatIds() {', '\nfunction applyDetailToPlayerStats'),
+    section('function applyDetailToPlayerStats(detail, ...rest) {', '\nfunction autoRankCurrentLeague')
+  ].join('\n');
+  vm.runInNewContext(code, context);
+  return context;
+}
+
+function cupHarness(season, players) {
+  const context = {
+    SEASON: season,
+    PLAYERS: players,
+    inSandbox: () => false
+  };
+  const code = [
+    section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
+    section('function cupDetailContribution(detail) {', '\nfunction readAvailability')
+  ].join('\n');
+  vm.runInNewContext(code, context);
+  return context;
+}
+
+test('league player stats seed legacy match IDs and refuse to apply an already-recorded match', () => {
+  const season = {
+    matchHistory: [{ id: 'legacy-match-1' }],
+    playerSeasonStats: {
+      p1: { matches: 4, minutes: 360, goals: 2, assists: 1, ratings: [7, 8], injured: 0, suspended: 0, yellowCards: 0, redCards: 0 }
+    }
+  };
+  const ctx = leagueHarness(season);
+  const legacyDetail = {
+    id: 'legacy-match-1',
+    ratings: { p1: 9 },
+    events: [{ type: 'goal', scorerId: 'p1' }]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(legacyDetail), false);
+  assert.equal(JSON.stringify(season.playerSeasonStats.p1), JSON.stringify({
+    matches: 4, minutes: 360, goals: 2, assists: 1, ratings: [7, 8],
+    injured: 0, suspended: 0, yellowCards: 0, redCards: 0
+  }));
+  assert.equal(season.appliedMatchStatIds['legacy-match-1'], true);
+});
+
+test('league player stats apply a new match exactly once and ignore generated-player IDs', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  const detail = {
+    id: 'league-match-2026-01',
+    ratings: { p1: 8.25, p2: 7.5, 'gen-temporary': 6.5 },
+    events: [
+      { type: 'goal', scorerId: 'p1', assistId: 'p2' },
+      { type: 'yellow', playerId: 'p2' },
+      { type: 'goal', scorerId: 'gen-temporary', assistId: 'p1' }
+    ]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), true);
+  const afterFirstApply = JSON.stringify(season.playerSeasonStats);
+  assert.equal(ctx.applyDetailToPlayerStats(detail), false);
+  assert.equal(JSON.stringify(season.playerSeasonStats), afterFirstApply);
+
+  assert.equal(season.playerSeasonStats.p1.matches, 1);
+  assert.equal(season.playerSeasonStats.p1.minutes, 90);
+  assert.equal(season.playerSeasonStats.p1.goals, 1);
+  assert.equal(season.playerSeasonStats.p1.assists, 0);
+  assert.equal(season.playerSeasonStats.p1.ratings[0], 8.25);
+  assert.equal(season.playerSeasonStats.p2.matches, 1);
+  assert.equal(season.playerSeasonStats.p2.assists, 1);
+  assert.equal(season.playerSeasonStats.p2.yellowCards, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'gen-temporary'), false);
+  assert.equal(season.appliedMatchStatIds['league-match-2026-01'], true);
+});
+
+test('league stats reject missing match IDs and malformed persisted ledgers before changing player data', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  assert.throws(
+    () => ctx.applyDetailToPlayerStats({ ratings: { p1: 8 }, events: [] }),
+    /ID ổn định/
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(season.playerSeasonStats)), {});
+
+  season.appliedMatchStatIds = ['not-a-record'];
+  assert.throws(
+    () => ctx.applyDetailToPlayerStats({ id: 'league-match-2', ratings: { p1: 8 }, events: [] }),
+    /Sổ ghi nhận thống kê trận không hợp lệ/
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(season.playerSeasonStats)), {});
+});
+
+test('cup match ledger makes stat application idempotent and reverses exactly once', () => {
+  const players = [
+    { id: 'p1', matches: 0, goals: 0, assists: 0 },
+    { id: 'p2', matches: 0, goals: 0, assists: 0 }
+  ];
+  const season = { brackets: {} };
+  const ctx = cupHarness(season, players);
+  const detail = {
+    id: 'cup-match-1',
+    ratings: { p1: 8, p2: 7 },
+    events: [
+      { type: 'goal', scorerId: 'p1', assistId: 'p2' },
+      { type: 'yellow', playerId: 'p2' }
+    ]
+  };
+
+  assert.equal(ctx.updateCupStats('Test Cup', detail, 1), true);
+  assert.equal(ctx.updateCupStats('Test Cup', detail, 1), false);
+  assert.equal(season.cupStats['Test Cup'].p1.matches, 1);
+  assert.equal(season.cupStats['Test Cup'].p1.goals, 1);
+  assert.equal(season.cupStats['Test Cup'].p2.assists, 1);
+  assert.equal(players[0].matches, 1);
+  assert.equal(players[1].assists, 1);
+
+  assert.equal(ctx.updateCupStats('Test Cup', detail, -1), true);
+  assert.equal(ctx.updateCupStats('Test Cup', detail, -1), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(season.cupStats['Test Cup'])), {});
+  assert.equal(players[0].matches, 0);
+  assert.equal(players[0].goals, 0);
+  assert.equal(players[1].matches, 0);
+  assert.equal(players[1].assists, 0);
+});
+
+test('cup reversal validates every contributor before mutating any statistics', () => {
+  const players = [
+    { id: 'p1', matches: 0, goals: 0, assists: 0 },
+    { id: 'p2', matches: 0, goals: 0, assists: 0 }
+  ];
+  const season = { brackets: {} };
+  const ctx = cupHarness(season, players);
+  const detail = {
+    id: 'cup-match-2',
+    ratings: { p1: 8, p2: 7 },
+    events: [{ type: 'goal', scorerId: 'p1', assistId: 'p2' }]
+  };
+
+  assert.equal(ctx.updateCupStats('Test Cup', detail, 1), true);
+  players[1].assists = 0; // Make the second contributor impossible to reverse safely.
+  const beforeStats = JSON.stringify(season.cupStats);
+  const beforeLedger = JSON.stringify(season.cupStatLedger);
+  const beforePlayers = JSON.stringify(players);
+
+  assert.throws(
+    () => ctx.updateCupStats('Test Cup', detail, -1),
+    /Thống kê sự nghiệp không đủ để hoàn tác/
+  );
+  assert.equal(JSON.stringify(season.cupStats), beforeStats);
+  assert.equal(JSON.stringify(season.cupStatLedger), beforeLedger);
+  assert.equal(JSON.stringify(players), beforePlayers);
+});
+
+test('legacy cup bracket records seed the ledger without applying their statistics again', () => {
+  const players = [{ id: 'p1', matches: 1, goals: 1, assists: 0 }];
+  const detail = {
+    id: 'legacy-cup-match',
+    ratings: { p1: 8 },
+    events: [{ type: 'goal', scorerId: 'p1' }]
+  };
+  const season = {
+    brackets: {
+      'Test Cup': {
+        qf: [{ legs: [detail] }],
+        sf: [],
+        final: { teamA: null, teamB: null, winner: null }
+      }
+    },
+    cupStats: {
+      'Test Cup': {
+        p1: { matches: 1, goals: 1, assists: 0, yellow: 0, red: 0, ratings: [8] }
+      }
+    }
+  };
+  const ctx = cupHarness(season, players);
+
+  const ledger = ctx.ensureCupStatLedger('Test Cup');
+  assert.equal(ledger['legacy-cup-match'].p1.matches, 1);
+  assert.equal(ctx.updateCupStats('Test Cup', detail, 1), false);
+  assert.equal(season.cupStats['Test Cup'].p1.matches, 1);
+  assert.equal(season.cupStats['Test Cup'].p1.goals, 1);
+  assert.equal(players[0].matches, 1);
+  assert.equal(players[0].goals, 1);
+});
+
+
+function knockoutHarness(season, players) {
+  const context = {
+    SEASON: season,
+    PLAYERS: players,
+    inSandbox: () => false,
+    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
+  };
+  const code = [
+    section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
+    section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
+    section('function cupDetailContribution(detail) {', '\nfunction readAvailability'),
+    section('function readAvailability(pid) {', '\n// Stage injury/suspension'),
+    section("function applyKnockoutAvailability(detail, direction = 'forward') {", '\nfunction bracketNodeDetails'),
+    section('function bracketNodeDetails(node) {', '\nfunction clearBracketNodeResult'),
+    section('function clearBracketNodeResult(node) {', '\nfunction captureBracketTransaction'),
+    section('function captureBracketTransaction(competition, br) {', '\nfunction restoreBracketTransaction'),
+    section('function restoreBracketTransaction(competition, snapshot) {', '\nfunction discardBracketNodeEffects'),
+    section('function discardBracketNodeEffects(competition, node) {', '\nlet bracketSimulationBusy')
+  ].join('\n');
+  vm.runInNewContext(code, context);
+  return context;
+}
+
+function availabilityChange(playerId, before, after, existedBefore) {
+  return {
+    playerId,
+    existedBefore,
+    before,
+    after
+  };
+}
+
+test('two-leg cup rollback reverses availability and player contributions in reverse order', () => {
+  const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
+  const season = { brackets: {}, playerSeasonStats: {} };
+  const ctx = knockoutHarness(season, players);
+  const beforeAbsent = { injured: 0, suspended: 0, hasInjured: false, hasSuspended: false };
+  const afterFirst = { injured: 2, suspended: 0, hasInjured: true, hasSuspended: true };
+  const afterSecond = { injured: 1, suspended: 1, hasInjured: true, hasSuspended: true };
+  const firstLeg = {
+    id: 'two-leg-first',
+    ratings: { p1: 8 },
+    events: [{ type: 'goal', scorerId: 'p1' }],
+    availabilityJournal: {
+      version: 1,
+      changes: [availabilityChange('p1', beforeAbsent, afterFirst, false)]
+    }
+  };
+  const secondLeg = {
+    id: 'two-leg-second',
+    ratings: { p1: 7 },
+    events: [{ type: 'yellow', playerId: 'p1' }],
+    availabilityJournal: {
+      version: 1,
+      changes: [availabilityChange('p1', afterFirst, afterSecond, true)]
+    }
+  };
+  const node = { teamA: 'Alpha', teamB: 'Beta', winner: 'Alpha', detail: secondLeg, legs: [firstLeg, secondLeg] };
+  const bracket = { qf: [node], sf: [], final: { teamA: null, teamB: null, winner: null } };
+  season.brackets.Cup = bracket;
+
+  assert.equal(ctx.applyKnockoutAvailability(firstLeg, 'forward'), true);
+  assert.equal(ctx.updateCupStats('Cup', firstLeg, 1), true);
+  assert.equal(ctx.applyKnockoutAvailability(secondLeg, 'forward'), true);
+  assert.equal(ctx.updateCupStats('Cup', secondLeg, 1), true);
+  assert.equal(season.playerSeasonStats.p1.injured, 1);
+  assert.equal(season.playerSeasonStats.p1.suspended, 1);
+  assert.equal(players[0].matches, 2);
+  assert.equal(players[0].goals, 1);
+
+  ctx.discardBracketNodeEffects('Cup', node);
+
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'p1'), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(season.cupStats.Cup)), {});
+  assert.deepEqual(JSON.parse(JSON.stringify(season.cupStatLedger.Cup)), {});
+  assert.equal(players[0].matches, 0);
+  assert.equal(players[0].goals, 0);
+  assert.equal(node.winner, null);
+  assert.equal(Object.prototype.hasOwnProperty.call(node, 'detail'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(node, 'legs'), false);
+});
+
+test('failed two-leg cup rollback can restore the complete pre-transaction snapshot', () => {
+  const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
+  const season = { brackets: {}, playerSeasonStats: {} };
+  const ctx = knockoutHarness(season, players);
+  const beforeAbsent = { injured: 0, suspended: 0, hasInjured: false, hasSuspended: false };
+  const afterFirst = { injured: 2, suspended: 0, hasInjured: true, hasSuspended: true };
+  const afterSecond = { injured: 1, suspended: 1, hasInjured: true, hasSuspended: true };
+  const firstLeg = {
+    id: 'rollback-first',
+    ratings: { p1: 8 },
+    events: [{ type: 'goal', scorerId: 'p1' }],
+    availabilityJournal: {
+      version: 1,
+      changes: [availabilityChange('p1', beforeAbsent, afterFirst, false)]
+    }
+  };
+  const secondLeg = {
+    id: 'rollback-second-without-ledger',
+    ratings: { p1: 7 },
+    events: [],
+    availabilityJournal: {
+      version: 1,
+      changes: [availabilityChange('p1', afterFirst, afterSecond, true)]
+    }
+  };
+  const node = { teamA: 'Alpha', teamB: 'Beta', winner: 'Alpha', detail: secondLeg, legs: [firstLeg, secondLeg] };
+  const bracket = { qf: [node], sf: [], final: { teamA: null, teamB: null, winner: null } };
+  season.brackets.Cup = bracket;
+
+  assert.equal(ctx.applyKnockoutAvailability(firstLeg, 'forward'), true);
+  assert.equal(ctx.updateCupStats('Cup', firstLeg, 1), true);
+  assert.equal(ctx.applyKnockoutAvailability(secondLeg, 'forward'), true);
+  const snapshot = ctx.captureBracketTransaction('Cup', bracket);
+  const before = JSON.stringify({ season, players });
+
+  assert.throws(() => ctx.discardBracketNodeEffects('Cup', node), /Không tìm thấy bản ghi đóng góp thống kê/);
+  ctx.restoreBracketTransaction('Cup', snapshot);
+  assert.equal(JSON.stringify({ season, players }), before);
+});
+
+
+test('season archive preserves complete league and ghost match history as detached snapshots', () => {
+  const archiveSource = section('function createSeasonArchive(', '\nfunction getNextSeasonId');
+  const context = {
+    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
+  };
+  vm.runInNewContext(archiveSource + '\nthis.createSeasonArchive = createSeasonArchive;', context);
+
+  const matches = [
+    { id: 'league-archive-1', home: 'Alpha', away: 'Beta', scoreHome: 2, scoreAway: 1, events: [{ type: 'goal', scorerId: 'p1' }] }
+  ];
+  const ghostMatches = [
+    { id: 'ghost-archive-1', club: 'Alpha', gf: 3, ga: 0 }
+  ];
+  const brackets = { Cup: { final: { winner: 'Alpha', detail: { id: 'cup-archive-1' } } } };
+
+  const archive = context.createSeasonArchive('2036/37', brackets, matches, ghostMatches);
+  assert.equal(archive.seasonId, '2036/37');
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.matchHistory)), matches);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.ghostHistory)), ghostMatches);
+  assert.deepEqual(JSON.parse(JSON.stringify(archive.brackets)), brackets);
+
+  matches[0].scoreHome = 9;
+  ghostMatches[0].gf = 10;
+  brackets.Cup.final.winner = 'Beta';
+  assert.equal(archive.matchHistory[0].scoreHome, 2);
+  assert.equal(archive.ghostHistory[0].gf, 3);
+  assert.equal(archive.brackets.Cup.final.winner, 'Alpha');
+});
+
+test('season rollover snapshots both match-history collections before clearing the new season', () => {
+  const rollover = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
+  const archiveAt = rollover.indexOf('createSeasonArchive(');
+  const clearLeagueHistoryAt = rollover.indexOf('SEASON.matchHistory = []');
+  const clearGhostHistoryAt = rollover.indexOf('SEASON.ghostHistory = []');
+  assert.ok(archiveAt >= 0, 'rollover must build an archive');
+  assert.ok(archiveAt < clearLeagueHistoryAt, 'league history must be archived before reset');
+  assert.ok(archiveAt < clearGhostHistoryAt, 'ghost history must be archived before reset');
+  assert.match(rollover, /SEASON\.matchHistory\s*,/);
+  assert.match(rollover, /SEASON\.ghostHistory\s*\)/);
+});
