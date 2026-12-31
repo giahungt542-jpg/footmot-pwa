@@ -170,6 +170,27 @@ test('player league statistics remain attached to the same ID across a confirmed
   assert.equal(player.club, 'Beta');
 });
 
+
+test('generated goal scorers do not erase assists credited to real players', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  const detail = {
+    id: 'generated-scorer-real-assist',
+    ratings: { 'real-assist': 8.2, '0': 7.8, 'gen-temporary': 6.1 },
+    events: [
+      { type: 'goal', scorerId: 'gen-temporary', assistId: 'real-assist' },
+      { type: 'goal', playerId: 0, assistId: 'real-assist' }
+    ]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), true);
+  assert.equal(ctx.applyDetailToPlayerStats(detail), false);
+  assert.equal(season.playerSeasonStats['real-assist'].assists, 2);
+  assert.equal(season.playerSeasonStats['real-assist'].goals, 0);
+  assert.equal(season.playerSeasonStats['0'].goals, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'gen-temporary'), false);
+});
+
 test('league stats reject missing match IDs and malformed persisted ledgers before changing player data', () => {
   const season = { matchHistory: [], playerSeasonStats: {} };
   const ctx = leagueHarness(season);
