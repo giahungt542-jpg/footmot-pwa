@@ -347,3 +347,13 @@ The current application frequently mutates shared objects in place before callin
 - Validation on test commit `7b781439744bcd8a1f9fd7951fcb9b3dedf69693`: push run `52872179626` and pull-request run `52872186591` both completed successfully with 192/192 tests passing, 0 failures and 0 skipped tests.
 - The Chromium production PWA/offline tests and full-season/12-match knockout smoke remain part of that workflow. Windows x64 packaging for the matching application-code revision `9331fc6dce2d47a4e7cde3a7ce2ada261d87d0d6` completed successfully in run `52872159435`; the installer was installed and launched in the runner, and its Electron IPC and persisted-bundle checks passed. Artifact ID: `18291213681`.
 - These automated checks do not replace real-save gameplay review, a real GitHub OAuth/Supabase authorization flow, or a Windows install/upgrade check on the user's own computer.
+
+
+## Player career and season archive linkage
+
+- Season rollover archives the playerSeasonStats and cupStats source ledgers alongside match history and bracket records before clearing the active season.
+- Player profiles can display archived league and cup records season by season; older archives without these optional fields remain readable.
+- Player IDs are normalized when statistics are read from object-keyed ledgers, because JavaScript converts numeric object keys to strings. Duplicate normalized roster IDs are treated as ambiguous.
+- A pending legacy cup-career backfill defers live career increments until the aggregate ledger can be migrated once. Season rollover completes the migration before discarding current cup data, and aborts safely if bracket integrity warnings still block it.
+- Cup career totals continue to update live only after the one-time migration marker is complete; reversal and duplicate-match checks remain ledger-backed.
+
