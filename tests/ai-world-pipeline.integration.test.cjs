@@ -466,7 +466,7 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
        {
         id:'qf-leg-1',home:'North FC',away:'South FC',scoreHome:2,scoreAway:1,
         events:[
-         {type:'goal',team:'home',scorerId:0,player:'Star Forward'},
+         {type:'goal',team:'home',scorerId:0,player:'Star Forward',traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm sở trường'},
          {type:'goal',team:'home',scorerId:'p2',player:'Support Midfielder',assistId:0,assist:'Star Forward'},
          {type:'trait',team:'home',playerId:0,traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm sở trường'}
         ],
@@ -474,7 +474,7 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
        },
        {
         id:'qf-leg-2',home:'South FC',away:'North FC',scoreHome:0,scoreAway:1,
-        events:[{type:'goal',team:'away',scorerId:0,player:'Star Forward'}],
+        events:[{type:'goal',team:'away',scorerId:0,player:'Star Forward',traitName:'Sát thủ vòng cấm',traitDesc:'Dứt điểm chính xác'}],
         ratings:{'0':9.0,p2:7.9}
        }
       ]},
@@ -514,12 +514,14 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
  const assister=result.insights.find(item=>item.type==='knockout_top_assist');
  const rated=result.insights.find(item=>item.type==='knockout_top_rated');
  const elite=result.insights.find(item=>item.type==='knockout_elite_performance');
+ const traitSpotlight=result.insights.find(item=>item.type==='knockout_trait_spotlight');
 
  assert.ok(impact);
  assert.ok(scorer);
  assert.ok(assister);
  assert.ok(rated);
  assert.ok(elite);
+ assert.ok(traitSpotlight);
  assert.equal(result.summary.knockoutMatchesInspected,3);
  assert.equal(result.summary.knockoutCompetitionsInspected,1);
  assert.equal(result.summary.knockoutPlayersWithContributions,2);
@@ -537,7 +539,13 @@ test('World Intelligence ranks knockout player impact from unique bracket legs a
  assert.equal(elite.evidence.leaders[0].status,'Siêu sao');
  assert.equal(elite.evidence.leaders[0].trait,'Sát thủ vòng cấm');
  assert.equal(elite.evidence.leaders[0].traitHighlights,1);
+ assert.equal(elite.evidence.leaders[0].traitGoals,2);
  assert.equal(elite.evidence.leaders[0].traitEventCounts['Sát thủ vòng cấm'],1);
+ assert.equal(elite.evidence.leaders[0].traitGoalCounts['Sát thủ vòng cấm'],2);
+ assert.equal(traitSpotlight.playerId,0);
+ assert.equal(traitSpotlight.evidence.leaders[0].traitHighlights,1);
+ assert.equal(traitSpotlight.evidence.leaders[0].traitGoals,2);
+ assert.equal(traitSpotlight.evidence.leaders[0].traitEventSamples.length,3);
  assert.equal(impact.evidence.source,'season.brackets.matchDetails');
  assert.equal(JSON.stringify(snapshot),before);
 });
@@ -566,4 +574,28 @@ test('World Intelligence ignores knockout match details with malformed scores or
  assert.ok(scorer);
  assert.equal(scorer.playerId,'ok');
  assert.equal(scorer.evidence.trackedPlayers,1);
+});
+
+
+test('World Intelligence never backfills missing historical trait labels from the current player profile',()=>{
+ const snapshot={
+  players:[{id:'p1',name:'Star Forward',club:'North FC',ovr:90,status:'Siêu sao',trait:'Sát thủ vòng cấm'}],
+  season:{brackets:{'Champions League':{
+   qf:[{legs:[{
+    id:'trait-legacy-1',home:'North FC',away:'South FC',scoreHome:1,scoreAway:0,
+    events:[{type:'trait',team:'home',playerId:'p1',traitDesc:'Pha xử lý đặc trưng'}],
+    ratings:{p1:8.1}
+   },{
+    id:'trait-legacy-2',home:'South FC',away:'North FC',scoreHome:0,scoreAway:1,
+    events:[{type:'trait',team:'away',playerId:'p1',traitDesc:'Khoảnh khắc nổi bật'}],
+    ratings:{p1:8.2}
+   }]}]
+  }}}
+ };
+ const result=WorldIntelligence.analyze(snapshot);
+ const spotlight=result.insights.find(item=>item.type==='knockout_trait_spotlight');
+ assert.ok(spotlight);
+ assert.equal(spotlight.evidence.leaders[0].traitHighlights,2);
+ assert.deepEqual(spotlight.evidence.leaders[0].traitEventCounts,{});
+ assert.equal(spotlight.evidence.leaders[0].traitEventSamples[0].traitName,null);
 });
