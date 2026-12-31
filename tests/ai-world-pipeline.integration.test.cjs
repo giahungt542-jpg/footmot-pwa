@@ -610,5 +610,8 @@ test('AI World spotlights repeated knockout trait events without inventing histo
 
 test('Operations Center labels knockout trait spotlights with a readable category', () => {
  const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
- assert.match(ui,/knockout_trait_spotlight:'DẤU ẤN TRAIT Ở KNOCKOUT'/);
+ assert.match(ui,/knockout_trait_spotlight:'DẤU ẤN TRAIT Ở CÚP'/);
+ assert.equal((ui.match(/knockout_trait_spotlight:/g)||[]).length,1,
+  'the UI label map must not define the same insight type more than once');
+ assert.match(ui,/season\\.brackets\\.matchDetails\\.traits/);
 });
