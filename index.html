@@ -4913,10 +4913,10 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   for (let i = 0; i < goalsA; i++) pushGoal(homeClub, homePlayers, tH.oppHasPress, tH.oppHasTackle);
   for (let i = 0; i < goalsB; i++) pushGoal(awayClub, awayPlayers, tA.oppHasPress, tA.oppHasTackle);
 
-  // Tổng thẻ theo giải, gồm cả khoảng 0,1 thẻ đỏ trực tiếp/trận
-  // quanh mức trung bình của giải (1-7 thẻ), mỗi đội xấp xỉ một nửa
+  // Thẻ đỏ hiếm hơn nhiều so với thẻ vàng; hai loại thẻ được cân bằng riêng.
   const cardCount = Math.max(1, Math.min(7, Math.round((CARD_RATE[league] || 3.8) - 0.05 + (Math.random() + Math.random() + Math.random() - 1.5) * 2.6)));
-  const directRed = Math.random() < 0.08;
+  const redRates = FOOTMOTMatchEventEngine.redCardProbabilities('league');
+  const directRed = Math.random() < redRates.direct;
   const cardSideCounts = { home: 0, away: 0 };
   for (let i = 0; i < cardCount; i++) {
     const isRed = directRed && i === 0;
@@ -4944,6 +4944,28 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     if (second) events.push({ ...card, type: 'red', of: card });
   }
 
+  // A second-yellow dismissal is rare and only follows an earlier caution
+  // by the same player; it is represented by a distinct yellow + linked red.
+  if (Math.random() < redRates.secondYellow) {
+    const eligible = events.filter(event =>
+      event.type === 'yellow' && Number(event.minute) <= 75 &&
+      !events.some(other => other.type === 'red' && other.playerId === event.playerId)
+    );
+    const first = eligible.length ? eligible[Math.floor(Math.random() * eligible.length)] : null;
+    if (first) {
+      const side = first.team === homeClub ? 'home' : 'away';
+      const other = side === 'home' ? 'away' : 'home';
+      if (cardSideCounts[side] <= cardSideCounts[other] + 1) {
+        const secondMinute = Math.min(90, Number(first.minute) + 5 + Math.floor(Math.random() * 16));
+        if (secondMinute > Number(first.minute)) {
+          const secondYellow = { ...first, minute: secondMinute, type: 'yellow' };
+          events.push(secondYellow, { ...secondYellow, type: 'red', of: secondYellow });
+          cardSideCounts[side]++;
+        }
+      }
+    }
+  }
+
   const ratings = {};
   const extra = setPieces(events, [homePlayers, awayPlayers], [homeClub, awayClub]);
   goalsA += extra[0]; goalsB += extra[1];
@@ -4954,6 +4976,17 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   spaceGoals(events, homeClub);
   addStoppage(events, rollStoppage());
   FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
+  const redTacticalState = FOOTMOTMatchEventEngine.applyRedCardTacticalEffects(events, {
+    homeTeam: homeClub,
+    awayTeam: awayClub,
+    homePlayers,
+    awayPlayers,
+    homeTactic: getTactic(homeClub),
+    awayTactic: getTactic(awayClub),
+    maxMinute: 90,
+    pickScorer: pool => pickScorerWeighted(pool, 'goal'),
+    pickAssister: pool => pickScorerWeighted(pool, 'assist')
+  });
   events = enforceRedCardDiscipline(events);
   goalsA = events.filter(e => e.type === 'goal' && e.team === homeClub).length;
   goalsB = events.filter(e => e.type === 'goal' && e.team === awayClub).length;
@@ -4970,6 +5003,7 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     competition: league, phase, round: roundLabel,
     home: homeClub, away: awayClub,
     tactics: { home: getTactic(homeClub), away: getTactic(awayClub) },
+    tacticalShifts: redTacticalState.tacticalShifts,
     positions: rollPositions([...homePlayers, ...awayPlayers].map(p => p.id)),
     scoreHome: goalsA, scoreAway: goalsB,
     events: events.sort((a,b) => (a.minute||0) - (b.minute||0)),
@@ -5368,8 +5402,12 @@ function renderMatchHistory() {
       if (e.type === 'goal') return `<span class="event-chip goal">⚽ ${fmtMin(e.minute)}' ${escapeAttr(e.scorer)}${e.assist ? ' (KT: ' + escapeAttr(e.assist) + ')' : ''}</span>`;
       if (e.type === 'yellow') return `<span class="event-chip yellow">🟨 ${fmtMin(e.minute)}' ${escapeAttr(e.player)}</span>`;
       if (e.type === 'red') return `<span class="event-chip red">🟥 ${fmtMin(e.minute)}' ${escapeAttr(e.player)}</span>`;
+      if (e.type === 'chance') return `<span class="event-chip chance">🎯 ${fmtMin(e.minute)}' ${escapeAttr(e.player || 'Cơ hội')} — ${escapeAttr(e.note || '')}</span>`;
       return '';
     }).join('');
+    const tacticsHtml = (m.tacticalShifts || []).map(shift =>
+      `<span class="event-chip tactical">🛡️ ${fmtMin(shift.minute)}' ${escapeAttr(shift.team)} lùi sâu phòng ngự; đối thủ gia tăng sức ép</span>`
+    ).join('');
     const topRatings = Object.entries(m.ratings || {}).map(([pid, r]) => {
       const pl = PLAYERS.find(p => p.id === pid);
       return pl ? { name: pl.name, r } : null;
@@ -5387,7 +5425,7 @@ function renderMatchHistory() {
         <div class="match-score">${m.scoreHome} - ${m.scoreAway}</div>
         <div class="match-team away">${escapeAttr(m.away)}</div>
       </div>
-      <div class="match-events">${eventsHtml}${ratingHtml}</div>
+      <div class="match-events">${eventsHtml}${tacticsHtml}${ratingHtml}</div>
       <details style="margin-top:8px"><summary style="cursor:pointer">Rating cả trận</summary>${renderRatingsHtml(m)}</details>
     </div>`;
   }).join('');
@@ -7242,6 +7280,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
 
   // Thẻ theo số liệu C1: Tứ kết/Bán kết ~4,75 vàng, Chung kết ~3,75; đỏ 0,12-0,18/trận
   const isFinal = /Chung kết/.test(roundLabel);
+  const redRates = FOOTMOTMatchEventEngine.redCardProbabilities('knockout');
   const meanY = (isFinal ? 3.75 : /Tứ kết|Bán kết/.test(roundLabel) ? 4.75 : 4.3) - (competition === 'Champions League' ? 0 : 0.3);
   let yellows = 0;
   for (let p = Math.random(), L = Math.exp(-meanY); p > L && yellows < 9; p *= Math.random()) yellows++;
@@ -7271,7 +7310,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     }
   }
   // thẻ vàng thứ hai
-  if (Math.random() < (isFinal ? 0.03 : 0.07)) {
+  if (Math.random() < redRates.secondYellow) {
     const booked = events.filter(e => {
       if (e.type !== 'yellow' || e.minute > 75) return false;
       const other = e.team === 'home' ? 'away' : 'home';
@@ -7285,7 +7324,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     }
   }
   // thẻ đỏ trực tiếp
-  if (Math.random() < (isFinal ? 0.035 : 0.08)) {
+  if (Math.random() < redRates.direct) {
     const [side, pool] = pickSide();
     const fresh = pool.filter(player => !events.some(event =>
       (event.type === 'yellow' || event.type === 'red') && event.playerId === player.id
@@ -7376,64 +7415,22 @@ for (const p of traitCandidates) {
   FOOTMOTMatchEventEngine.spaceCardEvents(events, 2);
   events = enforceRedCardDiscipline(events);
 
-  // Red-card state is applied once. addDrama no longer has a separate red-card
-  // scoring path, preventing stacked/duplicated red-card effects.
-  const redCards = events.filter(e => e.type === 'red');
-  const redAt = { home: Infinity, away: Infinity };
-  const redImpact = { home: 0, away: 0 };
-  redCards.forEach(red => {
-    redAt[red.team] = Math.min(redAt[red.team], Number(red.minute || 90));
-    const remaining = Math.max(0, Math.min(1, (90 - Number(red.minute || 90)) / 90));
-    redImpact[red.team] = Math.min(0.35, redImpact[red.team] + 0.05 + 0.15 * remaining);
+  // Resolve the dismissal once, shift the reduced team into a deeper block,
+  // and grant the opponent extra pressure/chances plus a modest scoring lift.
+  const redTacticalState = FOOTMOTMatchEventEngine.applyRedCardTacticalEffects(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers,
+    awayPlayers,
+    homeTactic: initialTactics.home,
+    awayTactic: initialTactics.away,
+    maxMinute: 90,
+    pickScorer: pool => pickScorerWeighted(pool, 'goal'),
+    pickAssister: (pool, event) => pickPartner(pool, event.scorerId || event.playerId)
   });
-  const tacticalShifts = ['home', 'away'].filter(side => Number.isFinite(redAt[side])).map(side => ({
-    team: side,
-    minute: redAt[side],
-    from: initialTactics[side],
-    to: 'counter',
-    reason: 'red_card'
-  }));
-
-  const applyRedCardImpact = (minMinute = 0) => {
-    if (!redCards.length) return;
-    events.forEach(e => {
-      if (Number(e.minute) < minMinute) return;
-      const opponent = e.team === 'home' ? 'away' : 'home';
-      const ownDismissed = Number(e.minute) > redAt[e.team];
-      const opponentDismissed = Number(e.minute) > redAt[opponent];
-      // Team playing with ten: a limited share of its post-dismissal goals
-      // lose their finish and become chances instead of being deleted.
-      if (e.type === 'goal' && ownDismissed && Math.random() < redImpact[e.team]) {
-        e.type = 'chance';
-        e.player = e.player || e.scorer;
-        e.playerId = e.playerId || e.scorerId;
-        e.note = 'Cơ hội không thành bàn khi đội chơi thiếu người';
-        delete e.scorer;
-        delete e.scorerId;
-        delete e.assist;
-        delete e.assistId;
-      } else if (e.type === 'chance' && opponentDismissed && !ownDismissed && Math.random() < redImpact[opponent]) {
-        // The full-strength side converts a portion of its existing chances.
-        e.type = 'goal';
-        e.scorer = e.scorer || e.player;
-        e.scorerId = e.scorerId || e.playerId;
-        e.assist = null;
-        e.assistId = null;
-        e.note = 'Tận dụng lợi thế hơn người';
-      }
-      if (e.type === 'goal' && opponentDismissed && !ownDismissed && !e.assistId && Math.random() < redImpact[opponent]) {
-        const pool = e.team === 'home' ? homePlayers : awayPlayers;
-        const scorerId = e.scorerId || e.playerId;
-        const scorer = pool.find(p => p.id === scorerId);
-        const mates = pool.filter(p => p.id !== scorerId && !events.some(x =>
-          x.type === 'red' && x.playerId === p.id && x.minute <= e.minute
-        ));
-        const assister = mates.length ? pickPartner(mates, scorer?.id) : null;
-        if (assister) { e.assist = assister.name; e.assistId = assister.id; }
-      }
-    });
-  };
-  applyRedCardImpact(0);
+  events = enforceRedCardDiscipline(events);
+  const redAt = redTacticalState.redAt;
+  const tacticalShifts = redTacticalState.tacticalShifts;
 
   const stoppage = rollStoppage();
 
@@ -7446,12 +7443,10 @@ for (const p of traitCandidates) {
   if (!opts.noET && level()) {
     aet = true;
     for (let i = 0; i < 30; i++) {
-      const factorFor = side => {
-        const opponent = side === 'home' ? 'away' : 'home';
-        if (Number.isFinite(redAt[side])) return 1 - redImpact[side];
-        if (Number.isFinite(redAt[opponent])) return 1 + redImpact[opponent];
-        return 1;
-      };
+      const factorFor = side =>
+        redTacticalState.effects[side].attackFactor *
+        redTacticalState.effects[side].chanceFactor *
+        redTacticalState.effects[side].goalFactor;
       const homeChance = 0.0125 * factorFor('home');
       const awayChance = 0.0125 * factorFor('away');
       const roll = Math.random();
