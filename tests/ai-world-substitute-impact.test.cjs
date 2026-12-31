@@ -83,7 +83,7 @@ test('AI World records substitute goals and assists only inside the player appea
   assert.equal(drafts.length, 1);
   assert.equal(drafts[0].type, 'young_substitute_impact');
   assert.equal(drafts[0].status, 'DRAFT');
-  assert.match(drafts[0].headline, /A\\. Player/);
+  assert.match(drafts[0].headline, /A\. Player/);
   assert.ok(Newsroom.validEvent(impact));
 });
 
