@@ -200,6 +200,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       matchIntegrity: Boolean(window.FOOTMOTMatchIntegrity),
       matchEventEngine: Boolean(window.FOOTMOTMatchEventEngine),
       worldEvents: Boolean(window.FOOTMOTWorldEvents),
+      worldIntelligence: Boolean(window.FOOTMOTWorldIntelligence),
       tasks: Boolean(window.FOOTMOTTasks),
       newsroom: Boolean(window.FOOTMOTNewsroom),
       assistantContext: Boolean(window.FOOTMOTAssistantContext),
@@ -212,6 +213,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.ok(Object.values(operationsState.modules).every(Boolean), 'every read-only Operations Center module should load');
   assert.ok(operationsState.headings.some(text => text.includes('Data Audit')));
   assert.ok(operationsState.headings.some(text => text.includes('Match Integrity')));
+  assert.ok(operationsState.headings.some(text => text.includes('World Intelligence')));
   assert.equal(operationsState.coreSnapshot, coreBeforeOperations, 'opening Operations Center must not mutate players, clubs or season data');
   // Exercise one real league phase in the isolated Chromium profile. This
   // covers the production match engine, standings, match-history ledger and
@@ -509,7 +511,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     const manifestLink = document.querySelector('link[rel="manifest"]');
     const manifestResponse = await fetch(manifestLink.href);
     const manifest = await manifestResponse.json();
-    const cache = await caches.open('footmot-v5');
+    const cache = await caches.open('footmot-v6');
     const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
     const workerResponse = await fetch('./sw.js');
     const workerText = await workerResponse.text();
@@ -517,7 +519,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v5'"),
+      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v6'"),
       localScriptPaths: [...document.querySelectorAll('script[src]')]
         .map(script => new URL(script.src, location.href))
         .filter(scriptUrl => scriptUrl.origin === location.origin)
@@ -532,7 +534,7 @@ test('PWA manifest and service worker install the shell for offline use', {
   const shellAssets = [
     'index.html', 'manifest.webmanifest', 'footmot-data.json', 'icon-192.png', 'icon-512.png',
     'footmot-sync.js',
-    'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-news.js', 'ai/ai-world-news-storage.js',
+    'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-intelligence.js', 'ai/ai-world-news.js', 'ai/ai-world-news-storage.js',
     'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
     'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
   ];
@@ -546,15 +548,16 @@ test('PWA manifest and service worker install the shell for offline use', {
 
   await context.setOffline(true);
   const offline = await page.evaluate(async () => {
-    const [pageResponse, coreResponse, syncResponse, eventEngineResponse, newsStorageResponse] = await Promise.all([
+    const [pageResponse, coreResponse, syncResponse, eventEngineResponse, newsStorageResponse, worldIntelligenceResponse] = await Promise.all([
       fetch('./index.html'),
       fetch('./ai/ai-operations-core.js'),
       fetch('./footmot-sync.js'),
       fetch('./ai/ai-match-event-engine.js'),
-      fetch('./ai/ai-world-news-storage.js')
+      fetch('./ai/ai-world-news-storage.js'),
+      fetch('./ai/ai-world-intelligence.js')
     ]);
-    const [html, core, sync, eventEngine, newsStorage] = await Promise.all([
-      pageResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text(), newsStorageResponse.text()
+    const [html, core, sync, eventEngine, newsStorage, worldIntelligence] = await Promise.all([
+      pageResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text(), newsStorageResponse.text(), worldIntelligenceResponse.text()
     ]);
     return {
       pageOk: pageResponse.ok,
@@ -562,11 +565,12 @@ test('PWA manifest and service worker install the shell for offline use', {
       coreOk: coreResponse.ok && core.includes('FOOTMOT'),
       syncOk: syncResponse.ok && sync.includes('footmot_save'),
       eventEngineOk: eventEngineResponse.ok && eventEngine.includes('chooseGoalScorer'),
-      newsStorageOk: newsStorageResponse.ok && newsStorage.includes('footmot_ai_news_drafts_v1')
+      newsStorageOk: newsStorageResponse.ok && newsStorage.includes('footmot_ai_news_drafts_v1'),
+      worldIntelligenceOk: worldIntelligenceResponse.ok && worldIntelligence.includes('FOOTMOTWorldIntelligence')
     };
   });
   assert.deepEqual(offline, {
-    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true, eventEngineOk: true, newsStorageOk: true
+    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true, eventEngineOk: true, newsStorageOk: true, worldIntelligenceOk: true
   });
 
   // Verify the entire app can cold-start from its cached shell with the

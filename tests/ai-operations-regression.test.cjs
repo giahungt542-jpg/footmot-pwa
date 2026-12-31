@@ -440,3 +440,93 @@ test('match integrity rejects a red event whose second-yellow link is inconsiste
   });
   assert.ok(report.issues.some(issue => issue.code === 'SECOND_YELLOW_SEQUENCE_INVALID'));
 });
+
+
+
+test('analytics does not backfill recent rating gaps and skips ambiguous player IDs',()=>{
+ const engine=Analytics.create({
+  players:[
+   {id:'broken',name:'Broken Sample',club:'North FC',age:22,ovr:78},
+   {id:'duplicate',name:'Duplicate One',club:'North FC',age:20,ovr:80},
+   {id:'duplicate',name:'Duplicate Two',club:'North FC',age:20,ovr:81},
+   {id:0,name:'Numeric Zero',club:'South FC',age:21,ovr:79},
+   {id:'__proto__',name:'Prototype Safe',club:'South FC',age:21,ovr:77}
+  ],
+  clubs:[{name:'North FC',domesticLeague:'League One'},{name:'South FC',domesticLeague:'League One'}],
+  season:{
+   playerSeasonStats:JSON.parse('{"broken":{"matches":10,"goals":2,"assists":1,"minutes":900,"ratings":[6,7,8,9,10,null,8,9,9,9]},"duplicate":{"matches":10,"goals":8,"assists":3,"minutes":900,"ratings":[8,8,8,8,8,9,9,9,9,9]},"0":{"matches":10,"goals":4,"assists":2,"minutes":900,"ratings":[7,7,8,8,8,8,8,8,8,8]},"__proto__":{"matches":2,"goals":0,"assists":0,"minutes":180,"ratings":[7,8]}}')
+  }
+ });
+ const broken=engine.playerReport('broken');
+ assert.equal(broken.ratingSampleSize,9);
+ assert.equal(broken.averageRating,8.33);
+ assert.equal(broken.recentRating,null);
+ assert.equal(broken.previousFiveRating,null);
+ assert.equal(broken.ratingTrend,null);
+ assert.ok(broken.findings.some(item=>item.kind==='data_gap'&&item.text.includes('10 rating gần nhất')));
+ assert.equal(engine.playerReport('duplicate'),null);
+ assert.equal(engine.counts.ambiguousPlayerIds,1);
+ assert.deepEqual(engine.playerRanking('goals').map(player=>player.id),[0,'broken','__proto__']);
+ assert.deepEqual(engine.comparePlayers(['duplicate',0,'0','broken']).map(player=>player.id),[0,'broken']);
+ assert.doesNotThrow(()=>engine.clubReport('North FC'));
+ assert.equal(engine.playerReport('__proto__').goals,0);
+});
+
+test('scout skips ambiguous player IDs, invalid ages and duplicate tactical match records',()=>{
+ const stats=JSON.parse(JSON.stringify({
+  valid:{matches:5,ratings:[7,7,8,8,9],goals:1,assists:1},
+  negative:{matches:5,ratings:[9,9,9,9,9]},
+  duplicate:{matches:5,ratings:[8,8,8,8,8]},
+  ['__proto__']:{matches:5,ratings:[7,8,8,9,9]}
+ }));
+ const engine=ScoutTactics.create({
+  players:[
+   {id:'valid',name:'Valid Prospect',club:'North FC',age:21,ovr:72,position:'CM'},
+   {id:'negative',name:'Invalid Age',club:'North FC',age:-1,ovr:90,position:'ST'},
+   {id:'duplicate',name:'Duplicate One',club:'North FC',age:20,ovr:85,position:'CB'},
+   {id:'duplicate',name:'Duplicate Two',club:'North FC',age:20,ovr:86,position:'CB'},
+   {id:'__proto__',name:'Prototype Safe',club:'North FC',age:21,ovr:71,position:'RB'}
+  ],
+  clubs:[{name:'North FC',tactic:'press'}],
+  season:{
+   playerSeasonStats:stats,
+   matchHistory:[
+    {id:'m1',home:'North FC',away:'South FC',scoreHome:2,scoreAway:1,tactics:{home:'press'}},
+    {id:'m1',home:'North FC',away:'South FC',scoreHome:5,scoreAway:0,tactics:{home:'press'}},
+    {id:'m2',home:'North FC',away:'East FC',scoreHome:null,scoreAway:0,tactics:{home:'press'}}
+   ]
+  }
+ });
+ const results=engine.scout({maxAge:23,minRating:7,minMatches:5});
+ assert.deepEqual(results.map(player=>player.id),['__proto__','valid']);
+ assert.equal(engine.counts.ambiguousPlayerIds,1);
+ const tactics=engine.clubTactics('North FC').tactics[0];
+ assert.equal(tactics.matches,2);
+ assert.equal(tactics.resultMatches,1);
+ assert.equal(tactics.goalsFor,2);
+ assert.equal(tactics.goalsAgainst,1);
+});
+
+test('analytics club reports skip null standings rows and invalid form marks',()=>{
+ const engine=Analytics.create({
+  players:[{id:'p1',name:'Player One',club:'North FC',ovr:75}],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{standings:{'League One':[
+   null,
+   {club:'North FC',rank:1,played:2,win:1,draw:1,loss:0,gf:3,ga:2,form:'bad'}
+  ]}}
+ });
+ const report=engine.clubReport('North FC');
+ assert.ok(report);
+ assert.equal(report.standing.club,'North FC');
+ assert.equal(report.standing.goalDifference,1);
+ assert.equal(report.findings.some(item=>item.kind==='form'),false);
+});
+
+test('AI Analyst search checks roster and club rows before reading player or club names',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/const roster=Array\.isArray\(snapshot\.players\)\?snapshot\.players:\[\]/);
+ assert.match(ui,/p&&typeof p==='object'&&!Array\.isArray\(p\)&&norm\(p\.name\)\.includes\(key\)/);
+ assert.match(ui,/x&&typeof x==='object'&&!Array\.isArray\(x\)&&norm\(x\.name\)\.includes\(key\)/);
+});
