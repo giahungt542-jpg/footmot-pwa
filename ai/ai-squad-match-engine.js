@@ -92,40 +92,145 @@
     return own - opponent;
   }
 
-  function chooseBenchPlayer(bench, outgoing, intent) {
-    if (!bench.length) return null;
-    const outGroup = positionGroup(outgoing);
-    const rank = player => {
-      const group = positionGroup(player);
-      if (intent === 'injury') return (group === outGroup ? 10 : group === 'mid' ? 4 : 2) + positionFit(player, primaryPosition(outgoing)) * 2;
-      if (intent === 'attack') return ({ fwd: 8, mid: 5, def: 1, gk: -20 })[group] + positionFit(player, primaryPosition(outgoing)) + Number(player.ovr || 0) * 0.025;
-      if (intent === 'defend') return ({ def: 8, mid: 5, fwd: 1, gk: -20 })[group] + positionFit(player, primaryPosition(outgoing)) + Number(player.ovr || 0) * 0.025;
-      return (group === outGroup ? 7 : group === 'mid' ? 4 : 2) + positionFit(player, primaryPosition(outgoing)) + Number(player.ovr || 0) * 0.025;
-    };
-    return [...bench].sort((a, b) => rank(b) - rank(a) || Number(b.ovr || 0) - Number(a.ovr || 0))[0] || null;
+  function isWideRole(player) {
+    return ['LW', 'RW', 'LM', 'RM', 'LB', 'RB', 'LWB', 'RWB'].includes(primaryPosition(player));
   }
 
-  function chooseOutgoingPlayer(active, intent) {
-    const outfield = active.filter(player => positionGroup(player) !== 'gk');
+  function roleRunningLoad(player, tactic = 'balanced') {
+    const role = primaryPosition(player);
+    const base = ({
+      GK: 0.18,
+      CB: 0.78, LCB: 0.78, RCB: 0.78,
+      CDM: 0.98, CM: 1.05, CAM: 1.08,
+      ST: 1.15, CF: 1.12, SS: 1.12,
+      LW: 1.22, RW: 1.22, LM: 1.18, RM: 1.18,
+      LB: 1.17, RB: 1.17, LWB: 1.24, RWB: 1.24
+    })[role] || 1;
+    const intensity = tactic === 'total' ? 1.16
+      : tactic === 'press' ? 1.12
+        : tactic === 'possession' ? 1.04 : 1;
+    const stamina = Number(player?.stamina ?? player?.fitness ?? player?.condition ?? player?.energy);
+    const fatigueFactor = Number.isFinite(stamina) && stamina >= 0 && stamina <= 100
+      ? 0.82 + ((100 - stamina) / 100) * 0.36
+      : 1;
+    return base * intensity * fatigueFactor;
+  }
+
+  function isDevelopmentProspect(player, outgoing) {
+    if (!player || !outgoing) return false;
+    const age = Number(player.age);
+    const ovr = Number(player.ovr);
+    const potential = Number(player.potential);
+    return Number.isFinite(age) && age >= 16 && age <= 21 &&
+      Number.isFinite(ovr) && Number.isFinite(potential) &&
+      potential >= ovr + 4 &&
+      Number(outgoing.ovr || 0) - ovr <= 6 &&
+      positionFit(player, primaryPosition(outgoing)) >= 0.72;
+  }
+
+  function chooseBenchPlayer(bench, outgoing, intent, context = {}) {
+    if (!Array.isArray(bench) || !bench.length || !outgoing) return null;
+    const outGroup = positionGroup(outgoing);
+    const outRole = primaryPosition(outgoing);
+    const tactic = context.tactic || 'balanced';
+    const highIntensity = ['press', 'total'].includes(tactic);
+    const minute = Number(context.minute) || 0;
+    const rank = player => {
+      const group = positionGroup(player);
+      const role = primaryPosition(player);
+      const fit = positionFit(player, outRole);
+      const quality = Number(player.ovr || 0) * 0.035;
+      if (intent === 'injury') {
+        return (group === outGroup ? 10 : group === 'mid' ? 4 : 2) + fit * 2 + quality;
+      }
+      if (intent === 'attack') {
+        const attackingFit = ({
+          ST: 4.4, CF: 4.2, SS: 4.0, LW: 4.1, RW: 4.1,
+          CAM: 3.6, LM: 3.1, RM: 3.1, CM: 2.25, CDM: 1.55,
+          LB: 0.65, RB: 0.65, LWB: 0.75, RWB: 0.75,
+          CB: 0.3, LCB: 0.3, RCB: 0.3, GK: -100
+        })[role] ?? 0;
+        return attackingFit + fit * 3 + quality;
+      }
+      if (intent === 'defend') {
+        const defensiveFit = ({
+          CB: 4.35, LCB: 4.25, RCB: 4.25,
+          LB: 4.0, RB: 4.0, LWB: 3.75, RWB: 3.75,
+          CDM: 3.85, CM: 2.65, CAM: 1.65, LM: 1.35, RM: 1.35,
+          ST: 0.45, CF: 0.45, SS: 0.45, LW: 0.55, RW: 0.55, GK: -100
+        })[role] ?? 0;
+        return defensiveFit + fit * 2.5 + quality;
+      }
+
+      let score = fit * 4 + (group === outGroup ? 1.1 : 0) + quality;
+      if (highIntensity && isWideRole(player)) score += 0.65;
+      if (minute >= 65 && highIntensity && isDevelopmentProspect(player, outgoing)) {
+        score += 2.2 + Math.min(0.5, (Number(player.potential) - Number(player.ovr)) * 0.05);
+      }
+      return score;
+    };
+    return [...bench]
+      .filter(player => player && player.id != null && idKey(player) !== idKey(outgoing))
+      .sort((a, b) => rank(b) - rank(a) ||
+        Number(b.ovr || 0) - Number(a.ovr || 0) ||
+        idKey(a).localeCompare(idKey(b)))[0] || null;
+  }
+
+  function chooseOutgoingPlayer(active, intent, context = {}) {
+    const outfield = (Array.isArray(active) ? active : [])
+      .filter(player => player && positionGroup(player) !== 'gk');
     if (!outfield.length) return null;
     const defenders = outfield.filter(player => positionGroup(player) === 'def');
     const midfielders = outfield.filter(player => positionGroup(player) === 'mid');
     const forwards = outfield.filter(player => positionGroup(player) === 'fwd');
-    let preferred = outfield;
+    const wideDefenders = outfield.filter(player =>
+      ['LB', 'RB', 'LWB', 'RWB'].includes(primaryPosition(player)));
+    const defensiveMids = midfielders.filter(player => primaryPosition(player) === 'CDM');
+    const centralMids = midfielders.filter(player => ['CM', 'CAM'].includes(primaryPosition(player)));
+    const tactic = context.tactic || 'balanced';
+    const difference = Number(context.difference) || 0;
 
+    let preferred = outfield;
     if (intent === 'attack') {
-      preferred = defenders.length > 3 ? defenders : midfielders.length > 2 ? midfielders : outfield;
+      preferred = [...wideDefenders, ...defensiveMids, ...centralMids];
+      if (difference <= -2 && defenders.length > 4) {
+        preferred.push(...defenders.filter(player => ['CB', 'LCB', 'RCB'].includes(primaryPosition(player))));
+      }
     } else if (intent === 'defend') {
-      preferred = forwards.length > 1 ? forwards : midfielders.length > 2 ? midfielders : outfield;
-    } else {
-      preferred = [...midfielders, ...forwards];
-      if (!preferred.length) preferred = outfield;
+      const attackingMids = midfielders.filter(player =>
+        ['CAM', 'LM', 'RM'].includes(primaryPosition(player)));
+      preferred = [...forwards, ...attackingMids, ...centralMids];
     }
+    if (!preferred.length) preferred = outfield;
+
+    const outgoingScore = player => {
+      const role = primaryPosition(player);
+      const qualityPenalty = Number(player.ovr || 0) * 0.018;
+      if (intent === 'attack') {
+        const priority = ({
+          LB: 4.7, RB: 4.7, LWB: 4.6, RWB: 4.6,
+          CDM: 4.0, CM: 3.1, CAM: 2.6,
+          CB: difference <= -2 ? 1.35 : 0.3,
+          LCB: difference <= -2 ? 1.3 : 0.3,
+          RCB: difference <= -2 ? 1.3 : 0.3
+        })[role] ?? 0.5;
+        return priority - qualityPenalty;
+      }
+      if (intent === 'defend') {
+        const priority = ({
+          ST: 4.7, CF: 4.6, SS: 4.5, LW: 4.0, RW: 4.0,
+          LM: 3.6, RM: 3.6, CAM: 3.45, CM: 2.1, CDM: 1.4
+        })[role] ?? 0.5;
+        return priority - qualityPenalty;
+      }
+      const wideRefresh = ['press', 'total'].includes(tactic) && isWideRole(player) ? 0.12 : 0;
+      return roleRunningLoad(player, tactic) + wideRefresh - qualityPenalty;
+    };
 
     return [...preferred].sort((a, b) =>
+      outgoingScore(b) - outgoingScore(a) ||
       Number(a.ovr || 0) - Number(b.ovr || 0) ||
-      idKey(a).localeCompare(idKey(b))
-    )[0] || null;
+      idKey(a).localeCompare(idKey(b)))[0] || null;
   }
 
   function sortMatchEvents(events) {
@@ -230,7 +335,11 @@
     const duration = Math.max(90, Number(options.duration) || 90);
     const maxSubs = Math.max(0, Number(options.maxSubstitutions ?? 5));
     const maxWindows = Math.max(0, Number(options.maxWindows ?? 3));
-    const random = typeof options.random === 'function' ? options.random : Math.random;
+    const randomSource = typeof options.random === 'function' ? options.random : Math.random;
+    const random = () => {
+      const value = Number(randomSource());
+      return Number.isFinite(value) ? Math.max(0, Math.min(0.999999999, value)) : 0;
+    };
     const substitutionEvents = [];
     const sideResults = {};
     const scoreContext = options.scoreContext && typeof options.scoreContext === 'object'
@@ -242,16 +351,19 @@
       const substitutions = [];
       const windows = [];
       let used = 0;
+      let halftimeSubstitutionCount = 0;
 
-      const openWindow = minute => {
+      const openWindow = (minute, phase) => {
+        // Half-time substitutions do not consume one of the three in-game windows.
+        if (phase === 'halftime') return true;
         if (windows.some(value => Math.abs(value - minute) <= 5)) return true;
         if (windows.length >= maxWindows) return false;
         windows.push(minute);
         return true;
       };
 
-      const addSubstitution = (minute, outgoing, incoming, reason, intent) => {
-        if (!outgoing || !incoming || used >= maxSubs || !openWindow(minute)) return false;
+      const addSubstitution = (minute, outgoing, incoming, reason, intent, phase = 'in_play') => {
+        if (!outgoing || !incoming || used >= maxSubs || !openWindow(minute, phase)) return false;
         const outIndex = active.findIndex(player => idKey(player) === idKey(outgoing));
         const benchIndex = bench.findIndex(player => idKey(player) === idKey(incoming));
         if (outIndex < 0 || benchIndex < 0) return false;
@@ -259,6 +371,8 @@
         bench.splice(benchIndex, 1);
         active.push(incoming);
         used++;
+        if (phase === 'halftime') halftimeSubstitutionCount++;
+        const youthOpportunity = intent === 'fresh' && isDevelopmentProspect(incoming, outgoing);
         const event = {
           minute,
           team: side.eventKey ?? side.sideKey ?? side.teamName,
@@ -269,9 +383,12 @@
           playerOnId: incoming.id,
           playerOff: outgoing.name,
           playerOffId: outgoing.id,
-          reason,
-          note: incoming.name + ' vào thay ' + outgoing.name + ' · ' + reason,
-          tacticalIntent: intent
+          reason: youthOpportunity ? 'Trao cơ hội cho cầu thủ trẻ' : reason,
+          note: incoming.name + ' vào thay ' + outgoing.name + ' · ' +
+            (youthOpportunity ? 'Trao cơ hội cho cầu thủ trẻ' : reason),
+          tacticalIntent: intent,
+          windowType: phase,
+          developmentalOpportunity: youthOpportunity
         };
         substitutionEvents.push(event);
         substitutions.push(event);
@@ -284,63 +401,110 @@
           (event.type !== 'red' || !event.of))
         .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
 
-      const checkpoints = duration > 90 ? [60, 70, 80, 100, 112] : [60, 70, 80];
+      // UEFA's 2023/24 profile places the three main substitution waves near
+      // minutes 57, 73 and 83. An extra-time match gets one additional window.
+      const checkpoints = duration > 90
+        ? [
+            { minute: 57, phase: 'first' },
+            { minute: 73, phase: 'second' },
+            { minute: 83, phase: 'third' },
+            { minute: 105, phase: 'extra_time' }
+          ]
+        : [
+            { minute: 57, phase: 'first' },
+            { minute: 73, phase: 'second' },
+            { minute: 83, phase: 'third' }
+          ];
+      const halfTimeDifference = scoreDifference(
+        events, side, sides.find(other => other !== side), 45, scoreContext
+      );
+      const intenseTactic = ['press', 'total'].includes(side.tactic);
+      // Around one quarter of first substitutions are made at half-time in
+      // the UEFA profile; intense teams and clear score states slightly raise it.
+      const halftimeChance = Math.min(0.40,
+        0.24 + (intenseTactic ? 0.04 : 0) + (Math.abs(halfTimeDifference) >= 2 ? 0.06 : 0)
+      );
       const timeline = [
-        ...exitEvents.map(event => ({ type: 'exit', minute: Math.max(1, Number(event.minute) || 1), event })),
-        ...checkpoints.filter(minute => minute < duration).map(minute => ({ type: 'tactical', minute }))
-      ].sort((a, b) => a.minute - b.minute || (a.type === 'exit' ? -1 : 1));
+        ...exitEvents.map(event => ({
+          type: 'exit',
+          minute: Math.max(1, Number(event.minute) || 1),
+          event,
+          phase: Number(event.minute) >= 45 && Number(event.minute) <= 46 ? 'halftime' : 'injury'
+        })),
+        ...(random() < halftimeChance
+          ? [{ type: 'tactical', minute: 46, phase: 'halftime' }]
+          : []),
+        ...checkpoints.filter(item => item.minute < duration).map(item => ({
+          type: 'tactical',
+          minute: item.minute,
+          phase: item.phase
+        }))
+      ].sort((a, b) =>
+        a.minute - b.minute ||
+        (a.type === 'exit' ? -1 : 1)
+      );
 
       timeline.forEach(item => {
         if (item.type === 'exit') {
           const event = item.event;
-          const outgoing = active.find(player => idKey(player) === String(event.playerId ?? event.scorerId ?? ''));
+          const outgoing = active.find(player =>
+            idKey(player) === String(event.playerId ?? event.scorerId ?? '')
+          );
           if (!outgoing) return;
           if (event.type === 'red') {
             active.splice(active.indexOf(outgoing), 1);
             return;
           }
-          const incoming = chooseBenchPlayer(bench, outgoing, 'injury');
-          if (!incoming || !addSubstitution(item.minute, outgoing, incoming, 'Chấn thương', 'injury')) {
+          const incoming = chooseBenchPlayer(bench, outgoing, 'injury', {
+            tactic: side.tactic, minute: item.minute
+          });
+          if (!incoming || !addSubstitution(
+            item.minute, outgoing, incoming, 'Chấn thương', 'injury', item.phase
+          )) {
             active.splice(active.indexOf(outgoing), 1);
           }
           return;
         }
 
         if (!bench.length || used >= maxSubs || !active.length) return;
-        const difference = scoreDifference(events, side, sides.find(other => other !== side), item.minute, scoreContext);
-        let intent = null, count = 0;
+        const difference = scoreDifference(
+          events, side, sides.find(other => other !== side), item.minute, scoreContext
+        );
+        let intent = 'fresh';
+        if (difference < 0) intent = 'attack';
+        else if (difference > 0) intent = 'defend';
 
-        if (item.minute === 60) {
-          if (difference <= -2) { intent = 'attack'; count = 2; }
-          else if (difference < 0) { intent = 'attack'; count = 1; }
-          else if (difference >= 2) { intent = 'defend'; count = 1; }
-        } else if (item.minute === 70) {
-          if (difference < 0) { intent = 'attack'; count = difference <= -2 ? 2 : 1; }
-          else if (difference > 0) { intent = 'defend'; count = 1; }
-          else if (['press', 'total'].includes(side.tactic)) { intent = 'fresh'; count = 1; }
-        } else if (item.minute === 80) {
-          if (difference < 0) { intent = 'attack'; count = 1; }
-          else if (difference > 0) { intent = 'defend'; count = 1; }
-          else if (duration > 90) { intent = 'fresh'; count = 1; }
-        } else if (difference < 0) {
-          intent = 'attack'; count = 1;
-        } else if (difference > 0) {
-          intent = 'defend'; count = 1;
-        } else if (['press', 'total'].includes(side.tactic)) {
-          intent = 'fresh'; count = 1;
+        let count = 1;
+        if (item.phase === 'halftime') {
+          count = Math.abs(difference) >= 2 ? 2 : 1;
+        } else {
+          const twoSubProbability = item.phase === 'first' ? 0.60
+            : item.phase === 'second' ? 0.50
+              : item.phase === 'third' ? 0.40 : 0.50;
+          count = random() < twoSubProbability ? 2 : 1;
+          if (Math.abs(difference) >= 2 && item.phase !== 'extra_time') count = 2;
         }
 
-        if (!intent || random() > 0.92) return;
+        // Tactical changes should be frequent but not mechanically guaranteed.
+        if (random() > 0.98) return;
         for (let index = 0; index < count && used < maxSubs && bench.length; index++) {
-          const outgoing = chooseOutgoingPlayer(active, intent);
-          const incoming = outgoing ? chooseBenchPlayer(bench, outgoing, intent) : null;
-          if (!outgoing || !incoming || !addSubstitution(item.minute, outgoing, incoming,
-            intent === 'attack' ? 'Tăng cường tấn công' :
-              intent === 'defend' ? 'Gia cố phòng ngự' : 'Làm mới đội hình', intent)) break;
+          const context = { tactic: side.tactic, minute: item.minute, difference };
+          const outgoing = chooseOutgoingPlayer(active, intent, context);
+          const incoming = outgoing ? chooseBenchPlayer(bench, outgoing, intent, context) : null;
+          if (!outgoing || !incoming || !addSubstitution(
+            item.minute,
+            outgoing,
+            incoming,
+            intent === 'attack' ? 'Tăng cường tấn công'
+              : intent === 'defend' ? 'Gia cố phòng ngự'
+                : 'Làm mới đội hình',
+            intent,
+            item.phase
+          )) break;
         }
       });
 
-      const minutes = {};
+      const minutes = Object.create(null);
       side.starters.forEach(player => { minutes[idKey(player)] = duration; });
       events.forEach(event => {
         if (!sameSide(event, side) || (event.type !== 'red' && event.type !== 'injury')) return;
@@ -355,19 +519,31 @@
         minutes[offKey] = Math.min(Number(minutes[offKey] ?? duration), Number(event.minute));
         minutes[onKey] = Math.max(1, duration - Number(event.minute));
       });
-      const participants = [...side.starters, ...substitutions.map(event =>
-        bench.find(player => idKey(player) === String(event.playerOnId)) ||
-        side.bench.find(player => idKey(player) === String(event.playerOnId))
-      ).filter(Boolean)];
+      // Also shorten a substitute's minutes if that player is later injured or sent off.
+      events.forEach(event => {
+        if (!sameSide(event, side) || (event.type !== 'red' && event.type !== 'injury')) return;
+        const key = String(event.playerId ?? event.scorerId ?? '');
+        if (Object.prototype.hasOwnProperty.call(minutes, key)) {
+          minutes[key] = Math.min(minutes[key], Math.max(1, Number(event.minute) || duration));
+        }
+      });
+
+      const participantMap = new Map();
+      side.starters.forEach(player => participantMap.set(idKey(player), player));
+      substitutions.forEach(event => {
+        const incoming = side.bench.find(player => idKey(player) === String(event.playerOnId));
+        if (incoming) participantMap.set(idKey(incoming), incoming);
+      });
       sideResults[side.sideKey] = {
         starters: side.starters,
         bench: side.bench,
         activePlayers: active,
-        participants,
+        participants: [...participantMap.values()],
         substitutions,
         minutes,
         substitutionCount: used,
-        substitutionWindows: windows
+        substitutionWindows: windows,
+        halftimeSubstitutionCount
       };
     });
 
@@ -375,7 +551,6 @@
     const reconciled = reconcileEventActors(withSubs, sides);
     return { events: reconciled, sides: sideResults };
   }
-
 
   const FIRST_NAMES = Object.freeze([
     'Luca','Mateo','Elias','Noah','Milan','Theo','Alex','Rafael','Nico','Adrian',
