@@ -92,6 +92,33 @@ test('league player stats apply a new match exactly once and ignore generated-pl
   assert.equal(season.appliedMatchStatIds['league-match-2026-01'], true);
 });
 
+test('league stats count numeric zero IDs for assists and cards and ignore missing event players', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  const detail = {
+    id: 'league-match-zero-player-id',
+    ratings: { '0': 7.5, p1: 8 },
+    events: [
+      { type: 'goal', scorerId: 'p1', assistId: 0 },
+      { type: 'yellow', playerId: 0 },
+      { type: 'red', playerId: 0 },
+      { type: 'goal', assistId: 'p1' },
+      { type: 'yellow' },
+      null
+    ]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), true);
+  assert.equal(season.playerSeasonStats['0'].matches, 1);
+  assert.equal(season.playerSeasonStats['0'].assists, 1);
+  assert.equal(season.playerSeasonStats['0'].yellowCards, 1);
+  assert.equal(season.playerSeasonStats['0'].redCards, 1);
+  assert.equal(season.playerSeasonStats.p1.goals, 1);
+  assert.equal(season.playerSeasonStats.p1.assists, 0);
+  assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'undefined'), false);
+  assert.equal(season.appliedMatchStatIds['league-match-zero-player-id'], true);
+});
+
 test('league stats reject missing match IDs and malformed persisted ledgers before changing player data', () => {
   const season = { matchHistory: [], playerSeasonStats: {} };
   const ctx = leagueHarness(season);
