@@ -495,3 +495,29 @@ test('Newsroom converts player goal and assist leaders into factual season-analy
  assert.ok(drafts.every(draft=>draft.body.includes('hồ sơ cầu thủ có thống kê hợp lệ')));
  assert.equal(Newsroom.validEvent({...scorer,evidence:{...scorer.evidence,source:'external-model'}}),false);
 });
+
+test('Newsroom rejects player leaderboard stories with incomplete or inconsistent leader evidence',()=>{
+ const source={
+  players:[{id:0,name:'Zero Scorer',club:'North FC'}],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{
+   standings:{'League One':[{rank:1,club:'North FC',played:2,points:6}]},
+   playerSeasonStats:{0:{matches:2,goals:4,assists:2}}
+  }
+ };
+ const insight=WorldIntelligence.analyze(source).insights.find(item=>item.type==='player_top_contributions');
+ assert.ok(insight);
+ assert.equal(Newsroom.validEvent(insight),true);
+ const invalid=[
+  {...insight,evidence:{...insight.evidence,leaders:[{...insight.evidence.leaders[0],playerName:' ' }]}},
+  {...insight,evidence:{...insight.evidence,leaders:[{...insight.evidence.leaders[0],value:insight.evidence.leaderValue+1}]}},
+  {...insight,evidence:{...insight.evidence,leaders:[insight.evidence.leaders[0],{...insight.evidence.leaders[0]}]}},
+  {...insight,evidence:{...insight.evidence,trackedPlayers:0}},
+  {...insight,competition:''}
+ ];
+ for(const event of invalid){
+  assert.equal(Newsroom.validEvent(event),false,JSON.stringify(event));
+  assert.deepEqual(Newsroom.generate([event]),[]);
+ }
+});
+
