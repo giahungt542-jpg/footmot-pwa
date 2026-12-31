@@ -679,3 +679,39 @@ test('Newsroom rejects knockout stories with fabricated, duplicate or weak evide
   assert.deepEqual(Newsroom.generate([event]),[]);
  }
 });
+
+
+test('Newsroom rejects generated placeholder IDs in knockout leaderboard evidence',()=>{
+ const insight={
+  id:'world:knockout-top-scorer:generated-id',
+  type:'knockout_top_scorer',
+  priority:'normal',
+  title:'Bàn thắng ở knock-out',
+  summary:'Cầu thủ có bàn thắng được ghi nhận.',
+  competition:'Champions League',
+  evidence:{
+   source:'season.brackets.matchDetails',
+   statistic:'goals',
+   leaderValue:2,
+   trackedPlayers:3,
+   matchesAnalyzed:2,
+   leaders:[{
+    playerId:'real-player',
+    playerName:'Real Player',
+    club:'North FC',
+    value:2,
+    matches:2
+   }]
+  }
+ };
+ assert.equal(Newsroom.validEvent(insight),true);
+ const generated={
+  ...insight,
+  evidence:{
+   ...insight.evidence,
+   leaders:[{...insight.evidence.leaders[0],playerId:'gen-emergency-1'}]
+  }
+ };
+ assert.equal(Newsroom.validEvent(generated),false);
+ assert.deepEqual(Newsroom.generate([generated]),[]);
+});

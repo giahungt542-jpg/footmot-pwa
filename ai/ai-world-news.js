@@ -157,9 +157,6 @@
   }
   return false;
  }
- const validPlayerId=id=>
-  (typeof id==='string'&&!!id.trim())||
-  (typeof id==='number'&&Number.isSafeInteger(id));
  function validKnockoutLeaderboard(e,expectedStatistic){
   const evidence=e.evidence;
   if(!text(e.title)||!text(e.summary)||!text(e.competition)||!isRecord(evidence)||
