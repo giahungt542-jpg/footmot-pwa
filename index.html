@@ -7666,7 +7666,8 @@ function cupDetailContribution(detail) {
     if (e.type === 'goal') {
       const scorerId = hasMatchPlayerId(e.scorerId) ? e.scorerId : e.playerId;
       const scorer = row(scorerId);
-      if (scorer) scorer.goals++;
+      if (!scorer) return;
+      scorer.goals++;
       const assister = row(e.assistId);
       if (assister) assister.assists++;
     } else if (e.type === 'yellow') {
