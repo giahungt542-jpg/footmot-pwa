@@ -1740,6 +1740,7 @@ async function resetDefaultData() {
     CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
     SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
     migrateData();
+    ensureAllClubSquadDepth();
     // Use the common strict persistence path on web and Electron. The old
     // reset-only IPC path did not persist browser localStorage and ignored
     // an Electron { ok:false } response.
@@ -4699,7 +4700,7 @@ function tickUnavailableForMatch(unavailable) {
   });
 }
 
-function applyInjuryAndRedCards(pool, events) {
+function applyInjuryAndRedCards(pool, events, minutesMap = {}) {
   (events || []).forEach(event => {
     const playerId = event?.playerId ?? event?.scorerId;
     if (playerId == null || String(playerId).startsWith('gen-')) return;
@@ -4714,9 +4715,10 @@ function applyInjuryAndRedCards(pool, events) {
   pool.forEach(p => {
     // Generated fillers are match-only placeholders; never persist injuries or suspensions for them.
     if (!p || p.id == null || String(p.id).startsWith('gen-')) return;
-    if (Math.random() < 0.03) {
+    const exposure = Math.max(0, Math.min(1, Number(minutesMap?.[p.id] ?? 90) / 90));
+    if (Math.random() < 0.03 * exposure) {
       const st = ensureSeasonPlayerStats(p.id);
-      if (st && Number(st.injured||0) === 0) {
+      if (st && Number(st.injured || 0) === 0) {
         st.injured = 1 + Math.floor(Math.random() * 12); // nghỉ 1-12 trận
       }
     }
@@ -5221,7 +5223,7 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     rateSquad(homeParticipants, goalsA, goalsB, events, homeMatch.minutes),
     rateSquad(awayParticipants, goalsB, goalsA, events, awayMatch.minutes)
   );
-  applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events);
+  applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events, minutes);
   tickUnavailableForMatch(homeStatus.unavailable);
   tickUnavailableForMatch(awayStatus.unavailable);
 
@@ -7772,7 +7774,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   );
 
   tickUnavailableForMatch([...homeStatus.unavailable, ...awayStatus.unavailable]);
-  applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events);
+  applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events, minutes);
   events.sort((a, b) => a.minute - b.minute);
 
   return {
@@ -8693,7 +8695,7 @@ function renderMatchDetailHtml(d) {
       parts.push(`<div class="md-divider" style="grid-column:1/-1;display:block;width:100%;text-align:center;border:none">---- HIỆP PHỤ ----</div>`);
     }
 
-    const isHome = e.team === 'home';
+    const isHome = e.team === 'home' || e.team === d.home;
     const isDef = e.type === 'trait' && isDefenseTrait(e.traitName);
     const icon = e.type === 'goal' ? '⚽'
       : e.type === 'yellow' ? '🟨'
