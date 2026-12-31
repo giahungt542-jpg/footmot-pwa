@@ -259,3 +259,41 @@ test('zero-valued scorer IDs survive red-card chance conversion and cannot assis
   assert.equal(converted.scorerId, 0);
   assert.equal(converted.assistId, 1);
 });
+
+
+test('weighted scorer selection gives elite OVR and compatible trait profiles a measurable but bounded advantage', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const start = html.indexOf('function pickScorerWeighted(');
+  const end = html.indexOf('\n}\n\n/* ============================================================', start);
+  assert.ok(start >= 0 && end > start, 'weighted scorer source markers must exist');
+  const pickerSource = html.slice(start, end + 2);
+
+  let seed = 0x12345678;
+  const math = Object.create(Math);
+  math.random = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  const context = { Math: math, seasonGoals: () => 0 };
+  vm.runInNewContext(pickerSource, context);
+
+  const baseline = { id: 'baseline', position: 'ST', ovr: 80, status: 'Trụ cột', trait: '' };
+  const elite = { id: 'elite', position: 'ST', ovr: 90, status: 'Siêu sao', trait: 'Sát thủ' };
+  const pool = [baseline, elite];
+  const counts = { baseline: 0, elite: 0 };
+  const trials = 100000;
+  for (let i = 0; i < trials; i++) {
+    const selected = context.pickScorerWeighted(pool, 'goal');
+    counts[selected.id]++;
+  }
+
+  const observedOddsRatio = counts.elite / counts.baseline;
+  const expectedOddsRatio = Math.pow(1.12, 10) * 1.15 * 1.55;
+  assert.ok(observedOddsRatio > expectedOddsRatio * 0.97);
+  assert.ok(observedOddsRatio < expectedOddsRatio * 1.03);
+  assert.ok(counts.elite / trials < 0.86,
+    'elite profile should be advantaged without making the baseline striker irrelevant');
+});
