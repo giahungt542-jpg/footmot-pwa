@@ -316,6 +316,30 @@ function knockoutHarness(season, players) {
   return context;
 }
 
+function zeroIdKnockoutHarness(season) {
+  const context = {
+    SEASON: season,
+    PLAYERS: [{ id: 0 }],
+    CLUBS: [],
+    getSquad: club => club === 'Alpha' ? [{ id: 0 }] : [],
+    simulateKnockoutMatch: () => {
+      season.playerSeasonStats['0'].injured = 4;
+      return { events: [{ type: 'red', playerId: 0 }] };
+    },
+    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
+  };
+  const code = [
+    section('function hasMatchPlayerId(id) {', '\nfunction applyDetailToPlayerStats'),
+    section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
+    section('function readAvailability(pid) {', '\n// Stage injury/suspension'),
+    section('function simulateKnockoutMatchStaged(', '\nfunction applyKnockoutAvailability'),
+    section("function applyKnockoutAvailability(detail, direction = 'forward') {", '\nfunction bracketNodeDetails'),
+    section('function applyInjuryAndRedCards(pool, events) {', '\nfunction cardWeight')
+  ].join('\n');
+  vm.runInNewContext(code, context);
+  return context;
+}
+
 function availabilityChange(playerId, before, after, existedBefore) {
   return {
     playerId,
@@ -324,6 +348,28 @@ function availabilityChange(playerId, before, after, existedBefore) {
     after
   };
 }
+
+test('zero-valued player IDs retain league suspensions and knockout availability journals', () => {
+  const season = {
+    playerSeasonStats: {
+      '0': { matches: 0, minutes: 0, goals: 0, assists: 0, ratings: [], injured: 0, suspended: 0 }
+    }
+  };
+  const ctx = zeroIdKnockoutHarness(season);
+  const detail = ctx.simulateKnockoutMatchStaged('Alpha', 'Beta', 'Test Cup', 'Tứ kết');
+
+  assert.equal(season.playerSeasonStats['0'].injured, 0, 'staged simulation restores temporary injury changes');
+  assert.equal(detail.availabilityJournal.changes.length, 1);
+  assert.equal(String(detail.availabilityJournal.changes[0].playerId), '0');
+  assert.equal(detail.availabilityJournal.changes[0].after.injured, 4);
+  assert.equal(ctx.applyKnockoutAvailability(detail, 'forward'), true);
+  assert.equal(season.playerSeasonStats['0'].injured, 4);
+  assert.equal(ctx.applyKnockoutAvailability(detail, 'reverse'), true);
+  assert.equal(season.playerSeasonStats['0'].injured, 0);
+
+  ctx.applyInjuryAndRedCards([], [{ type: 'red', playerId: 0 }]);
+  assert.equal(season.playerSeasonStats['0'].suspended, 1);
+});
 
 test('two-leg cup rollback reverses availability and player contributions in reverse order', () => {
   const players = [{ id: 'p1', matches: 0, goals: 0, assists: 0 }];
