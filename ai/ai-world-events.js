@@ -63,7 +63,9 @@
  }
  function validEventMinute(value){
   if(value===null||value===undefined||typeof value==='boolean'||(typeof value==='string'&&!value.trim()))return null;
-  const minute=Number(value);
+  const raw=String(value).trim();
+  const stoppage=raw.match(/^(\\d{1,3})\\s*\\+\\s*(\\d{1,2})$/);
+  const minute=stoppage?Number(stoppage[1])+Number(stoppage[2]):Number(raw);
   return Number.isSafeInteger(minute)&&minute>=0&&minute<=130?minute:null;
  }
  function buildSubstituteEvidence(match,base,snapshotPlayers){
