@@ -16,11 +16,14 @@ function section(startMarker, endMarker) {
 }
 
 function leagueHarness(season) {
-  const context = { SEASON: season };
+  const math = Object.create(Math);
+  math.random = () => 0.5;
+  const context = { SEASON: season, Math: math };
   const code = [
     section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
     section('function ensureAppliedMatchStatIds() {', '\nfunction applyDetailToPlayerStats'),
-    section('function applyDetailToPlayerStats(detail, ...rest) {', '\nfunction autoRankCurrentLeague')
+    section('function applyDetailToPlayerStats(detail, ...rest) {', '\nfunction autoRankCurrentLeague'),
+    section('function applyInjuryAndRedCards(pool, events) {', '\nfunction cardWeight')
   ].join('\n');
   vm.runInNewContext(code, context);
   return context;
@@ -92,6 +95,38 @@ test('league player stats apply a new match exactly once and ignore generated-pl
   assert.equal(season.playerSeasonStats.p2.yellowCards, 1);
   assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats, 'gen-temporary'), false);
   assert.equal(season.appliedMatchStatIds['league-match-2026-01'], true);
+});
+
+
+test('league stats and dismissal availability preserve a numeric zero player ID', () => {
+  const season = { matchHistory: [], playerSeasonStats: {} };
+  const ctx = leagueHarness(season);
+  const detail = {
+    id: 'league-match-zero-player-id',
+    ratings: { '0': 8.25, p2: 7.5 },
+    events: [
+      { type: 'goal', scorerId: 0, assistId: 'p2' },
+      { type: 'goal', scorerId: 'p2', assistId: 0 },
+      { type: 'yellow', playerId: 0 },
+      { type: 'red', playerId: 0 }
+    ]
+  };
+
+  assert.equal(ctx.applyDetailToPlayerStats(detail), true);
+  const zero = season.playerSeasonStats['0'];
+  const p2 = season.playerSeasonStats.p2;
+  assert.equal(zero.matches, 1);
+  assert.equal(zero.minutes, 90);
+  assert.deepEqual(zero.ratings, [8.25]);
+  assert.equal(zero.goals, 1);
+  assert.equal(zero.assists, 1);
+  assert.equal(zero.yellowCards, 1);
+  assert.equal(zero.redCards, 1);
+  assert.equal(p2.goals, 1);
+  assert.equal(p2.assists, 1);
+
+  ctx.applyInjuryAndRedCards([{ id: 0 }], [{ type: 'red', playerId: 0 }]);
+  assert.equal(season.playerSeasonStats['0'].suspended, 1);
 });
 
 test('league stats reject missing match IDs and malformed persisted ledgers before changing player data', () => {
