@@ -10,7 +10,8 @@
     '4-4-2': ['LB CB CB RB', 'LM CM CM RM', 'ST ST'],
     '3-5-2': ['CB CB CB', 'LWB CM CDM CM RWB', 'ST ST'],
     '3-4-3': ['CB CB CB', 'LM CM CM RM', 'LW ST RW'],
-    '4-1-4-1': ['LB CB CB RB', 'CDM', 'LM CM CM RM', 'ST']
+    '4-1-4-1': ['LB CB CB RB', 'CDM', 'LM CM CM RM', 'ST'],
+    '4-2-4': ['LB CB CB RB', 'CDM CM', 'LW ST ST RW']
   });
 
   const idKey = player => player && player.id != null ? String(player.id) : '';
