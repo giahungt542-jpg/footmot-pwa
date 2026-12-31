@@ -61,7 +61,7 @@
    return '<div class="ao-issue"><span class="ao-pill '+(t.priority==='high'?'high':'')+'">'+esc(statusText[t.status]||t.status)+'</span><div style="flex:1;min-width:0"><b>'+esc(t.title)+'</b><div class="ao-muted">'+esc(t.detail)+'</div>'+((t.matchId||t.competition||t.round)?'<div class="ao-muted">Trận: '+esc(t.matchId||'Chưa rõ mã')+(t.competition?' · '+esc(t.competition):'')+(t.round?' · '+esc(t.round):'')+'</div>':'')+'<div class="ao-actions">'+(actions||'<span class="ao-muted">Tác vụ đã kết thúc.</span>')+'</div></div></div>';
   }).join(''):'<div class="ao-empty">Chưa có tác vụ nào được tạo từ dữ liệu hiện tại.</div>';
   const newsStorage=window.FOOTMOTNewsStorage?window.FOOTMOTNewsStorage.create():null;
-  const newsResult=newsStorage?newsStorage.syncGenerated(window.FOOTMOTNewsroom?window.FOOTMOTNewsroom.generate(worldEvents):[]):{ok:false,error:'Newsroom Storage chưa được tải.',drafts:[]};
+  const newsResult=newsStorage?newsStorage.syncGenerated(window.FOOTMOTNewsroom?window.FOOTMOTNewsroom.generate(worldEvents):null):{ok:false,error:'Newsroom Storage chưa được tải.',drafts:[]};
   const newsDrafts=newsResult.drafts||[];
   const newsHtml=newsDrafts.slice(0,24).map(n=>{
    const sourceNote=n.sourceUnavailable
