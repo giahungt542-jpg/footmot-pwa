@@ -313,26 +313,44 @@ test('tactic changes are read dynamically and alter match goal multipliers', () 
   assert.equal(Object.keys(context.TACTICS).length, 6);
 });
 
-test('tactic shape labels are descriptive metadata rather than formation-aware player selection', () => {
-  const tacticsContext = {};
-  vm.runInNewContext(
-    TACTICS_SOURCE + '\nthis.TACTICS = TACTICS;',
-    tacticsContext
+test('manager formation presets are persisted locally but are not yet consumed by match simulation', () => {
+  const managerStart = source.indexOf('<!-- FOOTMOT 2.0 · GĐ5: Manager');
+  const managerEnd = source.indexOf('<!-- FOOTMOT 2.0 · GĐ6:', managerStart);
+  assert.ok(managerStart >= 0 && managerEnd > managerStart,
+    'the manager formation module should remain present');
+  const managerSource = source.slice(managerStart, managerEnd);
+  const leagueMatch = sliceBetween(
+    'function simulateMatchDetail(',
+    '\nfunction simulateGhostMatchForClub',
+    'league match'
   );
-  const sourceOccurrences = source.match(/\.shape\b/g) || [];
-  const xiSource = STRONGEST_ELEVEN_SOURCE;
+  const knockoutMatch = sliceBetween(
+    'function simulateKnockoutMatch(',
+    '\nfunction simulateKnockoutMatchStaged',
+    'knockout match'
+  );
 
-  assert.equal(sourceOccurrences.length, 1,
-    'the .shape field should currently be consumed only by the tactic description');
-  assert.match(TACTIC_DESCRIPTION_SOURCE, /t\.shape/);
-  assert.doesNotMatch(xiSource, /TACTICS|getTactic|shape|formation/i);
-  assert.equal(Object.keys(tacticsContext.TACTICS).length, 6);
+  assert.match(managerSource, /const KEY='footmot-squads-v1'/);
+  assert.match(managerSource, /const F=\{/,
+    'the manager should expose its selectable formation slot presets');
+  assert.match(managerSource, /function auto\(\)/,
+    'the manager should auto-select players against positional slots');
+  assert.match(managerSource, /localStorage\.setItem\(KEY,JSON\.stringify\(s\)\)/,
+    'the selected formation and XI are currently saved in localStorage');
+
+  assert.match(leagueMatch, /const homePlayers = homeStatus\.available/);
+  assert.match(leagueMatch, /const awayPlayers = awayStatus\.available/);
+  assert.match(knockoutMatch, /strongestEleven\(homeAvail\)/);
+  assert.match(knockoutMatch, /strongestEleven\(awayAvail\)/);
+  assert.doesNotMatch(leagueMatch + knockoutMatch, /footmot-squads-v1|saved\(\)\[club\]/,
+    'neither league nor knockout simulation reads the manager saved XI yet');
 
   console.log('[formation-audit] ' + JSON.stringify({
-    tacticStyles: Object.keys(tacticsContext.TACTICS).length,
-    formationLabels: Object.fromEntries(
-      Object.entries(tacticsContext.TACTICS).map(([key, value]) => [key, value.shape])
-    ),
-    implementedInLineupSelection: false
+    availableManagerFormations: ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '3-4-3', '4-1-4-1'],
+    savesManualXI: true,
+    persistence: 'device-local localStorage',
+    leagueUsesSavedXI: false,
+    knockoutUsesSavedXI: false,
+    knockoutFallback: 'goalkeeper plus ten highest-OVR outfield players'
   }));
 });
