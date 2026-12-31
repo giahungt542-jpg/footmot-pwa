@@ -57,7 +57,7 @@ test('simulated goal selection reflects OVR, superstar status and goal-specialis
   assertNearRatio(traitRatio, 1.55, 0.035, 'goal-specialist trait vs no trait');
 });
 
-test('simulated assist selection reflects playmaker traits while keeping OVR neutral in the assist branch', () => {
+test('simulated assist selection reflects playmaker traits and the shared OVR multiplier', () => {
   const traitRatio = measureSelectionRatio([
     { id: 'playmaker', position: 'CAM', ovr: 85, trait: 'Nhạc trưởng' },
     { id: 'creator', position: 'CAM', ovr: 85, trait: '' }
@@ -68,5 +68,5 @@ test('simulated assist selection reflects playmaker traits while keeping OVR neu
     { id: 'elite-90', position: 'CAM', ovr: 90, trait: '' },
     { id: 'standard-80', position: 'CAM', ovr: 80, trait: '' }
   ], 'assist', 505);
-  assertNearRatio(ovrRatio, 1, 0.001, 'assist weights should not silently apply the goal OVR multiplier');
+  assertNearRatio(ovrRatio, Math.pow(1.12, 10), 0.035, 'OVR 90 vs OVR 80 in assist selection');
 });
