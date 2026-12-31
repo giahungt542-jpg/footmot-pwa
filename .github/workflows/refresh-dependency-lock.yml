@@ -7,6 +7,10 @@ on:
       - "package.json"
       - ".github/workflows/refresh-dependency-lock.yml"
 
+concurrency:
+  group: refresh-dependency-lock-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
