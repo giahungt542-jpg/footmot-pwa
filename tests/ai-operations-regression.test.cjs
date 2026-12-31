@@ -29,6 +29,82 @@ test('data audit reports malformed identity and numeric fields without throwing'
   assert.ok(codes.has('DUPLICATE_MATCH_ID'));
 });
 
+test('data audit validates player-season counter rows and ratings without mutating the snapshot', () => {
+  const valid = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      playerSeasonStats: {
+        p1: {
+          matches: 2, minutes: 180, goals: 1, assists: 0,
+          injured: 0, suspended: 0, yellowCards: 1, redCards: 0,
+          ratings: [7.5, 8]
+        },
+        'gen-academy-0': {
+          matches: 1, minutes: 90, goals: 0, assists: 0,
+          ratings: [7.1]
+        }
+      }
+    }
+  };
+  const before = structuredClone(valid);
+  const report = Audit.audit(valid);
+  assert.equal(report.issues.some(issue => issue.code.startsWith('PLAYER_SEASON_')), false,
+    'valid rows and historical/generated IDs need no roster match to be accepted');
+  assert.deepEqual(valid, before, 'the audit must not mutate season statistics');
+
+  const malformed = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: {
+      matchHistory: [],
+      standings: {},
+      playerSeasonStats: {
+        nullRow: null,
+        arrayRow: [],
+        badCounters: {
+          matches: -1, minutes: 90, goals: 'not-a-number', assists: 0,
+          injured: 0, suspended: 0, yellowCards: 0, redCards: 0,
+          ratings: [7, 8]
+        },
+        badRatings: { matches: 2, ratings: [7, 11] },
+        sparseRatings: { matches: 2, ratings: new Array(2) },
+        countMismatch: { matches: 1, ratings: [7, 8] }
+      }
+    }
+  };
+  const issues = Audit.audit(malformed).issues;
+  const byCode = new Map(issues.map(issue => [issue.code, issue.count]));
+  assert.equal(byCode.get('PLAYER_SEASON_STATS_ROW_INVALID'), 2);
+  assert.equal(byCode.get('PLAYER_SEASON_COUNTER_INVALID'), 1);
+  assert.equal(byCode.get('PLAYER_SEASON_RATINGS_INVALID'), 2);
+  assert.equal(byCode.get('PLAYER_SEASON_RATING_COUNT_MISMATCH'), 1);
+  assert.equal(malformed.season.playerSeasonStats.sparseRatings.ratings.length, 2,
+    'sparse rating entries must not be rewritten during auditing');
+});
+
+test('data audit rejects a malformed player-season stats root but remains compatible with legacy seasons', () => {
+  const base = {
+    players: [{ id: 'p1', name: 'Player One', ovr: 80 }],
+    clubs: [{ name: 'North FC' }],
+    season: { matchHistory: [], standings: {} }
+  };
+  const legacy = Audit.audit(base);
+  assert.equal(legacy.issues.some(issue => issue.code.startsWith('PLAYER_SEASON_')), false);
+
+  const nullLegacy = Audit.audit({ ...base, season: { ...base.season, playerSeasonStats: null } });
+  assert.equal(nullLegacy.issues.some(issue => issue.code.startsWith('PLAYER_SEASON_')), false);
+
+  const malformed = Audit.audit({
+    ...base,
+    season: { ...base.season, playerSeasonStats: [] }
+  });
+  assert.ok(malformed.issues.some(issue => issue.code === 'PLAYER_SEASON_STATS_INVALID'));
+  assert.equal(malformed.summary.status, 'review-required');
+});
+
 test('analytics preserves missing values instead of treating them as zero', () => {
   const engine = Analytics.create({
     players: [
