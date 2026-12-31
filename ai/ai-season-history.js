@@ -63,9 +63,12 @@
     return archive;
   }
 
+  // Match the application's player-ID contract: numeric IDs are stringified,
+  // but non-empty string IDs are preserved byte-for-byte. Trimming a saved ID
+  // here would make career history disagree with the live season ledger.
   function normalizePlayerId(value) {
-    if (typeof value === 'string' && value.trim()) return value.trim();
-    if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+    if (typeof value === 'string') return value.trim() ? value : null;
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
     return null;
   }
 
@@ -99,7 +102,7 @@
         totals[field] += value;
       }
       if (row.ratings !== undefined) {
-        if (!Array.isArray(row.ratings) || row.ratings.some(rating =>
+        if (!Array.isArray(row.ratings) || Array.from(row.ratings).some(rating =>
           typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0 || rating > 10
         )) {
           invalid = true;
