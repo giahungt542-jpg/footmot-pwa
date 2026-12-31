@@ -205,3 +205,21 @@ test('knockout substitutions use the aggregate score as well as the current leg 
   assert.ok(result.sides.home.substitutions.some(event => event.tacticalIntent === 'attack'));
   assert.ok(result.sides.away.substitutions.some(event => event.tacticalIntent === 'defend'));
 });
+
+
+test('exactly eleven registered players produce a starting XI with no substitutes', () => {
+  const squad = makeSquad();
+  const players = squad.starters;
+  const selected = Squad.selectStartingXI(players, { formation: '4-3-3' });
+  assert.equal(selected.starters.length, 11);
+  assert.equal(selected.bench.length, 0);
+  assert.equal(selected.starters.length + selected.bench.length, players.length);
+});
+
+test('synthetic emergency fillers can never be left on the substitute bench', () => {
+  const squad = makeSquad();
+  const all = [...squad.starters, player('gen-emergency-1', 'LW', 40)];
+  const selected = Squad.selectStartingXI(all, { formation: '4-3-3' });
+  assert.equal(selected.bench.some(p => String(p.id).startsWith('gen-')), false);
+  assert.equal(selected.bench.length, 0);
+});
