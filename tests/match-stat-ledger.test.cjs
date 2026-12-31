@@ -405,13 +405,13 @@ test('season archive append is covered by the full-domain close-season rollback 
 
 test('season rollover resolves numeric player IDs and refuses ambiguous aliases', () => {
   const htmlSource = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const helper = section('function findSeasonArchivePlayerById(id) {', '\\nfunction createSeasonArchive');
+  const helper = section('function findSeasonArchivePlayerById(id) {', '\nfunction createSeasonArchive');
   const players = [
     { id: 0, name: 'Numeric Zero' },
     { id: ' spaced-id ', name: 'Exact String ID' }
   ];
   const context = { PLAYERS: players };
-  vm.runInNewContext(helper + '\\nthis.findSeasonArchivePlayerById = findSeasonArchivePlayerById;', context);
+  vm.runInNewContext(helper + '\nthis.findSeasonArchivePlayerById = findSeasonArchivePlayerById;', context);
 
   assert.equal(context.findSeasonArchivePlayerById(0), players[0]);
   assert.equal(context.findSeasonArchivePlayerById(' spaced-id '), players[1]);
@@ -419,7 +419,7 @@ test('season rollover resolves numeric player IDs and refuses ambiguous aliases'
   players.push({ id: '0', name: 'String Zero Alias' });
   assert.equal(context.findSeasonArchivePlayerById(0), null);
 
-  const rollover = section('async function confirmCloseSeason() {', '\\n/* ============================================================\\n   TRAITS SYSTEM');
+  const rollover = section('async function confirmCloseSeason() {', '\n/* ============================================================\n   TRAITS SYSTEM');
   assert.equal((rollover.match(/findSeasonArchivePlayerById\\(pid\\)/g) || []).length, 2,
     'league career increments and cup awards must use the same stable-ID resolver');
 });
