@@ -3,6 +3,12 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const Form=require('../ai/ai-world-form-analysis.js');
 const Newsroom=require('../ai/ai-world-news.js');
+const Storage=require('../ai/ai-world-news-storage.js');
+
+function memory(initial=null){
+ let value=initial;
+ return {getItem(){return value;},setItem(key,next){value=next;},raw(){return value;}};
+}
 
 function match(id,home,away,scoreHome,scoreAway,competition='League One',round=''){
  return {id,home,away,scoreHome,scoreAway,competition,round};
@@ -112,6 +118,29 @@ test('AI World assigns a new stable identity when the same trend restarts after 
  assert.notEqual(restarted.id,first.id);
  assert.equal(restarted.runLength,3);
  assert.deepEqual(restarted.sampleMatchIds,['m5','m6','m7']);
+});
+
+test('Newsroom can save a new trend after an earlier trend draft was removed',()=>{
+ const firstHistory=[
+  match('m1','North FC','A',1,0),match('m2','North FC','B',2,0),match('m3','North FC','C',3,0)
+ ];
+ const firstStory=Form.analyze({matchHistory:firstHistory}).storylines.find(x=>x.team==='North FC'&&x.trendType==='winning_streak');
+ const restartedStory=Form.analyze({matchHistory:[
+  ...firstHistory,
+  match('m4','North FC','D',0,1),
+  match('m5','North FC','E',1,0),match('m6','North FC','F',2,0),match('m7','North FC','G',3,0)
+ ]}).storylines.find(x=>x.team==='North FC'&&x.trendType==='winning_streak');
+ const db=memory(),storage=Storage.create(db);
+ const [firstDraft]=Newsroom.generate([firstStory]);
+ const saved=storage.syncGenerated([firstDraft]);
+ assert.equal(saved.ok,true);
+ assert.equal(storage.remove(firstDraft.id).ok,true);
+ const [newDraft]=Newsroom.generate([restartedStory]);
+ assert.notEqual(newDraft.id,firstDraft.id);
+ const refreshed=Storage.create(db).syncGenerated([newDraft]);
+ assert.equal(refreshed.ok,true);
+ assert.equal(refreshed.drafts.length,1);
+ assert.equal(refreshed.drafts[0].id,newDraft.id);
 });
 
 test('Newsroom creates a grounded draft for a validated team-form storyline',()=>{
