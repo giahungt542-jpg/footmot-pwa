@@ -5094,31 +5094,33 @@ function ensureAppliedMatchStatIds() {
     throw new Error('Không có mùa giải hợp lệ để ghi nhận thống kê trận.');
   }
 
-  if (!Object.prototype.hasOwnProperty.call(SEASON, 'appliedMatchStatIds')) {
-    const ledger = Object.create(null);
-    (Array.isArray(SEASON.matchHistory) ? SEASON.matchHistory : []).forEach(match => {
-      const id = typeof match?.id === 'string' ? match.id.trim() : '';
-      if (id) ledger[id] = true;
-    });
-    SEASON.appliedMatchStatIds = ledger;
-    return ledger;
-  }
-
-  const saved = SEASON.appliedMatchStatIds;
-  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+  const hasSavedLedger = Object.prototype.hasOwnProperty.call(SEASON, 'appliedMatchStatIds');
+  const saved = hasSavedLedger ? SEASON.appliedMatchStatIds : null;
+  if (hasSavedLedger && (!saved || typeof saved !== 'object' || Array.isArray(saved))) {
     throw new Error('Sổ ghi nhận thống kê trận không hợp lệ; từ chối cộng thống kê.');
   }
+
   const ledger = Object.create(null);
-  Object.entries(saved).forEach(([id, applied]) => {
-    if (!id.trim() || applied !== true) {
-      throw new Error('Sổ ghi nhận thống kê trận bị lỗi; từ chối cộng thống kê.');
-    }
-    ledger[id] = true;
+  if (hasSavedLedger) {
+    Object.entries(saved).forEach(([id, applied]) => {
+      if (!id.trim() || applied !== true) {
+        throw new Error('Sổ ghi nhận thống kê trận bị lỗi; từ chối cộng thống kê.');
+      }
+      ledger[id] = true;
+    });
+  }
+
+  // Reconcile history on every read, not only on first-time migration.
+  // A partially populated ledger must never permit old match contributions
+  // to be applied a second time.
+  (Array.isArray(SEASON.matchHistory) ? SEASON.matchHistory : []).forEach(match => {
+    const id = typeof match?.id === 'string' ? match.id.trim() : '';
+    if (id) ledger[id] = true;
   });
+
   SEASON.appliedMatchStatIds = ledger;
   return ledger;
 }
-
 function applyDetailToPlayerStats(detail, ...rest) {
   const matchId = typeof detail?.id === 'string' ? detail.id.trim() : '';
   if (!matchId) throw new Error('Trận đấu chưa có ID ổn định; từ chối cập nhật thống kê cầu thủ.');
