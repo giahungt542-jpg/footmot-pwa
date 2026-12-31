@@ -35,6 +35,8 @@ jobs:
           node-version: 24
       - name: Install pinned desktop dependencies from the committed lockfile
         run: npm ci
+      - name: Verify exact Electron toolchain versions
+        run: node -e "const p=require('./package.json');const e=require('electron/package.json').version;const b=require('electron-builder/package.json').version;const w=require('playwright/package.json').version;if(e!==p.devDependencies.electron||b!==p.devDependencies['electron-builder']||w!==p.devDependencies.playwright)process.exit(1);console.log({electron:e,electronBuilder:b,playwright:w})"
       - name: Validate package configuration
         run: node --test tests/electron-packaging-config.test.cjs
       - name: Build Windows x64 NSIS installer
