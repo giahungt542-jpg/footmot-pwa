@@ -354,3 +354,12 @@ The current application frequently mutates shared objects in place before callin
 - Missing or extra player rows, counter differences, and rating differences are reported as CUP_STAT_LEDGER_AGGREGATE_MISMATCH (high severity).
 - Reconciliation is skipped for malformed ledger contributions already reported by structural validation, and for empty ledgers. Legacy seasons with no per-match ledger remain compatible.
 - The audit does not mutate either source or silently repair/overwrite statistics; discrepancies require explicit review.
+
+
+## Completed-season player history snapshots (31 December 2026)
+
+- The season-close archive now stores independent snapshots of the completed season's league standings, player-season ledger, cup aggregate statistics, per-match cup contribution ledger, match history, ghost history and knockout brackets.
+- A compact `playerSnapshots` roster captures each registered player's ID, name, end-of-season club, nationality, position, age and OVR at the point the season is archived. This preserves identity context for future player-career views without claiming that the player stayed at that club for the entire season.
+- The pure `ai/ai-season-history.js` helper deep-copies archive data and never mutates the active season or roster. Optional domains remain absent when reading older saves; explicit null values remain null rather than being represented as fabricated empty statistics.
+- The PWA cache was advanced to `footmot-v5` and the helper was added to the offline shell. Regression coverage verifies deep-copy isolation, numeric player ID 0, unknown age/OVR values, legacy field compatibility, and offline service-worker loading.
+- Existing historical archive entries are not rewritten or deduplicated. Their repeated season labels remain preserved because the stored league summaries differ and cannot safely be treated as duplicate content.
