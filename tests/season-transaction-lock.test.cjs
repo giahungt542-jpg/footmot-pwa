@@ -135,7 +135,7 @@ test('standings-reset confirmation cancellation and save failure both release th
   const gateEnd = source.indexOf('let phaseAdvanceBusy = false;', gateStart);
   assert.ok(gateStart >= 0 && gateEnd > gateStart);
   const gate = source.slice(gateStart, gateEnd);
-  const reset = section('async function resetStandingsZero() {', '\\n/* ============================================================\\n   SEASON SUMMARY');
+  const reset = section('async function resetStandingsZero() {', '\n/* ============================================================\\n   SEASON SUMMARY');
 
   // First confirmation cancellation: no season state may be changed.
   const cancelledDom = makeLockDom();
@@ -149,7 +149,7 @@ test('standings-reset confirmation cancellation and save failure both release th
     alert: () => {},
     renderSeason: () => {}
   };
-  vm.runInNewContext(gate + reset + '\\nthis.runReset = resetStandingsZero;', cancelledContext);
+  vm.runInNewContext(gate + reset + '\nthis.runReset = resetStandingsZero;', cancelledContext);
   await cancelledContext.runReset();
   assert.equal(cancelledDom.children.length, 1);
   assert.equal(cancelledDom.pageRoot.inert, false);
@@ -171,6 +171,7 @@ test('standings-reset confirmation cancellation and save failure both release th
     escapeAttr: String,
     console,
     SEASON: originalSeason,
+    CLUBS: [{ name: 'Alpha', h2h: [{ season: '2035/36' }] }],
     blockedInSandbox: () => false,
     askConfirm: async () => true,
     cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value)),
@@ -178,7 +179,7 @@ test('standings-reset confirmation cancellation and save failure both release th
     renderSeason: () => {},
     alert: () => {}
   };
-  vm.runInNewContext(gate + reset + '\\nthis.runReset = resetStandingsZero;', failedContext);
+  vm.runInNewContext(gate + reset + '\nthis.runReset = resetStandingsZero;', failedContext);
   await failedContext.runReset();
   assert.equal(saves, 2, 'commit failure must attempt to persist the rollback');
   assert.equal(failedContext.SEASON.matchHistory.length, 1, 'the pre-reset season snapshot must be restored');
