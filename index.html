@@ -1582,6 +1582,17 @@ async function applyRosterDepthMigration(){
   if(!rosterDepth||typeof rosterDepth.apply!=='function')
     throw new Error('Không tải được dữ liệu chiều sâu đội hình FOOTMOT.');
   if(Number(SEASON?.rosterDepthVersion||0)>=Number(rosterDepth.version||1))return {changed:false};
+  if(!window.FOOTMOTSquadMatchEngine?.selectStartingXI){
+    await new Promise((resolve,reject)=>{
+      const deadline=Date.now()+20000;
+      const waitForEngine=()=>{
+        if(window.FOOTMOTSquadMatchEngine?.selectStartingXI)return resolve();
+        if(Date.now()>=deadline)return reject(new Error('Không tải được engine chọn đội hình để cân bằng sức mạnh CLB.'));
+        setTimeout(waitForEngine,25);
+      };
+      waitForEngine();
+    });
+  }
   const snapshot={
     players:JSON.parse(JSON.stringify(PLAYERS)),
     clubs:JSON.parse(JSON.stringify(CLUBS)),
