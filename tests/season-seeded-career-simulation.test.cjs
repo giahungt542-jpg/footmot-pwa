@@ -56,6 +56,10 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
    const page=await context.newPage();
    const pageErrors=[];
    page.on('pageerror',error=>pageErrors.push(error.message));
+   page.on('console',message=>{
+    const value=message.text();
+    if(value.startsWith('[seed-progress]'))console.log(value);
+   });
    await page.route('**/*',route=>{
     const url=new URL(route.request().url());
     return url.origin===origin?route.continue():route.abort();
@@ -118,6 +122,7 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     }
 
     async function playCup(competition){
+     console.log('[seed-progress] '+SEASON.seasonId+' '+competition+' start');
      state.bracket=competition;
      const bracket=SEASON.brackets[competition];
      if(!bracket||bracket.qf?.length!==4||bracket.sf?.length!==2||!bracket.final)
@@ -194,7 +199,9 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
       const phaseTargets=[7,24,38];
       for(let phase=0;phase<3;phase++){
        const alertStart=capturedAlerts.length;
+       console.log('[seed-progress] '+seasonId+' '+league+' phase '+(phase+1)+' start');
        await advancePhase();
+       console.log('[seed-progress] '+seasonId+' '+league+' phase '+(phase+1)+' complete');
        const rows=SEASON.standings[league]||[];
        const phaseAlerts=capturedAlerts.slice(alertStart);
        const failure=phaseAlerts.find(message=>
@@ -236,8 +243,11 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
      if(appliedIds!==leagueDetails.length)
       throw new Error('League player-stat ledger count does not match saved league match history.');
 
+     console.log('[seed-progress] '+seasonId+' league audit complete; entering cups');
      const cupC1=await playCup('Champions League');
+     console.log('[seed-progress] '+seasonId+' Champions League complete');
      const cupGwc=await playCup('Global Club WC');
+     console.log('[seed-progress] '+seasonId+' Global Club WC complete');
      const totalCardsY=leagueYellows+cupC1.yellows+cupGwc.yellows;
      const totalCardsR=leagueReds+cupC1.reds+cupGwc.reds;
      if(totalCardsR>totalCardsY)throw new Error('Red cards exceeded yellow cards across league and knockout competitions.');
