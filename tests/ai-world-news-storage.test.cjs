@@ -7,12 +7,14 @@ function memory(initial=null,fail=false){
  return {getItem(){return value;},setItem(key,next){if(fail)throw new Error('quota');value=next;},raw(){return value;}};
 }
 const event={id:'news:event-1',sourceEventId:'event-1',type:'match_result',headline:'North thắng',body:'North 2–0 South.',competition:'League',round:'Vòng 8',matchId:'m1',priority:'normal',status:'DRAFT'};
-test('Newsroom draft storage starts empty and saves generated drafts once',()=>{
+test('Newsroom draft storage starts empty and refreshes generated-only drafts when their source changes',()=>{
  const db=memory(),api=Storage.create(db);
  assert.deepEqual(api.read().drafts,[]);
  const first=api.syncGenerated([event]);assert.equal(first.ok,true);assert.equal(first.drafts.length,1);
  const second=api.syncGenerated([{...event,headline:'Regenerated headline'}]);
- assert.equal(second.drafts.length,1);assert.equal(second.drafts[0].headline,'North thắng');
+  assert.equal(second.drafts.length,1);assert.equal(second.drafts[0].headline,'Regenerated headline');
+  assert.equal(second.drafts[0].sourceChanged,false);
+  assert.equal(second.drafts[0].sourceUnavailable,false);
 });
 test('Newsroom edits survive generated refresh and can be recovered after reload',()=>{
  const db=memory(),api=Storage.create(db);api.syncGenerated([event]);
@@ -197,5 +199,5 @@ test('Newsroom storage refuses invalid source snapshots without marking saved dr
 test('Newsroom UI passes a missing generator as invalid input rather than an empty event list',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
- assert.match(ui,/syncGenerated\(window\.FOOTMOTNewsroom\?window\.FOOTMOTNewsroom\.generate\(\[\.\.\.worldEvents,\.\.\.formStories\]\):null\)/);
+  assert.match(ui,/syncGenerated\\(window\\.FOOTMOTNewsroom\\?window\\.FOOTMOTNewsroom\\.generate\\(\\[\\.\\.\\.worldEvents,\\.\\.\\.intelligenceInsights,\\.\\.\\.formStorylines\\]\\):null\\)/);
 });
