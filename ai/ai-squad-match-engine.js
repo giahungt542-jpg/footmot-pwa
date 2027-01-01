@@ -600,12 +600,74 @@
         return true;
       };
 
+      const continuationFrom = Math.max(1, Number(options.fromMinute) || 1);
+      const replayedEvents = new Set();
+      if (options.preserveExistingSubstitutions === true) {
+        const fixedEvents = events
+          .filter(event => sameSide(event, side) &&
+            (event.type === 'substitution' ||
+              ((event.type === 'red' || event.type === 'injury') &&
+                Number(event.minute) < continuationFrom)))
+          .sort((a, b) =>
+            Number(a.minute || 0) - Number(b.minute || 0) ||
+            ((a.type === 'substitution') - (b.type === 'substitution'))
+          );
+        const fixedByMinute = new Map();
+        fixedEvents.forEach(event => {
+          const minute = Number(event.minute) || 1;
+          if (!fixedByMinute.has(minute)) fixedByMinute.set(minute, []);
+          fixedByMinute.get(minute).push(event);
+        });
+        fixedByMinute.forEach((minuteEvents, minute) => {
+          const sameMinuteSubs = minuteEvents.filter(event => event.type === 'substitution');
+          const substitutedOut = new Set(sameMinuteSubs.map(event => String(event.playerOffId ?? '')));
+          minuteEvents.filter(event => event.type === 'red' || event.type === 'injury')
+            .forEach(event => {
+              const id = event.playerId ?? event.scorerId;
+              if (event.type === 'injury' && substitutedOut.has(String(id ?? ''))) {
+                replayedEvents.add(event);
+                return;
+              }
+              const outgoing = active.find(player => idKey(player) === String(id ?? ''));
+              if (!outgoing) {
+                replayedEvents.add(event);
+                return;
+              }
+              closeAppearance(outgoing, minute);
+              active.splice(active.indexOf(outgoing), 1);
+              replayedEvents.add(event);
+            });
+          sameMinuteSubs.forEach(event => {
+            const outgoing = active.find(player =>
+              idKey(player) === String(event.playerOffId ?? '')
+            );
+            const incoming = bench.find(player =>
+              idKey(player) === String(event.playerOnId ?? event.playerId ?? '')
+            );
+            if (!outgoing || !incoming) {
+              replayedEvents.add(event);
+              return;
+            }
+            closeAppearance(outgoing, minute);
+            startAppearance(incoming, minute);
+            active.splice(active.indexOf(outgoing), 1);
+            bench.splice(bench.indexOf(incoming), 1);
+            active.push(incoming);
+            used++;
+            if (event.windowType === 'halftime') halftimeSubstitutionCount++;
+            else if (!windows.some(value => Math.abs(value - minute) <= 5)) windows.push(minute);
+            substitutions.push(event);
+            replayedEvents.add(event);
+          });
+        });
+      }
+
+      const allRedEvents = events.filter(event => sameSide(event, side) && event.type === 'red');
       const exitEvents = events
         .filter(event => sameSide(event, side) &&
-          (event.type === 'injury' || event.type === 'red'))
+          (event.type === 'injury' || event.type === 'red') && !replayedEvents.has(event))
         .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
-      const redDismissalMinutes = exitEvents
-        .filter(event => event.type === 'red')
+      const redDismissalMinutes = allRedEvents
         .map(event => Number(event.minute))
         .filter(Number.isFinite);
 
@@ -640,7 +702,9 @@
           event,
           phase: Number(event.minute) >= 45 && Number(event.minute) <= 46 ? 'halftime' : 'injury'
         })),
-        ...checkpoints.filter(item => item.minute < duration).map(item => ({
+        ...checkpoints.filter(item =>
+          item.minute < duration && item.minute >= continuationFrom
+        ).map(item => ({
           type: 'tactical',
           minute: item.minute,
           phase: item.phase
