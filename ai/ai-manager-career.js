@@ -234,7 +234,7 @@
   const history=[...board.history,{
    round:completedMatches,opponent,outcome,goalsFor,goalsAgainst,
    rank,confidenceDelta:delta,confidence,prestigeMatch,
-   windowCompleted:results.length===0
+   windowCompleted:shortTerm.results.length===0
   }].slice(-38);
   const next={
    ...board,confidence,seasonObjective,shortTerm,prestige,
