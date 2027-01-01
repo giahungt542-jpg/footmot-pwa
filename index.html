@@ -2493,13 +2493,24 @@ async function managerCareerPlayRound(){
    SEASON.phaseSnap=SEASON.phaseSnap||{};
    SEASON.phaseSnap[league+'|'+phase]=cloneFootmotValue(SEASON.standings[league]);
   }
-  SEASON.managerCareer={
-   ...SEASON.managerCareer,
-   active:{
-    ...active,calendar:nextCalendar,board:boardUpdate.board,
-    lastMatch:managedResult||active.lastMatch||null
-   }
-  };
+  const dismissalReady=Number(boardUpdate.board.confidence)<=5&&
+   Number(boardUpdate.board.shortTerm.failedWindows)>=3;
+  let careerAfterMatch;
+  if(dismissalReady){
+   const dismissal=careerApi?.dismiss(SEASON,managedResult.playedAt,boardUpdate.board);
+   if(!dismissal?.ok)
+    throw new Error('Ban lãnh đạo chưa thể hoàn tất quyết định chấm dứt hợp đồng: '+(dismissal?.error||'dữ liệu không hợp lệ'));
+   careerAfterMatch=dismissal.career;
+  }else{
+   careerAfterMatch={
+    ...SEASON.managerCareer,
+    active:{
+     ...active,calendar:nextCalendar,board:boardUpdate.board,
+     lastMatch:managedResult||active.lastMatch||null
+    }
+   };
+  }
+  SEASON.managerCareer=careerAfterMatch;
   if(!await persistMutationOrRollback(
    rollbackSnapshot,restore,
    'Không thể lưu kết quả Vòng '+roundState.round
@@ -2517,8 +2528,11 @@ async function managerCareerPlayRound(){
    ? ' Kế hoạch thay người: '+planApplied+'/'+planResults.length+' lệnh đã thực hiện'+
      (planSkipped?' ('+planSkipped+' lệnh không thể thực hiện do cầu thủ không còn trên sân/dự bị hoặc giới hạn thay người).':'.')
    : '';
+  const dismissalMessage=dismissalReady
+   ? ' Ban lãnh đạo đã chấm dứt hợp đồng HLV sau chuỗi kết quả không đạt mục tiêu; lịch sử sự nghiệp đã được lưu.'
+   : '';
   const completionMessage='Vòng '+roundState.round+'/38 đã hoàn tất. '+resultText+
-   '. '+roundState.fixtures.length+' trận đã được xử lý; bảng xếp hạng, lịch, thống kê, chấn thương và lịch sử đã cập nhật.'+substitutionFeedback;
+   '. '+roundState.fixtures.length+' trận đã được xử lý; bảng xếp hạng, lịch, thống kê, chấn thương và lịch sử đã cập nhật.'+substitutionFeedback+dismissalMessage;
   if(managedDetail&&typeof playLive==='function'){
    try{
     playLive(managedDetail,()=>{
