@@ -557,6 +557,39 @@ test('board warns of dismissal risk only after repeated failed five-match window
  assert.ok(board.confidence<=15);
 });
 
+test('the board can dismiss a manager only after three failed windows and confidence at five or lower',()=>{
+ const season=fixture();
+ const appointment=Manager.takeOffice(season,CLUBS,'North FC','2037-07-01T00:00:00.000Z');
+ assert.equal(appointment.ok,true);
+ season.managerCareer=appointment.career;
+ let board=Manager.createBoardPlan('2037/38','North FC','Premier League',70).board;
+ for(let round=1;round<=15;round++){
+  const updated=Manager.recordBoardMatch(board,{
+   home:'North FC',away:'South FC',scoreHome:0,scoreAway:1,
+   round,rank:20,
+   playedAt:'2037-08-'+String(Math.min(28,round)).padStart(2,'0')+'T15:00:00.000Z'
+  });
+  assert.equal(updated.ok,true);
+  board=updated.board;
+ }
+ assert.equal(board.shortTerm.failedWindows,3);
+ assert.ok(board.confidence<=5);
+ const dismissed=Manager.dismiss(season,'2037-12-01T00:00:00.000Z',board);
+ assert.equal(dismissed.ok,true);
+ assert.equal(dismissed.career.active,null);
+ assert.equal(dismissed.career.history.at(-1).departureReason,'board-dismissal');
+ assert.equal(dismissed.career.history.at(-1).boardConfidence,board.confidence);
+});
+test('the board cannot dismiss a manager before the final dismissal threshold',()=>{
+ const season=fixture();
+ const appointment=Manager.takeOffice(season,CLUBS,'North FC','2037-07-01T00:00:00.000Z');
+ assert.equal(appointment.ok,true);
+ season.managerCareer=appointment.career;
+ const board=Manager.createBoardPlan('2037/38','North FC','Premier League',70).board;
+ const result=Manager.dismiss(season,'2037-12-01T00:00:00.000Z',board);
+ assert.equal(result.ok,false);
+ assert.equal(result.error,'dismissal-not-ready');
+});
 test('board final objective is assessed at the end of the 38-match season',()=>{
  let board=Manager.createBoardPlan('2037/38','North FC','Premier League',85).board;
  for(let round=1;round<=38;round++){
