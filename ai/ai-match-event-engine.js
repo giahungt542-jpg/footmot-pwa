@@ -449,6 +449,7 @@
     })[role] ?? 0.9;
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
     const impacts = { home: [], away: [] };
+    const substitutionCandidates = [];
     let converted = 0;
 
     events.filter(event => event && event.type === 'substitution')
@@ -478,12 +479,57 @@
           qualityDelta * 0.25 + defensiveIntent,
           -0.06, 0.08
         );
-        impacts[side].push({
-          minute: Number(event.minute) || 0,
-          attack: attackDelta,
-          defense: defenseDelta
-        });
+        const minute = Number(event.minute) || 0;
+        impacts[side].push({ minute, attack: attackDelta, defense: defenseDelta });
+        substitutionCandidates.push({ side, minute, incoming, event, attackDelta });
       });
+
+    // A limited share of strong attacking changes also create a new chance
+    // later in the same appearance. Only one such chance can be added per side.
+    if (options.generateAttackingChances === true) {
+      const maxMinute = Math.max(1, Number(options.maxMinute) || 90);
+      const createdBySide = { home: 0, away: 0 };
+      substitutionCandidates
+        .sort((a, b) => a.minute - b.minute)
+        .forEach(candidate => {
+          const { side, minute, incoming, event, attackDelta } = candidate;
+          if (createdBySide[side] >= 1 || event.tacticalIntent !== 'attack' || attackDelta < 0.025) return;
+          const chanceProbability = clamp(attackDelta * 1.25, 0, 0.12);
+          const chanceRoll = Number(
+            typeof options.random === 'function' ? options.random() : Math.random()
+          );
+          if (!Number.isFinite(chanceRoll) || chanceRoll >= chanceProbability) return;
+
+          const nextExit = events
+            .filter(other => other && sideOf(other.team) === side && Number(other.minute) > minute)
+            .filter(other =>
+              (other.type === 'substitution' &&
+                String(other.playerOffId ?? '') === String(incoming.id)) ||
+              ((other.type === 'injury' || other.type === 'red') &&
+                String(other.playerId ?? other.scorerId ?? '') === String(incoming.id))
+            )
+            .reduce((next, other) => Math.min(next, Number(other.minute) || maxMinute), maxMinute);
+          const lastMinute = Math.min(maxMinute, nextExit - 1);
+          if (lastMinute <= minute) return;
+          const span = lastMinute - minute;
+          const minuteRoll = Number(
+            typeof options.random === 'function' ? options.random() : Math.random()
+          );
+          const generatedMinute = minute + 1 + Math.floor(
+            clamp(Number.isFinite(minuteRoll) ? minuteRoll : 0, 0, 0.999999) * span
+          );
+          events.push({
+            minute: generatedMinute,
+            team: event.team,
+            type: 'chance',
+            player: incoming.name || event.playerOn || 'Cầu thủ vào sân',
+            playerId: incoming.id,
+            note: 'Tạo cơ hội sau điều chỉnh tấn công từ băng ghế dự bị',
+            createdBySubstitution: true
+          });
+          createdBySide[side]++;
+        });
+    }
 
     events.forEach(event => {
       if (!event || event.type !== 'chance' || event.substitutionImpactApplied) return;
