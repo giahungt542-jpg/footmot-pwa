@@ -226,6 +226,14 @@
     const initialEvents = [...events];
     let addedEvents = 0;
 
+    // When the caller recalculates goals from actual on-pitch phases, retain
+    // the low-block tactical shift but defer all scoring/chance changes to
+    // that timeline. This prevents the old starting-XI red-card conversion
+    // from being stacked on top of the new live-lineup scoring model.
+    if (options.deferScoringToTimeline === true) {
+      return { ...state, addedEvents: 0 };
+    }
+
     const playersFor = side => side === 'home' ? homePlayers : awayPlayers;
     const teamFor = side => side === 'home' ? homeTeam : awayTeam;
     const activeOutfield = (side, minute) => playersFor(side).filter(player =>
