@@ -2704,7 +2704,16 @@ async function startManagerCareer(name){
    calendar=fixturesApi.build(SEASON.seasonId,decision.career.active.leagueName,schedule.teams);
   }catch(error){SEASON=rollbackSnapshot;throw error;}
   if(!calendar.ok){SEASON=rollbackSnapshot;alert('Không thể tạo lịch 38 vòng: '+calendar.error+'. Dữ liệu mùa giải được giữ nguyên.');return;}
+  const boardPlan=api.createBoardPlan(
+   SEASON.seasonId,name,decision.career.active.leagueName,teamStrength(name)
+  );
+  if(!boardPlan?.ok){
+   SEASON=rollbackSnapshot;
+   alert('Không thể xác lập mục tiêu ban lãnh đạo từ dữ liệu sức mạnh CLB. Hồ sơ nhận chức chưa được lưu.');
+   return;
+  }
   decision.career.active.calendar=calendar;
+  decision.career.active.board=boardPlan.board;
   SEASON.managerCareer=decision.career;
   if(!await persistMutationOrRollback(
    {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
