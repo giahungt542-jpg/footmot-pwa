@@ -440,6 +440,7 @@ test('Manager Career controls its knockout fixture with saved XI and substitutio
  assert.match(html,/plannedSubstitutions,/, 
   'the knockout Match Engine forwards manager instructions to the shared substitution engine');
  assert.match(html,/managerSubstitutionResults: managerSide[\s\S]*?plannedSubstitutionResults/,
+ assert.match(html,/if \(isManagedFixture\)[\s\S]*?detail\.managerSubstitutionResults[\s\S]*?Kế hoạch thay người/,
   'the managed knockout replay reports which planned substitutions were applied or skipped');
 });
 
