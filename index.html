@@ -2604,6 +2604,95 @@ async function clearManagerSubstitutionPlan(){
  }
 }
 
+function managerBoardHtml(active){
+ const api=managerCareerApi(),board=active?.board;
+ if(!board){
+  return '<div class="dsection"><h3>Ban lãnh đạo</h3><p style="color:var(--muted);margin-top:8px">Hồ sơ HLV này chưa có mục tiêu ban lãnh đạo. FOOTMOT sẽ đánh giá mục tiêu theo sức mạnh đội hình hiện tại, không dùng cùng một chuẩn cho mọi CLB.</p><button class="btn sm primary" style="margin-top:10px" onclick="initializeManagerCareerBoard()">Thiết lập mục tiêu</button></div>';
+ }
+ const checked=api?.validateBoardPlan(board);
+ if(!checked?.ok){
+  return '<div class="dsection"><h3>Ban lãnh đạo</h3><p style="color:var(--danger);margin-top:8px">Dữ liệu mục tiêu ban lãnh đạo không hợp lệ. FOOTMOT khóa phần này để tránh tự sửa hồ sơ sai.</p></div>';
+ }
+ const confidence=Math.max(0,Math.min(100,Number(board.confidence)));
+ const confidenceText=confidence>=70?'Tin tưởng':confidence>=45?'Đang theo dõi':confidence>=25?'Cảnh báo':'Áp lực rất cao';
+ const currentRow=(SEASON?.standings?.[active.leagueName]||[]).find(row=>row.club===active.clubName);
+ const rank=Number(currentRow?.rank||0);
+ const results=board.shortTerm.results||[];
+ const wins=results.filter(result=>result==='W').length;
+ const previousWindow=board.shortTerm.lastWindow;
+ const rival=board.prestige.rivalClub;
+ const rivals=(SEASON?.standings?.[active.leagueName]||[])
+  .map(row=>row.club).filter(name=>name&&name!==active.clubName);
+ const rivalOptions=['<option value="">Chưa chọn đối thủ danh dự</option>'].concat(
+  rivals.map(name=>'<option value="'+escapeAttr(name)+'" '+(name===rival?'selected':'')+'>'+escapeAttr(name)+'</option>')
+ ).join('');
+ const rivalRecord=rival
+  ? 'Thành tích: '+board.prestige.wins+' thắng · '+board.prestige.draws+' hòa · '+board.prestige.losses+' thua'
+  : 'Chưa chọn đối thủ danh dự.';
+ const objectiveStatus=board.seasonObjective.status==='achieved'
+  ? '<span style="color:var(--success)">Đã hoàn thành</span>'
+  : board.seasonObjective.status==='missed'
+   ? '<span style="color:var(--danger)">Chưa đạt mục tiêu</span>'
+   : '<span style="color:var(--muted)">Đang thực hiện</span>';
+ const warning=board.dismissalEligible
+  ? '<div style="margin-top:10px;padding:10px;border:1px solid rgba(255,92,92,.45);border-radius:9px;color:#ff9a9a;font-size:12px;line-height:1.5"><b>Nguy cơ bị sa thải.</b> Độ tin tưởng đã xuống mức rất thấp sau nhiều chu kỳ mục tiêu ngắn hạn không đạt. Ban lãnh đạo có thể xem xét chấm dứt hợp đồng HLV.</div>'
+  : confidence<35
+   ? '<p style="font-size:12px;color:#ffb454;margin-top:8px">Ban lãnh đạo đang mất kiên nhẫn. Một giai đoạn kết quả tốt sẽ giúp cải thiện độ tin tưởng.</p>'
+   : '';
+ const lastWindow=previousWindow
+  ? 'Chu kỳ gần nhất: '+previousWindow.wins+'/5 trận thắng · '+(previousWindow.met?'Đạt mục tiêu':'Không đạt mục tiêu')
+  : 'Mục tiêu ngắn hạn: thắng ít nhất 1 trong 5 trận kế tiếp.';
+ return '<div class="dsection"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><h3>Ban lãnh đạo</h3><p style="font-size:12px;color:var(--muted);margin-top:4px">Mục tiêu được điều chỉnh theo sức mạnh đội hình lúc nhận chức · OVR sức mạnh '+Number(board.assessedStrength).toFixed(1)+'</p></div><div style="text-align:right"><b style="font-size:22px">'+confidence+'/100</b><small style="display:block;color:var(--muted)">'+confidenceText+'</small></div></div>'+
+  '<div style="height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:10px"><div style="height:100%;width:'+confidence+'%;background:'+(confidence<25?'var(--red)':confidence<45?'#fbbf24':'var(--accent)')+'"></div></div>'+
+  '<div style="margin-top:13px;padding:10px;border:1px solid var(--line);border-radius:10px"><div style="font-size:11px;color:var(--muted);font-weight:800;text-transform:uppercase">Mục tiêu mùa giải</div><b style="display:block;margin-top:5px">'+escapeAttr(board.seasonObjective.title)+'</b><div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:12px"><span>Vị trí hiện tại: '+(rank||'—')+' / mục tiêu Top '+board.seasonObjective.targetRank+'</span>'+objectiveStatus+'</div></div>'+
+  '<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px"><div style="font-size:11px;color:var(--muted);font-weight:800;text-transform:uppercase">Mục tiêu ngắn hạn · 5 trận</div><b style="display:block;margin-top:5px">'+wins+'/1 chiến thắng trong '+results.length+'/5 trận đã chơi</b><div style="height:5px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px"><div style="height:100%;width:'+(results.length/5*100)+'%;background:var(--accent)"></div></div><p style="font-size:11px;color:var(--muted);margin-top:6px">'+escapeAttr(lastWindow)+'</p></div>'+
+  '<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px"><div style="font-size:11px;color:var(--muted);font-weight:800;text-transform:uppercase">Trận danh dự</div><p style="font-size:12px;color:var(--muted);margin:5px 0">Bạn chọn một đối thủ trong giải để theo dõi trận danh dự. Đây là lựa chọn của HLV, không phải dữ liệu derby chính thức của FOOTMOT.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="mgr-prestige-rival" class="input" style="flex:1;min-width:180px">'+rivalOptions+'</select><button class="btn sm" onclick="saveManagerPrestigeRival()">Lưu đối thủ</button></div><p style="font-size:11px;color:var(--muted);margin-top:6px">'+escapeAttr(rivalRecord)+'</p></div>'+
+  warning+'</div>';
+}
+async function initializeManagerCareerBoard(){
+ if(!await beginSeasonMutation('manager-board','Đang thiết lập mục tiêu ban lãnh đạo…'))return;
+ try{
+  const api=managerCareerApi(),career=api?.read(SEASON);
+  if(!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
+  if(career.active.board){
+   const check=api.validateBoardPlan(career.active.board);
+   return alert(check.ok?'Mục tiêu ban lãnh đạo đã được thiết lập.':'Mục tiêu hiện tại không hợp lệ; FOOTMOT không tự ghi đè.');
+  }
+  const built=api.createBoardPlan(SEASON.seasonId,career.active.clubName,
+   career.active.leagueName,teamStrength(career.active.clubName));
+  if(!built?.ok)return alert('Không thể xác lập mục tiêu từ sức mạnh đội hình hiện tại.');
+  const snapshot=cloneFootmotValue(SEASON);
+  SEASON.managerCareer={...SEASON.managerCareer,active:{...career.active,board:built.board}};
+  if(!await persistMutationOrRollback(
+   {season:snapshot},saved=>{SEASON=saved.season;},
+   'Không thể lưu mục tiêu ban lãnh đạo'
+  ))return;
+  renderManagerCareer();
+ }catch(error){alert('Không thể thiết lập mục tiêu: '+(error?.message||'Lỗi không xác định.'));}
+ finally{endSeasonMutation('manager-board');}
+}
+async function saveManagerPrestigeRival(){
+ if(!await beginSeasonMutation('manager-board','Đang lưu đối thủ danh dự…'))return;
+ try{
+  const api=managerCareerApi(),career=api?.read(SEASON);
+  if(!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
+  const rival=document.getElementById('mgr-prestige-rival')?.value||'';
+  const board=career.active.board;
+  const teams=(SEASON?.standings?.[career.active.leagueName]||[]).map(row=>row.club);
+  const updated=api.setPrestigeRival(board,rival,teams);
+  if(!updated?.ok)return alert(updated?.error==='invalid-prestige-rival'
+   ?'Đối thủ danh dự phải là một CLB khác trong giải quốc nội của bạn.'
+   :'Mục tiêu ban lãnh đạo không hợp lệ; không thể lưu đối thủ.');
+  const snapshot=cloneFootmotValue(SEASON);
+  SEASON.managerCareer={...SEASON.managerCareer,active:{...career.active,board:updated.board}};
+  if(!await persistMutationOrRollback(
+   {season:snapshot},saved=>{SEASON=saved.season;},
+   'Không thể lưu đối thủ danh dự'
+  ))return;
+  renderManagerCareer();
+ }catch(error){alert('Không thể lưu đối thủ danh dự: '+(error?.message||'Lỗi không xác định.'));}
+ finally{endSeasonMutation('manager-board');}
+}
 function renderManagerCareer(){
  const host=$('#mgr-content');if(!host)return;
  const api=managerCareerApi();
@@ -2660,6 +2749,7 @@ function renderManagerCareer(){
   '<div><b>'+roster.length+'</b><span>Cầu thủ trong đội</span></div>'+
   '<div><b>'+avgOvr+'</b><span>OVR đội hình TB</span></div></div>'+
   '<p style="color:var(--muted);margin-top:12px">'+escapeAttr(status)+'</p>'+
+  managerBoardHtml(active)+
   managerCareerCalendarHtml(active)+
   '<div class="dsection"><h3>Chiến thuật đội bóng</h3>'+
   '<select class="input" style="margin-top:8px" onchange="setTactic(\''+escapeJsStr(active.clubName)+'\',this)">'+
