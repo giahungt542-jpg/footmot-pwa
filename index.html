@@ -1975,6 +1975,18 @@ function render(){
    MANAGER CAREER — APPOINTMENT UI
    ============================================================ */
 function managerCareerApi(){return window.FOOTMOTManagerCareer||null;}
+function managerCareerBlocksWorldMarket(action){
+  const state=window.FOOTMOTManagerCareer?.read(SEASON);
+  if(state?.ok&&state.active){
+    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa. Thị trường riêng cho CLB bạn dẫn dắt sẽ được triển khai ở giai đoạn tiếp theo.');
+    return true;
+  }
+  if(SEASON?.managerCareer!=null&&!state?.ok){
+    alert('Hồ sơ HLV không hợp lệ; thao tác thị trường bị khóa để bảo vệ dữ liệu.');
+    return true;
+  }
+  return false;
+}
 function managerCareerErrorMessage(code){
  const messages={
   'invalid-season':'Dữ liệu mùa giải hiện tại không hợp lệ.',
@@ -1992,6 +2004,7 @@ function managerCareerErrorMessage(code){
  return messages[code]||'Không thể thực hiện thao tác HLV. Dữ liệu chưa được thay đổi.';
 }
 function openManagerCareer(){
+ document.getElementById('uvBox')?.remove();
  overlayStack=[];
  const overlay=$('#overlay');
  if(overlay?.classList.contains('show')){
@@ -10172,6 +10185,7 @@ function mkMove(p, to, fee, source) {
   return deal;
 }
 async function mkGenerateProposals() {
+  if(managerCareerBlocksWorldMarket('tạo đề xuất hoặc thay đổi'))return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
   const m = mkEnsureMarket();
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
@@ -10263,6 +10277,7 @@ async function mkGenerateProposals() {
   if (!proposals.length) alert('Chưa tìm được đề xuất phù hợp với phong độ, đội hình và ngân sách hiện tại.');
 }
 async function mkConfirmProposal(id) {
+  if(managerCareerBlocksWorldMarket('xác nhận giao dịch'))return;
   const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id && x.status === 'pending');
   if (!q) return alert('Đề xuất không còn khả dụng.');
   if (!mkWindowOpen()) return alert('Kỳ chuyển nhượng đã khóa vì mùa giải đã bắt đầu.');
@@ -10305,6 +10320,7 @@ async function mkConfirmProposal(id) {
   }
 }
 async function mkRejectProposal(id) {
+  if(managerCareerBlocksWorldMarket('từ chối đề xuất'))return;
   const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id);
   if (!q || q.status !== 'pending') return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
@@ -10317,6 +10333,7 @@ async function mkRejectProposal(id) {
   uvOpen('window');
 }
 async function mkManual() {
+  if(managerCareerBlocksWorldMarket('thực hiện giao dịch'))return;
   const playerId = document.getElementById('mk-p')?.value;
   const to = document.getElementById('mk-to')?.value;
   const fee = Number(document.getElementById('mk-fee')?.value);
@@ -10406,6 +10423,7 @@ advancePhase = async function () {
   }
 };
 function uvOpen(tab) {
+  if(tab==='window'&&managerCareerBlocksWorldMarket('mở'))return;
   let box = document.getElementById('uvBox');
   if (!box) { box = document.createElement('div'); box.id = 'uvBox'; document.body.appendChild(box); }
   box.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(3,6,10,.85);overflow:auto;padding:24px 12px';
@@ -10727,6 +10745,11 @@ const saved=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){r
 function auto(){const used=new Set();xi=slots().map(r=>{const p=squad().filter(p=>!used.has(p.id)).sort((a,b)=>b.ovr*fit(b,r)-a.ovr*fit(a,r))[0];if(p)used.add(p.id);return p?p.id:null})}
 function load(){const s=saved()[club];sel=null;if(s&&F[s.form]){form=s.form;xi=s.xi.map(id=>squad().some(p=>p.id===id)?id:null)}else auto()}
 function draw(msg=''){
+  const careerState=window.FOOTMOTManagerCareer?.read(SEASON);
+  const managerMode=careerState?.ok&&Boolean(careerState.active);
+  const marketAction=managerMode
+    ? '<p style="color:var(--muted);font-size:12px">Thị trường chuyển nhượng riêng của HLV sẽ được mở ở giai đoạn tiếp theo. Thị trường chung đang khóa khi bạn nhận chức.</p>'
+    : '<button class="btn" data-a="market">Mở chuyển nhượng</button>';
   const R=slots(),get=id=>findFootmotPlayerById(id),inXi=xi.map(get);
   let i=0;const rows=['GK',...F[form]].map(line=>`<div class="row">${line.split(' ').map(r=>{const n=i++,p=inXi[n];return`<button type="button" class="slot ${sel===xi[n]&&sel?'sel':''}" data-slot="${n}" draggable="true"><small>${r}</small>${p?`${esc(p.name)}<br><b>${p.ovr}</b>${fit(p,r)<1?' ⚠':''}`:'trống'}</button>`}).join('')}</div>`).join('');
   const have=inXi.filter(Boolean),av=a=>a.length?(a.reduce((s,p)=>s+p.ovr,0)/a.length).toFixed(1):'chưa có';
@@ -10739,7 +10762,7 @@ function draw(msg=''){
   $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><p style="color:var(--muted);font-size:12px">Đội hình đã lưu sẽ được dùng cho mô phỏng VĐQG và knock-out; cầu thủ vắng mặt được thay bằng người dự bị phù hợp vị trí.</p><div class="pitch">${rows}</div>
   <div class="fmG">${tile('Tổng OVR',have.reduce((s,p)=>s+p.ovr,0))+tile('OVR trung bình',av(have))+tile('Hàng công',line(3))+tile('Tuyến giữa',line(2))+tile('Hàng thủ',line(1))+tile('Độ phù hợp vị trí',suit+'%')}</div></div>
   <div class="box"><h2>Đội hình chính</h2><div class="fmG">${have.map(pRow).join('')}</div><h2>Dự bị</h2><div class="fmG">${squad().filter(p=>!xi.includes(p.id)).map(pRow).join('')||'<p>Không có cầu thủ dự bị.</p>'}</div></div>
-  <div class="box"><h2>Ngân sách</h2><div class="fmG">${tile('Ngân sách hiện tại',SEASON.budgets?.[club]!==undefined?SEASON.budgets[club]+'M':'chưa mở kỳ chuyển nhượng')+tile('Giá trị đội hình',Math.round(squad().reduce((s,p)=>s+Number(p.valueNum),0))+'M')+tile('Đã chi',money('to')+'M')+tile('Đã thu',money('from')+'M')}</div><p>${deals.map(d=>esc(d.text)).join('<br>')||'Chưa có thương vụ nào.'}</p><button class="btn" data-a="market">Mở chuyển nhượng</button></div>`;
+  <div class="box"><h2>Ngân sách</h2><div class="fmG">${tile('Ngân sách hiện tại',SEASON.budgets?.[club]!==undefined?SEASON.budgets[club]+'M':'chưa mở kỳ chuyển nhượng')+tile('Giá trị đội hình',Math.round(squad().reduce((s,p)=>s+Number(p.valueNum),0))+'M')+tile('Đã chi',money('to')+'M')+tile('Đã thu',money('from')+'M')}</div><p>${deals.map(d=>esc(d.text)).join('<br>')||'Chưa có thương vụ nào.'}</p>${marketAction}</div>`;
 }
 const view=document.createElement('section');view.className='wrap';view.id='view-mgr';view.style.display='none';$i('view-season').after(view);
 function place(n){const old=xi.indexOf(sel);if(old>=0)xi[old]=xi[n];xi[n]=sel;sel=null;draw('Chưa lưu.')}

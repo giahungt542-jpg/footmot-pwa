@@ -164,4 +164,13 @@ test('Manager Career and legacy squad manager use separate navigation and view I
  assert.ok(html.includes("Xếp đội hình & chiến thuật"),
   'the HLV dashboard links to its own club lineup editor');
 
+ assert.ok(html.includes("function managerCareerBlocksWorldMarket(action)"),
+  'the common transfer market has a career-aware permission gate');
+ assert.ok(html.includes("if(tab==='window'&&managerCareerBlocksWorldMarket('mở'))return;"),
+  'the common transfer overlay cannot be opened during a Manager Career');
+ assert.ok(html.includes("if(managerCareerBlocksWorldMarket('thực hiện giao dịch'))return;"),
+  'manual global transfers cannot move players while a Manager Career is active');
+ assert.ok(html.includes("Thị trường chuyển nhượng riêng của HLV sẽ được mở ở giai đoạn tiếp theo."),
+  'the squad builder explains that manager-specific transfers are a later stage');
+
 });

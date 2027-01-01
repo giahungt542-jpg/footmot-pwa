@@ -424,3 +424,7 @@ The current application frequently mutates shared objects in place before callin
 - The HLV tab and club-detail action expose the saved appointment profile. Ineligible clubs are visibly disabled; the current season is not reset to enable a late appointment.
 - This slice does **not** yet simulate the manager's 38 domestic fixtures, build a match-by-match season schedule, provide an in-match control UI, or enforce the full manager permission boundary across every player/club editor. Those are explicit follow-up stages. The current dashboard states these limits and appointment itself does not create match results.
 - Wages/contracts, board objectives/confidence, competitive transfer bidding, revenue accounting and FFP are not implemented by this slice. Do not infer or fabricate financial values until the all-club contract model is designed and migrated.
+
+
+- The legacy squad/formation editor is now reachable from the HLV dashboard but is restricted to the appointed club during an active career. Its pre-existing local formation save remains device-local in `footmot-squads-v1`; Match Engine already reads that formation, but cross-device lineup synchronization remains a separate follow-up.
+- The unrestricted global transfer window is hidden and its open/generate/accept/reject/manual deal handlers fail closed while a Manager Career appointment is active. A manager-specific market is not yet implemented, so the player cannot use generic transfers as a substitute.
