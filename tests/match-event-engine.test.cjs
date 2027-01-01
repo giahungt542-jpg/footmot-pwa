@@ -336,6 +336,9 @@ test('league and knockout entry points use match-available trait rosters and sha
   assert.match(source, /getTeamTraitProfile\(awayClub, homeClub, awayPlayers, homePlayers\)/);
   assert.match(source, /FOOTMOTMatchEventEngine\.appendTraitHighlightEvents\(events/);
   assert.ok((source.match(/appendTraitHighlightEvents\(events/g) || []).length >= 2);
+  assert.match(source, /FOOTMOTMatchEventEngine\.applySubstitutionImpact\(events/);
+  assert.ok((source.match(/applySubstitutionImpact\(events/g) || []).length >= 2,
+    'league and knockout match paths must both apply post-substitution scoring influence');
 });
 
 
