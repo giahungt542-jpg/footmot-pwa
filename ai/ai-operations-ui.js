@@ -77,7 +77,7 @@
    league_pulse:'ĐUA VÔ ĐỊCH',winning_streak:'CHUỖI THẮNG',unbeaten_run:'BẤT BẠI',
    clean_sheet_run:'GIỮ SẠCH LƯỚI',form_rise:'PHONG ĐỘ TĂNG',form_drop:'PHONG ĐỘ GIẢM',
    player_rising:'CẦU THỦ TIẾN BỘ',player_falling:'RATING GIẢM',
-   player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',player_top_contributions:'ĐÓNG GÓP BÀN THẮNG',elite_profile_review:'HỒ SƠ CẦU THỦ OVR CAO',squad_roster_gaps:'CẢNH BÁO THIẾU HỒ SƠ ĐỘI HÌNH',knockout_top_scorer:'VUA PHÁ LƯỚI KNOCKOUT',knockout_top_assist:'KIẾN TẠO KNOCKOUT',knockout_player_impact:'DẤU ẤN CẦU THỦ Ở CÚP',knockout_top_rated:'RATING KNOCKOUT NỔI BẬT',knockout_elite_performance:'HỒ SƠ NGÔI SAO Ở KNOCKOUT',knockout_trait_spotlight:'DẤU ẤN TRAIT Ở CÚP'
+   player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',player_top_contributions:'ĐÓNG GÓP BÀN THẮNG',elite_profile_review:'HỒ SƠ CẦU THỦ OVR CAO',squad_roster_gaps:'CẢNH BÁO THIẾU HỒ SƠ ĐỘI HÌNH',knockout_top_scorer:'VUA PHÁ LƯỚI KNOCKOUT',knockout_top_assist:'KIẾN TẠO KNOCKOUT',knockout_player_impact:'DẤU ẤN CẦU THỦ Ở CÚP',knockout_top_rated:'RATING KNOCKOUT NỔI BẬT',knockout_elite_performance:'HỒ SƠ NGÔI SAO Ở KNOCKOUT',knockout_trait_spotlight:'DẤU ẤN TRAIT Ở CÚP',club_competition_coverage:'ĐỘ KHỚP CLB VÀ BẢNG XẾP HẠNG'
   };
   const evidenceSource=e=>{
    const source=e.evidence?.source;
@@ -90,6 +90,7 @@
    if(source==='players.ovr/status/trait')return 'Nguồn: OVR, nhãn và trait cầu thủ';
    if(source==='players.club/season.standings/season.brackets')return 'Nguồn: Roster và CLB đang thi đấu trong mùa';
    if(source==='season.brackets.matchDetails.traits')return 'Nguồn: Sự kiện trait được lưu trong trận cúp';
+   if(source==='clubs.domesticLeague/season.standings')return 'Nguồn: Danh mục CLB và bảng xếp hạng mùa';
    return 'Nguồn: Dữ liệu mùa giải';
   };
   const intelligenceFeed=intelligenceInsights.length?intelligenceInsights.slice(0,20).map(e=>
