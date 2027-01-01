@@ -477,3 +477,31 @@ test('a strong attacking substitute can create a later chance during their own a
   assert.equal(generated.type, 'goal');
   assert.equal(converted, 1);
 });
+
+
+test('failed substitution chance and conversion rolls are not retried on a second pass', () => {
+  const outgoing = { id: 'retry-out', name: 'Retry Out', position: 'LB', ovr: 70 };
+  const incoming = { id: 'retry-in', name: 'Retry In', position: 'ST', ovr: 80 };
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOnId: incoming.id, playerOffId: outgoing.id,
+      positionOn: 'ST', positionOff: 'LB', tacticalIntent: 'attack'
+    }
+  ];
+  const options = {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [outgoing, incoming],
+    awayPlayers: [],
+    generateAttackingChances: true,
+    maxMinute: 90,
+    random: () => 0.999
+  };
+  assert.equal(Engine.applySubstitutionImpact(events, options), 0);
+  assert.equal(events.some(event => event.createdBySubstitution), false);
+  // The original substitution was already evaluated; a later pass cannot
+  // roll the same opportunity again with a more favorable random value.
+  assert.equal(Engine.applySubstitutionImpact(events, { ...options, random: () => 0 }), 0);
+  assert.equal(events.some(event => event.createdBySubstitution), false);
+});
