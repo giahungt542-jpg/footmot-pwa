@@ -12048,6 +12048,7 @@ uvBallonHtml=function(card){
 };
 const POS=['GK','CB','LB','RB','CDM','CM','CAM','LW','RW','ST'];
 window.fmYouth=async function(){
+  if(mkManagerCareerBlocksWorldMarket('tạo cầu thủ trẻ'))return;
   const v=id=>document.getElementById('fy-'+id).value.trim(),n=(id,a,c)=>Math.min(c,Math.max(a,Number(v(id))||a));
   const name=v('name'),nat=v('nat'),club=v('club'),msg=t=>document.getElementById('fy-msg').textContent=t;
   if(!name||!nat||!v('value'))return msg('Nhập đủ tên, quốc tịch và giá trị.');
