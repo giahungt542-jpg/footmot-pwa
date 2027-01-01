@@ -2306,6 +2306,47 @@ function seasonPlayerBoxHtml(p) {
     </div>
   </div>`;
 }
+function playerSeasonHistoryHtml(p) {
+  const start = '<div class="dsection"><h3>Lịch sử sự nghiệp theo mùa</h3>';
+  const timelineApi = window.FOOTMOTSeasonHistory?.buildPlayerTimeline;
+  if (typeof timelineApi !== 'function') {
+    return start + '<p style="color:var(--muted)">Chưa tải được dữ liệu lịch sử theo mùa.</p></div>';
+  }
+  const timeline = timelineApi({ season: SEASON, playerId: p.id });
+  const count = value => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? String(value) : '—';
+  const average = ratings => {
+    if (!Array.isArray(ratings)) return '—';
+    const values = ratings.filter(value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10);
+    return values.length ? (values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(2) : '—';
+  };
+  const rows = timeline.rows.map(row => {
+    const league = row.stats
+      ? count(row.stats.matches) + ' trận · ' + count(row.stats.goals) + ' bàn · ' + count(row.stats.assists) + ' kiến tạo · Rating TB ' + average(row.stats.ratings)
+      : 'Chưa có thống kê VĐQG theo cầu thủ trong bản lưu.';
+    let cup = 'Chưa có bản ghi thống kê cúp cho cầu thủ này.';
+    if (row.cupStats?.invalid) cup = 'Số liệu cúp có trường không hợp lệ; cần kiểm tra.';
+    else if (row.cupStats?.available) {
+      cup = count(row.cupStats.matches) + ' trận · ' + count(row.cupStats.goals) + ' bàn · ' +
+        count(row.cupStats.assists) + ' kiến tạo · ' + row.cupStats.competitions.map(escapeAttr).join(', ');
+    }
+    const club = row.clubAtSeasonEnd
+      ? '<div style="font-size:12px;color:var(--muted);margin-top:3px">CLB cuối mùa: ' + escapeAttr(row.clubAtSeasonEnd) + '</div>' : '';
+    const state = row.isCurrent
+      ? '<span style="font-size:10px;color:var(--accent);font-weight:800">ĐANG DIỄN RA</span>'
+      : '<span style="font-size:10px;color:var(--muted)">BẢN LƯU #' + count(row.archiveIndex) + '</span>';
+    return '<div style="border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-top:8px">' +
+      '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">' +
+      '<b>' + escapeAttr(row.displayLabel) + '</b>' + state + '</div>' + club +
+      '<div style="font-size:12px;line-height:1.65;margin-top:7px"><div><b>VĐQG:</b> ' + league +
+      '</div><div><b>Cúp:</b> ' + cup + '</div></div></div>';
+  }).join('');
+  const legacy = timeline.unavailableArchiveCount
+    ? '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">' +
+      timeline.unavailableArchiveCount + ' bản lưu cũ không có thống kê theo từng cầu thủ. Không thể suy ra số liệu cá nhân từ BXH hoặc danh hiệu.</p>'
+    : '';
+  return start + (rows || '<p style="color:var(--muted)">Chưa có bản ghi mùa giải cho cầu thủ này.</p>') + legacy + '</div>';
+}
+
 let currentOverlay = {type:null, id:null, club:null};
 let overlayStack = [];
 let skipOverlayPush = false;
@@ -2408,6 +2449,7 @@ function showMatchPage(id, page) {
   if (p) document.querySelector('#player-matches').outerHTML = playerMatchesHtml(p, page);
 }
 
+
 function openPlayer(id, scrollTop = 0){
   restoreScrollTop = scrollTop;
   const p = findFootmotPlayerById(id);
@@ -2445,6 +2487,8 @@ if(!skipOverlayPush && ov?.classList.contains('show') && currentOverlay.id !== p
     </div>
 
         ${seasonPlayerBoxHtml(p)}
+
+        ${playerSeasonHistoryHtml(p)}
 
         ${playerMatchesHtml(p)}
 
@@ -5937,13 +5981,20 @@ function openSeasonSummaryModal() {
 }
 
 function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory) {
-  return {
+  const snapshotSeason = {
+    ...(typeof SEASON !== 'undefined' && SEASON && typeof SEASON === 'object' ? SEASON : {}),
     seasonId,
-    leagues: {},
     brackets: cloneFootmotValue(brackets || {}),
     matchHistory: cloneFootmotValue(Array.isArray(matchHistory) ? matchHistory : []),
     ghostHistory: cloneFootmotValue(Array.isArray(ghostHistory) ? ghostHistory : [])
   };
+  const archive = window.FOOTMOTSeasonHistory?.createArchiveSnapshot({
+    season: snapshotSeason,
+    players: Array.isArray(PLAYERS) ? PLAYERS : []
+  });
+  if (!archive) throw new Error('Season History module chưa sẵn sàng; từ chối chốt mùa để tránh mất thống kê lịch sử.');
+  archive.leagues = {};
+  return archive;
 }
 
 function getNextSeasonId(id) {
@@ -10095,6 +10146,7 @@ body[data-view="uni"] header,body[data-view="uni"]::before{background:url("data:
 body[data-view="fun"] header,body[data-view="fun"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M250%200L-10%20800h520z%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27250%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M800%200L540%20800h520z%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27800%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M1350%200L1090%20800h520z%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%271350%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.4%27/%3E%3C/svg%3E") center top/cover no-repeat,var(--bg)!important}
 body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] header,body[data-view="uni"] header,body[data-view="fun"] header{background-attachment:fixed!important}
 </style>
+<script src="ai/ai-season-history.js"></script>
 <script src="ai/ai-operations-core.js"></script>
 <script src="ai/ai-world-events.js"></script>
 <script src="ai/ai-world-form-analysis.js"></script>

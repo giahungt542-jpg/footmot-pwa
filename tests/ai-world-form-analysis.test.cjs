@@ -167,5 +167,5 @@ test('application shell and service worker include and precache the World Form A
  const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
  assert.match(html,/<script src="ai\/ai-world-form-analysis\.js"><\/script>/);
  assert.match(sw,/'ai\/ai-world-form-analysis\.js'/);
- assert.match(sw,/footmot-v13/);
+ assert.match(sw,/footmot-v14/);
 });

@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v13 adds AI World player milestone stories.
-const C='footmot-v13';
+// FOOTMOT PWA cache - v14 adds detailed season archive snapshots and player timelines.
+const C='footmot-v14';
 const SHELL=[
   './',
   'index.html',
@@ -8,6 +8,7 @@ const SHELL=[
   'icon-192.png',
   'icon-512.png',
   'footmot-sync.js',
+  'ai/ai-season-history.js',
   'ai/ai-operations-core.js',
   'ai/ai-world-events.js',
   'ai/ai-world-form-analysis.js',
