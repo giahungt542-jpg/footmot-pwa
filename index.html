@@ -9139,7 +9139,7 @@ function renderMatchDetailHtml(d) {
         ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>`
         : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
     const actorName = e.type === 'substitution'
-      ? `${e.playerOn || e.player || ''}${e.playerOnPosition ? ' (' + escapeAttr(e.playerOnPosition) + ')' : ''}`
+      ? `${e.playerOn || e.player || ''}${e.playerOnPosition ? ' (' + e.playerOnPosition + ')' : ''}`
       : (e.player || '');
     const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(actorName)}${assistHtml}${traitMini}</div>`;
 
