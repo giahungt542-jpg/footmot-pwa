@@ -5365,7 +5365,30 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     maxSubstitutions: 5,
     maxWindows: 3
   });
-  if (substitutionState) events = substitutionState.events;
+  if (substitutionState) {
+    events = substitutionState.events;
+    FOOTMOTMatchEventEngine.applySubstitutionImpact(events, {
+      homeTeam: homeClub,
+      awayTeam: awayClub,
+      homePlayers: [...homePlayers, ...homeBench],
+      awayPlayers: [...awayPlayers, ...awayBench],
+      generateAttackingChances: true,
+      maxMinute: 90,
+      canScore: playerId => {
+        const player = findFootmotPlayerById(playerId);
+        if (!player) return true;
+        const goalsAlreadyInMatch = events.filter(event =>
+          event.type === 'goal' &&
+          String(event.scorerId ?? event.playerId ?? '') === String(playerId)
+        ).length;
+        return seasonGoals(player) + goalsAlreadyInMatch < GOAL_CAP;
+      }
+    });
+    // Substitution-driven chance conversions are part of the official score
+    // and must be reflected in ratings, tables and player statistics.
+    goalsA = events.filter(event => event.type === 'goal' && event.team === homeClub).length;
+    goalsB = events.filter(event => event.type === 'goal' && event.team === awayClub).length;
+  }
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
     minutes: Object.fromEntries(homePlayers.map(player => [player.id, 90]))
@@ -8019,7 +8042,47 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     maxWindows: aet ? 4 : 3,
     scoreContext: aggregateScore
   });
-  if (substitutionState) events = substitutionState.events;
+  if (substitutionState) {
+    events = substitutionState.events;
+    FOOTMOTMatchEventEngine.applySubstitutionImpact(events, {
+      homeTeam: 'home',
+      awayTeam: 'away',
+      homePlayers: [...homePlayers, ...homeBench],
+      awayPlayers: [...awayPlayers, ...awayBench],
+      generateAttackingChances: true,
+      maxMinute: aet ? 120 : 90,
+      canScore: (playerId, player, goalEvent, side) => {
+        const scorer = player || findFootmotPlayerById(playerId);
+        if (scorer) {
+          const goalsAlreadyInSeason = seasonGoals(scorer);
+          const goalsAlreadyInMatch = events.filter(event =>
+            event.type === 'goal' &&
+            String(event.scorerId ?? event.playerId ?? '') === String(playerId)
+          ).length;
+          if (goalsAlreadyInSeason + goalsAlreadyInMatch >= GOAL_CAP) return false;
+        }
+        // Until the full extra-time timeline is staged, don't let a
+        // substitution-only score change create an aggregate draw in a match
+        // that was not already going to extra time.
+        if (!aet && !opts.noET) {
+          const homeGoals = events.filter(event => event.type === 'goal' && event.team === 'home').length;
+          const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+          const nextHome = homeGoals + (goalEvent.team === 'home' ? 1 : 0) + Number(ag[0] || 0);
+          const nextAway = awayGoals + (goalEvent.team === 'away' ? 1 : 0) + Number(ag[1] || 0);
+          if (nextHome === nextAway) return false;
+        }
+        return true;
+      },
+      canPrevent: goalEvent => {
+        if (aet || opts.noET) return true;
+        const homeGoals = events.filter(event => event.type === 'goal' && event.team === 'home').length;
+        const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+        const nextHome = homeGoals - (goalEvent.team === 'home' ? 1 : 0) + Number(ag[0] || 0);
+        const nextAway = awayGoals - (goalEvent.team === 'away' ? 1 : 0) + Number(ag[1] || 0);
+        return nextHome !== nextAway;
+      }
+    });
+  }
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
     activePlayers: homePlayers,

@@ -416,6 +416,197 @@
     return added;
   }
 
+  // Apply a small, bounded scoring effect to opportunities occurring after
+  // substitutions. This is the first staged-scoring layer: later chances are
+  // evaluated against the actual personnel changes instead of the starting XI.
+  function applySubstitutionImpact(events, options = {}) {
+    if (!Array.isArray(events) || !events.length) return 0;
+    const homeTeam = options.homeTeam ?? 'home';
+    const awayTeam = options.awayTeam ?? 'away';
+    const playersBySide = {
+      home: new Map((Array.isArray(options.homePlayers) ? options.homePlayers : [])
+        .filter(player => player && player.id != null).map(player => [String(player.id), player])),
+      away: new Map((Array.isArray(options.awayPlayers) ? options.awayPlayers : [])
+        .filter(player => player && player.id != null).map(player => [String(player.id), player]))
+    };
+    const sideOf = team => {
+      if (team === 'home' || team === homeTeam) return 'home';
+      if (team === 'away' || team === awayTeam) return 'away';
+      return null;
+    };
+    const roleOf = value => String(value || '').split('/')[0].trim().toUpperCase();
+    const attackValue = role => ({
+      GK: 0.10, CB: 0.78, LCB: 0.78, RCB: 0.78,
+      LB: 0.88, RB: 0.88, LWB: 0.98, RWB: 0.98,
+      CDM: 0.95, CM: 1.03, CAM: 1.10, LM: 1.05, RM: 1.05,
+      LW: 1.12, RW: 1.12, ST: 1.15, CF: 1.14, SS: 1.10
+    })[role] ?? 1;
+    const defenseValue = role => ({
+      GK: 1.20, CB: 1.16, LCB: 1.16, RCB: 1.16,
+      LB: 1.04, RB: 1.04, LWB: 1.00, RWB: 1.00,
+      CDM: 1.13, CM: 1.02, CAM: 0.88, LM: 0.90, RM: 0.90,
+      LW: 0.86, RW: 0.86, ST: 0.75, CF: 0.76, SS: 0.78
+    })[role] ?? 0.9;
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+    const impacts = { home: [], away: [] };
+    const substitutionCandidates = [];
+    let converted = 0;
+
+    events.filter(event => event && event.type === 'substitution')
+      .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0))
+      .forEach(event => {
+        const side = sideOf(event.team);
+        if (!side) return;
+        const incoming = playersBySide[side].get(String(event.playerOnId ?? event.playerId ?? ''));
+        const outgoing = playersBySide[side].get(String(event.playerOffId ?? ''));
+        const inRole = roleOf(event.positionOn || incoming?.position);
+        const outRole = roleOf(event.positionOff || outgoing?.position);
+        if (!inRole || !outRole) return;
+        const qualityDelta = clamp(
+          (Number(incoming?.ovr || 0) - Number(outgoing?.ovr || 0)) / 100,
+          -0.15, 0.15
+        );
+        const intent = event.tacticalIntent || 'fresh';
+        const attackingIntent = intent === 'attack' ? 0.020 : intent === 'fresh' ? 0.008 : 0;
+        const defensiveIntent = intent === 'defend' ? 0.020 : 0;
+        const attackDelta = clamp(
+          (attackValue(inRole) - attackValue(outRole)) * 0.10 +
+          qualityDelta * 0.30 + attackingIntent,
+          -0.06, 0.08
+        );
+        const defenseDelta = clamp(
+          (defenseValue(inRole) - defenseValue(outRole)) * 0.10 +
+          qualityDelta * 0.25 + defensiveIntent,
+          -0.06, 0.08
+        );
+        const minute = Number(event.minute) || 0;
+        impacts[side].push({ minute, attack: attackDelta, defense: defenseDelta });
+        substitutionCandidates.push({ side, minute, incoming, event, attackDelta });
+      });
+
+    // A limited share of strong attacking changes also create a new chance
+    // later in the same appearance. Only one such chance can be added per side.
+    if (options.generateAttackingChances === true) {
+      const maxMinute = Math.max(1, Number(options.maxMinute) || 90);
+      const createdBySide = { home: 0, away: 0 };
+      substitutionCandidates
+        .sort((a, b) => a.minute - b.minute)
+        .forEach(candidate => {
+          const { side, minute, incoming, event, attackDelta } = candidate;
+          if (!incoming || incoming.id == null || event.substitutionChanceAttempted ||
+              createdBySide[side] >= 1 || event.tacticalIntent !== 'attack' || attackDelta < 0.025) return;
+          event.substitutionChanceAttempted = true;
+          const chanceProbability = clamp(attackDelta * 1.25, 0, 0.12);
+          const chanceRoll = Number(
+            typeof options.random === 'function' ? options.random() : Math.random()
+          );
+          if (!Number.isFinite(chanceRoll) || chanceRoll >= chanceProbability) return;
+
+          const nextExit = events
+            .filter(other => other && sideOf(other.team) === side && Number(other.minute) > minute)
+            .filter(other =>
+              (other.type === 'substitution' &&
+                String(other.playerOffId ?? '') === String(incoming.id)) ||
+              ((other.type === 'injury' || other.type === 'red') &&
+                String(other.playerId ?? other.scorerId ?? '') === String(incoming.id))
+            )
+            .reduce((next, other) => Math.min(next, Number(other.minute) || maxMinute), maxMinute);
+          const lastMinute = Math.min(maxMinute, nextExit - 1);
+          if (lastMinute <= minute) return;
+          const span = lastMinute - minute;
+          const minuteRoll = Number(
+            typeof options.random === 'function' ? options.random() : Math.random()
+          );
+          const generatedMinute = minute + 1 + Math.floor(
+            clamp(Number.isFinite(minuteRoll) ? minuteRoll : 0, 0, 0.999999) * span
+          );
+          events.push({
+            minute: generatedMinute,
+            team: event.team,
+            type: 'chance',
+            player: incoming.name || event.playerOn || 'Cầu thủ vào sân',
+            playerId: incoming.id,
+            note: 'Tạo cơ hội sau điều chỉnh tấn công từ băng ghế dự bị',
+            createdBySubstitution: true
+          });
+          createdBySide[side]++;
+        });
+    }
+
+    // Defensive upgrades can also prevent a share of open-play goals
+    // that occur later in the match. Set-piece outcomes remain untouched.
+    events.forEach(event => {
+      if (!event || event.type !== 'goal' || event.set || event.substitutionDefenseEvaluated) return;
+      const attackingSide = sideOf(event.team);
+      if (!attackingSide) return;
+      const defendingSide = attackingSide === 'home' ? 'away' : 'home';
+      const minute = Number(event.minute) || 0;
+      const defensiveBoost = impacts[defendingSide]
+        .filter(item => item.minute <= minute)
+        .reduce((total, item) => total + item.defense, 0);
+      const preventionChance = clamp(defensiveBoost * 0.60, 0, 0.08);
+      if (preventionChance <= 0) return;
+      event.substitutionDefenseEvaluated = true;
+      if (typeof options.canPrevent === 'function' &&
+          !options.canPrevent(event, attackingSide, events)) return;
+      const randomValue = Number(
+        typeof options.random === 'function' ? options.random() : Math.random()
+      );
+      if (!Number.isFinite(randomValue) || randomValue >= preventionChance) return;
+      const scorerId = event.scorerId ?? event.playerId;
+      const scorerName = event.scorer || event.player || '';
+      event.type = 'chance';
+      event.player = scorerName;
+      if (scorerId != null) event.playerId = scorerId;
+      delete event.scorer;
+      delete event.scorerId;
+      delete event.assist;
+      delete event.assistId;
+      event.note = 'Cơ hội bị ngăn chặn sau khi đối thủ gia cố phòng ngự bằng thay người';
+      event.preventedBySubstitution = true;
+      event.substitutionImpactEvaluated = true;
+    });
+
+    events.forEach(event => {
+      if (!event || event.type !== 'chance' || event.set ||
+          event.substitutionImpactApplied || event.substitutionImpactEvaluated) return;
+      const side = sideOf(event.team);
+      if (!side) return;
+      const minute = Number(event.minute) || 0;
+      const ownAttack = impacts[side]
+        .filter(item => item.minute <= minute)
+        .reduce((total, item) => total + item.attack, 0);
+      const opponent = side === 'home' ? 'away' : 'home';
+      const opponentDefense = impacts[opponent]
+        .filter(item => item.minute <= minute)
+        .reduce((total, item) => total + item.defense, 0);
+      const netImpact = ownAttack - opponentDefense;
+      const conversionChance = clamp(netImpact, 0, 0.10);
+      event.substitutionImpactEvaluated = true;
+      if (conversionChance <= 0) return;
+      const randomValue = Number(
+        typeof options.random === 'function' ? options.random() : Math.random()
+      );
+      if (!Number.isFinite(randomValue) || randomValue >= conversionChance) return;
+      const scorerId = event.playerId ?? event.scorerId;
+      if (scorerId == null) return;
+      const player = playersBySide[side].get(String(scorerId));
+      if (typeof options.canScore === 'function' &&
+          !options.canScore(scorerId, player, event, side, events)) return;
+      const scorerName = player?.name || event.player || '';
+      if (!scorerName) return;
+      event.type = 'goal';
+      event.player = scorerName;
+      event.scorer = scorerName;
+      event.scorerId = scorerId;
+      event.note = 'Cơ hội được chuyển hóa sau tác động của những điều chỉnh nhân sự';
+      event.substitutionImpactApplied = true;
+      event.substitutionImpact = Number(conversionChance.toFixed(4));
+      converted++;
+    });
+    return converted;
+  }
+
   root.FOOTMOTMatchEventEngine = Object.freeze({
     chooseCardSide,
     redCardProbabilities,
@@ -424,6 +615,7 @@
     enforceRedCardDiscipline,
     chooseGoalScorer,
     appendTraitHighlightEvents,
+    applySubstitutionImpact,
     spaceCardEvents
   });
   if (typeof module !== 'undefined' && module.exports) {
