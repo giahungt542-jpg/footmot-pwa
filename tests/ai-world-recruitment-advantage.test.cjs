@@ -50,3 +50,39 @@ test('recruitment targeting needs a genuinely stronger destination and evidence 
  assert.equal(rows.some(row=>row.targetClub==='Near 80'),false,'the club must clear a meaningful strength gap');
  assert.equal(rows.some(row=>row.targetClub==='Strong 84'),true);
 });
+
+test('off-season recruitment uses the latest archived season and preserves the 80+/84+ club advantage',()=>{
+ const players=[
+  {id:'archive-talent',name:'Archived Young Forward',club:'Small FC',position:'ST',age:20,ovr:76},
+  ...Array.from({length:2},(_,i)=>({id:'big-'+i,name:'Big '+i,club:'Big 80 FC',position:i?'CM':'ST',age:25,ovr:82})),
+  ...Array.from({length:4},(_,i)=>({id:'elite-'+i,name:'Elite '+i,club:'Elite 85 FC',position:['ST','LW','CM','CB'][i],age:25,ovr:85}))
+ ];
+ const archiveStats={
+  'archive-talent':{matches:8,goals:4,assists:2,ratings:[7.4,7.5,7.3,7.8,7.6,7.4,7.7,7.5]}
+ };
+ const snapshot={
+  players,
+  clubs:[{name:'Small FC'},{name:'Big 80 FC'},{name:'Elite 85 FC'}],
+  teamRatings:{'Small FC':74,'Big 80 FC':81.5,'Elite 85 FC':85},
+  season:{
+   seasonId:'2037/38',
+   playerSeasonStats:{},
+   history:[
+    {seasonId:'2035/36',playerSeasonStats:{'archive-talent':{matches:5,ratings:[6.8,6.9,7,7.1,7]}}},
+    {seasonId:'2036/37',playerSeasonStats:archiveStats}
+   ]
+  }
+ };
+ const result=Scout.create(snapshot).recruitmentTargets({limit:20});
+ const candidate=result.filter(row=>row.playerId==='archive-talent');
+ assert.ok(candidate.some(row=>row.targetClub==='Big 80 FC'),
+  'a just-completed season prospect should remain discoverable after rollover');
+ assert.ok(candidate.some(row=>row.targetClub==='Elite 85 FC'),
+  'OVR 84+ clubs should retain their stronger recruitment edge in the off-season');
+ const elite=candidate.find(row=>row.targetClub==='Elite 85 FC');
+ assert.equal(elite.ratingSampleSize,8);
+ assert.equal(elite.appearances,8);
+ assert.equal(elite.goals,4);
+ assert.equal(elite.assists,2);
+ assert.equal(elite.clubTier,'ELITE_85_PLUS');
+});
