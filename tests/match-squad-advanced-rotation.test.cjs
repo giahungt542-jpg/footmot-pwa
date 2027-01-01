@@ -472,3 +472,27 @@ test('central midfielders remain eligible for a fresh-legs change when required'
   assert.equal(result.sides.home.substitutions[0].playerOffId, 'home-cm');
   assert.equal(result.sides.home.substitutions[0].playerOnId, 'home-cm-reserve');
 });
+
+
+test('substitution events preserve both players positions and explain tactical role changes', () => {
+  const home = {
+    starters: [player('home-gk', 'GK', 82), player('home-lb', 'LB', 75)],
+    bench: [player('home-wing', 'LW', 82)]
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    maxSubstitutions: 1,
+    random: () => 0.5
+  });
+  const substitution = result.sides.home.substitutions[0];
+  assert.ok(substitution);
+  assert.equal(substitution.positionOff, 'LB');
+  assert.equal(substitution.positionOn, 'LW');
+  assert.equal(substitution.roleFit, 0.22);
+  assert.equal(substitution.roleChange, 'Đổi vai trò');
+});
