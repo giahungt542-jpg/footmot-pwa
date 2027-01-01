@@ -384,6 +384,10 @@
       }
 
       if (actorId != null && !actor) {
+        // Only goal/chance/penalty-miss actors can be reassigned. Cards and
+        // fouls attributed to someone off the pitch are invalid, not actions
+        // that may be transferred to the incoming substitute.
+        if (!['goal', 'chance', 'penmiss'].includes(event.type)) return;
         const oldPlayer = players.get(String(actorId));
         const oldGroup = positionGroup(oldPlayer);
         const replacement = [...active]
