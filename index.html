@@ -2014,9 +2014,9 @@ function syncManagerCareerFinanceBudgetSeason(){
  });
  return {ok:true};
 }
-function financeMoneyM(value){
+function financeMoneyM(value,decimals=1){
  const number=Number(value);
- return Number.isFinite(number)?number.toFixed(1)+'M €':'—';
+ return Number.isFinite(number)?number.toFixed(decimals)+'M €':'—';
 }
 function playerContractHtml(player){
  const contract=player?.contract;
@@ -2025,7 +2025,7 @@ function playerContractHtml(player){
  return '<div class="dsection"><h3>Hợp đồng & lương</h3>'+
   '<div class="dstats" style="margin-top:10px">'+
   '<div><b>'+(expired?'—':financeMoneyM(contract.annualWageM))+'</b><span>Lương/năm</span></div>'+
-  '<div><b>'+(expired?'—':financeMoneyM(contract.weeklyWageM))+'</b><span>Lương/tuần</span></div>'+
+  '<div><b>'+(expired?'—':financeMoneyM(contract.weeklyWageM,3))+'</b><span>Lương/tuần</span></div>'+
   '<div><b>'+escapeAttr(contract.expiresSeasonId||'—')+'</b><span>Hết hạn</span></div>'+
   '<div><b>'+escapeAttr(contract.contractYears||'—')+'</b><span>Thời hạn ban đầu</span></div></div>'+
   '<p style="font-size:12px;margin-top:8px;color:'+(expired?'var(--danger)':'var(--accent)')+'">'+
