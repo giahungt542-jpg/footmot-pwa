@@ -58,7 +58,7 @@
    const allowed=['ovr','averageRating','goals','assists','goalContributions','goalContributionsPer90'];
    if(!allowed.includes(metric))metric='ovr';
    const rows=Array.from(playerById.keys(),playerReport).filter(Boolean).filter(p=>p[metric]!==null&&p[metric]!==undefined);
-   rows.sort((a,b)=>b[metric]-a[metric]||String(a.name||'').localeCompare(String(b.name||''))||String(a.id).localeCompare(String(b.id));
+   rows.sort((a,b)=>b[metric]-a[metric]||String(a.name||'').localeCompare(String(b.name||''))||String(a.id).localeCompare(String(b.id)));
    return rows.slice(0,Math.max(1,Math.min(50,limit))).map((p,i)=>({rank:i+1,...p}));
   }
   const clubNameCounts=new Map();
