@@ -856,3 +856,80 @@ test('data audit detects cup ledger players missing from aggregate totals', () =
     1
   );
 });
+
+test('analytics reports combined goal contributions, ranks players and lists club leaders',()=>{
+ const engine=Analytics.create({
+  players:[
+   {id:0,name:'Alpha Forward',club:'North FC',ovr:80},
+   {id:'b',name:'Bravo Midfielder',club:'North FC',ovr:78},
+   {id:'c',name:'Charlie Wing',club:'North FC',ovr:79},
+   {id:'incomplete',name:'Incomplete Record',club:'North FC',ovr:70}
+  ],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{
+   playerSeasonStats:{
+    0:{matches:10,goals:4,assists:3,minutes:900,ratings:[7,8]},
+    b:{matches:10,goals:5,assists:1,minutes:900,ratings:[8,8]},
+    c:{matches:10,goals:3,assists:4,minutes:900,ratings:[8,7]},
+    incomplete:{matches:10,goals:2,assists:null,minutes:900}
+   },
+   standings:{'League One':[{club:'North FC',rank:1,played:10,win:8,draw:1,loss:1,gf:20,ga:5}]}
+  }
+ });
+ assert.equal(engine.playerReport(0).goalContributions,7);
+ assert.equal(engine.playerReport(0).goalContributionsPer90,0.7);
+ assert.equal(engine.playerReport('incomplete').goalContributions,null);
+ assert.deepEqual(engine.playerRanking('goalContributions').map(row=>row.id),[0,'c','b']);
+ assert.deepEqual(engine.clubReport('North FC').topContributors.map(row=>row.id),[0,'c','b']);
+ assert.equal(engine.clubReport('North FC').topContributors.length,3);
+});
+
+test('analytics suppresses overflowed contribution totals and ambiguous club reports',()=>{
+ const engine=Analytics.create({
+  players:[
+   {id:'overflow',name:'Overflow Player',club:'North FC',ovr:75},
+   {id:'normal',name:'Normal Player',club:'South FC',ovr:75}
+  ],
+  clubs:[
+   {name:'North FC',domesticLeague:'League One'},
+   {name:' north fc ',domesticLeague:'La Liga'},
+   {name:'South FC',domesticLeague:'La Liga'}
+  ],
+  season:{
+   playerSeasonStats:{
+    overflow:{matches:5,goals:Number.MAX_SAFE_INTEGER,assists:1,minutes:450},
+    normal:{matches:5,goals:2,assists:1,minutes:450}
+   }
+  }
+ });
+ const overflow=engine.playerReport('overflow');
+ assert.equal(overflow.goalContributions,null);
+ assert.equal(overflow.goalContributionsPer90,null);
+ assert.equal(engine.counts.ambiguousClubNames,1);
+ assert.equal(engine.clubReport('North FC'),null);
+ assert.ok(engine.clubReport('South FC'));
+});
+
+test('analytics never substitutes cumulative career matches for missing season match totals', () => {
+  const engine = Analytics.create({
+    players: [
+      { id: 'legacy-total', name: 'Legacy Total', club: 'North FC', matches: 145, goals: 80, assists: 30 },
+      { id: 'missing-season', name: 'Missing Season Row', club: 'North FC', matches: 50, goals: 20, assists: 15 }
+    ],
+    clubs: [{ name: 'North FC', domesticLeague: 'League One' }],
+    season: {
+      playerSeasonStats: {
+        'legacy-total': { goals: null, assists: null, minutes: null, ratings: [] },
+        'missing-season': {}
+      }
+    }
+  });
+
+  const legacy = engine.playerReport('legacy-total');
+  const missing = engine.playerReport('missing-season');
+  assert.equal(legacy.matches, null);
+  assert.equal(missing.matches, null);
+  assert.ok(legacy.findings.some(item => item.kind === 'data_gap' && item.text.includes('không thay bằng tổng số trận sự nghiệp')));
+  assert.ok(missing.findings.some(item => item.kind === 'data_gap' && item.text.includes('không thay bằng tổng số trận sự nghiệp')));
+  assert.equal(engine.playerRanking('ovr').length, 0);
+});
