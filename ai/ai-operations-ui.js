@@ -63,6 +63,16 @@
    ?window.FOOTMOTWorldIntelligence.analyze(worldSnapshot)
    :null;
   const intelligenceInsights=intelligenceResult?.insights||[];
+  const formAnalysis=window.FOOTMOTWorldFormAnalysis
+   ?window.FOOTMOTWorldFormAnalysis.analyze(worldSnapshot.season)
+   :null;
+  const formStorylines=formAnalysis?.storylines||[];
+  const formStorylineFeed=formStorylines.length?formStorylines.slice(0,12).map(story=>
+   '<div class="ao-issue"><span class="ao-pill '+(story.priority==='high'?'high':'')+'">'+
+    esc(story.trendType.replaceAll('_',' ').toUpperCase())+'</span><div style="min-width:0;flex:1"><b>'+
+    esc(story.title)+'</b><div class="ao-muted">'+esc(story.summary)+'</div><div class="ao-muted">'+
+    esc([story.competition,story.round].filter(Boolean).join(' · '))+' · '+esc(story.runLength)+' trận được kiểm chứng</div></div></div>'
+  ).join(''):'<div class="ao-empty">Chưa có chuỗi phong độ đủ bằng chứng. Cần tối thiểu 3 trận liên tiếp cùng giải.</div>';
   const intelligenceTypeLabels={
    league_pulse:'ĐUA VÔ ĐỊCH',winning_streak:'CHUỖI THẮNG',unbeaten_run:'BẤT BẠI',
    clean_sheet_run:'GIỮ SẠCH LƯỚI',form_rise:'PHONG ĐỘ TĂNG',form_drop:'PHONG ĐỘ GIẢM',
@@ -99,7 +109,7 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
    return '<div class="ao-issue"><span class="ao-pill '+(t.priority==='high'?'high':'')+'">'+esc(statusText[t.status]||t.status)+'</span><div style="flex:1;min-width:0"><b>'+esc(t.title)+'</b><div class="ao-muted">'+esc(t.detail)+'</div>'+sourceNote+((t.matchId||taskContext)?'<div class="ao-muted">'+esc(taskContext||'Trận đã lưu')+'</div>':'')+'<div class="ao-actions">'+(actions||(t.sourceUnavailable?'<span class="ao-muted">Nguồn đã mất; không thể duyệt tác vụ này.</span>':'<span class="ao-muted">Tác vụ đã kết thúc.</span>'))+'</div></div></div>';
   }).join(''):'<div class="ao-empty">Chưa có tác vụ nào được tạo từ dữ liệu hiện tại.</div>';
   const newsStorage=window.FOOTMOTNewsStorage?window.FOOTMOTNewsStorage.create():null;
-  const newsroomEvents=[...worldEvents,...intelligenceInsights];
+  const newsroomEvents=[...worldEvents,...intelligenceInsights,...formStorylines];
   const newsResult=newsStorage?newsStorage.syncGenerated(window.FOOTMOTNewsroom?window.FOOTMOTNewsroom.generate(newsroomEvents):null):{ok:false,error:'Newsroom Storage chưa được tải.',drafts:[]};
   const newsDrafts=newsResult.drafts||[];
   const newsHtml=newsDrafts.slice(0,24).map(n=>{
@@ -149,6 +159,7 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
    <div class="ao-panel"><h2>⚖️ Match Integrity · Kiểm tra lịch sử & trận cúp</h2><div class="ao-muted">Đã kiểm tra ${totalAudited} chi tiết trận · Lịch sử thường: ${matchAudit?.total??0} · Trận cúp: ${bracketAudit?.length??0} · Hợp lệ: ${totalValid} · Cần xem lại: ${totalInvalid}. Các lượt đã lưu trong legs được ưu tiên để tránh đếm trùng với detail. Chỉ kiểm tra, không tự sửa kết quả.</div>${totalInvalid?matchIssueRows:totalAudited?'<div class="ao-empty">Không phát hiện lỗi thuộc các quy tắc hiện tại. Đây chưa phải kiểm thử toàn bộ logic mô phỏng trận.</div>':'<div class="ao-empty">Chưa có chi tiết trận cúp được lưu. Auditor sẽ tự kiểm tra khi có trận đã mô phỏng.</div>'}</div>
    <div class="ao-panel"><h2>🌍 AI World · Sự kiện từ dữ liệu thật</h2><div class="ao-muted">${worldEvents.length} sự kiện được trích xuất xác định từ lịch sử trận đấu đã lưu. Không tự tạo kết quả hoặc sửa dữ liệu gốc.</div>${eventFeed}</div>
    <div class="ao-panel"><h2>🌍 AI World · World Intelligence</h2><div class="ao-muted">${intelligenceResult?'Đã phân tích '+intelligenceResult.summary.trackedMatches+' trận lưu, '+intelligenceResult.summary.leaguesInspected+' bảng xếp hạng và '+intelligenceResult.summary.playersCompared+' hồ sơ cầu thủ có đủ rating.':'World Intelligence module chưa được tải.'} Mọi nhận định đều có dữ liệu nguồn; không dự đoán tỷ số, không tự thay đổi dữ liệu mùa giải.</div>${intelligenceResult?intelligenceFeed:'<div class="ao-empty">Không thể chạy World Intelligence.</div>'}</div>
+   <div class="ao-panel"><h2>📈 AI World · Chuỗi phong độ các CLB</h2><div class="ao-muted">${formAnalysis?'Đã quét '+formAnalysis.coverage.validMatches+' trận hợp lệ từ lịch sử.':'Module phân tích phong độ chưa được tải.'} Không cộng gộp các giải khác nhau và không dự đoán kết quả tương lai.</div>${formStorylineFeed}</div>
 
    <div class="ao-panel"><h2>📋 Task Center · ${taskList.filter(t=>t.status==='NEW').length} tác vụ mới</h2><div class="ao-muted">Tác vụ được tạo từ sự kiện có thật trong lịch sử. Duyệt chỉ ghi nhận quyết định của m; không tự thực hiện chuyển nhượng, chỉnh sửa cầu thủ hay thay đổi dữ liệu mùa giải.</div>${taskResult.ok?'': '<div class="ao-empty">Không thể lưu trạng thái tác vụ trên thiết bị này. '+esc(taskResult.error||'')+'</div>'}${taskFeed}</div>
    <div class="ao-panel"><h2>📰 AI World · Newsroom</h2><div class="ao-muted">Bản nháp được lưu trên thiết bị này và có thể mở lại, chỉnh sửa sau khi khởi động lại ứng dụng. Nội dung chưa được xuất bản ra bên ngoài.</div>${newsResult.ok?'':'<div class="ao-empty">'+esc(newsResult.error||'Không thể đọc bản nháp.')+' Dữ liệu hiện có không bị ghi đè.</div>'}${newsHtml}</div>
