@@ -33,6 +33,7 @@
   }),
   high_scoring:e=>({headline:'Trận đấu nhiều bàn thắng giữa '+e.home+' và '+e.away,body:e.summary}),
   league_pulse:e=>({headline:e.title,body:e.summary}),
+  team_trend:e=>({headline:e.title,body:e.summary+' Đây là mô tả dữ liệu đã diễn ra, không phải dự đoán kết quả tương lai.'}),
   winning_streak:e=>({headline:e.title,body:e.summary}),
   unbeaten_run:e=>({headline:e.title,body:e.summary}),
   clean_sheet_run:e=>({headline:e.title,body:e.summary}),
@@ -61,6 +62,19 @@
  function validEvent(e){
   if(!isRecord(e)||typeof e.id!=='string'||!e.id.trim()||
      !Object.prototype.hasOwnProperty.call(templates,e.type)) return false;
+  if(e.type==='team_trend'){
+   const kinds=['winning_streak','unbeaten_run','winless_run','losing_streak','clean_sheet_run','scoreless_run'];
+   const ids=e.sampleMatchIds,evidence=e.evidence;
+   return !!text(e.title)&&!!text(e.summary)&&!!text(e.team)&&!!text(e.competition)&&
+    !!text(e.matchId)&&kinds.includes(e.trendType)&&
+    (e.priority==='normal'||e.priority==='high')&&
+    Number.isSafeInteger(e.runLength)&&e.runLength>=3&&
+    uniqueStrings(ids)&&ids.length===e.runLength&&ids[ids.length-1]===e.matchId&&
+    isRecord(evidence)&&evidence.source==='season.matchHistory'&&
+    evidence.runLength===e.runLength&&
+    Number.isSafeInteger(evidence.goalsFor)&&evidence.goalsFor>=0&&
+    Number.isSafeInteger(evidence.goalsAgainst)&&evidence.goalsAgainst>=0;
+  }
   if(e.type==='match_result') return !!text(e.home)&&!!text(e.away)&&score(e.scoreHome)&&score(e.scoreAway);
   if(e.type==='red_card'||e.type==='high_scoring') return !!text(e.home)&&!!text(e.away)&&!!text(e.summary);
   if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);
