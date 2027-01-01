@@ -337,3 +337,15 @@ test('league and knockout entry points use match-available trait rosters and sha
   assert.match(source, /FOOTMOTMatchEventEngine\.appendTraitHighlightEvents\(events/);
   assert.ok((source.match(/appendTraitHighlightEvents\(events/g) || []).length >= 2);
 });
+
+test('match detail validates trait badges against the credited player and previews both starting XIs before kickoff', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(source, /function getVerifiedMatchEventTrait\(event\)/);
+  assert.match(source, /const verifiedTraitName = getVerifiedMatchEventTrait\(e\)/);
+  assert.match(source, /const verifiedTraitDesc = getVerifiedMatchEventTrait\(e\)/);
+  assert.match(source, /function renderPreMatchLineupHtml\(home, away\)/);
+  assert.match(source, /renderPreMatchLineupHtml\(h, a\)/);
+  assert.match(source, /await showPreMatchLineup\(h, a\)/);
+});
