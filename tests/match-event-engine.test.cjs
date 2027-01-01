@@ -505,3 +505,28 @@ test('failed substitution chance and conversion rolls are not retried on a secon
   assert.equal(Engine.applySubstitutionImpact(events, { ...options, random: () => 0 }), 0);
   assert.equal(events.some(event => event.createdBySubstitution), false);
 });
+
+
+test('a missed set-piece chance is not rewritten as an open-play substitution goal', () => {
+  const outgoing = { id: 'fk-out', name: 'Free Kick Taker', position: 'CM', ovr: 76 };
+  const incoming = { id: 'fk-in', name: 'Attacking Midfielder', position: 'CAM', ovr: 82 };
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOnId: incoming.id, playerOffId: outgoing.id,
+      positionOn: 'CAM', positionOff: 'CM', tacticalIntent: 'attack'
+    },
+    {
+      minute: 72, team: 'home', type: 'chance', player: outgoing.name,
+      playerId: outgoing.id, set: 'fk', note: 'đá phạt bị thủ môn cản phá'
+    }
+  ];
+  Engine.applySubstitutionImpact(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [outgoing, incoming],
+    awayPlayers: [],
+    random: () => 0
+  });
+  assert.equal(events.find(event => event.set === 'fk').type, 'chance');
+});
