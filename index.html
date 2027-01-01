@@ -4871,12 +4871,15 @@ function createPhasedOpenPlayGoals(options = {}) {
     (matchPowerFromActivePlayers(awayClub, options.awayPlayers || []) || initialAwayPower);
   const goalTally = { home: Object.create(null), away: Object.create(null) };
   const totalGoals = { home: 0, away: 0 };
+  const usedGoalMinutes = new Set();
   const teamFor = side => side === 'home' ? eventHome : eventAway;
   events.filter(event => event.type === 'goal').forEach(event => {
     const side = event.team === eventHome ? 'home' : event.team === eventAway ? 'away' : null;
     const scorerId = event.scorerId ?? event.playerId;
     if (!side) return;
     totalGoals[side]++;
+    const minute = Number(event.minute);
+    if (Number.isFinite(minute)) usedGoalMinutes.add(minute);
     if (scorerId != null) {
       goalTally[side][scorerId] = (goalTally[side][scorerId] || 0) + 1;
     }
@@ -4966,7 +4969,16 @@ function createPhasedOpenPlayGoals(options = {}) {
         const scorer = pickGoalActor(side, pool);
         if (!scorer) break;
         const team = teamFor(side);
-        const minute = scoringFrom + Math.floor(Math.random() * scoringDuration);
+        const offset = Math.floor(Math.random() * scoringDuration);
+        let minute = scoringFrom + offset;
+        for (let step = 0; step < scoringDuration; step++) {
+          const candidate = scoringFrom + ((offset + step) % scoringDuration);
+          if (!usedGoalMinutes.has(candidate)) {
+            minute = candidate;
+            break;
+          }
+        }
+        usedGoalMinutes.add(minute);
         const assistPool = pool.filter(player => String(player.id) !== String(scorer.id));
         const assister = Math.random() < 0.7 && assistPool.length
           ? pickScorerWeighted(assistPool, 'assist', Boolean(opponentProfile.oppHasPress))
