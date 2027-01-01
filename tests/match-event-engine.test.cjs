@@ -679,3 +679,13 @@ test('match detail and live replay display trait badges only when the event trai
   assert.match(source, /const svgHtml = verifiedTraitName/);
   assert.match(source, /getVerifiedMatchEventTrait\(e\) \? e\.traitDesc : ''/);
 });
+
+
+test('match detail and scorer summaries retain names for goals stored with scorer but no player field', () => {
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+  assert.match(source,/const name = e\.player \|\| e\.scorer \|\| ''/);
+  assert.match(source,/: \(e\.player \|\| e\.scorer \|\| ''\)/);
+  assert.match(source,/escapeAttr\(e\.player \|\| e\.scorer \|\| ''\)/);
+});
