@@ -2742,7 +2742,7 @@ function managerBoardHtml(active){
    ? '<span style="color:var(--danger)">Chưa đạt mục tiêu</span>'
    : '<span style="color:var(--muted)">Đang thực hiện</span>';
  const warning=board.dismissalEligible
-  ? '<div style="margin-top:10px;padding:10px;border:1px solid rgba(255,92,92,.45);border-radius:9px;color:#ff9a9a;font-size:12px;line-height:1.5"><b>Nguy cơ bị sa thải.</b> Độ tin tưởng đã xuống mức rất thấp sau nhiều chu kỳ mục tiêu ngắn hạn không đạt. Ban lãnh đạo có thể xem xét chấm dứt hợp đồng HLV.</div>'
+  ? '<div style="margin-top:10px;padding:10px;border:1px solid rgba(255,92,92,.45);border-radius:9px;color:#ff9a9a;font-size:12px;line-height:1.5"><b>Nguy cơ bị sa thải.</b> Nếu độ tin tưởng tiếp tục giảm xuống 5/100 hoặc thấp hơn sau ít nhất 3 chu kỳ 5 trận không đạt, ban lãnh đạo sẽ chấm dứt hợp đồng HLV.</div>'
   : confidence<35
    ? '<p style="font-size:12px;color:#ffb454;margin-top:8px">Ban lãnh đạo đang mất kiên nhẫn. Một giai đoạn kết quả tốt sẽ giúp cải thiện độ tin tưởng.</p>'
    : '';
