@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Engine = require('../ai/ai-match-event-engine.js');
+const Squad = require('../ai/ai-squad-match-engine.js');
 
 test('yellow-card assignment keeps the two teams reasonably balanced', () => {
   let home = 0, away = 0;
@@ -634,4 +635,157 @@ test('substitution impact honors a knockout tie guard for both scoring and preve
     canPrevent: () => false
   });
   assert.equal(defenseEvents.find(event => event.type === 'goal').type, 'goal');
+});
+
+
+function timelineSide(starters, bench, changes = []) {
+  let active = [...starters];
+  const lineupTimeline = [{ minute: 0, type: 'kickoff', players: [...active] }];
+  changes.forEach(change => {
+    if (change.type === 'substitution') {
+      active = active.filter(player => String(player.id) !== String(change.playerOffId));
+      const incoming = [...starters, ...bench].find(player => String(player.id) === String(change.playerOnId));
+      if (incoming) active.push(incoming);
+    } else if (change.type === 'red') {
+      active = active.filter(player => String(player.id) !== String(change.playerId));
+    }
+    lineupTimeline.push({ minute: change.minute, type: change.type, players: [...active] });
+  });
+  return { starters, bench, activePlayers: active, lineupTimeline };
+}
+
+test('chronological actor reconciliation assigns goals only to players active at the event minute', () => {
+  const keeper = { id: 'timeline-gk', name: 'Keeper', position: 'GK', ovr: 80 };
+  const injured = { id: 'timeline-st', name: 'Injured Starter', position: 'ST', ovr: 82, trait: 'Sát thủ vòng cấm' };
+  const substitute = { id: 'timeline-sub', name: 'Active Substitute', position: 'ST', ovr: 80, trait: '' };
+  const awayKeeper = { id: 'timeline-away-gk', name: 'Away Keeper', position: 'GK', ovr: 78 };
+  const awayStriker = { id: 'timeline-away-st', name: 'Away Striker', position: 'ST', ovr: 78 };
+  const home = timelineSide([keeper, injured], [substitute], [
+    { minute: 30, type: 'substitution', playerOffId: injured.id, playerOnId: substitute.id }
+  ]);
+  const away = timelineSide([awayKeeper, awayStriker], []);
+  const events = [
+    {
+      minute: 30, team: 'home', type: 'substitution',
+      playerOnId: substitute.id, playerOffId: injured.id
+    },
+    {
+      minute: 62, team: 'home', type: 'goal',
+      player: injured.name, playerId: injured.id,
+      scorer: injured.name, scorerId: injured.id,
+      traitName: 'Sát thủ vòng cấm',
+      traitDesc: 'Cầu thủ đã rời sân ghi bàn'
+    },
+    {
+      minute: 63, team: 'home', type: 'trait',
+      player: injured.name, playerId: injured.id,
+      traitName: 'Sát thủ vòng cấm',
+      traitDesc: 'Highlight của cầu thủ đã rời sân'
+    }
+  ];
+  const result = Engine.reconcileTimelineActors(events, {
+    home, away, homeTeam: 'home', awayTeam: 'away',
+    chooseGoalScorer: pool => pool.find(player => player.id === substitute.id)
+  });
+  const goal = result.events.find(event => event.type === 'goal');
+  assert.equal(goal.scorerId, substitute.id);
+  assert.equal(goal.playerId, substitute.id);
+  assert.equal(goal.traitName, null);
+  assert.equal(goal.traitDesc, null);
+  assert.equal(result.events.some(event => event.type === 'trait' && event.playerId === injured.id), false);
+  assert.ok(result.reassignedActors >= 1);
+});
+
+test('chronological replay converts a chance using the active lineup, but never rewrites an earlier chance', () => {
+  const outgoing = { id: 'phase-out', name: 'Outgoing Fullback', position: 'LB', ovr: 65 };
+  const incoming = { id: 'phase-in', name: 'Fresh Striker', position: 'ST', ovr: 90 };
+  const homeKeeper = { id: 'phase-home-gk', name: 'Home Keeper', position: 'GK', ovr: 80 };
+  const awayKeeper = { id: 'phase-away-gk', name: 'Away Keeper', position: 'GK', ovr: 80 };
+  const awayStriker = { id: 'phase-away-st', name: 'Away Striker', position: 'ST', ovr: 80 };
+  const home = timelineSide([homeKeeper, outgoing], [incoming], [
+    { minute: 60, type: 'substitution', playerOffId: outgoing.id, playerOnId: incoming.id }
+  ]);
+  const away = timelineSide([awayKeeper, awayStriker], []);
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOnId: incoming.id, playerOffId: outgoing.id,
+      positionOn: 'ST', positionOff: 'LB', tacticalIntent: 'attack'
+    },
+    { minute: 59, team: 'home', type: 'chance', player: outgoing.name, playerId: outgoing.id },
+    { minute: 72, team: 'home', type: 'chance', player: incoming.name, playerId: incoming.id }
+  ];
+  const result = Engine.applyChronologicalMatchImpact(events, {
+    home, away, homeTeam: 'home', awayTeam: 'away',
+    getTeamStrength: players => players.reduce((sum, player) => sum + player.ovr, 0) / players.length,
+    random: () => 0
+  });
+  assert.equal(result.events.find(event => event.minute === 59).type, 'chance');
+  const later = result.events.find(event => event.minute === 72);
+  assert.equal(later.type, 'goal');
+  assert.equal(later.scorerId, incoming.id);
+  assert.equal(result.converted, 1);
+});
+
+test('chronological replay can prevent an open-play goal using the active defensive XI', () => {
+  const outgoing = { id: 'def-out', name: 'Outgoing Striker', position: 'ST', ovr: 65 };
+  const defender = { id: 'def-in', name: 'Defensive Cover', position: 'CB', ovr: 95 };
+  const homeKeeper = { id: 'def-home-gk', name: 'Home Keeper', position: 'GK', ovr: 80 };
+  const awayKeeper = { id: 'def-away-gk', name: 'Away Keeper', position: 'GK', ovr: 80 };
+  const awayStriker = { id: 'def-away-st', name: 'Away Scorer', position: 'ST', ovr: 82 };
+  const home = timelineSide([homeKeeper, outgoing], [defender], [
+    { minute: 60, type: 'substitution', playerOffId: outgoing.id, playerOnId: defender.id }
+  ]);
+  const away = timelineSide([awayKeeper, awayStriker], []);
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOnId: defender.id, playerOffId: outgoing.id,
+      positionOn: 'CB', positionOff: 'ST', tacticalIntent: 'defend'
+    },
+    {
+      minute: 75, team: 'away', type: 'goal',
+      player: awayStriker.name, playerId: awayStriker.id,
+      scorer: awayStriker.name, scorerId: awayStriker.id
+    }
+  ];
+  const result = Engine.applyChronologicalMatchImpact(events, {
+    home, away, homeTeam: 'home', awayTeam: 'away',
+    getTeamStrength: players => players.reduce((sum, player) => sum + player.ovr, 0) / players.length,
+    random: () => 0
+  });
+  const prevented = result.events.find(event => event.preventedBySubstitution);
+  assert.ok(prevented);
+  assert.equal(prevented.type, 'chance');
+  assert.equal(prevented.playerId, awayStriker.id);
+  assert.equal(result.prevented, 1);
+});
+
+test('chronological impact keeps set-piece goals untouched and honours the seasonal goal cap', () => {
+  const homeKeeper = { id: 'guard-home-gk', name: 'Home Keeper', position: 'GK', ovr: 80 };
+  const fullback = { id: 'guard-home-lb', name: 'Home Fullback', position: 'LB', ovr: 65 };
+  const striker = { id: 'guard-home-st', name: 'Home Striker', position: 'ST', ovr: 92 };
+  const awayKeeper = { id: 'guard-away-gk', name: 'Away Keeper', position: 'GK', ovr: 80 };
+  const awayStriker = { id: 'guard-away-st', name: 'Away Striker', position: 'ST', ovr: 80 };
+  const home = timelineSide([homeKeeper, fullback], [striker], [
+    { minute: 60, type: 'substitution', playerOffId: fullback.id, playerOnId: striker.id }
+  ]);
+  const away = timelineSide([awayKeeper, awayStriker], []);
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOnId: striker.id, playerOffId: fullback.id,
+      positionOn: 'ST', positionOff: 'LB', tacticalIntent: 'attack'
+    },
+    { minute: 72, team: 'home', type: 'goal', set: 'pen', player: striker.name, playerId: striker.id, scorer: striker.name, scorerId: striker.id },
+    { minute: 74, team: 'home', type: 'chance', player: striker.name, playerId: striker.id }
+  ];
+  const result = Engine.applyChronologicalMatchImpact(events, {
+    home, away, homeTeam: 'home', awayTeam: 'away',
+    getTeamStrength: players => players.reduce((sum, player) => sum + player.ovr, 0) / players.length,
+    canScore: () => false,
+    random: () => 0
+  });
+  assert.equal(result.events.find(event => event.set === 'pen').type, 'goal');
+  assert.equal(result.events.find(event => event.type === 'chance').type, 'chance');
 });
