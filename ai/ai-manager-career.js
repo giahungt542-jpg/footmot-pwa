@@ -4,6 +4,7 @@
  const VERSION=1;
  const ALLOWED=Object.freeze(['manage-lineup','manage-tactics','manage-substitutions','direct-managed-club-matches']);
  const DENIED=Object.freeze(['edit-player-profile','edit-player-ovr','edit-player-traits','edit-club-data','edit-match-results','manage-other-clubs','change-global-season']);
+ const KNOWN=new Set([...ALLOWED,...DENIED]);
  const isRecord=x=>Boolean(x&&typeof x==='object'&&!Array.isArray(x));
  const clean=x=>typeof x==='string'?x.trim():'';
  const empty=()=>({version:VERSION,active:null,history:[]});
@@ -92,6 +93,19 @@
   });
   return {ok:true,active:{...current.active},career:{version:VERSION,active:null,history:history.slice(-50)}};
  }
+ function authorize(season,capability,clubName){
+  const current=read(season);
+  if(!current.ok){
+   return {allowed:false,active:false,error:current.error||'invalid-career-state'};
+  }
+  if(!current.active)return {allowed:true,active:false,error:null};
+  const cap=clean(capability);
+  if(!KNOWN.has(cap))return {allowed:false,active:true,error:'unknown-capability',clubName:current.active.clubName};
+  if(!ALLOWED.includes(cap))return {allowed:false,active:true,error:'permission-denied',clubName:current.active.clubName};
+  if(clean(clubName)!==current.active.clubName)
+   return {allowed:false,active:true,error:'wrong-club',clubName:current.active.clubName};
+  return {allowed:true,active:true,error:null,clubName:current.active.clubName,capability:cap};
+ }
  function permissionsFor(season,clubName){
   const current=read(season);
   const canManage=current.ok&&Boolean(current.active)&&current.active.clubName===clean(clubName);
@@ -102,7 +116,7 @@
   };
  }
  const api=Object.freeze({
-  version:VERSION,read,eligibility,takeOffice,resign,permissionsFor,
+  version:VERSION,read,eligibility,takeOffice,resign,authorize,permissionsFor,
   allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
  });
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
