@@ -10120,6 +10120,18 @@ confirmCloseSeason = async function () {
 };
 /* ----- Kỳ chuyển nhượng: AI chỉ đề xuất, người dùng xác nhận; tối đa 5 giao dịch ----- */
 const mkSquad = c => PLAYERS.filter(p => p.club === c);
+function mkManagerCareerBlocksWorldMarket(action){
+  const state=window.FOOTMOTManagerCareer?.read(SEASON);
+  if(state?.ok&&state.active){
+    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa. Thị trường riêng cho CLB bạn dẫn dắt sẽ được triển khai ở giai đoạn tiếp theo.');
+    return true;
+  }
+  if(SEASON?.managerCareer!=null&&!state?.ok){
+    alert('Hồ sơ HLV không hợp lệ; thao tác thị trường bị khóa để bảo vệ dữ liệu.');
+    return true;
+  }
+  return false;
+}
 const mkClubs = () => CLUBS.map(c => c.name).filter(n => mkSquad(n).length > 0);
 const mkStartYear = () => parseSeasonStartYear(SEASON.seasonId);
 const MK_MAX_DEALS = 5;
@@ -10185,7 +10197,7 @@ function mkMove(p, to, fee, source) {
   return deal;
 }
 async function mkGenerateProposals() {
-  if(managerCareerBlocksWorldMarket('tạo đề xuất hoặc thay đổi'))return;
+  if(mkManagerCareerBlocksWorldMarket('tạo đề xuất hoặc thay đổi'))return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
   const m = mkEnsureMarket();
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
@@ -10277,7 +10289,7 @@ async function mkGenerateProposals() {
   if (!proposals.length) alert('Chưa tìm được đề xuất phù hợp với phong độ, đội hình và ngân sách hiện tại.');
 }
 async function mkConfirmProposal(id) {
-  if(managerCareerBlocksWorldMarket('xác nhận giao dịch'))return;
+  if(mkManagerCareerBlocksWorldMarket('xác nhận giao dịch'))return;
   const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id && x.status === 'pending');
   if (!q) return alert('Đề xuất không còn khả dụng.');
   if (!mkWindowOpen()) return alert('Kỳ chuyển nhượng đã khóa vì mùa giải đã bắt đầu.');
@@ -10320,7 +10332,7 @@ async function mkConfirmProposal(id) {
   }
 }
 async function mkRejectProposal(id) {
-  if(managerCareerBlocksWorldMarket('từ chối đề xuất'))return;
+  if(mkManagerCareerBlocksWorldMarket('từ chối đề xuất'))return;
   const m = mkEnsureMarket(), q = m.proposals.find(x => x.id === id);
   if (!q || q.status !== 'pending') return;
   const rollbackSnapshot = cloneFootmotValue(SEASON);
@@ -10333,7 +10345,7 @@ async function mkRejectProposal(id) {
   uvOpen('window');
 }
 async function mkManual() {
-  if(managerCareerBlocksWorldMarket('thực hiện giao dịch'))return;
+  if(mkManagerCareerBlocksWorldMarket('thực hiện giao dịch'))return;
   const playerId = document.getElementById('mk-p')?.value;
   const to = document.getElementById('mk-to')?.value;
   const fee = Number(document.getElementById('mk-fee')?.value);

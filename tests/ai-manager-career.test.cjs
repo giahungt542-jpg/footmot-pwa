@@ -155,7 +155,7 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'the existing squad builder wrapper remains intact');
  assert.ok(html.includes("tab.textContent='Xếp đội hình'"),
   'the old squad builder has a distinct label');
- assert.ok(html.includes("const managedClub=careerState?.active?.clubName||null"),
+ assert.ok(html.includes("const managedClub=careerState.active?.clubName||null"),
   'an active career restricts the squad builder to the appointed club');
  assert.ok(html.includes("const clubs=(managedClub?CLUBS.filter(c=>c.name===managedClub):CLUBS)"),
   'the legacy squad builder only lists the appointed club when a career is active');
@@ -164,6 +164,10 @@ test('Manager Career and legacy squad manager use separate navigation and view I
  assert.ok(html.includes("Xếp đội hình & chiến thuật"),
   'the HLV dashboard links to its own club lineup editor');
 
+ assert.ok(html.includes("function mkManagerCareerBlocksWorldMarket(action)"),
+  'transfer mutation handlers use a guard present in the isolated market engine');
+ assert.ok(html.includes("if(mkManagerCareerBlocksWorldMarket('tạo đề xuất hoặc thay đổi'))return;"),
+  'proposal generation respects the Manager Career transfer boundary');
  assert.ok(html.includes("function managerCareerBlocksWorldMarket(action)"),
   'the common transfer market has a career-aware permission gate');
  assert.ok(html.includes("if(tab==='window'&&managerCareerBlocksWorldMarket('mở'))return;"),
