@@ -23,6 +23,7 @@ const SHELL=[
   'ai/ai-squad-match-engine.js',
   'ai/ai-roster-depth.js',
   'ai/ai-manager-career.js',
+  'ai/ai-manager-career-fixtures.js',
   'ai/ai-operations-tasks.js',
   'ai/ai-operations-ui.js'
 ];
