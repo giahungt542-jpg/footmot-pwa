@@ -142,7 +142,7 @@ test('confirmed AI transfer updates the player contract, buyer amortization and 
 test('transfer validation rejects a deal that breaches the 70 percent FFP threshold',()=>{
  const context=financeMarketContext();
  const buyer=context.CLUBS.find(club=>club.name==='Big FC');
- buyer.finance.annualWageBillM=buyer.finance.annualRevenueM*0.69;
+ buyer.finance.annualWageBillM=buyer.finance.annualRevenueM*0.699;
  buyer.finance.wageBudgetM=buyer.finance.annualRevenueM;
  context.SEASON.budgets['Big FC']=100;
  const player=context.PLAYERS.find(p=>p.id==='prospect-1');
