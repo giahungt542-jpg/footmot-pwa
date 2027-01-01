@@ -15,7 +15,16 @@
   const players=arr(snapshot.players).filter(p=>p&&typeof p==='object'&&!Array.isArray(p));
   const clubs=arr(snapshot.clubs).filter(c=>c&&typeof c==='object'&&!Array.isArray(c));
   const season=snapshot.season&&typeof snapshot.season==='object'&&!Array.isArray(snapshot.season)?snapshot.season:{};
-  const stats=season.playerSeasonStats&&typeof season.playerSeasonStats==='object'&&!Array.isArray(season.playerSeasonStats)?season.playerSeasonStats:{};
+  const currentStats=season.playerSeasonStats&&typeof season.playerSeasonStats==='object'&&!Array.isArray(season.playerSeasonStats)?season.playerSeasonStats:{};
+  // Season rollover archives the completed season and clears the live ledger.
+  // During the newly opened transfer window, use the newest archived player
+  // season only when the current season has no recorded player rows.
+  const archivedStats=arr(season.history).slice().reverse().map(archive=>
+   archive&&typeof archive==='object'&&!Array.isArray(archive)&&
+   archive.playerSeasonStats&&typeof archive.playerSeasonStats==='object'&&!Array.isArray(archive.playerSeasonStats)
+    ?archive.playerSeasonStats:null
+  ).find(Boolean)||{};
+  const stats=Object.keys(currentStats).length?currentStats:archivedStats;
   const matches=arr(season.matchHistory).filter(m=>m&&typeof m==='object'&&!Array.isArray(m));
   const idKey=id=>{
    if(typeof id==='string'&&id.trim())return id.trim();
