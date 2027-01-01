@@ -328,3 +328,45 @@ test('substitution events retain both roles so the match timeline can explain th
   assert.equal(sub.playerOffPosition, 'CDM');
   assert.equal(sub.playerOnPosition, 'CDM');
 });
+
+
+test('a substitute cannot inherit the outgoing scorer trait badge or its player-specific description', () => {
+  const drogbak = player('drogbak', 'ST', 90, { name: 'Didie Drogbak', trait: 'Sát thủ vòng cấm' });
+  const fran = player('fran-lampardio', 'ST', 88, { name: 'Fran Lampardio', trait: 'Sút xa' });
+  const events = [
+    {
+      minute: 83, team: 'home', type: 'substitution',
+      playerOff: drogbak.name, playerOffId: drogbak.id,
+      playerOn: fran.name, playerOnId: fran.id
+    },
+    {
+      minute: 85, team: 'home', type: 'trait',
+      player: drogbak.name, playerId: drogbak.id,
+      traitName: 'Sát thủ vòng cấm',
+      traitDesc: 'Didie Drogbak thực hiện pha dứt điểm đặc trưng'
+    },
+    {
+      minute: 90, team: 'home', type: 'goal',
+      player: drogbak.name, playerId: drogbak.id,
+      scorer: drogbak.name, scorerId: drogbak.id,
+      traitName: 'Sát thủ vòng cấm',
+      traitDesc: 'Didie Drogbak thực hiện cú sút chìm hiểm hóc'
+    }
+  ];
+
+  const reconciled = Squad.reconcileEventActors(events, [{
+    sideKey: 'home', eventKey: 'home', teamName: 'home',
+    starters: [drogbak], bench: [fran]
+  }]);
+
+  const goal = reconciled.find(event => event.type === 'goal');
+  assert.ok(goal);
+  assert.equal(goal.scorerId, fran.id);
+  assert.equal(goal.scorer, fran.name);
+  assert.equal(goal.traitName, null,
+    'a remapped goal must not keep the outgoing scorer trait');
+  assert.equal(goal.traitDesc, null,
+    'a player-specific trait description must not be attributed to the substitute');
+  assert.equal(reconciled.some(event => event.type === 'trait'), false,
+    'a trait highlight belonging to a player who has left the pitch must be dropped');
+});
