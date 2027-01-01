@@ -21,24 +21,21 @@
    return {ok:false,error:'requires-20-unique-teams'};
   // Keep the supplied league order as the stable seed. No randomness and no
   // mutation: rebuilding the same season input always produces identical IDs.
-  const anchor=names[0],rotating=names.slice(1),firstLeg=[];
-  for(let round=0;round<HALF_ROUNDS;round++){
-   const order=[anchor,...rotating],matches=[];
-   for(let pair=0;pair<TEAM_COUNT/2;pair++){
-    let home=order[pair],away=order[TEAM_COUNT-1-pair];
-    if((round+pair)%2===1)[home,away]=[away,home];
-    matches.push({home,away});
-   }
-   firstLeg.push(matches);
-   rotating.unshift(rotating.pop());
-  }
+  // Match the exact legacy roundPairs() rotation used by advancePhase().
+  // A separate but merely "valid" round robin would show the wrong opponent
+  // in the Manager Career calendar when the existing engine simulates a round.
   const fixtures=[];
   for(let round=0;round<ROUNDS;round++){
+   const size=names.length,m=size-1,r=round%m,rest=names.slice(1);
+   const order=[names[0],...rest.slice(r),...rest.slice(0,r)];
+   const pairs=Array.from({length:size/2},(_,index)=>{
+    let pair=[order[index],order[size-1-index]];
+    if(index===0&&r%2)pair.reverse();
+    return round>=m?pair.reverse():pair;
+   });
    const leg=round<HALF_ROUNDS?1:2;
-   const base=firstLeg[round%HALF_ROUNDS];
-   base.forEach((match,index)=>{
-    const home=leg===1?match.home:match.away;
-    const away=leg===1?match.away:match.home;
+   pairs.forEach((pair,index)=>{
+    const home=pair[0],away=pair[1];
     const roundNumber=round+1;
     fixtures.push({
      id:fixtureId(season,league,roundNumber,home,away),
