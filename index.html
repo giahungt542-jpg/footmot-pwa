@@ -9134,11 +9134,13 @@ function renderMatchDetailHtml(d) {
       ? `<span class="md-trait-mini" title="${escapeAttr(verifiedTraitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
     const assistHtml = e.type === 'substitution'
-      ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')}</span>`
+      ? `<span class="md-sub2">Rời sân: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')} (${escapeAttr(e.playerOffPosition || '—')})</span>`
       : (e.type === 'goal' && e.assist)
         ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>`
         : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
-    const actorName = e.type === 'substitution' ? (e.playerOn || e.player || '') : (e.player || '');
+    const actorName = e.type === 'substitution'
+      ? `${e.playerOn || e.player || ''}${e.playerOnPosition ? ' (' + escapeAttr(e.playerOnPosition) + ')' : ''}`
+      : (e.player || '');
     const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(actorName)}${assistHtml}${traitMini}</div>`;
 
     parts.push(`
