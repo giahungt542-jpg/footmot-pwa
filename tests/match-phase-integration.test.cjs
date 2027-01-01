@@ -166,6 +166,9 @@ test('phased scoring selects goal scorers from the lineup active at that minute'
   tacticAway:'balanced'
  });
  const homeGoals=result.events.filter(event=>event.type==='goal'&&event.team==='home');
+ const allGoalMinutes=result.events.filter(event=>event.type==='goal').map(event=>event.minute);
+ assert.equal(new Set(allGoalMinutes).size,allGoalMinutes.length,
+  'new phase scoring must not place two goals in the same match minute');
  assert.ok(homeGoals.some(event=>event.minute<=30&&event.scorerId==='phase-home-st'));
  assert.ok(homeGoals.some(event=>event.minute>30&&event.scorerId===incoming.id));
  assert.equal(homeGoals.some(event=>event.minute>30&&event.scorerId==='phase-home-st'),false,
