@@ -117,7 +117,11 @@ test('phased scoring selects goal scorers from the lineup active at that minute'
  const incoming={id:'phase-home-super-sub',name:'Phase Home Super Sub',position:'ST',ovr:75,trait:''};
  home.bench.push(incoming);
  const deterministicMath=Object.create(Math);
- deterministicMath.random=()=>0.8;
+ // Each Poisson sample gets a high then low roll, producing exactly one
+ // goal per side/phase while leaving event-minute rolls deterministic.
+ const phaseRolls=[0.99,0.01,0.45,0.99,0.01,0.45,0.99,0.01,0.45,0.99,0.01,0.45];
+ let phaseRollIndex=0;
+ deterministicMath.random=()=>phaseRolls[phaseRollIndex++ % phaseRolls.length];
  const context={
   window:{FOOTMOTSquadMatchEngine:Squad},
   Math:deterministicMath,
