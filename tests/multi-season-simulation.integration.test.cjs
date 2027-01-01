@@ -171,6 +171,7 @@ async function playCupCompetition(page, competition) {
       Array.isArray(node.legs) ? node.legs : node.detail ? [node.detail] : []
     );
     const ledger = SEASON.cupStatLedger?.[competition] || {};
+    const audits = window.FOOTMOTMatchIntegrity.auditMany(matches);
     return {
       competition,
       winner: bracket.final.winner,
@@ -178,6 +179,8 @@ async function playCupCompetition(page, competition) {
       ledgerCount: Object.keys(ledger).length,
       extraTimeMatches: matches.filter(match => match.aet).length,
       penaltyMatches: matches.filter(match => match.pens).length,
+      integrity: { total: audits.total, invalid: audits.invalid },
+      integrityIssues: audits.rows.filter(row => !row.valid).slice(0, 5),
       validShape: matches.length === 13 && Object.keys(ledger).length === 13
     };
   }, competition);
@@ -322,8 +325,20 @@ test('seeded multi-season simulation exercises all five leagues, both cups, roll
     for (const competition of ['Champions League', 'Global Club WC']) {
       const result = await playCupCompetition(page, competition);
       assert.equal(result.validShape, true, 'cup ledger or bracket incomplete: ' + JSON.stringify(result));
+      assert.equal(result.integrity.invalid, 0,
+        'cup match audit found invalid records: ' + JSON.stringify(result.integrityIssues));
       cupResults.push(result);
     }
+    const cupStatAudit = await page.evaluate(() => ({
+      generatedSeasonStatIds: Object.keys(SEASON.playerSeasonStats || {}).filter(id => String(id).startsWith('gen-')),
+      generatedCupStatIds: Object.values(SEASON.cupStats || {}).flatMap(stats =>
+        Object.keys(stats || {}).filter(id => String(id).startsWith('gen-'))
+      ),
+      generatedPlayers: PLAYERS.filter(player => String(player.id).startsWith('gen-')).length
+    }));
+    assert.deepEqual(cupStatAudit, {
+      generatedSeasonStatIds: [], generatedCupStatIds: [], generatedPlayers: 0
+    }, 'match-only generated fillers must not leak into persisted career or cup ledgers');
 
     let secondSeason = null;
     let worldSnapshot = null;
@@ -331,6 +346,21 @@ test('seeded multi-season simulation exercises all five leagues, both cups, roll
     let transferState = null;
     if (plan.seasons === 2) {
       secondSeason = await simulateLeagueSeason(page, 'season 2');
+      const secondSeasonAudit = await page.evaluate(() => {
+        const matches = SEASON.matchHistory;
+        const audits = window.FOOTMOTMatchIntegrity.auditMany(matches);
+        return {
+          matchCount: matches.length,
+          invalid: audits.invalid,
+          issues: audits.rows.filter(row => !row.valid).slice(0, 8),
+          generatedStatIds: Object.keys(SEASON.playerSeasonStats || {}).filter(id => String(id).startsWith('gen-')),
+          uniqueMatchIds: new Set(matches.map(match => match.id)).size === matches.length
+        };
+      });
+      assert.equal(secondSeasonAudit.invalid, 0,
+        'season-two match audit found invalid records: ' + JSON.stringify(secondSeasonAudit.issues));
+      assert.deepEqual(secondSeasonAudit.generatedStatIds, []);
+      assert.equal(secondSeasonAudit.uniqueMatchIds, true);
       worldSnapshot = await page.evaluate(() => {
         const snapshot = { players: PLAYERS, clubs: CLUBS, season: SEASON };
         const before = JSON.stringify(snapshot);
@@ -416,10 +446,7 @@ test('seeded multi-season simulation exercises all five leagues, both cups, roll
       });
       await page.evaluate(() => window.__multiSeasonProposalPromise);
       const proposalState = await page.evaluate(() => ({
-        proposals: SEASON.market?.proposals?.filter(row => row.status === 'pending') || [],
-        movedBeforeConfirmation: PLAYERS.filter(player =>
-          player.club !== window.__proposalClubSnapshot?.[String(player.id)]
-        ).map(player => player.id)
+        proposals: SEASON.market?.proposals?.filter(row => row.status === 'pending') || []
       }));
       // Keep the audit focused on the actual proposal evidence; the market
       // generator must never make a transfer before explicit confirmation.
@@ -489,6 +516,9 @@ test('seeded multi-season simulation exercises all five leagues, both cups, roll
       fullSeasons: plan.seasons,
       firstSeason,
       secondSeason,
+      secondSeasonAudit: plan.seasons === 2 ? await page.evaluate(() => ({
+        matchCount: (SEASON.history?.[1]?.matchHistory || []).length
+      })) : null,
       seasonOne: {
         activeMatches: seasonOneState.matchCount,
         statRows: seasonOneState.statRows,
