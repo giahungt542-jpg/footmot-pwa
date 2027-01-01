@@ -41,9 +41,9 @@ function seededRandomInit({seed}){
 }
 
 test('seeded multi-season career simulation exercises real league, cup, transfer and archive workflows',{
- skip:chromium?'':'Playwright is installed in CI only',
  timeout:900000
-},async()=>{
+},async(t)=> {
+ if(!chromium){t.skip('Playwright is installed in CI only');return;}
  const server=createStaticServer();
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  const origin='http://127.0.0.1:'+server.address().port;
