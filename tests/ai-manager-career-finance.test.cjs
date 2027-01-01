@@ -167,3 +167,16 @@ test('the app migrates all existing players and clubs and exposes their contract
  assert.match(source,/const financeState=refreshManagerCareerFinanceWorld\(\)/,
   'roster edits refresh the global contract and wage ledger transactionally');
 });
+
+
+test('the same transfer ledger ID cannot be charged twice',()=>{
+ const initial=Finance.initializeWorld(players,clubs,season);
+ const alpha=initial.clubs.find(club=>club.name==='Alpha FC').finance;
+ const deal={id:'idempotent-deal',playerId:'incoming-3',feeM:8,annualWageM:1,contractYears:4};
+ const first=Finance.recordTransfer(alpha,deal);
+ assert.equal(first.ok,true);
+ const duplicate=Finance.recordTransfer(first.finance,deal);
+ assert.equal(duplicate.ok,false);
+ assert.equal(duplicate.error,'duplicate-transfer');
+ assert.equal(first.finance.transferLedger.length,1);
+});
