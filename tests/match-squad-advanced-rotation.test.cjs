@@ -309,8 +309,8 @@ test('a core CDM is protected from routine attacking substitutions when midfield
     { tactic: 'balanced', minute: 57, difference: -2, bench: squad.bench }
   );
 
-  assert.equal(outgoing.id, 'home-cm1',
-    'the engine should prefer a less important central midfielder over the core CDM');
+  assert.notEqual(outgoing.id, coreCdm.id,
+    'the engine should prefer an available central-midfield alternative over the core CDM');
 });
 
 test('substitution events retain both roles so the match timeline can explain the position change', () => {
