@@ -5371,7 +5371,16 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
       homeTeam: homeClub,
       awayTeam: awayClub,
       homePlayers: [...homePlayers, ...homeBench],
-      awayPlayers: [...awayPlayers, ...awayBench]
+      awayPlayers: [...awayPlayers, ...awayBench],
+      canScore: playerId => {
+        const player = findFootmotPlayerById(playerId);
+        if (!player) return true;
+        const goalsAlreadyInMatch = events.filter(event =>
+          event.type === 'goal' &&
+          String(event.scorerId ?? event.playerId ?? '') === String(playerId)
+        ).length;
+        return seasonGoals(player) + goalsAlreadyInMatch < GOAL_CAP;
+      }
     });
     // Substitution-driven chance conversions are part of the official score
     // and must be reflected in ratings, tables and player statistics.
