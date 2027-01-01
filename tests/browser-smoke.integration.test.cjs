@@ -347,13 +347,17 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
         index === 0 || Number(event.minute) - Number(cards[index - 1].minute) >= 2
       );
     });
-    const cardBalanceIssues = newMatches.map(match => {
-      const cards = primaryCards(match);
-      const homeCards = cards.filter(event => event.team === match.home || event.team === 'home').length;
-      const awayCards = cards.filter(event => event.team === match.away || event.team === 'away').length;
-      return { id: match.id, home: match.home, away: match.away, homeCards, awayCards,
-        cards: cards.map(event => ({ minute: event.minute, type: event.type, team: event.team })) };
-    }).filter(result => Math.abs(result.homeCards - result.awayCards) > 2);
+    const cardBalanceIssues = newMatches
+      // Ghost/placeholder opponents are simulated as standalone club events,
+      // so two-sided card balancing is asserted only for registered-club fixtures.
+      .filter(match => !/· Đội/.test(String(match.home || '') + String(match.away || '')))
+      .map(match => {
+       const cards = primaryCards(match);
+       const homeCards = cards.filter(event => event.team === match.home || event.team === 'home').length;
+       const awayCards = cards.filter(event => event.team === match.away || event.team === 'away').length;
+       return { id: match.id, home: match.home, away: match.away, homeCards, awayCards,
+         cards: cards.map(event => ({ minute: event.minute, type: event.type, team: event.team })) };
+      }).filter(result => Math.abs(result.homeCards - result.awayCards) > 2);
     const cardBalanceValid = cardBalanceIssues.length === 0;
     return {
       phase: SEASON.phaseByLeague[league],
@@ -603,7 +607,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     const manifestLink = document.querySelector('link[rel="manifest"]');
     const manifestResponse = await fetch(manifestLink.href);
     const manifest = await manifestResponse.json();
-    const cache = await caches.open('footmot-v14');
+    const cache = await caches.open('footmot-v15');
     const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
     const workerResponse = await fetch('./sw.js');
     const workerText = await workerResponse.text();
@@ -611,7 +615,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v14'"),
+      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v15'"),
       localScriptPaths: [...document.querySelectorAll('script[src]')]
         .map(script => new URL(script.src, location.href))
         .filter(scriptUrl => scriptUrl.origin === location.origin)
