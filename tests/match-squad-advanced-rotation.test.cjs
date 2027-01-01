@@ -294,3 +294,28 @@ test('a substitute sent off after entering receives only the minutes actually pl
   assert.equal(result.sides.home.activePlayers.some(player => player.id === replacement.id), false);
   assert.ok(result.sides.home.participants.some(player => player.id === replacement.id));
 });
+
+
+test('a sole starting CDM is protected from routine attacking substitutions', () => {
+  const home = makeSquad('home');
+  home.starters = home.starters.map(player =>
+    player.id === 'home-cdm' ? { ...player, ovr: 88 } : player
+  );
+  home.bench = [
+    player('home-cam-bench', 'CAM', 80),
+    player('home-wing-bench', 'LW', 79),
+    player('home-cdm-bench', 'CDM', 77)
+  ];
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  assert.equal(result.sides.home.substitutions.some(event =>
+    event.playerOffId === 'home-cdm'
+  ), false, 'the only CDM should remain unless the team has a compelling structural reason');
+});
