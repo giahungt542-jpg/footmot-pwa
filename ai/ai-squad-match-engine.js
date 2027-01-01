@@ -187,12 +187,15 @@
       ['LB', 'RB', 'LWB', 'RWB'].includes(primaryPosition(player)));
     const defensiveMids = midfielders.filter(player => primaryPosition(player) === 'CDM');
     const centralMids = midfielders.filter(player => ['CM', 'CAM'].includes(primaryPosition(player)));
+    const soleHoldingMidfielder = defensiveMids.length === 1;
     const tactic = context.tactic || 'balanced';
     const difference = Number(context.difference) || 0;
 
     let preferred = outfield;
     if (intent === 'attack') {
-      preferred = [...wideDefenders, ...defensiveMids, ...centralMids];
+      // A lone CDM is structural cover, not a routine attacking-change target.
+      preferred = [...wideDefenders, ...centralMids,
+        ...(soleHoldingMidfielder && difference > -1 ? [] : defensiveMids)];
       if (difference <= -2 && defenders.length > 4) {
         preferred.push(...defenders.filter(player => ['CB', 'LCB', 'RCB'].includes(primaryPosition(player))));
       }
@@ -209,7 +212,7 @@
       if (intent === 'attack') {
         const priority = ({
           LB: 4.7, RB: 4.7, LWB: 4.6, RWB: 4.6,
-          CDM: 4.0, CM: 3.1, CAM: 2.6,
+          CDM: defensiveMids.length > 1 ? 3.0 : 1.15, CM: 3.1, CAM: 2.6,
           CB: difference <= -2 ? 1.35 : 0.3,
           LCB: difference <= -2 ? 1.3 : 0.3,
           RCB: difference <= -2 ? 1.3 : 0.3
@@ -221,10 +224,12 @@
           ST: 4.7, CF: 4.6, SS: 4.5, LW: 4.0, RW: 4.0,
           LM: 3.6, RM: 3.6, CAM: 3.45, CM: 2.1, CDM: 1.4
         })[role] ?? 0.5;
-        return priority - qualityPenalty;
+        const holdingMidProtection = role === 'CDM' && soleHoldingMidfielder ? 0.55 : 0;
+        return priority - qualityPenalty - holdingMidProtection;
       }
       const wideRefresh = ['press', 'total'].includes(tactic) && isWideRole(player) ? 0.12 : 0;
-      return roleRunningLoad(player, tactic) + wideRefresh - qualityPenalty;
+      const holdingMidProtection = role === 'CDM' && soleHoldingMidfielder ? 0.42 : 0;
+      return roleRunningLoad(player, tactic) + wideRefresh - qualityPenalty - holdingMidProtection;
     };
 
     return [...preferred].sort((a, b) =>
@@ -302,13 +307,18 @@
           event.player = '';
           event.playerId = null;
         } else {
+          // Trait highlights describe the original player's action; never
+          // transfer them to a substitute, even when both share a trait.
+          if (event.type === 'trait') return;
           event.player = replacement.name;
           if (event.playerId != null) event.playerId = replacement.id;
           if (event.scorerId != null || event.type === 'goal') {
             event.scorer = replacement.name;
             event.scorerId = replacement.id;
           }
-          if (event.type === 'trait' && event.traitName && replacement.trait !== event.traitName) {
+          // A remapped goal has a new actor. Clear any trait generated for
+          // the original scorer so the badge and description cannot mismatch.
+          if (event.type === 'goal') {
             event.traitName = null;
             event.traitDesc = null;
           }
