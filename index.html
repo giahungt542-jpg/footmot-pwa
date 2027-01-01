@@ -4581,6 +4581,15 @@ function computeMatchPowerRating(clubName, eligiblePlayers) {
   return Math.round(Math.max(60, Math.min(90, base)) * 10) / 10;
 }
 
+function matchPowerWithExistingAdjustments(clubName, eligiblePlayers, suppliedStrength) {
+  const eligiblePower = computeMatchPowerRating(clubName, eligiblePlayers);
+  if (suppliedStrength === undefined) return eligiblePower;
+  const supplied = Number(suppliedStrength);
+  const registeredBaseline = teamStrength(clubName);
+  if (!Number.isFinite(supplied) || !Number.isFinite(registeredBaseline)) return eligiblePower;
+  return eligiblePower + (supplied - registeredBaseline);
+}
+
 // Keep caller-supplied form/swing adjustments while replacing only the
 // registered-squad baseline with the currently eligible match roster.
 
