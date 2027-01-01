@@ -18,6 +18,7 @@ on:
       - ".github/workflows/package-windows.yml"
   push:
     branches:
+      - "main"
       - "feat/footmot-autonomous-world"
       - "chore/upgrade-electron-security-stack"
     tags:
