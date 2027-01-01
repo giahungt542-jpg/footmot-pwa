@@ -2679,8 +2679,11 @@ async function initializeManagerCareerBoard(){
   const built=api.createBoardPlan(SEASON.seasonId,career.active.clubName,
    career.active.leagueName,teamStrength(career.active.clubName));
   if(!built?.ok)return alert('Không thể xác lập mục tiêu từ sức mạnh đội hình hiện tại.');
+  const currentRow=(SEASON.standings?.[career.active.leagueName]||[])
+   .find(row=>row.club===career.active.clubName);
+  const board={...built.board,completedMatches:Number(currentRow?.played||0)};
   const snapshot=cloneFootmotValue(SEASON);
-  SEASON.managerCareer={...SEASON.managerCareer,active:{...career.active,board:built.board}};
+  SEASON.managerCareer={...SEASON.managerCareer,active:{...career.active,board}};
   if(!await persistMutationOrRollback(
    {season:snapshot},saved=>{SEASON=saved.season;},
    'Không thể lưu mục tiêu ban lãnh đạo'
