@@ -71,7 +71,7 @@ test('registered clubs with 0, 1 or 10 saved profiles get match-only fillers up 
     return stats[key];
    }
   };
-  vm.runInNewContext(availableSource+'\\nthis.getClubAvailablePool=getClubAvailablePool;',context);
+  vm.runInNewContext(availableSource+'\nthis.getClubAvailablePool=getClubAvailablePool;',context);
   const result=context.getClubAvailablePool('Short FC');
   assert.equal(result.available.length,11,'saved roster size '+count+' should play with eleven match participants');
   assert.equal(result.unavailable.length,0);
@@ -92,7 +92,7 @@ test('registered undersized clubs still stop when injuries would require more th
   PLAYERS,CLUBS:[{name:'Short FC'}],
   ensureSeasonPlayerStats:id=>({injured:String(id)!=='injury-9'?1:0,suspended:0})
  };
- vm.runInNewContext(availableSource+'\\nthis.getClubAvailablePool=getClubAvailablePool;',context);
+ vm.runInNewContext(availableSource+'\nthis.getClubAvailablePool=getClubAvailablePool;',context);
  assert.throws(()=>context.getClubAvailablePool('Short FC'),/quá ít cầu thủ sẵn sàng/);
 });
 
@@ -111,7 +111,7 @@ test('all active clubs in the shipped save can field eleven match players withou
    return stats[key];
   }
  };
- vm.runInNewContext(availableSource+'\\nthis.getClubAvailablePool=getClubAvailablePool;',context);
+ vm.runInNewContext(availableSource+'\nthis.getClubAvailablePool=getClubAvailablePool;',context);
  for(const club of activeClubs){
   const result=context.getClubAvailablePool(club);
   assert.ok(result.available.length>=11,club+' must have eleven available match participants');
