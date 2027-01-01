@@ -530,3 +530,60 @@ test('a missed set-piece chance is not rewritten as an open-play substitution go
   });
   assert.equal(events.find(event => event.set === 'fk').type, 'chance');
 });
+
+
+test('a defensive substitution can prevent a later open-play goal for the opponent', () => {
+  const outgoing = { id: 'home-st', name: 'Outgoing Striker', position: 'ST', ovr: 78 };
+  const incoming = { id: 'home-cb', name: 'Defensive Cover', position: 'CB', ovr: 80 };
+  const awayScorer = { id: 'away-st', name: 'Away Scorer', position: 'ST', ovr: 82 };
+  const events = [
+    {
+      minute: 65, team: 'home', type: 'substitution',
+      playerOnId: incoming.id, playerOffId: outgoing.id,
+      positionOn: 'CB', positionOff: 'ST', tacticalIntent: 'defend'
+    },
+    {
+      minute: 74, team: 'away', type: 'goal',
+      player: awayScorer.name, playerId: awayScorer.id,
+      scorer: awayScorer.name, scorerId: awayScorer.id
+    }
+  ];
+  Engine.applySubstitutionImpact(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [outgoing, incoming],
+    awayPlayers: [awayScorer],
+    random: () => 0
+  });
+  const prevented = events.find(event => event.preventedBySubstitution);
+  assert.ok(prevented);
+  assert.equal(prevented.type, 'chance');
+  assert.equal(prevented.playerId, awayScorer.id);
+  assert.match(prevented.note, /gia cố phòng ngự/i);
+});
+
+test('defensive substitutions never rewrite later penalty or free-kick goals', () => {
+  const outgoing = { id: 'home-st2', name: 'Outgoing Striker', position: 'ST', ovr: 78 };
+  const incoming = { id: 'home-cb2', name: 'Defensive Cover', position: 'CB', ovr: 80 };
+  const awayScorer = { id: 'away-st2', name: 'Away Set Piece Scorer', position: 'ST', ovr: 82 };
+  const events = [
+    {
+      minute: 65, team: 'home', type: 'substitution',
+      playerOnId: incoming.id, playerOffId: outgoing.id,
+      positionOn: 'CB', positionOff: 'ST', tacticalIntent: 'defend'
+    },
+    {
+      minute: 74, team: 'away', type: 'goal', set: 'pen',
+      player: awayScorer.name, playerId: awayScorer.id,
+      scorer: awayScorer.name, scorerId: awayScorer.id
+    }
+  ];
+  Engine.applySubstitutionImpact(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [outgoing, incoming],
+    awayPlayers: [awayScorer],
+    random: () => 0
+  });
+  assert.equal(events.find(event => event.set === 'pen').type, 'goal');
+});
