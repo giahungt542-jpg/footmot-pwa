@@ -175,6 +175,11 @@
         return;
       }
 
+      const eventMinute = Number(event.minute) || 0;
+      // A match that reached extra time was level after 90 minutes in the
+      // baseline simulation. Keep that regulation-time state stable; only
+      // extra-time opportunities may be adjusted in an extra-time fixture.
+      if (Number(options.duration) > 90 && eventMinute <= 90) return;
       if (!side.hadSubstitution || event.set || event.substitutionImpact) return;
       const effect = impactFor(side);
       if (event.type === 'chance' && effect > 0) {
