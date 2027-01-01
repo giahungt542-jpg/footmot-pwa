@@ -347,6 +347,7 @@
       if (actorIsActive && event.traitName) {
         const actualActor = active.find(player => idKey(player) === String(actorId));
         if (!actualActor || actualActor.trait !== event.traitName) {
+          if (event.type === 'trait') return;
           event.traitName = null;
           event.traitDesc = null;
         }
