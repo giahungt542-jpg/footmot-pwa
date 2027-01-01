@@ -230,3 +230,32 @@ test('the saved-only legacy club remains explicitly covered by the roster target
  assert.equal(RosterDepth.TARGET_SIZE['Rhinewald FC'],18);
  assert.equal(RosterDepth.TARGET_POWER['Rhinewald FC'],75);
 });
+
+test('the checked-in 2035/36 bundle keeps complete club records, roster sizes and league references',()=>{
+ const snapshot=JSON.parse(fs.readFileSync(path.join(__dirname,'..','footmot-data.json'),'utf8'));
+ assert.equal(snapshot.season.seasonId,'2035/36');
+ assert.equal(snapshot.season.rosterDepthVersion,RosterDepth.version);
+ assert.equal(snapshot.clubs.length,36);
+ const clubNames=new Set(snapshot.clubs.map(club=>club.name));
+ for(const [clubName,target] of Object.entries(RosterDepth.TARGET_SIZE)){
+  if(!clubNames.has(clubName))continue;
+  assert.equal(snapshot.players.filter(player=>player.club===clubName).length,target,
+   clubName+' should match its registered roster target in the checked-in bundle');
+ }
+ for(const rows of Object.values(snapshot.season.standings||{})){
+  for(const row of rows){
+   assert.ok(clubNames.has(row.club),'standings club must have a corresponding club record: '+row.club);
+  }
+ }
+ const ids=snapshot.players.map(player=>String(player.id));
+ assert.equal(new Set(ids).size,ids.length,'checked-in bundle player IDs must remain unique');
+ for(const clubName of ['RB Leipzig','Atalanta','Eintracht Frankfurt']){
+  const club=snapshot.clubs.find(row=>row.name===clubName);
+  assert.ok(club,'the mapped modern club must be present: '+clubName);
+  const actual=RosterDepth.calculateBaseline(snapshot.players,clubName)+
+   Number(club.tprOffset||0)+Number(club.strengthMod||0)+
+   Number(snapshot.season.teamPowerMods?.[clubName]||0);
+  assert.ok(Math.abs(actual-RosterDepth.TARGET_POWER[clubName])<=0.11,
+   clubName+' should remain calibrated below the elite tier');
+ }
+});
