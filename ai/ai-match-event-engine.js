@@ -896,7 +896,11 @@
         converted++;
       } else if (event.type === 'goal') {
         const defendingDelta = strengthAt(opponent, minute, 'defense') - baseline[opponent].defense;
-        const preventionChance = clamp(defendingDelta * 0.006, 0, 0.05);
+        const attackDrop = Math.max(0, -ownDelta);
+        const preventionChance = clamp(
+          defendingDelta * 0.006 + attackDrop * 0.004,
+          0, 0.08
+        );
         event.substitutionImpactEvaluated = true;
         if (preventionChance <= 0 ||
             (typeof options.canPrevent === 'function' && !options.canPrevent(event, side, output)) ||
@@ -908,7 +912,9 @@
         delete event.scorerId;
         delete event.assist;
         delete event.assistId;
-        event.note = 'Cơ hội bị cản phá bởi đội hình phòng ngự sau điều chỉnh nhân sự';
+        event.note = defendingDelta > attackDrop
+          ? 'Cơ hội bị cản phá bởi đội hình phòng ngự sau điều chỉnh nhân sự'
+          : 'Khả năng dứt điểm giảm sau khi đội thay đổi nhân sự tấn công';
         event.preventedBySubstitution = true;
         event.substitutionImpactEvaluated = true;
         prevented++;
