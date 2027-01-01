@@ -2012,7 +2012,7 @@ function managerCareerBlockManagedLeagueSimulation(){
   return SEASON?.managerCareer!=null;
  }
  if(!result.active||!result.active.leagueName||result.active.leagueName!==state.league)return false;
- alert('Bạn đang quản lý '+result.active.clubName+'. Mô phỏng theo giai đoạn sẽ tự chạy qua các trận của đội, nên tạm khóa giải này để không bỏ qua quyền chỉ đạo từng vòng. Lịch 38 vòng và điều khiển trận HLV đang được nối vào.');
+ alert('Bạn đang quản lý '+result.active.clubName+'. Mô phỏng theo giai đoạn sẽ tự chạy qua các trận của đội nên giải này đang bị khóa. Lịch 38 vòng đã được lưu; phòng điều khiển trận trực tiếp chưa hoàn tất và không có kết quả nào bị tự mô phỏng thay bạn.');
  return true;
 }
 function managerCareerBlockManagedKnockoutMatch(round,idx){
