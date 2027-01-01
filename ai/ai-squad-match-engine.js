@@ -170,69 +170,109 @@
       return score;
     };
     return [...bench]
-      .filter(player => player && player.id != null && idKey(player) !== idKey(outgoing))
+      .filter(player => player && player.id != null &&
+        idKey(player) !== idKey(outgoing) &&
+        (positionGroup(player) === 'gk') === (outGroup === 'gk'))
       .sort((a, b) => rank(b) - rank(a) ||
         Number(b.ovr || 0) - Number(a.ovr || 0) ||
         idKey(a).localeCompare(idKey(b)))[0] || null;
   }
 
   function chooseOutgoingPlayer(active, intent, context = {}) {
-    const outfield = (Array.isArray(active) ? active : [])
-      .filter(player => player && positionGroup(player) !== 'gk');
-    if (!outfield.length) return null;
+    const players = (Array.isArray(active) ? active : []).filter(Boolean);
+    const outfield = players.filter(player => positionGroup(player) !== 'gk');
+    if (!outfield.length && !players.some(player => positionGroup(player) === 'gk')) return null;
     const defenders = outfield.filter(player => positionGroup(player) === 'def');
     const midfielders = outfield.filter(player => positionGroup(player) === 'mid');
     const forwards = outfield.filter(player => positionGroup(player) === 'fwd');
     const wideDefenders = outfield.filter(player =>
       ['LB', 'RB', 'LWB', 'RWB'].includes(primaryPosition(player)));
+    const centreBacks = defenders.filter(player =>
+      ['CB', 'LCB', 'RCB'].includes(primaryPosition(player)));
     const defensiveMids = midfielders.filter(player => primaryPosition(player) === 'CDM');
     const centralMids = midfielders.filter(player => ['CM', 'CAM'].includes(primaryPosition(player)));
+    const centralMcs = midfielders.filter(player => primaryPosition(player) === 'CM');
     const soleHoldingMidfielder = defensiveMids.length === 1;
+    const soleCentralMidfielder = centralMcs.length === 1;
     const tactic = context.tactic || 'balanced';
     const difference = Number(context.difference) || 0;
+    const minute = Number(context.minute) || 0;
+    const bench = Array.isArray(context.bench) ? context.bench : [];
+    const goalkeeper = players.find(player => positionGroup(player) === 'gk') || null;
+    const backupGoalkeeper = bench
+      .filter(player => positionGroup(player) === 'gk')
+      .sort((a, b) => Number(b.ovr || 0) - Number(a.ovr || 0))[0] || null;
+    // Goalkeepers remain a very rare tactical change: only consider one
+    // during a late two-goal chase when the reserve is clearly stronger.
+    const allowGoalkeeperChange = intent === 'attack' && minute >= 73 &&
+      difference <= -2 && goalkeeper && backupGoalkeeper &&
+      Number(backupGoalkeeper.ovr || 0) >= Number(goalkeeper.ovr || 0) + 12;
+
+    const retentionCost = player => {
+      const role = primaryPosition(player);
+      let cost = ({
+        CB: 1.0, LCB: 1.0, RCB: 1.0,
+        CDM: 0.75,
+        CM: 0.45,
+        GK: 4.5
+      })[role] || 0;
+      if (role === 'CDM' && soleHoldingMidfielder) cost += 0.75;
+      if (role === 'CM' && soleCentralMidfielder) cost += 0.45;
+      const stamina = Number(player?.stamina ?? player?.fitness ?? player?.condition ?? player?.energy);
+      if (Number.isFinite(stamina) && stamina >= 0 && stamina <= 55) {
+        cost = Math.max(0, cost - 0.55);
+      }
+      return cost;
+    };
 
     let preferred = outfield;
     if (intent === 'attack') {
-      // A lone CDM is structural cover, not a routine attacking-change target.
-      preferred = [...wideDefenders, ...centralMids,
-        ...(soleHoldingMidfielder && difference > -1 ? [] : defensiveMids)];
-      if (difference <= -2 && defenders.length > 4) {
-        preferred.push(...defenders.filter(player => ['CB', 'LCB', 'RCB'].includes(primaryPosition(player))));
+      // Wide roles and forwards are normally refreshed first. A lone CDM,
+      // centre-backs and the goalkeeper stay eligible, but carry more cost.
+      preferred = [...wideDefenders, ...centralMids, ...forwards];
+      if (difference <= -2) {
+        preferred.push(...defensiveMids, ...centreBacks);
+        if (allowGoalkeeperChange) preferred.push(goalkeeper);
       }
     } else if (intent === 'defend') {
       const attackingMids = midfielders.filter(player =>
         ['CAM', 'LM', 'RM'].includes(primaryPosition(player)));
       preferred = [...forwards, ...attackingMids, ...centralMids];
+      // A team may still replace a centre-back to protect a lead when a
+      // strong like-for-like reserve is available and the defensive line has cover.
+      if (defenders.length >= 4) preferred.push(...centreBacks);
     }
     if (!preferred.length) preferred = outfield;
+    if (allowGoalkeeperChange && !preferred.includes(goalkeeper)) preferred.push(goalkeeper);
 
     const outgoingScore = player => {
       const role = primaryPosition(player);
       const qualityPenalty = Number(player.ovr || 0) * 0.018;
+      let priority = 0.5;
       if (intent === 'attack') {
-        const priority = ({
+        priority = ({
+          ST: 3.9, CF: 3.8, SS: 3.7, LW: 4.0, RW: 4.0,
+          LM: 3.5, RM: 3.5, CAM: 2.8,
           LB: 4.7, RB: 4.7, LWB: 4.6, RWB: 4.6,
-          CDM: defensiveMids.length > 1 ? 3.0 : 1.15, CM: 3.1, CAM: 2.6,
-          CB: difference <= -2 ? 1.35 : 0.3,
-          LCB: difference <= -2 ? 1.3 : 0.3,
-          RCB: difference <= -2 ? 1.3 : 0.3
+          CDM: defensiveMids.length > 1 ? 2.2 : 1.0,
+          CM: 2.7,
+          CB: 0.65, LCB: 0.65, RCB: 0.65,
+          GK: allowGoalkeeperChange ? 1.35 : -100
         })[role] ?? 0.5;
-        return priority - qualityPenalty;
-      }
-      if (intent === 'defend') {
-        const priority = ({
+      } else if (intent === 'defend') {
+        priority = ({
           ST: 4.7, CF: 4.6, SS: 4.5, LW: 4.0, RW: 4.0,
-          LM: 3.6, RM: 3.6, CAM: 3.45, CM: 2.1, CDM: 1.4
+          LM: 3.6, RM: 3.6, CAM: 3.45, CM: 2.1, CDM: 1.4,
+          CB: 1.0, LCB: 1.0, RCB: 1.0, GK: -100
         })[role] ?? 0.5;
-        const holdingMidProtection = role === 'CDM' && soleHoldingMidfielder ? 0.55 : 0;
-        return priority - qualityPenalty - holdingMidProtection;
+      } else {
+        const wideRefresh = ['press', 'total'].includes(tactic) && isWideRole(player) ? 0.12 : 0;
+        priority = roleRunningLoad(player, tactic) + wideRefresh;
       }
-      const wideRefresh = ['press', 'total'].includes(tactic) && isWideRole(player) ? 0.12 : 0;
-      const holdingMidProtection = role === 'CDM' && soleHoldingMidfielder ? 0.42 : 0;
-      return roleRunningLoad(player, tactic) + wideRefresh - qualityPenalty - holdingMidProtection;
+      return priority - retentionCost(player) - qualityPenalty;
     };
 
-    return [...preferred].sort((a, b) =>
+    return [...new Set(preferred.filter(Boolean))].sort((a, b) =>
       outgoingScore(b) - outgoingScore(a) ||
       Number(a.ovr || 0) - Number(b.ovr || 0) ||
       idKey(a).localeCompare(idKey(b)))[0] || null;
@@ -535,7 +575,7 @@
         if (random() > 0.98) return;
         const enteredThisWindow = new Set();
         for (let index = 0; index < count && used < maxSubs && bench.length; index++) {
-          const context = { tactic: side.tactic, minute: item.minute, difference };
+          const context = { tactic: side.tactic, minute: item.minute, difference, bench };
           const candidates = active.filter(player => !enteredThisWindow.has(idKey(player)));
           const outgoing = chooseOutgoingPlayer(candidates, intent, context);
           const incoming = outgoing ? chooseBenchPlayer(bench, outgoing, intent, context) : null;
