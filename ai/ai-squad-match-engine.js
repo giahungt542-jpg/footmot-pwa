@@ -218,6 +218,42 @@
       })[role] || 0;
       if (role === 'CDM' && soleHoldingMidfielder) cost += 0.75;
       if (role === 'CM' && soleCentralMidfielder) cost += 0.45;
+
+      // Preserve the additional protection for elite/core players and captains
+      // that was present in the earlier substitution-selection work.
+      const status = String(player?.status || '').trim().toLowerCase();
+      const statusPenalty = status.includes('siêu sao') ? 2.6
+        : status.includes('trụ cột') ? 1.8
+          : status.includes('lão tướng') ? -0.15 : 0;
+      const captainPenalty = player?.isCaptain === true || player?.captain === true ? 0.35 : 0;
+
+      // A role without a natural active or bench replacement is harder to
+      // sacrifice. A CM is not treated as natural cover for a specialist CDM.
+      const roleCandidates = [...outfield, ...bench].filter(candidate =>
+        candidate && idKey(candidate) !== idKey(player)
+      );
+      const roleCoverCandidates = roleCandidates.filter(candidate => {
+        const roles = String(candidate.position || '').split('/')
+          .map(value => value.trim().toUpperCase());
+        return roles.includes(role) ||
+          (role !== 'CDM' && positionFit(candidate, role) >= 0.72);
+      });
+      const scarcityPenalty = roleCoverCandidates.length ? 0 : 0.55;
+
+      // Keep a stronger starter when the available natural cover is materially
+      // weaker, while still allowing tactical and fitness factors to act.
+      const playerOvr = Number(player?.ovr || 0);
+      const eliteOvrPenalty = playerOvr >= 90 ? 0.45 : playerOvr >= 88 ? 0.25 : 0;
+      const bestCoverOvr = roleCoverCandidates.reduce(
+        (best, candidate) => Math.max(best, Number(candidate.ovr || 0)),
+        -Infinity
+      );
+      const coverGapPenalty = Number.isFinite(bestCoverOvr) && playerOvr > bestCoverOvr + 2
+        ? Math.min(0.8, (playerOvr - bestCoverOvr - 2) * 0.08)
+        : 0;
+
+      cost += statusPenalty + captainPenalty + scarcityPenalty +
+        eliteOvrPenalty + coverGapPenalty;
       const stamina = Number(player?.stamina ?? player?.fitness ?? player?.condition ?? player?.energy);
       if (Number.isFinite(stamina) && stamina >= 0 && stamina <= 55) {
         cost = Math.max(0, cost - 0.55);
@@ -279,11 +315,12 @@
   }
 
   function sortMatchEvents(events) {
-    // Keep the yellow card that triggers a second-yellow dismissal ahead of
-    // its linked red event when both occur in the same match minute.
+    // Match actions stamped at minute M use the pre-change XI. Red cards,
+    // injuries and substitutions update the active lineup from minute M+1.
+    // Keep a yellow ahead of its linked second-yellow dismissal.
     const priority = event => event?.type === 'yellow' ? 0
-      : event?.type === 'red' || event?.type === 'injury' ? 1
-        : event?.type === 'substitution' ? 2 : 3;
+      : event?.type === 'red' || event?.type === 'injury' ? 2
+        : event?.type === 'substitution' ? 3 : 1;
     return events.sort((a, b) =>
       Number(a?.minute || 0) - Number(b?.minute || 0) ||
       priority(a) - priority(b)
@@ -297,6 +334,18 @@
       players: new Map([...side.starters, ...side.bench].map(player => [idKey(player), player]))
     }));
     const output = [];
+    const sideIdentity = event => {
+      const state = sideStates.find(item => sameSide(event, item.side));
+      return state ? String(state.side.sideKey ?? state.side.eventKey ?? state.side.teamName) : String(event?.team ?? '');
+    };
+    const eventPlayerKey = (event, playerId) =>
+      JSON.stringify([sideIdentity(event), Number(event?.minute) || 0, String(playerId ?? '')]);
+    const sameMinuteRedOuts = new Set(events
+      .filter(event => event?.type === 'red')
+      .map(event => eventPlayerKey(event, event.playerId ?? event.scorerId)));
+    const sameMinuteInjuries = new Set(events
+      .filter(event => event?.type === 'injury')
+      .map(event => eventPlayerKey(event, event.playerId ?? event.scorerId)));
 
     sortMatchEvents([...events]).forEach(event => {
       const state = sideStates.find(item => sameSide(event, item.side));
@@ -316,8 +365,17 @@
       };
 
       if (event.type === 'substitution') {
-        remove(event.playerOffId);
-        add(event.playerOnId);
+        const outgoingId = event.playerOffId;
+        const incomingId = event.playerOnId ?? event.playerId;
+        const key = eventPlayerKey(event, outgoingId);
+        const outgoingActive = active.some(player => idKey(player) === String(outgoingId ?? ''));
+        const validInjuryReplacement = sameMinuteInjuries.has(key);
+        const incoming = players.get(String(incomingId ?? ''));
+        if (sameMinuteRedOuts.has(key) ||
+            (!outgoingActive && !validInjuryReplacement) ||
+            !incoming || active.some(player => idKey(player) === idKey(incoming))) return;
+        remove(outgoingId);
+        add(incomingId);
         output.push(event);
         return;
       }
@@ -329,8 +387,28 @@
         return;
       }
 
-      const actorId = event.playerId ?? event.scorerId;
-      if (actorId != null && !active.some(player => idKey(player) === String(actorId))) {
+      // Goal ownership is determined by scorerId first. Other actor events
+      // use playerId. Trait highlights must belong to an active player with
+      // the exact trait and matching credited name; never pass stale metadata
+      // into AI World just because the numeric player ID still exists.
+      const actorId = event.type === 'goal'
+        ? (event.scorerId ?? event.playerId)
+        : (event.playerId ?? event.scorerId);
+      let actor = actorId == null ? null : active.find(player =>
+        idKey(player) === String(actorId)
+      ) || null;
+
+      if (event.type === 'trait') {
+        const actorName = String(event.player || event.scorer || '').trim();
+        if (!actor || !event.traitName || actor.trait !== event.traitName ||
+            (actorName && actorName !== actor.name)) return;
+      }
+
+      if (actorId != null && !actor) {
+        // Only goal/chance/penalty-miss actors can be reassigned. Cards and
+        // fouls attributed to someone off the pitch are invalid, not actions
+        // that may be transferred to the incoming substitute.
+        if (!['goal', 'chance', 'penmiss'].includes(event.type)) return;
         const oldPlayer = players.get(String(actorId));
         const oldGroup = positionGroup(oldPlayer);
         const replacement = [...active]
@@ -342,22 +420,20 @@
           })[0] || null;
 
         if (!replacement) {
-          if (event.type === 'trait') return;
-          if (event.type === 'goal') return;
+          if (event.type === 'trait' || event.type === 'goal') return;
           event.player = '';
           event.playerId = null;
         } else {
           // Trait highlights describe the original player's action; never
           // transfer them to a substitute, even when both share a trait.
           if (event.type === 'trait') return;
+          actor = replacement;
           event.player = replacement.name;
-          if (event.playerId != null) event.playerId = replacement.id;
+          event.playerId = replacement.id;
           if (event.scorerId != null || event.type === 'goal') {
             event.scorer = replacement.name;
             event.scorerId = replacement.id;
           }
-          // A remapped goal has a new actor. Clear any trait generated for
-          // the original scorer so the badge and description cannot mismatch.
           if (event.type === 'goal') {
             event.traitName = null;
             event.traitDesc = null;
@@ -365,14 +441,158 @@
         }
       }
 
-      if (event.assistId != null && !active.some(player => idKey(player) === String(event.assistId))) {
-        event.assistId = null;
-        event.assist = null;
+      if (event.type === 'goal' && event.traitName &&
+          (!actor || actor.trait !== event.traitName)) {
+        event.traitName = null;
+        event.traitDesc = null;
+      }
+      if (event.type === 'goal' && actor) {
+        // Keep the display, player and scorer identifiers anchored to the
+        // same active profile. Older events may carry only one of the IDs.
+        event.player = actor.name;
+        event.playerId = actor.id;
+        event.scorer = actor.name;
+        event.scorerId = actor.id;
+      }
+
+      if (event.assistId != null) {
+        const assister = active.find(player => idKey(player) === String(event.assistId)) || null;
+        const goalScorerId = event.type === 'goal'
+          ? (event.scorerId ?? event.playerId)
+          : null;
+        if (!assister || (goalScorerId != null && idKey(assister) === String(goalScorerId))) {
+          event.assistId = null;
+          event.assist = null;
+        }
       }
       output.push(event);
     });
 
     return sortMatchEvents(output);
+  }
+  // Build chronological snapshots of the actual players on the pitch.
+  // A change logged at minute M applies from minute M+1, so another event
+  // in the same displayed minute is resolved against the pre-change lineup.
+  function buildMatchTimeline(options = {}) {
+    const duration = Math.max(1, Math.floor(Number(options.duration) || 90));
+    const phaseLength = Math.max(5, Math.floor(Number(options.phaseLength) || 15));
+    const sideConfigs = ['home', 'away'].map(sideKey => {
+      const source = options[sideKey] || {};
+      const starters = Array.isArray(source.starters) ? source.starters.filter(Boolean) : [];
+      const bench = Array.isArray(source.bench) ? source.bench.filter(Boolean) : [];
+      const players = new Map([...starters, ...bench]
+        .filter(player => player.id != null)
+        .map(player => [String(player.id), player]));
+      return {
+        sideKey,
+        eventKey: source.eventKey,
+        teamName: source.teamName,
+        active: [...starters],
+        players
+      };
+    });
+    const events = Array.isArray(options.events) ? options.events.filter(Boolean) : [];
+    const changeEvents = events.filter(event =>
+      event.type === 'substitution' || event.type === 'red' || event.type === 'injury'
+    );
+    const eventMinute = event => {
+      const minute = Number(event.minute);
+      return Number.isFinite(minute) ? Math.max(1, Math.floor(minute)) : 1;
+    };
+    const endMinute = Math.max(duration, ...events.map(eventMinute));
+    const boundaries = new Set([1, endMinute + 1]);
+    for (let minute = 1 + phaseLength; minute <= endMinute; minute += phaseLength) {
+      boundaries.add(minute);
+    }
+    changeEvents.forEach(event => {
+      const effectiveMinute = eventMinute(event) + 1;
+      if (effectiveMinute > 1 && effectiveMinute <= endMinute) boundaries.add(effectiveMinute);
+    });
+
+    const sameTeam = (event, side) =>
+      event.team === side.eventKey || event.team === side.sideKey || event.team === side.teamName;
+    const remove = (side, id) => {
+      if (id == null) return;
+      const index = side.active.findIndex(player => String(player.id) === String(id));
+      if (index >= 0) side.active.splice(index, 1);
+    };
+    const add = (side, id) => {
+      if (id == null) return;
+      const player = side.players.get(String(id));
+      if (player && !side.active.some(current => String(current.id) === String(id))) {
+        side.active.push(player);
+      }
+    };
+    const groupedChanges = new Map();
+    changeEvents.forEach(event => {
+      const minute = eventMinute(event);
+      if (!groupedChanges.has(minute)) groupedChanges.set(minute, []);
+      groupedChanges.get(minute).push(event);
+    });
+
+    const orderedBoundaries = [...boundaries].sort((a, b) => a - b);
+    const processedMinutes = new Set();
+    const applyChangesBefore = startMinute => {
+      const minutes = [...groupedChanges.keys()]
+        .filter(minute => minute < startMinute && !processedMinutes.has(minute))
+        .sort((a, b) => a - b);
+      minutes.forEach(minute => {
+        const changes = groupedChanges.get(minute);
+        ['home', 'away'].forEach(sideKey => {
+          const side = sideConfigs.find(item => item.sideKey === sideKey);
+          const sideChanges = changes.filter(event => sameTeam(event, side));
+          const sameMinuteSubOuts = new Set(sideChanges
+            .filter(event => event.type === 'substitution')
+            .map(event => String(event.playerOffId ?? '')));
+          const sameMinuteRedOuts = new Set(sideChanges
+            .filter(event => event.type === 'red')
+            .map(event => String(event.playerId ?? event.scorerId ?? '')));
+          // Dismissals and injuries are applied before substitutions. An
+          // injury that is immediately replaced is handled by the substitution
+          // itself, avoiding a false temporary man-down state.
+          sideChanges.filter(event => event.type === 'red' || event.type === 'injury')
+            .forEach(event => {
+              const id = event.playerId ?? event.scorerId;
+              if (event.type === 'injury' && sameMinuteSubOuts.has(String(id ?? ''))) return;
+              remove(side, id);
+            });
+          sideChanges.filter(event => event.type === 'substitution').forEach(event => {
+            const outgoingId = String(event.playerOffId ?? '');
+            const incomingId = event.playerOnId ?? event.playerId;
+            const outgoingActive = side.active.some(player => idKey(player) === outgoingId);
+            const incoming = side.players.get(String(incomingId ?? ''));
+            // A sending-off cannot be disguised as a substitution in the
+            // same minute. Also reject stale/duplicate substitutions.
+            if (sameMinuteRedOuts.has(outgoingId) || !outgoingActive || !incoming ||
+                side.active.some(player => idKey(player) === idKey(incoming))) return;
+            remove(side, outgoingId);
+            add(side, incomingId);
+          });
+        });
+        processedMinutes.add(minute);
+      });
+    };
+
+    const segments = [];
+    for (let index = 0; index < orderedBoundaries.length - 1; index++) {
+      const fromMinute = orderedBoundaries[index];
+      const toMinute = orderedBoundaries[index + 1] - 1;
+      if (toMinute < fromMinute) continue;
+      applyChangesBefore(fromMinute);
+      const home = sideConfigs.find(side => side.sideKey === 'home').active;
+      const away = sideConfigs.find(side => side.sideKey === 'away').active;
+      segments.push({
+        index: segments.length,
+        fromMinute,
+        toMinute,
+        duration: toMinute - fromMinute + 1,
+        homePlayers: [...home],
+        awayPlayers: [...away],
+        homePlayerIds: home.map(player => player.id),
+        awayPlayerIds: away.map(player => player.id)
+      });
+    }
+    return segments;
   }
 
   function runSubstitutionEngine(options = {}) {
@@ -486,12 +706,74 @@
         return true;
       };
 
+      const continuationFrom = Math.max(1, Number(options.fromMinute) || 1);
+      const replayedEvents = new Set();
+      if (options.preserveExistingSubstitutions === true) {
+        const fixedEvents = events
+          .filter(event => sameSide(event, side) &&
+            (event.type === 'substitution' ||
+              ((event.type === 'red' || event.type === 'injury') &&
+                Number(event.minute) < continuationFrom)))
+          .sort((a, b) =>
+            Number(a.minute || 0) - Number(b.minute || 0) ||
+            ((a.type === 'substitution') - (b.type === 'substitution'))
+          );
+        const fixedByMinute = new Map();
+        fixedEvents.forEach(event => {
+          const minute = Number(event.minute) || 1;
+          if (!fixedByMinute.has(minute)) fixedByMinute.set(minute, []);
+          fixedByMinute.get(minute).push(event);
+        });
+        fixedByMinute.forEach((minuteEvents, minute) => {
+          const sameMinuteSubs = minuteEvents.filter(event => event.type === 'substitution');
+          const substitutedOut = new Set(sameMinuteSubs.map(event => String(event.playerOffId ?? '')));
+          minuteEvents.filter(event => event.type === 'red' || event.type === 'injury')
+            .forEach(event => {
+              const id = event.playerId ?? event.scorerId;
+              if (event.type === 'injury' && substitutedOut.has(String(id ?? ''))) {
+                replayedEvents.add(event);
+                return;
+              }
+              const outgoing = active.find(player => idKey(player) === String(id ?? ''));
+              if (!outgoing) {
+                replayedEvents.add(event);
+                return;
+              }
+              closeAppearance(outgoing, minute);
+              active.splice(active.indexOf(outgoing), 1);
+              replayedEvents.add(event);
+            });
+          sameMinuteSubs.forEach(event => {
+            const outgoing = active.find(player =>
+              idKey(player) === String(event.playerOffId ?? '')
+            );
+            const incoming = bench.find(player =>
+              idKey(player) === String(event.playerOnId ?? event.playerId ?? '')
+            );
+            if (!outgoing || !incoming) {
+              replayedEvents.add(event);
+              return;
+            }
+            closeAppearance(outgoing, minute);
+            startAppearance(incoming, minute);
+            active.splice(active.indexOf(outgoing), 1);
+            bench.splice(bench.indexOf(incoming), 1);
+            active.push(incoming);
+            used++;
+            if (event.windowType === 'halftime') halftimeSubstitutionCount++;
+            else if (!windows.some(value => Math.abs(value - minute) <= 5)) windows.push(minute);
+            substitutions.push(event);
+            replayedEvents.add(event);
+          });
+        });
+      }
+
+      const allRedEvents = events.filter(event => sameSide(event, side) && event.type === 'red');
       const exitEvents = events
         .filter(event => sameSide(event, side) &&
-          (event.type === 'injury' || event.type === 'red'))
+          (event.type === 'injury' || event.type === 'red') && !replayedEvents.has(event))
         .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
-      const redDismissalMinutes = exitEvents
-        .filter(event => event.type === 'red')
+      const redDismissalMinutes = allRedEvents
         .map(event => Number(event.minute))
         .filter(Number.isFinite);
 
@@ -526,7 +808,9 @@
           event,
           phase: Number(event.minute) >= 45 && Number(event.minute) <= 46 ? 'halftime' : 'injury'
         })),
-        ...checkpoints.filter(item => item.minute < duration).map(item => ({
+        ...checkpoints.filter(item =>
+          item.minute < duration && item.minute >= continuationFrom
+        ).map(item => ({
           type: 'tactical',
           minute: item.minute,
           phase: item.phase
@@ -756,6 +1040,8 @@
     positionGroup,
     positionFit,
     selectStartingXI,
+    chooseOutgoingPlayer,
+    buildMatchTimeline,
     runSubstitutionEngine,
     reconcileEventActors,
     sortMatchEvents

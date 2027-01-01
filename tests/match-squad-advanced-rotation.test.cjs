@@ -360,7 +360,7 @@ test('knockout fixtures expose a pre-match starting XI preview for both teams', 
   assert.ok(source.includes('openBracketPreMatchLineups'));
   assert.match(source, /function openBracketPreMatchLineups\(round, idx\)/);
   assert.match(source, /Đội hình xuất phát/);
-  assert.match(source, /getClubMatchLineup\(clubName, status\.available\)/);
+  assert.match(source, /getClubMatchLineup\(clubName, status\.available,\s*\{\s*readOnly:\s*true\s*\}\)/);
 });
 
 test('central roles are less likely than wide attackers to be rotated, but remain eligible', () => {
@@ -495,4 +495,382 @@ test('substitution events preserve both players positions and explain tactical r
   assert.equal(substitution.positionOn, 'LW');
   assert.equal(substitution.roleFit, 0.22);
   assert.equal(substitution.roleChange, 'Đổi vai trò');
+});
+
+
+test('match timeline applies substitutions only after their displayed minute', () => {
+  const home = makeSquad('timeline-home');
+  const away = makeSquad('timeline-away');
+  const incoming = home.bench.find(item => item.id === 'timeline-home-wing2');
+  const events = [{
+    minute: 57,
+    team: 'home',
+    type: 'substitution',
+    playerOffId: 'timeline-home-lw',
+    playerOnId: incoming.id
+  }];
+  const segments = Squad.buildMatchTimeline({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90,
+    phaseLength: 15
+  });
+  const beforeChange = segments.find(segment => segment.fromMinute === 46);
+  const changeMinute = segments.find(segment => segment.fromMinute === 58);
+  assert.ok(beforeChange);
+  assert.ok(changeMinute);
+  assert.equal(beforeChange.toMinute, 57);
+  assert.equal(beforeChange.homePlayerIds.includes('timeline-home-lw'), true);
+  assert.equal(beforeChange.homePlayerIds.includes(incoming.id), false);
+  assert.equal(changeMinute.homePlayerIds.includes('timeline-home-lw'), false);
+  assert.equal(changeMinute.homePlayerIds.includes(incoming.id), true);
+  assert.equal(changeMinute.homePlayers.length, 11);
+});
+
+test('match timeline handles injury replacement and red-card dismissal at the correct minute', () => {
+  const home = makeSquad('timeline-exit-home');
+  const away = makeSquad('timeline-exit-away');
+  const replacement = home.bench.find(item => item.id === 'timeline-exit-home-cb3');
+  const events = [
+    {
+      minute: 40,
+      team: 'home',
+      type: 'injury',
+      playerId: 'timeline-exit-home-cb1'
+    },
+    {
+      minute: 40,
+      team: 'home',
+      type: 'substitution',
+      playerOffId: 'timeline-exit-home-cb1',
+      playerOnId: replacement.id
+    },
+    {
+      minute: 72,
+      team: 'away',
+      type: 'red',
+      playerId: 'timeline-exit-away-cm1'
+    }
+  ];
+  const segments = Squad.buildMatchTimeline({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90
+  });
+  const afterInjurySub = segments.find(segment => segment.fromMinute === 41);
+  const beforeRed = segments.find(segment => segment.fromMinute === 61);
+  const afterRed = segments.find(segment => segment.fromMinute === 73);
+  assert.ok(afterInjurySub && beforeRed && afterRed);
+  assert.equal(afterInjurySub.homePlayers.length, 11);
+  assert.equal(afterInjurySub.homePlayerIds.includes(replacement.id), true);
+  assert.equal(afterRed.awayPlayers.length, 10);
+  assert.equal(afterRed.awayPlayerIds.includes('timeline-exit-away-cm1'), false);
+  assert.equal(beforeRed.awayPlayers.length, 11);
+});
+
+test('match timeline includes extra-time substitution waves and injury exits without replacements', () => {
+  const home = makeSquad('timeline-et-home');
+  const away = makeSquad('timeline-et-away');
+  const events = [
+    {
+      minute: 96,
+      team: 'home',
+      type: 'substitution',
+      playerOffId: 'timeline-et-home-st',
+      playerOnId: 'timeline-et-home-st2'
+    },
+    {
+      minute: 109,
+      team: 'away',
+      type: 'injury',
+      playerId: 'timeline-et-away-cb1'
+    }
+  ];
+  const segments = Squad.buildMatchTimeline({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 120
+  });
+  const beforeEtSub = segments.find(segment => segment.fromMinute === 91);
+  const afterEtSub = segments.find(segment => segment.fromMinute === 97);
+  const afterEtInjury = segments.find(segment => segment.fromMinute === 110);
+  assert.ok(beforeEtSub && afterEtSub && afterEtInjury);
+  assert.equal(beforeEtSub.homePlayerIds.includes('timeline-et-home-st'), true);
+  assert.equal(afterEtSub.homePlayerIds.includes('timeline-et-home-st'), false);
+  assert.equal(afterEtSub.homePlayerIds.includes('timeline-et-home-st2'), true);
+  assert.equal(afterEtInjury.awayPlayers.length, 10);
+});
+
+
+test('extra-time continuation replays first-leg substitutions and schedules only the 105-minute wave', () => {
+  const home = makeSquad('continuation-home');
+  const away = makeSquad('continuation-away');
+  const existing = {
+    minute: 57,
+    team: 'home',
+    type: 'substitution',
+    player: 'continuation-home-st2',
+    playerOn: 'continuation-home-st2',
+    playerOnId: 'continuation-home-st2',
+    playerOff: 'continuation-home-st',
+    playerOffId: 'continuation-home-st',
+    positionOn: 'ST',
+    positionOff: 'ST',
+    windowType: 'first',
+    tacticalIntent: 'attack'
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [existing],
+    home: side('home', home),
+    away: side('away', away),
+    duration: 120,
+    maxSubstitutions: 6,
+    maxWindows: 4,
+    fromMinute: 91,
+    preserveExistingSubstitutions: true,
+    random: () => 0
+  });
+  const homeSubs = result.sides.home.substitutions;
+  assert.equal(homeSubs.filter(event => event.minute === 57).length, 1);
+  assert.equal(homeSubs.some(event => event.minute < 91 && event.minute !== 57), false,
+    'the continuation must not invent new first-half or second-half waves');
+  assert.equal(homeSubs.some(event => event.minute === 105), true);
+  assert.equal(result.sides.home.substitutionCount, homeSubs.length);
+  assert.equal(result.events.filter(event =>
+    event.type === 'substitution' && event.minute === 57
+  ).length, 1);
+});
+
+
+test('elite status and captaincy protect a player from routine rotation when an alternative can be selected', () => {
+  const squad = makeSquad('protected');
+  const active = squad.starters.map(candidate => ({ ...candidate, stamina: 100 }));
+  const widePlayer = active.find(candidate => candidate.id === 'protected-rw');
+  widePlayer.ovr = 60;
+  widePlayer.stamina = 0;
+
+  const context = { tactic: 'balanced', minute: 60, difference: 0, bench: squad.bench };
+  const ordinaryChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
+  assert.equal(ordinaryChoice.id, widePlayer.id,
+    'the exhausted wide player is the natural rotation choice before protection is applied');
+
+  widePlayer.status = 'Siêu sao';
+  const superstarChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
+  assert.notEqual(superstarChoice.id, widePlayer.id,
+    'a superstar should be retained when another suitable player can be rotated');
+
+  widePlayer.status = 'Trụ cột';
+  const coreChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
+  assert.notEqual(coreChoice.id, widePlayer.id,
+    'a core player should receive additional retention protection');
+
+  widePlayer.status = '';
+  widePlayer.stamina = 80;
+  widePlayer.isCaptain = true;
+  const captainChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
+  assert.notEqual(captainChoice.id, widePlayer.id,
+    'captaincy should also influence routine substitution selection');
+});
+
+test('a goal in the same displayed minute as a substitution belongs to the pre-change lineup', () => {
+  const home = makeSquad('same-minute-home');
+  const away = makeSquad('same-minute-away');
+  const outgoing = home.starters.find(candidate => candidate.id === 'same-minute-home-rw');
+  const incoming = home.bench.find(candidate => candidate.id === 'same-minute-home-wing2');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      {
+        minute: 57, team: 'home', type: 'substitution',
+        playerOffId: outgoing.id, playerOnId: incoming.id,
+        player: incoming.name, playerId: incoming.id
+      },
+      {
+        minute: 57, team: 'home', type: 'goal',
+        player: outgoing.name, playerId: outgoing.id,
+        scorer: outgoing.name, scorerId: outgoing.id
+      }
+    ],
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions: 0,
+    maxWindows: 0,
+    random: () => 0.5
+  });
+
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.equal(goal.scorerId, outgoing.id,
+    'a substitution at 57 minutes must not rewrite a goal credited at 57 minutes');
+
+  const segments = Squad.buildMatchTimeline({
+    events: result.events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90
+  });
+  const minute57 = segments.find(segment => segment.fromMinute <= 57 && segment.toMinute >= 57);
+  const minute58 = segments.find(segment => segment.fromMinute === 58);
+  assert.ok(minute57.homePlayerIds.includes(outgoing.id));
+  assert.equal(minute57.homePlayerIds.includes(incoming.id), false);
+  assert.equal(minute58.homePlayerIds.includes(outgoing.id), false);
+  assert.ok(minute58.homePlayerIds.includes(incoming.id));
+});
+
+test('a goal in the same displayed minute as a red card belongs to the pre-dismissal lineup', () => {
+  const home = makeSquad('same-red-home');
+  const away = makeSquad('same-red-away');
+  const scorer = home.starters.find(candidate => candidate.id === 'same-red-home-st');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 68, team: 'home', type: 'red', player: scorer.name, playerId: scorer.id },
+      {
+        minute: 68, team: 'home', type: 'goal',
+        player: scorer.name, playerId: scorer.id,
+        scorer: scorer.name, scorerId: scorer.id
+      }
+    ],
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions: 0,
+    maxWindows: 0,
+    random: () => 0.5
+  });
+
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.equal(goal.scorerId, scorer.id,
+    'a red card at 68 minutes must affect the lineup from 69, not retroactively remove the scorer');
+  const segments = Squad.buildMatchTimeline({
+    events: result.events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90
+  });
+  const minute69 = segments.find(segment => segment.fromMinute === 69);
+  assert.ok(minute69);
+  assert.equal(minute69.homePlayerIds.includes(scorer.id), false);
+});
+
+
+test('active-player trait provenance is validated before AI World receives match events', () => {
+  const home = makeSquad('trait-provenance-home');
+  const away = makeSquad('trait-provenance-away');
+  const striker = home.starters.find(player => player.id === 'trait-provenance-home-st');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      {
+        minute: 22, team: 'home', type: 'trait',
+        player: striker.name, playerId: striker.id,
+        traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'Trait không thuộc cầu thủ này'
+      },
+      {
+        minute: 54, team: 'home', type: 'goal',
+        player: away.starters[0].name, playerId: away.starters[0].id,
+        scorer: striker.name, scorerId: striker.id,
+        assist: striker.name, assistId: striker.id,
+        traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'Trait không thuộc người ghi bàn'
+      }
+    ],
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions: 0,
+    maxWindows: 0,
+    random: () => 0.5
+  });
+  assert.equal(result.events.some(event => event.type === 'trait'), false,
+    'a trait highlight with the wrong player trait must be removed at source');
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.ok(goal, 'the valid goal itself must remain in the match');
+  assert.equal(goal.traitName, null);
+  assert.equal(goal.traitDesc, null);
+  assert.equal(goal.scorerId, striker.id);
+  assert.equal(goal.playerId, striker.id,
+    'playerId and scorerId must resolve to the same active goal scorer');
+  assert.equal(goal.player, striker.name);
+  assert.equal(goal.assistId, null,
+    'a remapped scorer must never remain their own assister');
+  assert.equal(goal.assist, null);
+});
+
+
+test('off-pitch yellow cards and fouls are not transferred to the incoming substitute', () => {
+  const home = makeSquad('off-pitch-discipline-home');
+  const away = makeSquad('off-pitch-discipline-away');
+  const outgoing = home.starters.find(player => player.id === 'off-pitch-discipline-home-rw');
+  const incoming = home.bench.find(player => player.id === 'off-pitch-discipline-home-wing2');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      {
+        minute: 57, team: 'home', type: 'substitution',
+        playerOff: outgoing.name, playerOffId: outgoing.id,
+        playerOn: incoming.name, playerOnId: incoming.id,
+        player: incoming.name, playerId: incoming.id
+      },
+      {
+        minute: 58, team: 'home', type: 'yellow',
+        player: outgoing.name, playerId: outgoing.id
+      },
+      {
+        minute: 59, team: 'home', type: 'foul',
+        player: outgoing.name, playerId: outgoing.id
+      }
+    ],
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions: 0,
+    maxWindows: 0,
+    random: () => 0.5
+  });
+  assert.equal(result.events.some(event =>
+    event.type === 'yellow' && event.playerId === outgoing.id
+  ), false);
+  assert.equal(result.events.some(event =>
+    event.type === 'foul' && event.playerId === outgoing.id
+  ), false);
+  assert.equal(result.events.some(event =>
+    (event.type === 'yellow' || event.type === 'foul') && event.playerId === incoming.id
+  ), false, 'disciplinary events must never be reassigned to a substitute');
+});
+
+
+test('a same-minute substitution cannot replace a player who was sent off', () => {
+  const home = makeSquad('same-minute-red-home');
+  const away = makeSquad('same-minute-red-away');
+  const outgoing = home.starters.find(player => player.id === 'same-minute-red-home-rw');
+  const incoming = home.bench.find(player => player.id === 'same-minute-red-home-wing2');
+  const events = [
+    { minute: 57, team: 'home', type: 'red', player: outgoing.name, playerId: outgoing.id },
+    {
+      minute: 57, team: 'home', type: 'substitution',
+      playerOff: outgoing.name, playerOffId: outgoing.id,
+      playerOn: incoming.name, playerOnId: incoming.id,
+      player: incoming.name, playerId: incoming.id
+    }
+  ];
+  const timeline = Squad.buildMatchTimeline({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90
+  });
+  const afterMinute = timeline.find(segment => segment.fromMinute === 58);
+  assert.ok(afterMinute);
+  assert.equal(afterMinute.homePlayers.length,10,
+    'the dismissed player must leave the team short-handed');
+  assert.equal(afterMinute.homePlayerIds.includes(incoming.id),false,
+    'a same-minute substitution cannot restore the dismissed player count');
+
+  const result = Squad.runSubstitutionEngine({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions:0,
+    maxWindows:0,
+    random:()=>0.5
+  });
+  assert.equal(result.events.some(event=>event.type==='substitution'),false);
+  assert.equal(result.sides.home.activePlayers.length,10);
 });

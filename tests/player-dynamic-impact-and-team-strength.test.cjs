@@ -47,7 +47,7 @@ const POWER_SOURCE = sliceBetween(
   'team power functions'
 );
 const AVAILABLE_POOL_SOURCE = sliceBetween(
-  'function getClubAvailablePool(clubName) {',
+  'function getClubAvailablePool(clubName, options = {}) {',
   '\nfunction tickUnavailableForMatch',
   'available player pool'
 );

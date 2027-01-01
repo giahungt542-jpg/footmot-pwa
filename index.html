@@ -4774,10 +4774,292 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
   return players[players.length - 1];
 }
 
+
+function expectedScoreLambdas(tprA, tprB, opts = {}) {
+  const { isKnockout = false, homeAdvantage = false } = opts;
+  const odds = tpr => {
+    const winRate = expectedWinRateFromTPR(tpr || 75);
+    return Math.log(winRate / (1 - winRate));
+  };
+  const difference = odds(tprA) - odds(tprB) + (homeAdvantage ? 0.2 : 0);
+  const baseLambda = isKnockout ? 1.25 : 1.35;
+  const defence = opponent => 1 - Math.max(0, Math.min(8, (opponent || 75) - 80)) * 0.035;
+  const clampGoals = value => Math.max(0.25, Math.min(3.4, value));
+  const lambdaA = clampGoals(baseLambda * Math.exp(0.37 * difference) * defence(tprB));
+  const lambdaB = clampGoals(baseLambda * Math.exp(-0.37 * difference) * defence(tprA));
+  // A small calibration keeps seeded season goal rates close to the
+  // established full-match baseline while live substitutions still alter phase strength.
+  const phaseScoringCalibration = 0.92;
+  return {
+    lambdaA: lambdaA * tacticFactor(opts.tacticA, opts.tacticB) *
+      starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB) * phaseScoringCalibration,
+    lambdaB: lambdaB * tacticFactor(opts.tacticB, opts.tacticA) *
+      starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA) * phaseScoringCalibration
+  };
+}
+
+// Exact Poisson sampler for short match phases. Unlike the legacy full-match
+// sampler, it must permit rates below 0.1 or splitting a match into many
+// intervals would artificially inflate the total expected score.
+function samplePoissonPhase(lambda) {
+  const rate = Math.max(0, Number(lambda) || 0);
+  if (rate === 0) return 0;
+  const threshold = Math.exp(-rate);
+  let product = 1, count = 0;
+  do {
+    count++;
+    product *= Math.random();
+  } while (product > threshold);
+  return Math.min(count - 1, 7);
+}
+
+function matchPowerFromActivePlayers(clubName, activePlayers, strengthAdjustment = 0) {
+  const players = Array.isArray(activePlayers) ? activePlayers.filter(Boolean) : [];
+  if (players.length < 7) return null;
+  const average = players.reduce((sum, player) => sum + Number(player.ovr || 75), 0) / players.length;
+  const starBonus = Math.min(2.5, starsFromPlayers(players).reduce(
+    (sum, player) => sum + 1.5 * starTier(player.ovr), 0
+  ));
+  const club = CLUBS.find(row => row.name === clubName);
+  let power = Math.round((average + starBonus) * 10) / 10 + Number(club?.tprOffset || 0);
+  if (club && typeof club.strengthMod === 'number') power += club.strengthMod;
+  if (SEASON?.teamPowerMods && typeof SEASON.teamPowerMods[clubName] === 'number') {
+    power += SEASON.teamPowerMods[clubName];
+  }
+  return Math.round(Math.max(60, Math.min(90, power + strengthAdjustment)) * 10) / 10;
+}
+
+function createPhasedOpenPlayGoals(options = {}) {
+  const originalEvents = Array.isArray(options.events) ? options.events : [];
+  const homeClub = options.homeClub;
+  const awayClub = options.awayClub;
+  const eventHome = options.eventHome ?? homeClub;
+  const eventAway = options.eventAway ?? awayClub;
+  const duration = Math.max(1, Number(options.duration) || 90);
+  const isKnockout = Boolean(options.isKnockout);
+  const timeline = window.FOOTMOTSquadMatchEngine?.buildMatchTimeline({
+    events: originalEvents,
+    home: {
+      sideKey: 'home', eventKey: eventHome, teamName: homeClub,
+      starters: options.homePlayers || [], bench: options.homeBench || []
+    },
+    away: {
+      sideKey: 'away', eventKey: eventAway, teamName: awayClub,
+      starters: options.awayPlayers || [], bench: options.awayBench || []
+    },
+    duration,
+    phaseLength: 15
+  }) || [];
+
+  // Keep set-piece goals and goals created by red-card drama. Only the old
+  // starting-XI open-play sample is replaced by interval-specific scoring.
+  const phaseStartMinute = Math.max(1, Number(options.fromMinute) || 1);
+  const events = originalEvents.filter(event => {
+    if (event.scoringSource === 'initial_open_play') {
+      const minute = Number(event.minute || 0);
+      const inStoppageTime = (minute > 45 && minute < 46) || minute > 90;
+      if (event.set || inStoppageTime) {
+        // Stoppage-time events use fractional match-clock values (45.x/90.x).
+        // Keep them intact; the 15-minute regulation phases only resample 1-90.
+        delete event.scoringSource;
+        return true;
+      }
+      return false;
+    }
+    if (event.scoringSource === 'phased_open_play' &&
+        Number(event.minute || 0) >= phaseStartMinute && !event.set) return false;
+    return true;
+  });
+  const initialHomePower = Number(options.initialHomePower) || 75;
+  const initialAwayPower = Number(options.initialAwayPower) || 75;
+  const homeAdjustment = initialHomePower -
+    (matchPowerFromActivePlayers(homeClub, options.homePlayers || []) || initialHomePower);
+  const awayAdjustment = initialAwayPower -
+    (matchPowerFromActivePlayers(awayClub, options.awayPlayers || []) || initialAwayPower);
+  const goalTally = { home: Object.create(null), away: Object.create(null) };
+  const totalGoals = { home: 0, away: 0 };
+  const usedGoalMinutes = new Set();
+  const teamFor = side => side === 'home' ? eventHome : eventAway;
+  events.filter(event => event.type === 'goal').forEach(event => {
+    const side = event.team === eventHome ? 'home' : event.team === eventAway ? 'away' : null;
+    const scorerId = event.scorerId ?? event.playerId;
+    if (!side) return;
+    totalGoals[side]++;
+    const minute = Number(event.minute);
+    if (Number.isFinite(minute)) usedGoalMinutes.add(minute);
+    if (scorerId != null) {
+      goalTally[side][scorerId] = (goalTally[side][scorerId] || 0) + 1;
+    }
+  });
+  const redBefore = (side, minute) => events.some(event =>
+    event.type === 'red' && event.team === teamFor(side) && Number(event.minute) < minute
+  );
+  const tacticFor = (side, minute) => {
+    const configured = side === 'home' ? options.tacticHome : options.tacticAway;
+    if (redBefore(side, minute)) return 'counter';
+    return configured || 'balanced';
+  };
+  const applyTraitPower = (basePower, ownProfile, opponentProfile) => {
+    const own = ownProfile.totals || {};
+    const opponent = opponentProfile.totals || {};
+    if (isKnockout) {
+      const delta = Math.max(-4, Math.min(4,
+        (Number(own.goal || 0) * 0.25) +
+        (Number(own.win || 0) * 0.45) +
+        (Number(own.press || 0) * 0.10) -
+        (Number(opponent.prevent || 0) * 0.25)
+      ));
+      return basePower + delta;
+    }
+    const cap = Math.min(98, Math.max(90, basePower + 4));
+    return Math.max(60, Math.min(cap,
+      basePower + (Number(own.goal || 0) * 0.2) +
+      (Number(own.win || 0) * 0.35) +
+      (Number(own.press || 0) * 0.08) -
+      (Number(opponent.prevent || 0) * 0.25)
+    ));
+  };
+  const pickGoalActor = (side, pool) => {
+    const team = teamFor(side);
+    const eligible = pool.filter(player => {
+      const already = Number(seasonGoals(player) || 0) + (goalTally[side][player.id] || 0);
+      return already < GOAL_CAP;
+    });
+    if (!eligible.length) return null;
+    return FOOTMOTMatchEventEngine.chooseGoalScorer(
+      eligible,
+      events,
+      team,
+      candidates => pickScorerWeighted(candidates, 'goal', false, false)
+    );
+  };
+
+  timeline.forEach(segment => {
+    const scoringFrom = Math.max(segment.fromMinute, phaseStartMinute);
+    const scoringTo = Math.min(segment.toMinute, duration);
+    const scoringDuration = scoringTo - scoringFrom + 1;
+    if (scoringDuration <= 0) return;
+    const homePool = segment.homePlayers;
+    const awayPool = segment.awayPlayers;
+    if (homePool.length < 7 || awayPool.length < 7) return;
+    const homeBase = matchPowerFromActivePlayers(homeClub, homePool, homeAdjustment);
+    const awayBase = matchPowerFromActivePlayers(awayClub, awayPool, awayAdjustment);
+    if (!Number.isFinite(homeBase) || !Number.isFinite(awayBase)) return;
+    const homeProfile = getTeamTraitProfile(homeClub, awayClub, homePool, awayPool);
+    const awayProfile = getTeamTraitProfile(awayClub, homeClub, awayPool, homePool);
+    const effectiveHome = applyTraitPower(homeBase, homeProfile, awayProfile);
+    const effectiveAway = applyTraitPower(awayBase, awayProfile, homeProfile);
+    const homeMissing = Math.max(0, 11 - homePool.length);
+    const awayMissing = Math.max(0, 11 - awayPool.length);
+    const homeNumericalFactor = Math.max(0.62, 1 - homeMissing * 0.07);
+    const awayNumericalFactor = Math.max(0.62, 1 - awayMissing * 0.07);
+    const homeTactic = tacticFor('home', segment.fromMinute);
+    const awayTactic = tacticFor('away', segment.fromMinute);
+    const rates = expectedScoreLambdas(effectiveHome, effectiveAway, {
+      isKnockout,
+      homeAdvantage: Boolean(options.homeAdvantage),
+      clubA: homeClub,
+      clubB: awayClub,
+      tacticA: homeTactic,
+      tacticB: awayTactic,
+      playersA: homePool,
+      playersB: awayPool
+    });
+    const phaseShare = scoringDuration / 90;
+    const homeGoals = Math.max(0, Math.min(7 - totalGoals.home,
+      samplePoissonPhase(rates.lambdaA * phaseShare * homeNumericalFactor * (1 + awayMissing * 0.04))));
+    const awayGoals = Math.max(0, Math.min(7 - totalGoals.away,
+      samplePoissonPhase(rates.lambdaB * phaseShare * awayNumericalFactor * (1 + homeMissing * 0.04))));
+
+    const emitGoals = (side, count, pool, opponentProfile) => {
+      for (let index = 0; index < count; index++) {
+        const scorer = pickGoalActor(side, pool);
+        if (!scorer) break;
+        const team = teamFor(side);
+        const offset = Math.floor(Math.random() * scoringDuration);
+        let minute = scoringFrom + offset;
+        for (let step = 0; step < scoringDuration; step++) {
+          const candidate = scoringFrom + ((offset + step) % scoringDuration);
+          if (!usedGoalMinutes.has(candidate)) {
+            minute = candidate;
+            break;
+          }
+        }
+        usedGoalMinutes.add(minute);
+        const assistPool = pool.filter(player => String(player.id) !== String(scorer.id));
+        const assister = Math.random() < 0.7 && assistPool.length
+          ? pickScorerWeighted(assistPool, 'assist', Boolean(opponentProfile.oppHasPress))
+          : null;
+        const event = {
+          minute,
+          team,
+          type: 'goal',
+          player: scorer.name,
+          playerId: scorer.id,
+          scorer: scorer.name,
+          scorerId: scorer.id,
+          assist: assister ? assister.name : null,
+          assistId: assister ? assister.id : null,
+          scoringSource: 'phased_open_play',
+          phaseFromMinute: scoringFrom,
+          phaseToMinute: scoringTo
+        };
+        if (options.includeTraitMetadata) {
+          const candidateTrait = scorer.trait && TRAITS[scorer.trait] ? scorer.trait : null;
+          const traitName = candidateTrait === 'Nhạc trưởng' ? null : candidateTrait;
+          let traitDesc = null;
+          if (traitName) {
+            const action = buildTraitAction(traitName, scorer.name, assister ? assister.name : '', minute, {
+              forceGoal: true,
+              forceAct: 'ghi bàn'
+            });
+            if (action?.isGoal) traitDesc = action.desc;
+          }
+          event.traitName = traitDesc ? traitName : null;
+          event.traitDesc = traitDesc;
+        }
+        events.push(event);
+        goalTally[side][scorer.id] = (goalTally[side][scorer.id] || 0) + 1;
+        totalGoals[side]++;
+      }
+    };
+    emitGoals('home', homeGoals, homePool, awayProfile);
+    emitGoals('away', awayGoals, awayPool, homeProfile);
+  });
+
+  events.sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
+  return {
+    events,
+    timeline,
+    goalsHome: events.filter(event => event.type === 'goal' && event.team === eventHome).length,
+    goalsAway: events.filter(event => event.type === 'goal' && event.team === eventAway).length,
+    phaseCount: timeline.length
+  };
+}
+
 /* ============================================================
    INJURY / SUSPENSION / AVAILABLE POOL
    ============================================================ */
-function getClubAvailablePool(clubName) {
+function getClubAvailablePool(clubName, options = {}) {
+  // Pre-match previews must be observational: they may inspect availability
+  // without creating or normalizing season-stat rows before a match is played.
+  const readStatus = playerId => {
+    if (options.readOnly !== true) return ensureSeasonPlayerStats(playerId);
+    const key = footmotPlayerIdKey(playerId);
+    if (key === null) return null;
+    const root = SEASON?.playerSeasonStats;
+    if (root != null && (typeof root !== 'object' || Array.isArray(root))) {
+      throw new Error('Sổ thống kê cầu thủ theo mùa không hợp lệ; từ chối đọc đội hình.');
+    }
+    if (!root || !Object.prototype.hasOwnProperty.call(root, key)) {
+      return { injured: 0, suspended: 0 };
+    }
+    const row = root[key];
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      throw new Error('Bản ghi thống kê cầu thủ theo mùa không hợp lệ: ' + key);
+    }
+    return row;
+  };
   // Registered squads stay exactly as saved. No automatic NPCs are added to
   // manufacture substitutes; clubs grow through the confirmed transfer flow.
   const registeredClub = typeof CLUBS !== 'undefined' && Array.isArray(CLUBS)
@@ -4808,7 +5090,7 @@ function getClubAvailablePool(clubName) {
       available.push(player);
       return;
     }
-    const status = ensureSeasonPlayerStats(player.id);
+    const status = readStatus(player.id);
     if (!status) return;
     if (Number(status.injured || 0) > 0 || Number(status.suspended || 0) > 0) unavailable.push(player);
     else available.push(player);
@@ -5092,7 +5374,7 @@ function strongestEleven(pool) {
   return bestRatedXI(pool);
 }
 
-function getClubMatchLineup(clubName, eligiblePlayers) {
+function getClubMatchLineup(clubName, eligiblePlayers, options = {}) {
   const engine = window.FOOTMOTSquadMatchEngine;
   if (!engine || typeof engine.selectStartingXI !== 'function') {
     const starters = strongestEleven(eligiblePlayers);
@@ -5106,7 +5388,10 @@ function getClubMatchLineup(clubName, eligiblePlayers) {
   } catch (error) {
     console.warn('FOOTMOT saved formation could not be read:', error);
   }
-  const tactic = getTactic(clubName);
+  const club = CLUBS.find(row => row.name === clubName);
+  const tactic = options.readOnly === true
+    ? (club && TACTICS[club.tactic] ? club.tactic : suggestTactic(clubName))
+    : getTactic(clubName);
   const preferredFormation = plan && typeof plan.form === 'string' ? plan.form : '';
   const tacticFormation = TACTICS[tactic]?.shape || '4-3-3';
   const formation = engine.FORMATIONS[preferredFormation]
@@ -5240,7 +5525,8 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   events.push({
     team: club, type:'goal', minute: tacticMinute(Math.floor(Math.random()*90)+1, getTactic(club), getTactic(club === homeClub ? awayClub : homeClub)),
     scorer: scorer.name, scorerId: scorer.id,
-    assist: assister ? assister.name : null, assistId: assister ? assister.id : null
+    assist: assister ? assister.name : null, assistId: assister ? assister.id : null,
+    scoringSource: 'initial_open_play'
   });
 };
   for (let i = 0; i < goalsA; i++) pushGoal(homeClub, homePlayers, tH.oppHasPress, tH.oppHasTackle);
@@ -5342,6 +5628,7 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     homeTactic: getTactic(homeClub),
     awayTactic: getTactic(awayClub),
     maxMinute: 90,
+    deferScoringToTimeline: true,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
     pickAssister: (pool, event, attackingSide) => pickScorerWeighted(
       pool, 'assist', attackingSide === 'home' ? tH.oppHasPress : tA.oppHasPress
@@ -5351,41 +5638,77 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   goalsA = events.filter(e => e.type === 'goal' && e.team === homeClub).length;
   goalsB = events.filter(e => e.type === 'goal' && e.team === awayClub).length;
 
-  const substitutionState = window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
-    events,
-    home: {
-      sideKey: 'home', eventKey: homeClub, teamName: homeClub,
-      tactic: getTactic(homeClub), starters: homePlayers, bench: homeBench
-    },
-    away: {
-      sideKey: 'away', eventKey: awayClub, teamName: awayClub,
-      tactic: getTactic(awayClub), starters: awayPlayers, bench: awayBench
-    },
-    duration: 90,
-    maxSubstitutions: 5,
-    maxWindows: 3
-  });
-  if (substitutionState) {
-    events = substitutionState.events;
-    FOOTMOTMatchEventEngine.applySubstitutionImpact(events, {
-      homeTeam: homeClub,
-      awayTeam: awayClub,
-      homePlayers: [...homePlayers, ...homeBench],
-      awayPlayers: [...awayPlayers, ...awayBench],
-      generateAttackingChances: true,
-      maxMinute: 90,
-      canScore: playerId => {
-        const player = findFootmotPlayerById(playerId);
-        if (!player) return true;
-        const goalsAlreadyInMatch = events.filter(event =>
-          event.type === 'goal' &&
-          String(event.scorerId ?? event.playerId ?? '') === String(playerId)
-        ).length;
-        return seasonGoals(player) + goalsAlreadyInMatch < GOAL_CAP;
-      }
+  const runLeagueSubstitutions = matchEvents =>
+    window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
+      events: matchEvents,
+      home: {
+        sideKey: 'home', eventKey: homeClub, teamName: homeClub,
+        tactic: getTactic(homeClub), starters: homePlayers, bench: homeBench
+      },
+      away: {
+        sideKey: 'away', eventKey: awayClub, teamName: awayClub,
+        tactic: getTactic(awayClub), starters: awayPlayers, bench: awayBench
+      },
+      duration: 90,
+      maxSubstitutions: 5,
+      maxWindows: 3
     });
-    // Substitution-driven chance conversions are part of the official score
-    // and must be reflected in ratings, tables and player statistics.
+
+  let substitutionState = runLeagueSubstitutions(events);
+  let phaseTimelineCount = 0;
+  if (substitutionState) {
+    // Pass 1 creates a chronological provisional score with the first
+    // substitution plan. The resulting score is then fed back into the
+    // substitution engine so later waves respond to the actual match state.
+    const provisionalPhases = createPhasedOpenPlayGoals({
+      events: substitutionState.events,
+      homeClub,
+      awayClub,
+      eventHome: homeClub,
+      eventAway: awayClub,
+      homePlayers,
+      awayPlayers,
+      homeBench,
+      awayBench,
+      duration: 90,
+      initialHomePower: baseH,
+      initialAwayPower: baseA,
+      tacticHome: getTactic(homeClub),
+      tacticAway: getTactic(awayClub),
+      homeAdvantage,
+      isKnockout: false
+    });
+    const eventsForSecondPlan = provisionalPhases.events.filter(event => event.type !== 'substitution');
+    const refreshedSubstitutions = runLeagueSubstitutions(eventsForSecondPlan);
+    if (refreshedSubstitutions) {
+      const finalPhases = createPhasedOpenPlayGoals({
+        events: refreshedSubstitutions.events,
+        homeClub,
+        awayClub,
+        eventHome: homeClub,
+        eventAway: awayClub,
+        homePlayers,
+        awayPlayers,
+        homeBench,
+        awayBench,
+        duration: 90,
+        initialHomePower: baseH,
+        initialAwayPower: baseA,
+        tacticHome: getTactic(homeClub),
+        tacticAway: getTactic(awayClub),
+        homeAdvantage,
+        isKnockout: false
+      });
+      substitutionState = {
+        ...refreshedSubstitutions,
+        events: finalPhases.events
+      };
+      phaseTimelineCount = finalPhases.phaseCount;
+    } else {
+      substitutionState = { ...substitutionState, events: provisionalPhases.events };
+      phaseTimelineCount = provisionalPhases.phaseCount;
+    }
+    events = substitutionState.events;
     goalsA = events.filter(event => event.type === 'goal' && event.team === homeClub).length;
     goalsB = events.filter(event => event.type === 'goal' && event.team === awayClub).length;
   }
@@ -5421,6 +5744,7 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
     scoreHome: goalsA, scoreAway: goalsB,
     events: events.sort((a,b) => (a.minute||0) - (b.minute||0)),
+    scoringTimeline: { model: 'active-lineup-phases-v1', phases: phaseTimelineCount },
     ratings,
     minutes,
     homePlayers: homeParticipants.map(player => player.id),
@@ -7809,7 +8133,8 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     assist: assister && assister.id !== scorer.id ? assister.name : null,
     assistId: assister && assister.id !== scorer.id ? assister.id : null,
     traitName: traitDesc ? traitName : null,
-    traitDesc
+    traitDesc,
+    scoringSource: 'initial_open_play'
   });
 };
 
@@ -7975,6 +8300,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     homeTactic: initialTactics.home,
     awayTactic: initialTactics.away,
     maxMinute: 90,
+    deferScoringToTimeline: true,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
     pickAssister: (pool, event, attackingSide) => pickPartner(
       pool, eventPlayerId(event), attackingSide === 'home' ? tH.oppHasPress : tA.oppHasPress
@@ -7992,26 +8318,6 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   const ag = opts.agg || [0, 0];
   const level = () => scoreHome + ag[0] === scoreAway + ag[1];
 
-  if (!opts.noET && level()) {
-    aet = true;
-    for (let i = 0; i < 30; i++) {
-      const factorFor = side =>
-        redTacticalState.effects[side].attackFactor *
-        redTacticalState.effects[side].chanceFactor *
-        redTacticalState.effects[side].goalFactor;
-      const homeChance = 0.0125 * factorFor('home');
-      const awayChance = 0.0125 * factorFor('away');
-      const roll = Math.random();
-      if (roll < homeChance) addGoal('home', homePlayers, tA.oppHasPress, true);
-      else if (roll < homeChance + awayChance) addGoal('away', awayPlayers, tH.oppHasPress, true);
-    }
-    spreadMinutes(events);
-    spaceGoals(events, 'home');
-    events = enforceRedCardDiscipline(events);
-    scoreHome = events.filter(e => e.type === 'goal' && e.team === 'home').length;
-    scoreAway = events.filter(e => e.type === 'goal' && e.team === 'away').length;
-  }
-
   const ratings = {};
   diversifyEvents(events, { home: homePlayers, away: awayPlayers });
 
@@ -8027,62 +8333,117 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   });
 
   const aggregateScore = { home: Number(ag[0] || 0), away: Number(ag[1] || 0) };
-  const substitutionState = window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
-    events,
-    home: {
-      sideKey: 'home', eventKey: 'home', teamName: homeClub,
-      tactic: initialTactics.home, starters: homePlayers, bench: homeBench
-    },
-    away: {
-      sideKey: 'away', eventKey: 'away', teamName: awayClub,
-      tactic: initialTactics.away, starters: awayPlayers, bench: awayBench
-    },
-    duration: aet ? 120 : 90,
-    maxSubstitutions: aet ? 6 : 5,
-    maxWindows: aet ? 4 : 3,
-    scoreContext: aggregateScore
-  });
-  if (substitutionState) {
-    events = substitutionState.events;
-    FOOTMOTMatchEventEngine.applySubstitutionImpact(events, {
-      homeTeam: 'home',
-      awayTeam: 'away',
-      homePlayers: [...homePlayers, ...homeBench],
-      awayPlayers: [...awayPlayers, ...awayBench],
-      generateAttackingChances: true,
-      maxMinute: aet ? 120 : 90,
-      canScore: (playerId, player, goalEvent, side) => {
-        const scorer = player || findFootmotPlayerById(playerId);
-        if (scorer) {
-          const goalsAlreadyInSeason = seasonGoals(scorer);
-          const goalsAlreadyInMatch = events.filter(event =>
-            event.type === 'goal' &&
-            String(event.scorerId ?? event.playerId ?? '') === String(playerId)
-          ).length;
-          if (goalsAlreadyInSeason + goalsAlreadyInMatch >= GOAL_CAP) return false;
-        }
-        // Until the full extra-time timeline is staged, don't let a
-        // substitution-only score change create an aggregate draw in a match
-        // that was not already going to extra time.
-        if (!aet && !opts.noET) {
-          const homeGoals = events.filter(event => event.type === 'goal' && event.team === 'home').length;
-          const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away').length;
-          const nextHome = homeGoals + (goalEvent.team === 'home' ? 1 : 0) + Number(ag[0] || 0);
-          const nextAway = awayGoals + (goalEvent.team === 'away' ? 1 : 0) + Number(ag[1] || 0);
-          if (nextHome === nextAway) return false;
-        }
-        return true;
+  const runKnockoutSubstitutions = (matchEvents, duration, maxSubs, maxWindows, continuation = false) =>
+    window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
+      events: matchEvents,
+      home: {
+        sideKey: 'home', eventKey: 'home', teamName: homeClub,
+        tactic: initialTactics.home, starters: homePlayers, bench: homeBench
       },
-      canPrevent: goalEvent => {
-        if (aet || opts.noET) return true;
-        const homeGoals = events.filter(event => event.type === 'goal' && event.team === 'home').length;
-        const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away').length;
-        const nextHome = homeGoals - (goalEvent.team === 'home' ? 1 : 0) + Number(ag[0] || 0);
-        const nextAway = awayGoals - (goalEvent.team === 'away' ? 1 : 0) + Number(ag[1] || 0);
-        return nextHome !== nextAway;
-      }
+      away: {
+        sideKey: 'away', eventKey: 'away', teamName: awayClub,
+        tactic: initialTactics.away, starters: awayPlayers, bench: awayBench
+      },
+      duration,
+      maxSubstitutions: maxSubs,
+      maxWindows,
+      scoreContext: aggregateScore,
+      ...(continuation ? { fromMinute: 91, preserveExistingSubstitutions: true } : {})
     });
+
+  // First simulate regulation-time substitutions and score with the actual
+  // players active in each interval. Then refresh the plan once using that
+  // score so later substitution intent responds to the revised match state.
+  let substitutionState = runKnockoutSubstitutions(events, 90, 5, 3);
+  let phaseTimelineCount = 0;
+  if (substitutionState) {
+    const provisional90 = createPhasedOpenPlayGoals({
+      events: substitutionState.events,
+      homeClub,
+      awayClub,
+      eventHome: 'home',
+      eventAway: 'away',
+      homePlayers,
+      awayPlayers,
+      homeBench,
+      awayBench,
+      duration: 90,
+      initialHomePower: baseH,
+      initialAwayPower: baseA,
+      tacticHome: initialTactics.home,
+      tacticAway: initialTactics.away,
+      homeAdvantage: false,
+      isKnockout: true,
+      includeTraitMetadata: true
+    });
+    const eventsForSecondPlan = provisional90.events.filter(event => event.type !== 'substitution');
+    const refreshedPlan90 = runKnockoutSubstitutions(eventsForSecondPlan, 90, 5, 3);
+    if (refreshedPlan90) {
+      const final90 = createPhasedOpenPlayGoals({
+        events: refreshedPlan90.events,
+        homeClub,
+        awayClub,
+        eventHome: 'home',
+        eventAway: 'away',
+        homePlayers,
+        awayPlayers,
+        homeBench,
+        awayBench,
+        duration: 90,
+        initialHomePower: baseH,
+        initialAwayPower: baseA,
+        tacticHome: initialTactics.home,
+        tacticAway: initialTactics.away,
+        homeAdvantage: false,
+        isKnockout: true,
+        includeTraitMetadata: true
+      });
+      substitutionState = { ...refreshedPlan90, events: final90.events };
+      phaseTimelineCount = final90.phaseCount;
+    } else {
+      substitutionState = { ...substitutionState, events: provisional90.events };
+      phaseTimelineCount = provisional90.phaseCount;
+    }
+    events = substitutionState.events;
+    scoreHome = events.filter(event => event.type === 'goal' && event.team === 'home').length;
+    scoreAway = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+
+    // Extra time is decided only after the phased 90-minute score is final.
+    // The 105' window continues the existing substitutions rather than
+    // rebuilding the first three waves, and its goals use the same live XI.
+    if (!opts.noET && level()) {
+      aet = true;
+      const extraTimePlan = runKnockoutSubstitutions(events, 120, 6, 4, true);
+      if (extraTimePlan) {
+        const extraTimePhases = createPhasedOpenPlayGoals({
+          events: extraTimePlan.events,
+          homeClub,
+          awayClub,
+          eventHome: 'home',
+          eventAway: 'away',
+          homePlayers,
+          awayPlayers,
+          homeBench,
+          awayBench,
+          duration: 120,
+          fromMinute: 91,
+          initialHomePower: baseH,
+          initialAwayPower: baseA,
+          tacticHome: initialTactics.home,
+          tacticAway: initialTactics.away,
+          homeAdvantage: false,
+          isKnockout: true,
+          includeTraitMetadata: true
+        });
+        substitutionState = { ...extraTimePlan, events: extraTimePhases.events };
+        events = substitutionState.events;
+        phaseTimelineCount = extraTimePhases.phaseCount;
+      }
+      scoreHome = events.filter(event => event.type === 'goal' && event.team === 'home').length;
+      scoreAway = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+    }
   }
+
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
     activePlayers: homePlayers,
@@ -8131,6 +8492,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     tacticalShifts,
     positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
     scoreHome, scoreAway, aet, pens, kicks, winner, stoppage, agg: opts.agg || null,
+    scoringTimeline: { model: 'active-lineup-phases-v1', phases: phaseTimelineCount },
     events, ratings, minutes,
     homePlayers: homeParticipants.map(p => p.id), awayPlayers: awayParticipants.map(p => p.id)
   };
@@ -8690,6 +9052,9 @@ async function simulateBracketMatch(round, idx) {
   }
 
   const [h, a] = leg ? [node.teamB, node.teamA] : [node.teamA, node.teamB];
+  // The return leg shows the reversed home/away XI and requires explicit
+  // start confirmation before any rollback or match-state mutation occurs.
+  if (leg === 1 && !await showPreMatchLineup(h, a)) return;
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
   const fullSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   let detail;
@@ -8870,6 +9235,55 @@ function popCard(html, color) {
   });
 }
 
+function renderPreMatchLineupHtml(home, away) {
+  const teamPanel = clubName => {
+    const status = getClubAvailablePool(clubName, { readOnly: true });
+    const lineup = getClubMatchLineup(clubName, status.available, { readOnly: true });
+    const starters = Array.isArray(lineup.starters) ? lineup.starters : [];
+    const bench = Array.isArray(lineup.bench) ? lineup.bench : [];
+    const playerRows = starters.map((player, index) => {
+      const position = String(player.position || '—').split('/')[0].trim();
+      const trait = player.trait && TRAITS[player.trait] ? ' · ' + escapeAttr(player.trait) : '';
+      return `<div style="display:grid;grid-template-columns:22px 34px minmax(0,1fr) 25px;gap:4px;align-items:center;padding:4px 2px;border-bottom:1px solid rgba(150,170,200,.12);font-size:10.5px">
+        <span style="color:#7f93aa">${index + 1}.</span>
+        <b style="color:#c8ff3c">${escapeAttr(position)}</b>
+        <span style="overflow-wrap:anywhere;text-align:left">${escapeAttr(player.name || 'Cầu thủ')}${trait}</span>
+        <b style="text-align:right;color:#f5c542">${Number(player.ovr) || '—'}</b>
+      </div>`;
+    }).join('');
+    const benchHtml = bench.length
+      ? bench.map(player => `${escapeAttr(player.name || 'Cầu thủ')} (${escapeAttr(player.position || '—')})`).join(' · ')
+      : 'Chưa có cầu thủ dự bị hợp lệ';
+    const unavailableHtml = status.unavailable?.length
+      ? `<div style="font-size:10px;color:#fca5a5;margin-top:5px">Vắng mặt: ${status.unavailable.map(player => escapeAttr(player.name || 'Cầu thủ')).join(', ')}</div>`
+      : '';
+    return `<section style="min-width:0;background:rgba(255,255,255,.035);border:1px solid rgba(150,170,200,.18);border-radius:10px;padding:8px">
+      <div style="font-weight:800;font-size:12px;color:#eef3f8;margin-bottom:3px;text-align:left">${escapeAttr(clubName)}</div>
+      <div style="font-size:10px;color:#92a5bc;text-align:left;margin-bottom:5px">${escapeAttr(lineup.formation || '4-3-3')} · ${starters.length}/11 đá chính</div>
+      ${starters.length ? playerRows : '<div style="font-size:11px;color:#f59e0b">Chưa xác định được đội hình.</div>'}
+      <div style="font-size:10px;color:#a9bacb;margin-top:6px"><b>Dự bị:</b> ${benchHtml}</div>
+      ${unavailableHtml}
+    </section>`;
+  };
+  return `<details open style="margin:10px 0 14px;text-align:left">
+    <summary style="cursor:pointer;font-weight:800;color:#c8ff3c;font-size:13px;padding:5px 0">👥 Đội hình dự kiến trước giờ bóng lăn</summary>
+    <div style="max-height:36vh;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:7px;margin-top:7px">
+      ${teamPanel(home)}${teamPanel(away)}
+    </div>
+    <div style="font-size:10px;color:#8294a9;margin-top:4px">Lấy theo sơ đồ và XI đã lưu; chỉ cầu thủ sẵn sàng mới được đưa vào danh sách.</div>
+  </details>`;
+}
+
+async function showPreMatchLineup(home, away) {
+  const result = await popCard(`<b style="font-size:18px">⚽ Đội hình trước giờ bóng lăn</b>
+    ${renderPreMatchLineupHtml(home, away)}
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
+      <button class="btn" data-v="cancel">Huỷ</button>
+      <button class="btn primary" data-v="start">Bắt đầu trận</button>
+    </div>`, '#17314a');
+  return result?.v === 'start';
+}
+
 async function askPrediction(h, a, comp, two) {
   let w, x, l;
   try {
@@ -8883,6 +9297,7 @@ async function askPrediction(h, a, comp, two) {
     <div style="font-size:26px;font-weight:900;color:#c8ff3c">${pct}%</div><div style="font-size:11px;opacity:.6">cơ hội ${two ? 'đi tiếp' : 'thắng'}</div></button>`;
   const first = Math.round(w + x / 2);
   const r = await popCard(`<b style="font-size:18px">🔮 ${two ? 'Ai sẽ đi tiếp?' : 'Ai sẽ thắng?'}</b>
+    ${renderPreMatchLineupHtml(h, a)}
     <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap">${card(h, 'A', first)}${card(a, 'B', 100 - first)}</div>
     <div style="display:flex;gap:8px;justify-content:center;margin-top:16px"><button class="btn" data-v="cancel">Huỷ</button><button class="btn" data-v="skip">Không đoán</button></div>`, '#2a4a7a');
   if (r.v === 'cancel') return false;
@@ -8982,8 +9397,8 @@ function playLive(d, done) {
         const minor = ['foul', 'chance'].includes(e.type) && !e.set;
         const color = { goal: '#c8ff3c', red: '#ef4444', penmiss: '#f59e0b', var: '#4aa8ff', yellow: '#f5c542' }[e.type] || (e.set ? '#f59e0b' : 'rgba(150,170,200,.25)');
         const card = `<div style="border:${big ? 2 : 1}px solid ${color};border-radius:10px;padding:${big ? '8px 10px' : '4px 8px'};background:${big ? 'rgba(255,255,255,.07)' : 'transparent'};font-size:${big ? 15 : minor ? 12.5 : 13}px;line-height:1.45;text-align:${home ? 'right' : 'left'}">
-          ${icon[e.type] || '•'} <b>${escapeAttr(e.player || '')}</b>${e.type === 'goal' && e.assist ? ` <small>KT: ${escapeAttr(e.assist)}</small>` : ''}
-          ${e.note || e.traitDesc ? `<div style="font-size:11.5px;color:#cbd6e4">${escapeAttr(e.note || e.traitDesc)}</div>` : ''}</div>`;
+          ${icon[e.type] || '•'} <b>${escapeAttr(e.player || e.scorer || '')}</b>${e.type === 'goal' && e.assist ? ` <small>KT: ${escapeAttr(e.assist)}</small>` : ''}
+          ${e.note || (getVerifiedMatchEventTrait(e) ? e.traitDesc : '') ? `<div style="font-size:11.5px;color:#cbd6e4">${escapeAttr(e.note || (getVerifiedMatchEventTrait(e) ? e.traitDesc : ''))}</div>` : ''}</div>`;
         q('feed').insertAdjacentHTML('afterbegin', `<div style="display:grid;grid-template-columns:1fr 46px 1fr;gap:6px;align-items:center;margin-bottom:5px">
           <div>${home ? card : ''}</div><b style="font-size:12px;color:#8fa2b8">${fmtMin(minute)}'</b><div>${home ? '' : card}</div></div>`);
         wait = Math.max(wait, big ? 2000 : minor ? 800 : 1200);
@@ -9030,8 +9445,8 @@ function openBracketPreMatchLineups(round, idx) {
   const match = round === 'final' ? bracket?.final : bracket?.[round]?.[idx];
   if (!match?.teamA || !match?.teamB) return alert('Trận đấu chưa có đủ hai đội.');
   const buildTeam = clubName => {
-    const status = getClubAvailablePool(clubName);
-    const lineup = getClubMatchLineup(clubName, status.available);
+    const status = getClubAvailablePool(clubName, { readOnly: true });
+    const lineup = getClubMatchLineup(clubName, status.available, { readOnly: true });
     const posOrder = ['GK', 'LB', 'CB', 'RB', 'LWB', 'RWB', 'CDM', 'CM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'ST', 'CF', 'SS'];
     const ordered = [...lineup.starters].sort((a, b) => {
       const pos = player => {
@@ -9101,7 +9516,7 @@ function buildScorersSummaryHtml(events, side) {
   const map = new Map();
   (events || []).forEach(e => {
     if (e.type !== 'goal' || e.team !== side) return;
-    const name = e.player || '';
+    const name = e.player || e.scorer || '';
     if (!name) return;
     if (!map.has(name)) map.set(name, []);
     map.get(name).push(`${fmtMin(e.minute)}'`);
@@ -9150,6 +9565,17 @@ function switchMatchTab(btn, i) {
   btn.parentNode.parentNode.querySelectorAll('[data-tab]').forEach(el => el.style.display = el.dataset.tab === String(i) ? '' : 'none');
 }
 
+function getVerifiedMatchEventTrait(event) {
+  const traitName = event && typeof event.traitName === 'string' ? event.traitName : '';
+  if (!traitName || !Object.prototype.hasOwnProperty.call(TRAITS || {}, traitName)) return null;
+  const playerId = event.playerId ?? event.scorerId;
+  const player = findFootmotPlayerById(playerId);
+  if (!player || player.trait !== traitName) return null;
+  const actorName = String(event.player || event.scorer || '').trim();
+  if (actorName && actorName !== player.name) return null;
+  return traitName;
+}
+
 function renderMatchDetailHtml(d) {
   const tacticalEvents = (d.tacticalShifts || []).map(shift => ({
     minute: shift.minute,
@@ -9175,7 +9601,8 @@ function renderMatchDetailHtml(d) {
     }
 
     const isHome = e.team === 'home' || e.team === d.home;
-    const isDef = e.type === 'trait' && isDefenseTrait(e.traitName);
+    const verifiedTraitName = getVerifiedMatchEventTrait(e);
+    const isDef = e.type === 'trait' && verifiedTraitName && isDefenseTrait(verifiedTraitName);
     const icon = e.type === 'goal' ? '⚽'
       : e.type === 'yellow' ? '🟨'
       : e.type === 'red' ? '🟥'
@@ -9188,19 +9615,23 @@ function renderMatchDetailHtml(d) {
       : e.type === 'tactical' ? '🛡️'
       : (isDef ? '🛡️' : '💎');
 
-    const traitClick = e.traitDesc
-    ? ` onclick="showTraitInfo('${escapeJsStr(e.traitName || 'Trait')}','${escapeJsStr(e.traitDesc)}')" style="cursor:pointer"`
+    const traitClick = verifiedTraitName && e.traitDesc
+    ? ` onclick="showTraitInfo('${escapeJsStr(verifiedTraitName)}','${escapeJsStr(e.traitDesc)}')" style="cursor:pointer"`
     : '';
-    const svgHtml = getCleanTraitSvg(e.traitName, e.playerId ?? e.scorerId);
-    const traitMini = e.traitName
-      ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
+    const svgHtml = verifiedTraitName
+      ? getCleanTraitSvg(verifiedTraitName, e.playerId ?? e.scorerId)
+      : '';
+    const traitMini = verifiedTraitName
+      ? `<span class="md-trait-mini" title="${escapeAttr(verifiedTraitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
     const assistHtml = e.type === 'substitution'
       ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')} · ${escapeAttr(e.positionOff || '—')} → ${escapeAttr(e.positionOn || '—')} (${escapeAttr(e.roleChange || 'Điều chỉnh vai trò')})</span>`
       : (e.type === 'goal' && e.assist)
         ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>`
         : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
-    const actorName = e.type === 'substitution' ? (e.playerOn || e.player || '') : (e.player || '');
+    const actorName = e.type === 'substitution'
+      ? (e.playerOn || e.player || '')
+      : (e.player || e.scorer || '');
     const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(actorName)}${assistHtml}${traitMini}</div>`;
 
     parts.push(`

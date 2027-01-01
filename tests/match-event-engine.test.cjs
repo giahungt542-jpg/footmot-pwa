@@ -327,7 +327,7 @@ test('trait highlight allocator passes the correct team side to its partner sele
   assert.deepEqual(events.map(event => event.team), ['home', 'away']);
 });
 
-test('league and knockout entry points use match-available trait rosters and shared trait highlights', () => {
+test('league and knockout entry points use active-lineup phases and shared trait highlights', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
@@ -336,9 +336,11 @@ test('league and knockout entry points use match-available trait rosters and sha
   assert.match(source, /getTeamTraitProfile\(awayClub, homeClub, awayPlayers, homePlayers\)/);
   assert.match(source, /FOOTMOTMatchEventEngine\.appendTraitHighlightEvents\(events/);
   assert.ok((source.match(/appendTraitHighlightEvents\(events/g) || []).length >= 2);
-  assert.match(source, /FOOTMOTMatchEventEngine\.applySubstitutionImpact\(events/);
-  assert.ok((source.match(/applySubstitutionImpact\(events/g) || []).length >= 2,
-    'league and knockout match paths must both apply post-substitution scoring influence');
+  assert.match(source, /function createPhasedOpenPlayGoals\(options = \{\}\)/);
+  assert.ok((source.match(/createPhasedOpenPlayGoals\(\{/g) || []).length >= 4,
+    'league and knockout regulation/extra-time paths must rebuild scoring from active-lineup phases');
+  assert.match(source, /buildMatchTimeline/);
+  assert.match(source, /scoringSource: 'phased_open_play'/);
 });
 
 
@@ -634,4 +636,56 @@ test('substitution impact honors a knockout tie guard for both scoring and preve
     canPrevent: () => false
   });
   assert.equal(defenseEvents.find(event => event.type === 'goal').type, 'goal');
+});
+
+
+test('red-card effects defer score changes when the active-lineup timeline owns scoring', () => {
+  const events = [
+    { minute: 30, team: 'home', type: 'red', playerId: 'home-cb' },
+    { minute: 58, team: 'home', type: 'goal', playerId: 'home-st', scorerId: 'home-st', scorer: 'Home ST' },
+    { minute: 72, team: 'away', type: 'chance', playerId: 'away-st', player: 'Away ST' }
+  ];
+  const before = JSON.stringify(events);
+  const result = Engine.applyRedCardTacticalEffects(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [{ id: 'home-cb', position: 'CB' }, { id: 'home-st', position: 'ST' }],
+    awayPlayers: [{ id: 'away-st', position: 'ST' }],
+    homeTactic: 'press',
+    awayTactic: 'balanced',
+    maxMinute: 90,
+    deferScoringToTimeline: true,
+    random: () => 0,
+    pickScorer: pool => pool[0],
+    pickAssister: pool => pool[0]
+  });
+  assert.equal(result.redAt.home, 30);
+  assert.equal(result.tacticalShifts.length, 1);
+  assert.equal(result.tacticalShifts[0].to, 'counter');
+  assert.equal(result.addedEvents, 0);
+  assert.equal(JSON.stringify(events), before,
+    'red-card scoring and chance effects must not be applied twice when phases calculate the score');
+});
+
+
+test('match detail and live replay display trait badges only when the event trait belongs to the credited player', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(source, /function getVerifiedMatchEventTrait\(event\)/);
+  assert.match(source, /const verifiedTraitName = getVerifiedMatchEventTrait\(e\)/);
+  assert.match(source, /const isDef = e\.type === 'trait' && verifiedTraitName && isDefenseTrait\(verifiedTraitName\)/);
+  assert.match(source, /const traitClick = verifiedTraitName && e\.traitDesc/);
+  assert.match(source, /const svgHtml = verifiedTraitName/);
+  assert.match(source, /getVerifiedMatchEventTrait\(e\) \? e\.traitDesc : ''/);
+});
+
+
+test('match detail and scorer summaries retain names for goals stored with scorer but no player field', () => {
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+  assert.match(source,/const name = e\.player \|\| e\.scorer \|\| ''/);
+  assert.match(source,/: \(e\.player \|\| e\.scorer \|\| ''\)/);
+  assert.match(source,/escapeAttr\(e\.player \|\| e\.scorer \|\| ''\)/);
 });
