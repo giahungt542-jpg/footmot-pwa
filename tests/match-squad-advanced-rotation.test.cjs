@@ -243,3 +243,49 @@ test('extra-time knockouts can use a fourth window and a sixth substitution', ()
   assert.ok(home.substitutionWindows.includes(105));
   assert.equal(home.substitutionWindows.length, 4);
 });
+
+test('a substitute injured after entering receives only the minutes actually played', () => {
+  const home = makeSquad('home');
+  const replacement = player('home-late-sub', 'ST', 78);
+  home.bench = [replacement];
+
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 70, team: 'home', type: 'injury', playerId: replacement.id }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+
+  const entry = result.sides.home.substitutions.find(event => event.playerOnId === replacement.id);
+  assert.ok(entry);
+  assert.equal(entry.minute, 57);
+  assert.equal(result.sides.home.minutes[replacement.id], 13,
+    'a substitute who enters at 57 and leaves injured at 70 must receive 13 minutes, not 33');
+  assert.equal(result.sides.home.activePlayers.some(player => player.id === replacement.id), false);
+  assert.ok(result.sides.home.participants.some(player => player.id === replacement.id));
+});
+
+test('a substitute sent off after entering receives only the minutes actually played', () => {
+  const home = makeSquad('home');
+  const replacement = player('home-late-red', 'ST', 78);
+  home.bench = [replacement];
+
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 70, team: 'home', type: 'red', playerId: replacement.id }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+
+  const entry = result.sides.home.substitutions.find(event => event.playerOnId === replacement.id);
+  assert.ok(entry);
+  assert.equal(entry.minute, 57);
+  assert.equal(result.sides.home.minutes[replacement.id], 13,
+    'a substitute who enters at 57 and is dismissed at 70 must receive 13 minutes, not 33');
+  assert.equal(result.sides.home.activePlayers.some(player => player.id === replacement.id), false);
+  assert.ok(result.sides.home.participants.some(player => player.id === replacement.id));
+});
