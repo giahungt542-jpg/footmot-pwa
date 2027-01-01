@@ -4722,6 +4722,7 @@ function getClubAvailablePool(clubName) {
     : null;
 
   const players = PLAYERS.filter(player => player.club === clubName);
+  const savedRosterSize = players.length;
   // Non-registered league filler teams retain their match-only 11-player fallback.
   if (!registeredClub) {
     const positions = ['GK','CB','CB','LB','RB','CDM','CM','CAM','LW','RW','ST'];
@@ -4750,15 +4751,21 @@ function getClubAvailablePool(clubName) {
     else available.push(player);
   });
 
-  // Emergency placeholders are a last-resort safety net, not a normal bench.
+  // Fill genuinely undersized saved rosters only with match-local placeholders.
+  // A club that already owns 11+ profiles does not get artificial replacements
+  // for every unavailable player: its real depth/injury problems remain visible.
   const hasGoalkeeper = available.some(player => /^GK/i.test(String(player.position || '')));
-  const emergencyNeeded = Math.max(0, 7 - available.length, hasGoalkeeper ? 0 : 1);
-  if (emergencyNeeded > 4) {
+  const missingSavedSlots = registeredClub ? Math.max(0, 11 - savedRosterSize) : 0;
+  const emergencyNeeded = Math.max(missingSavedSlots, 7 - available.length, hasGoalkeeper ? 0 : 1);
+  // More than four replacements are allowed only when the saved club roster
+  // itself is missing those slots. Excess injuries in a normally sized squad
+  // still stop the match rather than manufacturing a replacement bench.
+  if (emergencyNeeded > 4 && emergencyNeeded > missingSavedSlots) {
     throw new Error(clubName + ' có quá ít cầu thủ sẵn sàng; không thể bổ sung đủ 7 người và 1 thủ môn tạm thời.');
   }
   const emergencyPositions = hasGoalkeeper
-    ? ['CB', 'CM', 'ST', 'RB']
-    : ['GK', 'CB', 'CM', 'ST'];
+    ? ['CB', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST']
+    : ['GK', 'CB', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
   for (let index = 0; index < emergencyNeeded; index++) {
     available.push({
       id: 'gen-' + clubName + '-emergency-' + index,
