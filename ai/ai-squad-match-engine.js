@@ -467,6 +467,13 @@
           playerOnId: incoming.id,
           playerOff: outgoing.name,
           playerOffId: outgoing.id,
+          positionOff: String(outgoing.position || ''),
+          positionOn: String(incoming.position || ''),
+          roleFit: Number(positionFit(incoming, primaryPosition(outgoing)).toFixed(2)),
+          roleChange: positionFit(incoming, primaryPosition(outgoing)) >= 0.99
+            ? 'Đúng vị trí'
+            : positionFit(incoming, primaryPosition(outgoing)) >= 0.72
+              ? 'Vai trò tương đương' : 'Đổi vai trò',
           reason: youthOpportunity ? 'Trao cơ hội cho cầu thủ trẻ' : reason,
           note: incoming.name + ' vào thay ' + outgoing.name + ' · ' +
             (youthOpportunity ? 'Trao cơ hội cho cầu thủ trẻ' : reason),
