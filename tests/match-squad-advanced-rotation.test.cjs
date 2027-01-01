@@ -668,6 +668,7 @@ test('elite status and captaincy protect a player from routine rotation when an 
     'a core player should receive additional retention protection');
 
   widePlayer.status = '';
+  widePlayer.stamina = 80;
   widePlayer.isCaptain = true;
   const captainChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
   assert.notEqual(captainChoice.id, widePlayer.id,
