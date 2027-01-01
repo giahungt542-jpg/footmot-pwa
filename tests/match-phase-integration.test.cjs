@@ -205,6 +205,7 @@ test('phased scoring selects goal scorers from the lineup active at that minute'
  assert.equal(capped.goalsHome,7,
   'preserved set-piece/red-card goals must count toward the overall team score ceiling');
 
+ deterministicMath.random=()=>0.9;
  const extraTimeEvents=[
   {
    minute:57,team:'home',type:'substitution',
