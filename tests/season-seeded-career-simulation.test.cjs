@@ -168,6 +168,11 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     if(!mkWindowOpen())throw new Error('Transfer window did not open after season rollover.');
 
     for(let seasonIndex=0;seasonIndex<2;seasonIndex++){
+     if(seasonIndex>0){
+      if(!SEASON.offseasonDue)throw new Error('Season rollover did not mark the next transfer window as due.');
+      mkOffseason();
+      if(!mkWindowOpen())throw new Error('Transfer window did not reopen after the previous season archive.');
+     }
      const seasonId=SEASON.seasonId;
      const market=await generateAndAuditMarket();
      const beforeAge=Object.fromEntries(PLAYERS.map(player=>[String(player.id),Number(player.age||0)]));
