@@ -720,3 +720,59 @@ test('Newsroom rejects generated placeholder IDs in knockout leaderboard evidenc
  assert.equal(Newsroom.validEvent(generated),false);
  assert.deepEqual(Newsroom.generate([generated]),[]);
 });
+
+test('Newsroom generates a factual draft from a validated team-form storyline', () => {
+  const story = {
+    id: 'trend:winning_streak:abc123',
+    type: 'team_trend',
+    trendType: 'winning_streak',
+    priority: 'normal',
+    title: 'North FC thắng 3 trận liên tiếp',
+    summary: 'North FC đang có chuỗi 3 chiến thắng liên tiếp tại League One.',
+    team: 'North FC',
+    competition: 'League One',
+    round: 'Vòng 12',
+    matchId: 'league-match-12',
+    runLength: 3,
+    sampleMatchIds: ['league-match-10', 'league-match-11', 'league-match-12'],
+    evidence: {
+      source: 'season.matchHistory',
+      runLength: 3,
+      goalsFor: 7,
+      goalsAgainst: 1
+    }
+  };
+  const [draft] = Newsroom.generate([story]);
+  assert.ok(draft);
+  assert.equal(draft.sourceEventId, story.id);
+  assert.equal(draft.type, 'team_trend');
+  assert.equal(draft.matchId, story.matchId);
+  assert.equal(draft.headline, story.title);
+  assert.match(draft.body, /không phải dự đoán kết quả tương lai/);
+});
+
+test('Newsroom refuses incomplete or fabricated team-form storylines', () => {
+  const validBase = {
+    id: 'trend:unbeaten_run:abc123',
+    type: 'team_trend',
+    trendType: 'unbeaten_run',
+    priority: 'normal',
+    title: 'North FC bất bại 4 trận',
+    summary: 'North FC bất bại trong 4 trận League One.',
+    team: 'North FC',
+    competition: 'League One',
+    matchId: 'match-4',
+    runLength: 4,
+    sampleMatchIds: ['match-1', 'match-2', 'match-3', 'match-4'],
+    evidence: { source: 'season.matchHistory', runLength: 4, goalsFor: 6, goalsAgainst: 2 }
+  };
+  const malformed = [
+    { ...validBase, runLength: 2 },
+    { ...validBase, sampleMatchIds: ['match-1', 'match-2', 'match-3'] },
+    { ...validBase, matchId: 'not-in-evidence', sampleMatchIds: ['match-1', 'match-2', 'match-3', 'match-4'] },
+    { ...validBase, evidence: { ...validBase.evidence, source: 'generated-text' } },
+    { ...validBase, evidence: { ...validBase.evidence, goalsFor: -1 } }
+  ];
+  assert.deepEqual(Newsroom.generate(malformed), []);
+});
+
