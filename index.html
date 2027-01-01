@@ -1318,6 +1318,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
     </div>
   </div>
 </div>
+<script src="ai/ai-roster-depth.js"></script>
 <script>
 function escapeJsStr(s) {
   return String(s ?? '')
@@ -1576,6 +1577,30 @@ function isFootmotBundleShapeValid(data) {
   );
 }
 
+async function applyRosterDepthMigration(){
+  const rosterDepth=window.FOOTMOTRosterDepth;
+  if(!rosterDepth||typeof rosterDepth.apply!=='function')
+    throw new Error('Không tải được dữ liệu chiều sâu đội hình FOOTMOT.');
+  if(Number(SEASON?.rosterDepthVersion||0)>=Number(rosterDepth.version||1))return {changed:false};
+  const snapshot={
+    players:JSON.parse(JSON.stringify(PLAYERS)),
+    clubs:JSON.parse(JSON.stringify(CLUBS)),
+    season:JSON.parse(JSON.stringify(SEASON))
+  };
+  try{
+    const result=rosterDepth.apply({players:PLAYERS,clubs:CLUBS,season:SEASON});
+    if(!result?.changed)return result;
+    await saveData({strict:true});
+    console.info('FOOTMOT roster-depth migration committed:',result);
+    return result;
+  }catch(error){
+    PLAYERS=snapshot.players;
+    CLUBS=snapshot.clubs;
+    SEASON=snapshot.season;
+    throw new Error('Không thể cập nhật an toàn chiều sâu đội hình. Dữ liệu cũ đã được giữ nguyên: '+(error?.message||error));
+  }
+}
+
 async function loadData(){
   try {
     if (window.footmot && typeof window.footmot.loadData === 'function') {
@@ -1594,6 +1619,7 @@ async function loadData(){
           };
         });
         migrateData();
+        await applyRosterDepthMigration();
         if (!d.season) await saveData({ strict:true });
         return;
       }
@@ -1625,6 +1651,7 @@ async function loadData(){
     CLUBS   = d.clubs;
     SEASON  = d.season || JSON.parse(JSON.stringify(DEFAULT_SEASON));
     migrateData();
+    await applyRosterDepthMigration();
     return;
   }
 
@@ -1632,6 +1659,7 @@ async function loadData(){
   CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
   SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
   migrateData();
+  await applyRosterDepthMigration();
   await saveData({ strict:true });
 }
 
