@@ -4850,8 +4850,20 @@ function migrateData() {
   const financeApi=managerCareerFinanceApi();
   if(financeApi){
     const financeState=financeApi.initializeWorld(PLAYERS,CLUBS,SEASON?.seasonId);
-    if(financeState.ok){PLAYERS=financeState.players;CLUBS=financeState.clubs;}
-    else console.warn('FOOTMOT global contract/finance migration skipped:',financeState.error);
+    if(financeState.ok){
+      PLAYERS=financeState.players;CLUBS=financeState.clubs;
+      if(SEASON&&!SEASON.financeBudgetModelV1){
+        const hasCompletedDeal=Array.isArray(SEASON.market?.deals)&&
+          SEASON.market.deals.some(deal=>!deal.cancelled&&(deal.status==='completed'||deal.manual||!deal.status));
+        if(!hasCompletedDeal){
+          SEASON.budgets={...(SEASON.budgets||{})};
+          CLUBS.forEach(club=>{
+            if(club.finance)SEASON.budgets[club.name]=club.finance.transferBudgetM;
+          });
+        }
+        SEASON.financeBudgetModelV1=true;
+      }
+    }else console.warn('FOOTMOT global contract/finance migration skipped:',financeState.error);
   }
 }
 /* ============================================================
