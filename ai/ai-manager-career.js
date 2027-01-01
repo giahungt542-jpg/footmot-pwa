@@ -35,8 +35,6 @@
   if(!league)return {ok:false,error:'missing-league'};
   const rows=season.standings&&season.standings[league];
   if(!Array.isArray(rows)||!rows.length)return {ok:false,error:'club-not-in-league'};
-  const clubRows=rows.filter(row=>isRecord(row)&&clean(row.club)===name);
-  if(clubRows.length!==1)return {ok:false,error:'club-not-in-league'};
   const seen=new Set();
   for(const row of rows){
    if(!isRecord(row)||!clean(row.club))return {ok:false,error:'invalid-season'};
@@ -47,6 +45,8 @@
    if(!Number.isSafeInteger(rawPlayed)||rawPlayed<0)return {ok:false,error:'invalid-season'};
    if(rawPlayed>0)return {ok:false,error:'league-already-started'};
   }
+  const clubRows=rows.filter(row=>clean(row.club)===name);
+  if(clubRows.length!==1)return {ok:false,error:'club-not-in-league'};
   const rawPhase=season.phaseByLeague&&season.phaseByLeague[league];
   const phase=rawPhase==null?1:Number(rawPhase);
   if(!Number.isSafeInteger(phase)||phase<1||phase>4)return {ok:false,error:'invalid-season'};
