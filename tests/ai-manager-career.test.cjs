@@ -218,6 +218,20 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the manager squad editor reloads its XI from the career save');
  assert.match(html,/view\.onclick=async e=>[\s\S]*?active:\{\.\.\.careerState\.active,lineup:\{form,xi:xi\.slice\(\)\}\}[\s\S]*?persistMutationOrRollback[\s\S]*?Đã lưu đội hình vào hồ sơ sự nghiệp HLV/,
   'saving a manager XI persists it with rollback protection in the career save');
+ assert.match(html,/async function showManagerRoundPreview\([^)]*\)[\s\S]*?renderPreMatchLineupHtml\(home,away\)[\s\S]*?data-v="cancel"[\s\S]*?data-v="start"/,
+  'the manager sees both starting lineups and can cancel before the round starts');
+ assert.match(html,/async function managerCareerPlayRound\(\)[\s\S]*?fixtureApi\.nextRound\(calendar\)[\s\S]*?showManagerRoundPreview\(managerFixture\.home,managerFixture\.away,roundState\.round,aiCount\)/,
+  'the manager flow resolves and previews the actual next scheduled fixture');
+ assert.match(html,/schedule\.teams\.length!==fixtureApi\.teamCount[\s\S]*?schedule\.teams\.some\(\(name,index\)=>name!==calendar\.teams\[index\]\)/,
+  'round processing refuses a calendar whose team order differs from the Match Engine schedule');
+ assert.match(html,/rollbackSnapshot=\{[\s\S]*?season:cloneFootmotValue\(SEASON\)[\s\S]*?clubs:cloneFootmotValue\(CLUBS\)/,
+  'the whole round is protected by season and club rollback snapshots');
+ assert.match(html,/for\(const fixture of roundState\.fixtures\)[\s\S]*?simulateMatchDetail\([\s\S]*?applyDetailToStandings\([\s\S]*?applyDetailToPlayerStats\([\s\S]*?recordH2H\(detail\)[\s\S]*?fixtureApi\.complete\(/,
+  'all ten fixtures use Match Engine details and update standings, stats, H2H and immutable fixture results');
+ assert.match(html,/SEASON\.matchHistory\.push\(\.\.\.newHistory\)[\s\S]*?autoRankCurrentLeague\(league\)[\s\S]*?persistMutationOrRollback\(/,
+  'league history, ranking and all round results are persisted atomically');
+ assert.match(html,/persistMutationOrRollback\([\s\S]*?if\(managedDetail\)\{\s*playLive\(managedDetail/,
+  'the manager live replay opens only after the round save succeeds');
 });
  
 test('malformed and future manager states fail closed',()=>{
