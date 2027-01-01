@@ -5251,6 +5251,9 @@ function renderBracket(){
   };
 
   const renderMatchBox = (round, idx, m, label) => {
+    const managerState=window.FOOTMOTManagerCareer?.read(SEASON);
+    const managerControlsMatch=Boolean(managerState?.ok&&managerState.active&&
+      [m.teamA,m.teamB].includes(managerState.active.clubName));
     const off = m.teamA && m.teamB ? '' : 'disabled';
     const two = round !== 'final' && (m.legs || !m.detail);
     const view = m.view || 0;
@@ -5266,7 +5269,7 @@ function renderBracket(){
         ${renderTeamBtn(round, idx, 'teamB', m.teamB)}
         <div style="display:flex;justify-content:center;gap:6px;margin-top:4px;flex-wrap:wrap">
           <button type="button" class="btn sm" ${off} onclick="openBracketPreMatchLineups('${round}',${idx})">👥 Đội hình xuất phát</button>
-          <button type="button" class="btn sm" ${off} onclick="simulateBracketMatch('${round}',${idx})">⚡ Mô phỏng</button>
+          <button type="button" class="btn sm" ${off} onclick="simulateBracketMatch('${round}',${idx})">${managerControlsMatch?'⚽ Chỉ đạo trận':'⚡ Mô phỏng'}</button>
           ${agg ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('${round}',${idx})">📊 Tổng ${agg[0]}-${agg[1]}</button>`
             : detail ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('${round}',${idx})">📊 ${detail.scoreHome}-${detail.scoreAway}</button>` : ''}
         </div>
@@ -10054,7 +10057,7 @@ async function simulateBracketMatch(round, idx) {
   }
 
   let guess = typeof node.guess === 'string' ? node.guess : null;
-  if (leg === 0) {
+  if (leg === 0 && !isManagedFixture) {
     guess = await askPrediction(node.teamA, node.teamB, key, two);
     if (guess === false) return;
   }
@@ -10067,7 +10070,7 @@ async function simulateBracketMatch(round, idx) {
     const note = 'Bạn đang chỉ đạo '+managerActive.clubName+' ở '+roundLabel+
       (two?' · '+(leg?'lượt về':'lượt đi'):'')+'. Đối thủ: '+opponent+
       '. Đội hình, chiến thuật và kế hoạch thay người đã lưu sẽ được dùng cho trận này. Kết quả đã xác nhận sẽ không thể mô phỏng lại.';
-    if (!await showPreMatchLineup(h,a,note)) return;
+    if (!await showPreMatchLineup(h,a,note,managerSubstitutionPlan)) return;
   } else if (leg === 1 && !await showPreMatchLineup(h, a)) return;
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
   if (isManagedFixture) {
@@ -10304,13 +10307,17 @@ function renderPreMatchLineupHtml(home, away) {
   </details>`;
 }
 
-async function showPreMatchLineup(home, away, managerNote = '') {
+async function showPreMatchLineup(home, away, managerNote = '', substitutionPlan = null) {
   const note = managerNote
     ? `<div style="margin:10px 0;padding:10px;border:1px solid rgba(201,255,61,.25);border-radius:9px;background:rgba(201,255,61,.06);font-size:12px;line-height:1.5;color:#cbd6e4;text-align:left">${escapeAttr(managerNote)}</div>`
+    : '';
+  const substitutionPreview = substitutionPlan
+    ? managerSubstitutionPreviewHtml(substitutionPlan)
     : '';
   const result = await popCard(`<b style="font-size:18px">⚽ Đội hình trước giờ bóng lăn</b>
     ${renderPreMatchLineupHtml(home, away)}
     ${note}
+    ${substitutionPreview}
     <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
       <button class="btn" data-v="cancel">Huỷ</button>
       <button class="btn primary" data-v="start">Bắt đầu trận</button>
