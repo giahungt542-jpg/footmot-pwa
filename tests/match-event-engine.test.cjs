@@ -348,4 +348,6 @@ test('match detail validates trait badges against the credited player and previe
   assert.match(source, /function renderPreMatchLineupHtml\(home, away\)/);
   assert.match(source, /renderPreMatchLineupHtml\(h, a\)/);
   assert.match(source, /await showPreMatchLineup\(h, a\)/);
+  assert.match(source, /playerOffPosition/);
+  assert.match(source, /playerOnPosition/);
 });
