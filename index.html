@@ -2459,6 +2459,123 @@ async function initializeManagerCareerCalendar(){
  }
 }
 
+function managerSubstitutionPlanHtml(active){
+ const api=managerCareerApi(),validated=api?.validateSubstitutionPlan(active?.substitutionPlan);
+ if(!validated?.ok)return '<div class="dsection"><h3>Kế hoạch thay người</h3><p style="color:var(--danger)">Kế hoạch đã lưu không hợp lệ. Không thể sử dụng trước khi sửa lại.</p></div>';
+ const status=getClubAvailablePool(active.clubName,{readOnly:true});
+ const lineup=getClubMatchLineup(active.clubName,status.available,{readOnly:true});
+ const starters=lineup.starters||[],bench=lineup.bench||[];
+ const plan=validated.plan.orders||[];
+ const makeOptions=(players,selected,empty)=>'<option value="">'+empty+'</option>'+
+  players.map(player=>'<option value="'+escapeAttr(player.id)+'" '+(String(player.id)===String(selected)?'selected':'')+'>'+
+   escapeAttr(player.name)+' · '+escapeAttr(player.position||'—')+' · '+Number(player.ovr||0)+'</option>').join('');
+ const orderRows=Array.from({length:5},(_,index)=>{
+  const order=plan[index]||{};
+  return '<div style="display:grid;grid-template-columns:68px 1fr 1fr;gap:7px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)">'+
+   '<div style="font-size:12px;font-weight:800">Lệnh '+(index+1)+'</div>'+
+   '<select class="input" id="mgr-sub-minute-'+index+'" aria-label="Phút thay người lệnh '+(index+1)+'">'+
+    '<option value="">Phút</option>'+
+    [46,57,73,83].map(minute=>'<option value="'+minute+'" '+(Number(order.minute)===minute?'selected':'')+'>'+minute+' phút</option>').join('')+
+   '</select>'+
+   '<select class="input" id="mgr-sub-intent-'+index+'" aria-label="Ý đồ thay người lệnh '+(index+1)+'">'+
+    '<option value="fresh" '+((order.intent||'fresh')==='fresh'?'selected':'')+'>Làm mới</option>'+
+    '<option value="attack" '+(order.intent==='attack'?'selected':'')+'>Tăng tấn công</option>'+
+    '<option value="defend" '+(order.intent==='defend'?'selected':'')+'>Gia cố phòng ngự</option>'+
+   '</select>'+
+   '<div style="grid-column:2 / 4;display:grid;grid-template-columns:1fr 1fr;gap:7px">'+
+    '<select class="input" id="mgr-sub-out-'+index+'" aria-label="Cầu thủ rời sân lệnh '+(index+1)+'">'+makeOptions(starters,order.playerOffId,'Cầu thủ rời sân')+'</select>'+
+    '<select class="input" id="mgr-sub-in-'+index+'" aria-label="Cầu thủ vào sân lệnh '+(index+1)+'">'+makeOptions(bench,order.playerOnId,'Cầu thủ vào sân')+'</select>'+
+   '</div></div>';
+ }).join('');
+ const plannedCount=plan.length;
+ const statusText=plannedCount
+  ? 'Đã lưu '+plannedCount+' lệnh thay người. Khi có kế hoạch, Match Engine không tự chạy các đợt thay người chiến thuật thay bạn; thay người do chấn thương/thẻ đỏ vẫn được xử lý tự động.'
+  : 'Chưa có lệnh thay người. Nếu để trống, Match Engine sẽ tự chọn thay người theo diễn biến trận.';
+ return '<div class="dsection"><h3>Kế hoạch thay người</h3>'+
+  '<p style="font-size:12px;color:var(--muted);margin:6px 0 10px">Đặt trước tối đa 5 lệnh ở phút 46, 57, 73 hoặc 83. Mỗi khung tối đa 2 người; 3 khung trong trận, giờ nghỉ giữa hiệp không tính là một khung. Các lệnh được áp dụng vào chính Match Engine, không phải chỉ đổi phần hiển thị.</p>'+
+  (starters.length&&bench.length?orderRows:'<p style="color:var(--danger)">Chưa có đủ đội hình xuất phát và dự bị hợp lệ để lập kế hoạch thay người.</p>')+
+  '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">'+
+  '<button class="btn sm primary" onclick="saveManagerSubstitutionPlan()">Lưu kế hoạch thay người</button>'+
+  '<button class="btn sm" onclick="clearManagerSubstitutionPlan()">Xóa kế hoạch</button></div>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:9px" id="mgr-sub-plan-status">'+escapeAttr(statusText)+'</p></div>';
+}
+async function saveManagerSubstitutionPlan(){
+ if(!await beginSeasonMutation('manager-substitution-plan','Đang lưu kế hoạch thay người…'))return;
+ try{
+  const api=managerCareerApi(),career=api?.read(SEASON);
+  if(!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
+  const permission=api.authorize(SEASON,'manage-substitutions',career.active.clubName);
+  if(!permission?.ok||!permission.allowed)return alert('Hồ sơ HLV không có quyền quản lý thay người.');
+  const status=getClubAvailablePool(career.active.clubName,{readOnly:true});
+  const lineup=getClubMatchLineup(career.active.clubName,status.available,{readOnly:true});
+  const starters=new Set((lineup.starters||[]).map(player=>String(player.id)));
+  const bench=new Set((lineup.bench||[]).map(player=>String(player.id)));
+  const orders=[];
+  for(let index=0;index<5;index++){
+   const minute=document.getElementById('mgr-sub-minute-'+index)?.value||'';
+   const playerOffId=document.getElementById('mgr-sub-out-'+index)?.value||'';
+   const playerOnId=document.getElementById('mgr-sub-in-'+index)?.value||'';
+   const intent=document.getElementById('mgr-sub-intent-'+index)?.value||'fresh';
+   if(!minute&&!playerOffId&&!playerOnId)continue;
+   if(!minute||!playerOffId||!playerOnId)
+    return alert('Lệnh '+(index+1)+' chưa đủ thông tin. Hãy chọn phút, cầu thủ rời sân và cầu thủ vào sân.');
+   if(!starters.has(playerOffId))
+    return alert('Cầu thủ rời sân ở lệnh '+(index+1)+' phải thuộc đội hình xuất phát đang lưu.');
+   if(!bench.has(playerOnId))
+    return alert('Cầu thủ vào sân ở lệnh '+(index+1)+' phải thuộc danh sách dự bị đang lưu.');
+   orders.push({minute:Number(minute),playerOffId,playerOnId,intent});
+  }
+  const validated=api.validateSubstitutionPlan({version:1,orders});
+  if(!validated?.ok){
+   const messages={
+    'invalid-substitution-plan':'Kế hoạch có quá 5 lệnh hoặc sai cấu trúc.',
+    'invalid-substitution-order':'Một lệnh thay người không hợp lệ.',
+    'duplicate-substitution-player':'Không thể dùng cùng một cầu thủ ở nhiều lệnh hoặc vừa vào vừa ra.',
+    'too-many-subs-in-window':'Mỗi khung giờ chỉ được thay tối đa 2 cầu thủ.',
+    'too-many-substitution-windows':'Vượt quá 3 khung thay người trong trận.'
+   };
+   return alert(messages[validated?.error]||'Kế hoạch thay người không hợp lệ.');
+  }
+  const rollbackSnapshot=cloneFootmotValue(SEASON);
+  SEASON.managerCareer={
+   ...SEASON.managerCareer,
+   active:{...career.active,substitutionPlan:validated.plan}
+  };
+  if(!await persistMutationOrRollback(
+   {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
+   'Không thể lưu kế hoạch thay người'
+  ))return;
+  renderManagerCareer();
+ }catch(error){
+  alert('Không thể lưu kế hoạch thay người: '+(error?.message||'Lỗi không xác định.'));
+ }finally{
+  endSeasonMutation('manager-substitution-plan');
+ }
+}
+async function clearManagerSubstitutionPlan(){
+ if(!await beginSeasonMutation('manager-substitution-plan','Đang xóa kế hoạch thay người…'))return;
+ try{
+  const api=managerCareerApi(),career=api?.read(SEASON);
+  if(!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
+  const permission=api.authorize(SEASON,'manage-substitutions',career.active.clubName);
+  if(!permission?.ok||!permission.allowed)return alert('Hồ sơ HLV không có quyền quản lý thay người.');
+  const rollbackSnapshot=cloneFootmotValue(SEASON);
+  SEASON.managerCareer={
+   ...SEASON.managerCareer,
+   active:{...career.active,substitutionPlan:{version:1,orders:[]}}
+  };
+  if(!await persistMutationOrRollback(
+   {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
+   'Không thể xóa kế hoạch thay người'
+  ))return;
+  renderManagerCareer();
+ }catch(error){
+  alert('Không thể xóa kế hoạch thay người: '+(error?.message||'Lỗi không xác định.'));
+ }finally{
+  endSeasonMutation('manager-substitution-plan');
+ }
+}
+
 function renderManagerCareer(){
  const host=$('#mgr-content');if(!host)return;
  const api=managerCareerApi();
@@ -2521,6 +2638,7 @@ function renderManagerCareer(){
   Object.entries(TACTICS).map(([key,item])=>'<option value="'+escapeAttr(key)+'" '+(key===managerTactic?'selected':'')+'>'+escapeAttr(item.name)+'</option>').join('')+
   '</select><div class="lore-box" style="margin-top:8px">'+tacticDesc(managerTactic)+'</div>'+
   '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chiến thuật áp dụng cho các trận tiếp theo; sơ đồ và 11 cầu thủ xuất phát được lưu trong trình xếp đội hình.</p></div>'+
+  managerSubstitutionPlanHtml(active)+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+
   '<button class="btn primary" onclick="switchView(\'mgr\')">Xếp đội hình & chiến thuật</button>'+
   (club?'<button class="btn" onclick="openClub(\''+escapeJsStr(active.clubName)+'\')">Xem hồ sơ CLB</button>':'')+
