@@ -813,6 +813,23 @@
             { minute: 73, phase: 'second' },
             { minute: 83, phase: 'third' }
           ];
+      // Explicit manager orders must create their own timeline checkpoint.
+      // Do not silently lose a 46' instruction just because the normal AI
+      // first wave was randomly scheduled for 57' (or vice versa).
+      const tacticalCheckpoints = new Map(
+        checkpoints
+          .filter(item => item.minute < duration && item.minute >= continuationFrom)
+          .map(item => [item.minute, item])
+      );
+      plannedOrders.forEach(order => {
+        const phaseByMinute = {
+          46:'halftime',57:'first',73:'second',83:'third',105:'extra_time'
+        };
+        const phase = phaseByMinute[order.minute];
+        if (phase && order.minute < duration && order.minute >= continuationFrom) {
+          tacticalCheckpoints.set(order.minute,{minute:order.minute,phase});
+        }
+      });
       const timeline = [
         ...exitEvents.map(event => ({
           type: 'exit',
@@ -820,9 +837,7 @@
           event,
           phase: Number(event.minute) >= 45 && Number(event.minute) <= 46 ? 'halftime' : 'injury'
         })),
-        ...checkpoints.filter(item =>
-          item.minute < duration && item.minute >= continuationFrom
-        ).map(item => ({
+        ...[...tacticalCheckpoints.values()].map(item => ({
           type: 'tactical',
           minute: item.minute,
           phase: item.phase
