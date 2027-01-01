@@ -11057,19 +11057,10 @@ function mkEnsureMarket() {
   m.deals.forEach(d => { if (d.cancelled == null) d.cancelled = false; });
   m.completedCount = m.deals.filter(d => !d.cancelled && (d.status === 'completed' || d.manual || !d.status)).length;
   if (!SEASON.budgets || typeof SEASON.budgets !== 'object') SEASON.budgets = {};
-  const financeApi=managerCareerFinanceApi();
-  if(financeApi&&CLUBS.some(club=>!club.finance)){
-    const initialized=refreshManagerCareerFinanceWorld();
-    if(!initialized.ok)throw new Error('Không thể khởi tạo dữ liệu tài chính CLB.');
-  }
   mkClubs().forEach(name => {
     const club=CLUBS.find(item=>item.name===name);
     if (!Number.isFinite(Number(SEASON.budgets[name])))
       SEASON.budgets[name]=Number(club?.finance?.transferBudgetM)||100;
-    if(club?.finance){
-      club.finance.transferBudgetM=Math.max(0,Number(SEASON.budgets[name])||0);
-      club.finance.cashM=Math.max(Number(club.finance.cashM)||0,club.finance.transferBudgetM);
-    }
   });
   return m;
 }
@@ -11097,7 +11088,12 @@ function mkValidateDeal(p, to, fee) {
   if(financeApi&&buyer?.finance){
     const proposed=financeApi.createContract(p,SEASON.seasonId);
     if(!proposed.ok)return 'Không thể tạo điều khoản hợp đồng cho cầu thủ này.';
-    const check=financeApi.canRegisterTransfer(buyer.finance,{
+    const buyerFinance={
+      ...buyer.finance,
+      transferBudgetM:Number(SEASON.budgets[to]||0),
+      cashM:Math.max(Number(buyer.finance.cashM)||0,Number(SEASON.budgets[to]||0))
+    };
+    const check=financeApi.canRegisterTransfer(buyerFinance,{
       id:'proposal-check-'+String(p.id),playerId:p.id,feeM:fee,
       annualWageM:proposed.contract.annualWageM,
       contractYears:proposed.contract.contractYears,
@@ -11126,7 +11122,12 @@ function mkMove(p, to, fee, source) {
     throw new Error('Thiếu dữ liệu tài chính hoặc hợp đồng của một trong hai CLB.');
   let financeTransfer=null;
   if(financeApi){
-    financeTransfer=financeApi.recordTransfer(buyer.finance,{
+    const buyerFinance={
+      ...buyer.finance,
+      transferBudgetM:Number(SEASON.budgets[to]||0),
+      cashM:Math.max(Number(buyer.finance.cashM)||0,Number(SEASON.budgets[to]||0))
+    };
+    financeTransfer=financeApi.recordTransfer(buyerFinance,{
       id:'transfer-'+String(p.id)+'-'+String(SEASON.seasonId)+'-'+String(m.deals.length+1),
       playerId:p.id,feeM:fee,annualWageM:proposedContract.contract.annualWageM,
       contractYears:proposedContract.contract.contractYears,
