@@ -11057,7 +11057,20 @@ function mkEnsureMarket() {
   m.deals.forEach(d => { if (d.cancelled == null) d.cancelled = false; });
   m.completedCount = m.deals.filter(d => !d.cancelled && (d.status === 'completed' || d.manual || !d.status)).length;
   if (!SEASON.budgets || typeof SEASON.budgets !== 'object') SEASON.budgets = {};
-  mkClubs().forEach(c => { if (!Number.isFinite(Number(SEASON.budgets[c]))) SEASON.budgets[c] = 100; });
+  const financeApi=managerCareerFinanceApi();
+  if(financeApi&&CLUBS.some(club=>!club.finance)){
+    const initialized=refreshManagerCareerFinanceWorld();
+    if(!initialized.ok)throw new Error('Không thể khởi tạo dữ liệu tài chính CLB.');
+  }
+  mkClubs().forEach(name => {
+    const club=CLUBS.find(item=>item.name===name);
+    if (!Number.isFinite(Number(SEASON.budgets[name])))
+      SEASON.budgets[name]=Number(club?.finance?.transferBudgetM)||100;
+    if(club?.finance){
+      club.finance.transferBudgetM=Math.max(0,Number(SEASON.budgets[name])||0);
+      club.finance.cashM=Math.max(Number(club.finance.cashM)||0,club.finance.transferBudgetM);
+    }
+  });
   return m;
 }
 function mkOffseason() {
@@ -11079,6 +11092,25 @@ function mkValidateDeal(p, to, fee) {
   if (mkSquad(p.club).length <= 7) return `${p.club} cần giữ lại ít nhất 8 cầu thủ.`;
   if (mkSquad(to).length >= 24) return `${to} đã đủ 24 cầu thủ.`;
   if (Number(SEASON.budgets[to] || 0) < fee) return `${to} không đủ ngân sách (còn €${SEASON.budgets[to] || 0}M).`;
+  const financeApi=managerCareerFinanceApi();
+  const buyer=CLUBS.find(club=>club.name===to);
+  if(financeApi&&buyer?.finance){
+    const proposed=financeApi.createContract(p,SEASON.seasonId);
+    if(!proposed.ok)return 'Không thể tạo điều khoản hợp đồng cho cầu thủ này.';
+    const check=financeApi.canRegisterTransfer(buyer.finance,{
+      id:'proposal-check-'+String(p.id),playerId:p.id,feeM:fee,
+      annualWageM:proposed.contract.annualWageM,
+      contractYears:proposed.contract.contractYears,
+      agentFeeRate:0.05,signedSeasonId:SEASON.seasonId
+    });
+    if(!check.ok){
+      if(check.error==='wage-budget')return `${to} không đủ quỹ lương để tiếp nhận cầu thủ.`;
+      if(check.error==='ffp-limit')return `${to} sẽ vượt ngưỡng FFP 70% doanh thu sau thương vụ này.`;
+      if(check.error==='transfer-budget')return `${to} không đủ ngân sách chuyển nhượng hoặc tiền mặt.`;
+      if(check.error==='duplicate-transfer')return 'Thương vụ đã được ghi nhận; không thể tính phí lần thứ hai.';
+      return 'Không thể xác nhận điều kiện tài chính của thương vụ.';
+    }
+  }
   return '';
 }
 function mkMove(p, to, fee, source) {
@@ -11086,19 +11118,61 @@ function mkMove(p, to, fee, source) {
   if (mkDealCount() >= MK_MAX_DEALS) throw new Error('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
   const error = mkValidateDeal(p, to, fee);
   if (error) throw new Error(error);
+  const financeApi=managerCareerFinanceApi();
+  const buyer=CLUBS.find(club=>club.name===to);
+  const seller=CLUBS.find(club=>club.name===from);
+  const proposedContract=financeApi?.createContract(p,SEASON.seasonId);
+  if(financeApi&&(!buyer?.finance||!seller?.finance||!proposedContract?.ok))
+    throw new Error('Thiếu dữ liệu tài chính hoặc hợp đồng của một trong hai CLB.');
+  let financeTransfer=null;
+  if(financeApi){
+    financeTransfer=financeApi.recordTransfer(buyer.finance,{
+      id:'transfer-'+String(p.id)+'-'+String(SEASON.seasonId)+'-'+String(m.deals.length+1),
+      playerId:p.id,feeM:fee,annualWageM:proposedContract.contract.annualWageM,
+      contractYears:proposedContract.contract.contractYears,
+      agentFeeRate:0.05,signedSeasonId:SEASON.seasonId
+    });
+    if(!financeTransfer.ok)throw new Error(
+      financeTransfer.error==='ffp-limit'?'Thương vụ bị từ chối vì vượt ngưỡng FFP 70%.':
+      financeTransfer.error==='wage-budget'?'CLB nhận không đủ quỹ lương.':
+      financeTransfer.error==='transfer-budget'?'CLB nhận không đủ ngân sách chuyển nhượng/tiền mặt.':
+      'Không thể ghi nhận chi phí chuyển nhượng.'
+    );
+    buyer.finance=financeTransfer.finance;
+    seller.finance={
+      ...seller.finance,
+      transferBudgetM:roundFinanceValue(Number(seller.finance.transferBudgetM||0)+fee),
+      cashM:roundFinanceValue(Number(seller.finance.cashM||0)+fee)
+    };
+  }
   const deal = {
     id: p.id, playerName: p.name, from, to, fee,
     season: SEASON.seasonId, status: 'completed', manual: source === 'manual',
+    annualWageM:proposedContract?.contract?.annualWageM||0,
+    contractYears:proposedContract?.contract?.contractYears||0,
+    annualAmortizationM:financeTransfer?.ledgerEntry?.annualAmortizationM||0,
+    annualAgentFeesM:financeTransfer?.ledgerEntry?.annualAgentFeesM||0,
     text: `${p.name} (${p.position}, OVR ${p.ovr}) ${from} → ${to} · €${fee}M`,
     completedAt: new Date().toISOString()
   };
   p.club = to;
+  if(proposedContract?.ok)p.contract={...proposedContract.contract,clubName:to};
   p.transfers = [...(p.transfers || []), { m: 7, y: mkStartYear(), club: to, value: Number(p.valueNum || 1) }];
   SEASON.budgets[to] = Number(SEASON.budgets[to] || 0) - fee;
   SEASON.budgets[from] = Number(SEASON.budgets[from] || 0) + fee;
+  if(financeApi){
+    buyer.finance.transferBudgetM=SEASON.budgets[to];
+    seller.finance.transferBudgetM=SEASON.budgets[from];
+    const refreshed=refreshManagerCareerFinanceWorld();
+    if(!refreshed.ok)throw new Error('Không thể đồng bộ quỹ lương/FFP sau thương vụ.');
+  }
   m.deals.push(deal);
   m.completedCount = mkDealCount();
   return deal;
+}
+function roundFinanceValue(value){
+  const number=Number(value);
+  return Number.isFinite(number)?Math.round(number*1000)/1000:0;
 }
 async function mkGenerateProposals() {
   if(mkManagerCareerBlocksWorldMarket('tạo đề xuất hoặc thay đổi'))return;
@@ -11216,19 +11290,19 @@ async function mkConfirmProposal(id) {
     const err = mkValidateDeal(p, q.to, Number(q.fee));
     if (err) return alert(err);
     if (!await askConfirm(`Xác nhận ${p.name}: ${q.from} → ${q.to}, phí €${q.fee}M?`)) return;
-    rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
+    rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs:cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
     mkMove(p, q.to, Number(q.fee), 'ai-approved');
     q.status = 'accepted';
     if (!await persistMutationOrRollback(
       rollbackSnapshot,
-      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      snapshot => { PLAYERS = snapshot.players; CLUBS=snapshot.clubs; SEASON = snapshot.season; },
       'Không thể lưu thương vụ đã xác nhận'
     )) return;
     uvOpen('window');
   } catch (err) {
     if (rollbackSnapshot) await rollbackMutationSnapshot(
       rollbackSnapshot,
-      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      snapshot => { PLAYERS = snapshot.players; CLUBS=snapshot.clubs; SEASON = snapshot.season; },
       'Không thể hoàn tất thương vụ đã xác nhận',
       err
     );
@@ -11259,19 +11333,19 @@ async function mkManual() {
   const error = mkValidateDeal(p, to, fee);
   if (error) return alert(error);
   if (!await askConfirm(`Xác nhận ${p.name}: ${p.club} → ${to}, phí €${fee}M?`)) return;
-  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
+  const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), clubs:cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   try {
     mkMove(p, to, fee, 'manual');
     if (!await persistMutationOrRollback(
       rollbackSnapshot,
-      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      snapshot => { PLAYERS = snapshot.players; CLUBS=snapshot.clubs; SEASON = snapshot.season; },
       'Không thể lưu giao dịch chuyển nhượng'
     )) return;
     uvOpen('window');
   } catch (err) {
     await rollbackMutationSnapshot(
       rollbackSnapshot,
-      snapshot => { PLAYERS = snapshot.players; SEASON = snapshot.season; },
+      snapshot => { PLAYERS = snapshot.players; CLUBS=snapshot.clubs; SEASON = snapshot.season; },
       'Không thể hoàn tất giao dịch chuyển nhượng',
       err
     );
