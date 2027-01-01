@@ -128,12 +128,12 @@
   if(!season||!club||!league||!Number.isFinite(value)||value<1||value>100)
    return {ok:false,error:'invalid-board-input'};
   let targetRank,title,priority;
-  if(value>=88){targetRank=2;title:'Đua vô địch · Top 2';priority='critical';}
+  if(value>=88){targetRank=2;title='Đua vô địch · Top 2';priority='critical';}
   else if(value>=84){targetRank=4;title='Giành vé dự Champions League · Top 4';priority='high';}
   else if(value>=80){targetRank=6;title='Cạnh tranh nhóm đầu · Top 6';priority='high';}
   else if(value>=76){targetRank=10;title='Kết thúc trong nửa trên · Top 10';priority='normal';}
   else if(value>=72){targetRank=14;title='Kết thúc an toàn · Top 14';priority='normal';}
-  else{targetRank=17;title:'Trụ hạng · Top 17';priority='survival';}
+  else{targetRank=17;title='Trụ hạng · Top 17';priority='survival';}
   return {ok:true,board:{
    version:1,seasonId:season,clubName:club,leagueName:league,
    assessedStrength:Math.round(value*10)/10,confidence:70,
