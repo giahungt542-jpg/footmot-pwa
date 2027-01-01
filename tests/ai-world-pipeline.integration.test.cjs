@@ -776,3 +776,77 @@ test('Newsroom refuses incomplete or fabricated team-form storylines', () => {
   assert.deepEqual(Newsroom.generate(malformed), []);
 });
 
+
+
+test('World Intelligence reports club-to-standings coverage gaps without treating unlisted clubs as invalid',()=>{
+ const snapshot={
+  players:[],
+  clubs:[
+   {name:'North FC',domesticLeague:'League One'},
+   {name:'South FC',domesticLeague:'League One'},
+   {name:'Wrong League FC',domesticLeague:'League Two'}
+  ],
+  season:{
+   standings:{
+    'League One':[
+     {club:'North FC',played:1,win:1,draw:0,loss:0,gf:1,ga:0},
+     {club:'Unregistered FC',played:1,win:0,draw:0,loss:1,gf:0,ga:1},
+     {club:'Wrong League FC',played:1,win:0,draw:1,loss:0,gf:0,ga:0}
+    ],
+    'League Two':[
+     {club:'Wrong League FC',played:1,win:0,draw:1,loss:0,gf:0,ga:0},
+     {club:'Wrong League FC',played:1,win:0,draw:1,loss:0,gf:0,ga:0}
+    ]
+   }
+  }
+ };
+ const before=JSON.stringify(snapshot);
+ const result=WorldIntelligence.analyze(snapshot);
+ const insight=result.insights.find(item=>item.type==='club_competition_coverage');
+ assert.ok(insight);
+ assert.equal(insight.priority,'high');
+ assert.deepEqual(
+  insight.evidence.clubsNotListedInStandings.map(row=>row.club),
+  ['South FC']
+ );
+ assert.deepEqual(
+  insight.evidence.standingsRowsWithoutClubRecord.map(row=>row.club),
+  ['Unregistered FC']
+ );
+ assert.deepEqual(
+  insight.evidence.standingsLeagueMismatches.map(row=>row.club),
+  ['Wrong League FC']
+ );
+ assert.deepEqual(
+  insight.evidence.duplicateStandingsRows.map(row=>row.club),
+  ['Wrong League FC']
+ );
+ assert.equal(result.summary.clubsNotListedInStandings,1);
+ assert.equal(result.summary.standingsRowsWithoutClubRecord,1);
+ assert.equal(result.summary.standingsLeagueMismatches,1);
+ assert.equal(result.summary.duplicateStandingsRows,1);
+ assert.equal(JSON.stringify(snapshot),before,'World Intelligence must remain read-only');
+});
+
+test('World Intelligence recognizes Manager Career synthetic league fillers separately from missing club records',()=>{
+ const snapshot={
+  players:[],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{
+   managerCareer:{active:{clubName:'North FC',leagueName:'League One'}},
+   standings:{
+    'League One':[
+     {club:'North FC',played:0},
+     {club:'League One · Đội 1',played:0}
+    ]
+   }
+  }
+ };
+ const result=WorldIntelligence.analyze(snapshot);
+ const insight=result.insights.find(item=>item.type==='club_competition_coverage');
+ assert.ok(insight);
+ assert.equal(insight.evidence.managerSyntheticRows.length,1);
+ assert.equal(insight.evidence.managerSyntheticRows[0].club,'League One · Đội 1');
+ assert.equal(insight.evidence.standingsRowsWithoutClubRecord.length,0);
+ assert.equal(result.summary.managerSyntheticRows,1);
+});
