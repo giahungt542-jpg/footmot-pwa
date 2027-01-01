@@ -144,6 +144,51 @@ test('world initialization is side-effect free and rejects malformed top-level i
  assert.equal(Finance.initializeWorld(players,clubs,'bad-season').ok,false);
 });
 
+test('expired player contracts remain expired and stop contributing to the annual wage bill',()=>{
+ const initial=Finance.initializeWorld(players,clubs,season);
+ const star=initial.players.find(player=>player.id==='star-1');
+ const signed=Number(star.contract.signedSeasonId.slice(0,4));
+ const expires=Number(star.contract.expiresSeasonId.slice(0,4));
+ const afterExpiry=String(expires+1)+'/'+String((expires+2)%100).padStart(2,'0');
+ const nextSeason=Finance.initializeWorld(initial.players,initial.clubs,afterExpiry);
+ const renewed=nextSeason.players.find(player=>player.id==='star-1').contract;
+ assert.equal(renewed.status,'expired');
+ assert.equal(renewed.signedSeasonId,star.contract.signedSeasonId,
+  'migration must not silently offer a new contract');
+ assert.equal(renewed.expiresSeasonId,star.contract.expiresSeasonId);
+ const alpha=nextSeason.clubs.find(club=>club.name==='Alpha FC');
+ const activeWages=nextSeason.players.filter(player=>
+  player.club==='Alpha FC'&&player.contract.status==='active'
+ ).reduce((sum,player)=>sum+player.contract.annualWageM,0);
+ assert.equal(alpha.finance.annualWageBillM,Math.round(activeWages*1000)/1000);
+ assert.ok(alpha.finance.annualWageBillM<initial.clubs.find(club=>club.name==='Alpha FC').finance.annualWageBillM);
+});
+
+test('new season revenue follows roster strength but remains fixed within the same season',()=>{
+ const strong=Finance.initializeWorld(players,clubs,season);
+ const changedRoster=strong.players.map(player=>player.club==='Alpha FC'?{...player,ovr:60}:player);
+ const sameSeason=Finance.initializeWorld(changedRoster,strong.clubs,season);
+ assert.equal(sameSeason.clubs.find(club=>club.name==='Alpha FC').finance.annualRevenueM,
+  strong.clubs.find(club=>club.name==='Alpha FC').finance.annualRevenueM,
+  'editing a player must not silently rewrite board revenue in the current season');
+ const nextSeason=Finance.initializeWorld(changedRoster,strong.clubs,'2038/39');
+ assert.ok(nextSeason.clubs.find(club=>club.name==='Alpha FC').finance.annualRevenueM<=
+  sameSeason.clubs.find(club=>club.name==='Alpha FC').finance.annualRevenueM);
+});
+
+test('duplicate transfer ledger IDs are ignored when club finance is reconstructed',()=>{
+ const finance={
+  annualRevenueM:100,transferLedger:[
+   {id:'same',signedSeasonId:season,contractYears:3,annualAmortizationM:4,annualAgentFeesM:0.4},
+   {id:'same',signedSeasonId:season,contractYears:3,annualAmortizationM:40,annualAgentFeesM:4}
+  ]
+ };
+ const reconstructed=Finance.createClubFinance(clubs[0],season,finance);
+ assert.equal(reconstructed.annualTransferAmortizationM,4);
+ assert.equal(reconstructed.annualAgentFeesM,0.4);
+ assert.equal(reconstructed.transferLedger.length,1);
+});
+
 test('FFP calculation fails closed when club revenue is missing or invalid',()=>{
  const result=Finance.calculateFFP({annualRevenueM:0,annualWageBillM:1});
  assert.equal(result.ok,false);
