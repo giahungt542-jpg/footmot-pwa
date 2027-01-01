@@ -66,7 +66,7 @@ function marketContext(financeApi=null){
   if(next.ok){context.PLAYERS=next.players;context.CLUBS=next.clubs;}
   return next;
  };
- vm.runInNewContext(marketSource+'\\nthis.mkGenerateProposals=mkGenerateProposals;this.mkValidateDeal=mkValidateDeal;this.mkMove=mkMove;',context);
+ vm.runInNewContext(marketSource+'\nthis.mkGenerateProposals=mkGenerateProposals;this.mkValidateDeal=mkValidateDeal;this.mkMove=mkMove;',context);
  return context;
 }
 function financeMarketContext(){return marketContext(Finance);}
