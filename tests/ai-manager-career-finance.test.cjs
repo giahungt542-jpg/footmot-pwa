@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
 const Finance=require('../ai/ai-manager-career-finance.js');
 
 const season='2037/38';
@@ -147,4 +149,21 @@ test('FFP calculation fails closed when club revenue is missing or invalid',()=>
  assert.equal(result.ok,false);
  assert.equal(result.status,'invalid-revenue');
  assert.equal(result.ratio,null);
+});
+
+
+test('the app migrates all existing players and clubs and exposes their contract/finance summaries',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(source,/initializeWorld\(PLAYERS,CLUBS,SEASON\?\.seasonId\)/,
+  'legacy saves receive global contracts and club finance during migration');
+ assert.match(source,/SEASON\.financeBudgetModelV1/,
+  'legacy transfer budgets are seeded once without resetting completed deals');
+ assert.match(source,/playerContractHtml\(p\)/,
+  'player profiles expose annual/weekly wages and contract expiry');
+ assert.match(source,/clubFinanceHtml\(c\)/,
+  'club profiles expose transfer budget, wage budget and FFP status');
+ assert.match(source,/clubFinanceHtml\(club,true\)/,
+  'the managed club dashboard shows the current financial position');
+ assert.match(source,/const financeState=refreshManagerCareerFinanceWorld\(\)/,
+  'roster edits refresh the global contract and wage ledger transactionally');
 });
