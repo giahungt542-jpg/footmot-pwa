@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v24 includes Manager Career contracts, club finance, FFP and free-agent transfers.
-const C='footmot-v24';
+// FOOTMOT PWA cache - v25 includes Manager Career contracts, FFP, free agents and board dismissal.
+const C='footmot-v25';
 const SHELL=[
   './',
   'index.html',
