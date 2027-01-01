@@ -107,6 +107,21 @@
       list[0].round===list[1].round)
     return {ok:false,error:'invalid-home-away-balance'};
   }
+  // A club cannot have a later-round result while an earlier fixture remains
+  // unplayed. This prevents skipped rounds even if a caller edits save data.
+  const clubFixtures=new Map([...teams].map(name=>[name,[]]));
+  for(const fixture of calendar.fixtures){
+   clubFixtures.get(fixture.home).push(fixture);
+   clubFixtures.get(fixture.away).push(fixture);
+  }
+  for(const fixtures of clubFixtures.values()){
+   fixtures.sort((a,b)=>a.round-b.round);
+   let hasPendingEarlier=false;
+   for(const fixture of fixtures){
+    if(fixture.status==='scheduled')hasPendingEarlier=true;
+    else if(hasPendingEarlier)return {ok:false,error:'fixture-out-of-order'};
+   }
+  }
   return {ok:true,fixtureCount:FIXTURE_COUNT};
  }
  function nextFixture(calendar,clubName){
@@ -127,6 +142,10 @@
   if(fixture.status!=='scheduled')return {ok:false,error:'fixture-already-played'};
   if(!validScore(homeGoals)||!validScore(awayGoals)||!validDate(playedAt))
    return {ok:false,error:'invalid-result'};
+  const homeNext=nextFixture(calendar,fixture.home);
+  const awayNext=nextFixture(calendar,fixture.away);
+  if(homeNext.fixture?.id!==fixture.id||awayNext.fixture?.id!==fixture.id)
+   return {ok:false,error:'fixture-out-of-order'};
   const completedFixture={
    ...fixture,status:'played',
    result:{homeGoals,awayGoals,playedAt:clean(playedAt)}
