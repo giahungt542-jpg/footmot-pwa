@@ -132,3 +132,28 @@ test('calendar fixtures exactly match the existing Match Engine roundPairs rotat
   assert.deepEqual(actual,legacyRoundPairs(teams,round),'round '+(round+1)+' must match Match Engine');
  }
 });
+
+
+test('fixture results must advance in order and cannot skip earlier rounds',()=>{
+ let calendar=Fixtures.build('2037/38','Premier League',teams);
+ const next=Fixtures.nextFixture(calendar,teams[0]);
+ assert.equal(next.fixture.round,1);
+ const roundTwo=calendar.fixtures.find(fixture=>fixture.round===2&&
+  (fixture.home===teams[0]||fixture.away===teams[0]));
+ assert.ok(roundTwo);
+ assert.equal(Fixtures.complete(calendar,roundTwo.id,1,0,'2037-08-08T15:00:00.000Z').error,
+  'fixture-out-of-order');
+ const corrupted=structuredClone(calendar);
+ const future=corrupted.fixtures.find(fixture=>fixture.id===roundTwo.id);
+ future.status='played';
+ future.result={homeGoals:1,awayGoals:0,playedAt:'2037-08-08T15:00:00.000Z'};
+ assert.equal(Fixtures.validate(corrupted).error,'fixture-out-of-order');
+ for(const fixture of calendar.fixtures.filter(item=>item.round===1)){
+  const done=Fixtures.complete(calendar,fixture.id,1,1,'2037-08-01T15:00:00.000Z');
+  assert.equal(done.ok,true);
+  calendar=done.calendar;
+ }
+ const completed=Fixtures.complete(calendar,roundTwo.id,2,1,'2037-08-08T15:00:00.000Z');
+ assert.equal(completed.ok,true,
+  'round two becomes available only after all participating clubs finish round one');
+});
