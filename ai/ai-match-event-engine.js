@@ -493,7 +493,9 @@
         .sort((a, b) => a.minute - b.minute)
         .forEach(candidate => {
           const { side, minute, incoming, event, attackDelta } = candidate;
-          if (createdBySide[side] >= 1 || event.tacticalIntent !== 'attack' || attackDelta < 0.025) return;
+          if (!incoming || incoming.id == null || event.substitutionChanceAttempted ||
+              createdBySide[side] >= 1 || event.tacticalIntent !== 'attack' || attackDelta < 0.025) return;
+          event.substitutionChanceAttempted = true;
           const chanceProbability = clamp(attackDelta * 1.25, 0, 0.12);
           const chanceRoll = Number(
             typeof options.random === 'function' ? options.random() : Math.random()
@@ -532,7 +534,8 @@
     }
 
     events.forEach(event => {
-      if (!event || event.type !== 'chance' || event.substitutionImpactApplied) return;
+      if (!event || event.type !== 'chance' ||
+          event.substitutionImpactApplied || event.substitutionImpactEvaluated) return;
       const side = sideOf(event.team);
       if (!side) return;
       const minute = Number(event.minute) || 0;
@@ -545,6 +548,7 @@
         .reduce((total, item) => total + item.defense, 0);
       const netImpact = ownAttack - opponentDefense;
       const conversionChance = clamp(netImpact * 1.45, 0, 0.16);
+      event.substitutionImpactEvaluated = true;
       if (conversionChance <= 0) return;
       const randomValue = Number(
         typeof options.random === 'function' ? options.random() : Math.random()
