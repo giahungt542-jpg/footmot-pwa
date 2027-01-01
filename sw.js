@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v26 includes Manager Career finance season sync and dismissal history.
-const C='footmot-v26';
+// FOOTMOT PWA cache - v27 includes Manager Career finance, contracts and board dismissal.
+const C='footmot-v27';
 const SHELL=[
   './',
   'index.html',
