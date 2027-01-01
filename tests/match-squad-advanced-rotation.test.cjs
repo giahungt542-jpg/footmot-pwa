@@ -751,3 +751,39 @@ test('a goal in the same displayed minute as a red card belongs to the pre-dismi
   assert.ok(minute69);
   assert.equal(minute69.homePlayerIds.includes(scorer.id), false);
 });
+
+
+test('active-player trait provenance is validated before AI World receives match events', () => {
+  const home = makeSquad('trait-provenance-home');
+  const away = makeSquad('trait-provenance-away');
+  const striker = home.starters.find(player => player.id === 'trait-provenance-home-st');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      {
+        minute: 22, team: 'home', type: 'trait',
+        player: striker.name, playerId: striker.id,
+        traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'Trait không thuộc cầu thủ này'
+      },
+      {
+        minute: 54, team: 'home', type: 'goal',
+        player: striker.name, playerId: striker.id,
+        scorer: striker.name, scorerId: striker.id,
+        traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'Trait không thuộc người ghi bàn'
+      }
+    ],
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions: 0,
+    maxWindows: 0,
+    random: () => 0.5
+  });
+  assert.equal(result.events.some(event => event.type === 'trait'), false,
+    'a trait highlight with the wrong player trait must be removed at source');
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.ok(goal, 'the valid goal itself must remain in the match');
+  assert.equal(goal.traitName, null);
+  assert.equal(goal.traitDesc, null);
+  assert.equal(goal.scorerId, striker.id);
+});
