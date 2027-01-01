@@ -643,3 +643,110 @@ test('extra-time continuation replays first-leg substitutions and schedules only
     event.type === 'substitution' && event.minute === 57
   ).length, 1);
 });
+
+
+test('elite status and captaincy protect a player from routine rotation when an alternative can be selected', () => {
+  const squad = makeSquad('protected');
+  const active = squad.starters.map(candidate => ({ ...candidate, stamina: 100 }));
+  const widePlayer = active.find(candidate => candidate.id === 'protected-rw');
+  widePlayer.ovr = 60;
+  widePlayer.stamina = 0;
+
+  const context = { tactic: 'balanced', minute: 60, difference: 0, bench: squad.bench };
+  const ordinaryChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
+  assert.equal(ordinaryChoice.id, widePlayer.id,
+    'the exhausted wide player is the natural rotation choice before protection is applied');
+
+  widePlayer.status = 'Siêu sao';
+  const superstarChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
+  assert.notEqual(superstarChoice.id, widePlayer.id,
+    'a superstar should be retained when another suitable player can be rotated');
+
+  widePlayer.status = 'Trụ cột';
+  const coreChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
+  assert.notEqual(coreChoice.id, widePlayer.id,
+    'a core player should receive additional retention protection');
+
+  widePlayer.status = '';
+  widePlayer.isCaptain = true;
+  const captainChoice = Squad.chooseOutgoingPlayer(active, 'fresh', context);
+  assert.notEqual(captainChoice.id, widePlayer.id,
+    'captaincy should also influence routine substitution selection');
+});
+
+test('a goal in the same displayed minute as a substitution belongs to the pre-change lineup', () => {
+  const home = makeSquad('same-minute-home');
+  const away = makeSquad('same-minute-away');
+  const outgoing = home.starters.find(candidate => candidate.id === 'same-minute-home-rw');
+  const incoming = home.bench.find(candidate => candidate.id === 'same-minute-home-wing2');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      {
+        minute: 57, team: 'home', type: 'substitution',
+        playerOffId: outgoing.id, playerOnId: incoming.id,
+        player: incoming.name, playerId: incoming.id
+      },
+      {
+        minute: 57, team: 'home', type: 'goal',
+        player: outgoing.name, playerId: outgoing.id,
+        scorer: outgoing.name, scorerId: outgoing.id
+      }
+    ],
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions: 0,
+    maxWindows: 0,
+    random: () => 0.5
+  });
+
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.equal(goal.scorerId, outgoing.id,
+    'a substitution at 57 minutes must not rewrite a goal credited at 57 minutes');
+
+  const segments = Squad.buildMatchTimeline({
+    events: result.events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90
+  });
+  const minute57 = segments.find(segment => segment.fromMinute <= 57 && segment.toMinute >= 57);
+  const minute58 = segments.find(segment => segment.fromMinute === 58);
+  assert.ok(minute57.homePlayerIds.includes(outgoing.id));
+  assert.equal(minute57.homePlayerIds.includes(incoming.id), false);
+  assert.equal(minute58.homePlayerIds.includes(outgoing.id), false);
+  assert.ok(minute58.homePlayerIds.includes(incoming.id));
+});
+
+test('a goal in the same displayed minute as a red card belongs to the pre-dismissal lineup', () => {
+  const home = makeSquad('same-red-home');
+  const away = makeSquad('same-red-away');
+  const scorer = home.starters.find(candidate => candidate.id === 'same-red-home-st');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 68, team: 'home', type: 'red', player: scorer.name, playerId: scorer.id },
+      {
+        minute: 68, team: 'home', type: 'goal',
+        player: scorer.name, playerId: scorer.id,
+        scorer: scorer.name, scorerId: scorer.id
+      }
+    ],
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions: 0,
+    maxWindows: 0,
+    random: () => 0.5
+  });
+
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.equal(goal.scorerId, scorer.id,
+    'a red card at 68 minutes must affect the lineup from 69, not retroactively remove the scorer');
+  const segments = Squad.buildMatchTimeline({
+    events: result.events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90
+  });
+  const minute69 = segments.find(segment => segment.fromMinute === 69);
+  assert.ok(minute69);
+  assert.equal(minute69.homePlayerIds.includes(scorer.id), false);
+});
