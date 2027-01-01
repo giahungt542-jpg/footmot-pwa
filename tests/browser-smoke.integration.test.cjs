@@ -106,7 +106,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(before.hasElectronBridge, false);
   assert.equal(before.hasNodeRequire, false);
   assert.equal(before.saved.players.length, before.players);
-  assert.equal(before.saved.season.rosterDepthVersion, 1,
+  assert.equal(before.saved.season.rosterDepthVersion, 2,
     'fresh browser data should commit the one-time squad-depth migration before the UI is ready');
   const rosterAudit = await page.evaluate(() => ({
     version: SEASON.rosterDepthVersion,
