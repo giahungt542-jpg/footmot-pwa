@@ -212,6 +212,41 @@ test('phased scoring selects goal scorers from the lineup active at that minute'
  assert.equal(capped.goalsHome,7,
   'preserved set-piece/red-card goals must count toward the overall team score ceiling');
 
+ // addStoppage stores goals at fractional match-clock values. Those goals
+ // must not disappear when the regulation open-play sample is regenerated.
+ deterministicMath.random=()=>0.1;
+ const stoppageEvents=[
+  {minute:45.02,team:'home',type:'goal',player:'First-half stoppage scorer',
+   playerId:'phase-home-st',scorer:'First-half stoppage scorer',scorerId:'phase-home-st',
+   scoringSource:'initial_open_play'},
+  {minute:90.04,team:'home',type:'goal',player:'Second-half stoppage scorer',
+   playerId:'phase-home-st',scorer:'Second-half stoppage scorer',scorerId:'phase-home-st',
+   scoringSource:'initial_open_play'}
+ ];
+ const stoppageResult=context.createPhasedOpenPlayGoals({
+  events:stoppageEvents,
+  homeClub:'Home FC',
+  awayClub:'Away FC',
+  eventHome:'home',
+  eventAway:'away',
+  homePlayers:home.starters,
+  awayPlayers:away.starters,
+  homeBench:home.bench,
+  awayBench:away.bench,
+  duration:90,
+  initialHomePower:75,
+  initialAwayPower:75,
+  tacticHome:'balanced',
+  tacticAway:'balanced'
+ });
+ const preservedStoppageGoals=stoppageResult.events.filter(event=>
+  event.type==='goal'&&event.team==='home'&&[45.02,90.04].includes(event.minute)
+ );
+ assert.equal(preservedStoppageGoals.length,2,
+  'first- and second-half stoppage goals must survive phase resampling');
+ assert.ok(preservedStoppageGoals.every(event=>!event.scoringSource),
+  'retained stoppage goals must not be removed again on a later phase pass');
+
  deterministicMath.random=()=>0.9;
  const extraTimeEvents=[
   {
