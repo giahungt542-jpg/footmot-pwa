@@ -214,7 +214,7 @@
         CB: 1.0, LCB: 1.0, RCB: 1.0,
         CDM: 0.75,
         CM: 0.45,
-        GK: 4.5
+        GK: allowGoalkeeperChange ? 0.25 : 4.5
       })[role] || 0;
       if (role === 'CDM' && soleHoldingMidfielder) cost += 0.75;
       if (role === 'CM' && soleCentralMidfielder) cost += 0.45;
@@ -257,7 +257,7 @@
           CDM: defensiveMids.length > 1 ? 2.2 : 1.0,
           CM: 2.7,
           CB: 0.65, LCB: 0.65, RCB: 0.65,
-          GK: allowGoalkeeperChange ? 1.35 : -100
+          GK: allowGoalkeeperChange ? 4.9 : -100
         })[role] ?? 0.5;
       } else if (intent === 'defend') {
         priority = ({
