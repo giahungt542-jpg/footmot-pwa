@@ -259,3 +259,25 @@ test('the checked-in 2035/36 bundle keeps complete club records, roster sizes an
    clubName+' should remain calibrated below the elite tier');
  }
 });
+
+test('Dortmund is replaced by Hoffenheim and legacy saves migrate without losing club history',()=>{
+ const snapshot=defaultSnapshot();
+ snapshot.clubs.push({name:'Dortmund',size:1,domesticLeague:'Bundesliga',h2h:[{opponent:'Baron Zurich',scoreFor:1,scoreAgainst:2}]});
+ snapshot.players.push({id:'legacy-dortmund-player',name:'Legacy Dortmund Player',club:'Dortmund',position:'CM',ovr:80});
+ snapshot.season.rosterDepthVersion=1;
+ snapshot.season.teamPowerMods={Dortmund:1.5};
+ snapshot.season.standings={Bundesliga:[{club:'Dortmund'}]};
+ snapshot.clubs[0].h2h=[{opponent:'Dortmund',scoreFor:2,scoreAgainst:0}];
+ const result=RosterDepth.apply(snapshot);
+ assert.equal(result.changed,true);
+ assert.equal(snapshot.clubs.some(club=>club.name==='Dortmund'),false);
+ const replacement=snapshot.clubs.find(club=>club.name==='Hoffenheim');
+ assert.ok(replacement);
+ assert.equal(replacement.realWorldIdentity,'TSG Hoffenheim');
+ assert.equal(snapshot.players.find(player=>player.id==='legacy-dortmund-player').club,'Hoffenheim');
+ assert.equal(snapshot.players.filter(player=>player.club==='Hoffenheim').length,18);
+ assert.equal(replacement.h2h[0].opponent,'Hoffenheim');
+ assert.equal(snapshot.season.standings.Bundesliga[0].club,'Hoffenheim');
+ assert.equal(snapshot.season.teamPowerMods.Dortmund,undefined);
+ assert.equal(snapshot.season.teamPowerMods.Hoffenheim,1.5);
+});
