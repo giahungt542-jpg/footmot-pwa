@@ -666,3 +666,16 @@ test('red-card effects defer score changes when the active-lineup timeline owns 
   assert.equal(JSON.stringify(events), before,
     'red-card scoring and chance effects must not be applied twice when phases calculate the score');
 });
+
+
+test('match detail and live replay display trait badges only when the event trait belongs to the credited player', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(source, /function getVerifiedMatchEventTrait\(event\)/);
+  assert.match(source, /const verifiedTraitName = getVerifiedMatchEventTrait\(e\)/);
+  assert.match(source, /const isDef = e\.type === 'trait' && verifiedTraitName && isDefenseTrait\(verifiedTraitName\)/);
+  assert.match(source, /const traitClick = verifiedTraitName && e\.traitDesc/);
+  assert.match(source, /const svgHtml = verifiedTraitName/);
+  assert.match(source, /getVerifiedMatchEventTrait\(e\) \? e\.traitDesc : ''/);
+});
