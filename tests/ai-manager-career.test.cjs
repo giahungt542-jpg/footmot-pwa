@@ -239,6 +239,32 @@ test('authorization defaults to existing behavior without a manager and is least
  });
  assert.equal(Manager.authorize(season,'invented-admin-action').allowed,false,
   'unknown capabilities are denied by default');
+ assert.deepEqual(Manager.validateSubstitutionPlan(null),{
+  ok:true,plan:{version:1,orders:[]}
+ });
+ const plan=Manager.validateSubstitutionPlan({version:1,orders:[
+  {minute:73,playerOffId:'starter-a',playerOnId:'bench-a',intent:'attack'},
+  {minute:46,playerOffId:'starter-b',playerOnId:'bench-b',intent:'defend'}
+ ]});
+ assert.equal(plan.ok,true);
+ assert.deepEqual(plan.plan.orders.map(order=>order.minute),[46,73],
+  'valid manager substitution orders are normalized into match chronology');
+ assert.equal(Manager.validateSubstitutionPlan({version:1,orders:[
+  {minute:57,playerOffId:'starter-a',playerOnId:'bench-a'},
+  {minute:73,playerOffId:'starter-a',playerOnId:'bench-b'}
+ ]}).error,'duplicate-substitution-player');
+ assert.equal(Manager.validateSubstitutionPlan({version:1,orders:[
+  {minute:57,playerOffId:'starter-a',playerOnId:'bench-a'},
+  {minute:57,playerOffId:'starter-b',playerOnId:'bench-b'},
+  {minute:57,playerOffId:'starter-c',playerOnId:'bench-c'}
+ ]}).error,'too-many-subs-in-window');
+ assert.equal(Manager.validateSubstitutionPlan({version:1,orders:[
+  {minute:57,playerOffId:'starter-a',playerOnId:'bench-a'},
+  {minute:57,playerOffId:'starter-b',playerOnId:'bench-b'},
+  {minute:73,playerOffId:'starter-c',playerOnId:'bench-c'},
+  {minute:83,playerOffId:'starter-d',playerOnId:'bench-d'},
+  {minute:90,playerOffId:'starter-e',playerOnId:'bench-e'}
+ ]}).ok,false);
  const corrupt=structuredClone(season);
  corrupt.managerCareer.active.appointedAt='not-a-date';
  assert.equal(Manager.authorize(corrupt,'manage-lineup').ok,false,
