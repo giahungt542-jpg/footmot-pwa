@@ -130,6 +130,12 @@ function createWindow() {
     const syncSource = fs.readFileSync(path.join(__dirname, 'footmot-sync.js'), 'utf-8');
     const smokeSource = smokeMode ? `
       (async () => {
+        const startupDeadline = Date.now() + 30000;
+        while (!window.__footmotDataReady) {
+          if (window.__footmotDataError) throw new Error('Renderer startup failed: ' + window.__footmotDataError);
+          if (Date.now() >= startupDeadline) throw new Error('Renderer did not finish durable startup before the Electron IPC smoke test.');
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
         if (!window.footmot || !window.footmotAuth || typeof window.footmotAuth.login !== 'function') {
           throw new Error('Preload bridges were not exposed to the renderer');
         }
