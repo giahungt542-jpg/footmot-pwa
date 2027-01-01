@@ -1,5 +1,5 @@
 // FOOTMOT PWA cache - v14 adds detailed season archive snapshots and player timelines.
-const C='footmot-v14';
+const C='footmot-v15';
 const SHELL=[
   './',
   'index.html',
@@ -21,6 +21,7 @@ const SHELL=[
   'ai/ai-match-integrity.js',
   'ai/ai-match-event-engine.js',
   'ai/ai-squad-match-engine.js',
+  'ai/ai-roster-depth.js',
   'ai/ai-operations-tasks.js',
   'ai/ai-operations-ui.js'
 ];
