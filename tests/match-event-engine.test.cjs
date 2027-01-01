@@ -337,3 +337,82 @@ test('league and knockout entry points use match-available trait rosters and sha
   assert.match(source, /FOOTMOTMatchEventEngine\.appendTraitHighlightEvents\(events/);
   assert.ok((source.match(/appendTraitHighlightEvents\(events/g) || []).length >= 2);
 });
+
+
+test('post-substitution attacking upgrades can convert a later chance but never an earlier one', () => {
+  const starter = { id: 'starter-lb', name: 'Starting Fullback', position: 'LB', ovr: 70 };
+  const substitute = { id: 'super-sub', name: 'Impact Forward', position: 'ST', ovr: 80 };
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOn: substitute.name, playerOnId: substitute.id,
+      playerOff: starter.name, playerOffId: starter.id,
+      positionOn: 'ST', positionOff: 'LB', tacticalIntent: 'attack'
+    },
+    { minute: 59, team: 'home', type: 'chance', player: starter.name, playerId: starter.id },
+    { minute: 72, team: 'home', type: 'chance', player: substitute.name, playerId: substitute.id }
+  ];
+
+  const converted = Engine.applySubstitutionImpact(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [starter, substitute],
+    awayPlayers: [],
+    random: () => 0
+  });
+
+  assert.equal(converted, 1);
+  assert.equal(events.find(event => event.minute === 59).type, 'chance');
+  const laterChance = events.find(event => event.minute === 72);
+  assert.equal(laterChance.type, 'goal');
+  assert.equal(laterChance.scorerId, substitute.id);
+  assert.equal(laterChance.substitutionImpactApplied, true);
+  assert.match(laterChance.note, /tác động của những điều chỉnh nhân sự/i);
+});
+
+test('a defensive substitution reduces the opponent chance-conversion benefit', () => {
+  const striker = { id: 'home-st', name: 'Starting Striker', position: 'ST', ovr: 78 };
+  const defender = { id: 'home-cb', name: 'Defensive Cover', position: 'CB', ovr: 80 };
+  const awayAttacker = { id: 'away-st', name: 'Away Striker', position: 'ST', ovr: 82 };
+  const events = [
+    {
+      minute: 65, team: 'home', type: 'substitution',
+      playerOnId: defender.id, playerOffId: striker.id,
+      positionOn: 'CB', positionOff: 'ST', tacticalIntent: 'defend'
+    },
+    { minute: 74, team: 'away', type: 'chance', player: awayAttacker.name, playerId: awayAttacker.id }
+  ];
+
+  const converted = Engine.applySubstitutionImpact(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [striker, defender],
+    awayPlayers: [awayAttacker],
+    random: () => 0
+  });
+
+  assert.equal(converted, 0);
+  assert.equal(events.find(event => event.type === 'chance').type, 'chance');
+});
+
+test('substitution scoring impact is bounded and does not reprocess already converted chances', () => {
+  const players = [];
+  const events = [];
+  for (let index = 0; index < 8; index++) {
+    const outgoing = { id: 'out-' + index, name: 'Out ' + index, position: 'LB', ovr: 60 };
+    const incoming = { id: 'in-' + index, name: 'In ' + index, position: 'ST', ovr: 90 };
+    players.push(outgoing, incoming);
+    events.push({
+      minute: 50 + index, team: 'home', type: 'substitution',
+      playerOnId: incoming.id, playerOffId: outgoing.id,
+      positionOn: incoming.position, positionOff: outgoing.position,
+      tacticalIntent: 'attack'
+    });
+  }
+  events.push({ minute: 89, team: 'home', type: 'chance', player: 'Final Sub', playerId: 'in-7' });
+  const options = { homeTeam: 'home', awayTeam: 'away', homePlayers: players, awayPlayers: [], random: () => 0 };
+  assert.equal(Engine.applySubstitutionImpact(events, options), 1);
+  assert.equal(Engine.applySubstitutionImpact(events, options), 0);
+  const goal = events.find(event => event.type === 'goal');
+  assert.ok(goal.substitutionImpact <= 0.16);
+});
