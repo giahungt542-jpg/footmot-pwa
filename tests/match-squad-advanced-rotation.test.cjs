@@ -364,3 +364,22 @@ test('a goal reassigned to a substitute loses the former scorer trait when they 
   assert.equal(goal.traitName, null);
   assert.equal(goal.traitDesc, null);
 });
+
+test('substitution events identify the positions of both incoming and outgoing players', () => {
+  const home = makeSquad('home');
+  const away = makeSquad('away');
+  const roster = [...home.starters, ...home.bench];
+  const result = Squad.runSubstitutionEngine({
+    events: [],
+    home: side('home', home),
+    away: side('away', away),
+    random: () => 0.5
+  });
+  const change = result.sides.home.substitutions[0];
+  assert.ok(change);
+  const incoming = roster.find(candidate => candidate.id === change.playerOnId);
+  const outgoing = roster.find(candidate => candidate.id === change.playerOffId);
+  assert.ok(incoming && outgoing);
+  assert.equal(change.playerOnPosition, incoming.position.split('/')[0]);
+  assert.equal(change.playerOffPosition, outgoing.position.split('/')[0]);
+});
