@@ -10134,6 +10134,7 @@ function uvNominees() {
   }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 5);
 }
 async function uvPickBallon(id) {
+  if(managerCareerBlockAction('edit-player-profile','trao danh hiệu cá nhân và cập nhật hồ sơ cầu thủ'))return;
   const rollbackSnapshot = { players: cloneFootmotValue(PLAYERS), season: cloneFootmotValue(SEASON) };
   const b = SEASON.ballon, list = uvNominees(), win = list.find(x => x.id === id);
   if (!win) return;
