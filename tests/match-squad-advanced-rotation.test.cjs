@@ -603,3 +603,43 @@ test('match timeline includes extra-time substitution waves and injury exits wit
   assert.equal(afterEtSub.homePlayerIds.includes('timeline-et-home-st2'), true);
   assert.equal(afterEtInjury.awayPlayers.length, 10);
 });
+
+
+test('extra-time continuation replays first-leg substitutions and schedules only the 105-minute wave', () => {
+  const home = makeSquad('continuation-home');
+  const away = makeSquad('continuation-away');
+  const existing = {
+    minute: 57,
+    team: 'home',
+    type: 'substitution',
+    player: 'continuation-home-st2',
+    playerOn: 'continuation-home-st2',
+    playerOnId: 'continuation-home-st2',
+    playerOff: 'continuation-home-st',
+    playerOffId: 'continuation-home-st',
+    positionOn: 'ST',
+    positionOff: 'ST',
+    windowType: 'first',
+    tacticalIntent: 'attack'
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [existing],
+    home: side('home', home),
+    away: side('away', away),
+    duration: 120,
+    maxSubstitutions: 6,
+    maxWindows: 4,
+    fromMinute: 91,
+    preserveExistingSubstitutions: true,
+    random: () => 0
+  });
+  const homeSubs = result.sides.home.substitutions;
+  assert.equal(homeSubs.filter(event => event.minute === 57).length, 1);
+  assert.equal(homeSubs.some(event => event.minute < 91 && event.minute !== 57), false,
+    'the continuation must not invent new first-half or second-half waves');
+  assert.equal(homeSubs.some(event => event.minute === 105), true);
+  assert.equal(result.sides.home.substitutionCount, homeSubs.length);
+  assert.equal(result.events.filter(event =>
+    event.type === 'substitution' && event.minute === 57
+  ).length, 1);
+});
