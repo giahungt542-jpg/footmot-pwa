@@ -6050,6 +6050,10 @@ async function confirmCloseSeason() {
   if(!await askConfirm('Chốt mùa ' + SEASON.seasonId + '? Số liệu mùa này sẽ cộng vào Sự nghiệp cầu thủ, VĐQG sang mùa mới và chọn đội cho C1/Global Club WC.')) return;
 
   const oldId = SEASON.seasonId || '2033/34';
+  // Keep values used by the success notification outside the inner rollback
+  // try block so they remain in scope after a successful durable save.
+  const nextId = getNextSeasonId(oldId);
+  let nextBrackets = null;
   const koSeason = SEASON.koSeason || oldId; // mùa của giải knock-out đang nằm trên nhánh đấu
   const c1Current = getC1Season() === koSeason;
   if (SEASON.koSeason && !SEASON.brackets[C1].final.winner && !await askConfirm('C1 mùa ' + koSeason + ' chưa đá xong. Chốt mùa là bỏ luôn giải này, tiếp tục?')) return;
@@ -6157,14 +6161,13 @@ async function confirmCloseSeason() {
   }
 
   // 4. Tạo bracket mùa mới từ standings hiện tại (8 đội C1/GWC)
-  const nextBrackets = buildNextBracketsFromStandings();
+  nextBrackets = buildNextBracketsFromStandings();
 
   // 5. Lưu lịch sử mùa cũ
   if (!Array.isArray(SEASON.history)) SEASON.history = [];
   SEASON.history.push(archived);
 
   // 6. Reset sang mùa mới
-  const nextId = getNextSeasonId(oldId);
   SEASON.seasonId = nextId;
   SEASON.matchHistory = [];
   SEASON.appliedMatchStatIds = {};
