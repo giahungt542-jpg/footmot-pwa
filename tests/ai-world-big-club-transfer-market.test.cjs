@@ -22,29 +22,34 @@ function playersFor(club,count,prefix){
  }));
 }
 
-function marketContext(){
- const PLAYERS=[
+function marketContext(financeApi=null){
+ let PLAYERS=[
   ...playersFor('Small FC',8,'small'),
   ...playersFor('Big FC',11,'big'),
   ...playersFor('Elite FC',11,'elite')
  ];
  PLAYERS[0]={id:'prospect-1',name:'Young Prospect',club:'Small FC',position:'ST',age:20,ovr:76,valueNum:5,transfers:[]};
  PLAYERS[1]={id:'prospect-2',name:'Another Prospect',club:'Small FC',position:'LW',age:21,ovr:77,valueNum:6,transfers:[]};
- const teamOVR={'Small FC':75,'Big FC':82,'Elite FC':86};
- const targets=[
-  {playerId:'prospect-1',playerName:'Young Prospect',currentClub:'Small FC',targetClub:'Elite FC',ratingAverage:7.8,ratingSampleSize:8,goals:4,assists:2,targetPositionDepth:2,recruitmentPriority:94,clubTier:'ELITE_85_PLUS'},
-  {playerId:'prospect-1',playerName:'Young Prospect',currentClub:'Small FC',targetClub:'Big FC',ratingAverage:7.8,ratingSampleSize:8,goals:4,assists:2,targetPositionDepth:1,recruitmentPriority:82,clubTier:'BIG_80_PLUS'},
-  {playerId:'prospect-2',playerName:'Another Prospect',currentClub:'Small FC',targetClub:'Big FC',ratingAverage:7.5,ratingSampleSize:6,goals:3,assists:1,targetPositionDepth:1,recruitmentPriority:83,clubTier:'BIG_80_PLUS'}
- ];
+ let CLUBS=[{name:'Small FC'},{name:'Big FC'},{name:'Elite FC'}];
  const SEASON={
   seasonId:'2036/37',
   market:{season:'2036/37',deals:[],proposals:[],completedCount:0,manualOnlyCleanupV1:true},
   budgets:{'Small FC':100,'Big FC':100,'Elite FC':100},
   standings:{League:[{played:0}]}
  };
+ if(financeApi){
+  const initialized=financeApi.initializeWorld(PLAYERS,CLUBS,SEASON.seasonId);
+  PLAYERS=initialized.players;CLUBS=initialized.clubs;
+  SEASON.budgets=Object.fromEntries(CLUBS.map(club=>[club.name,club.finance.transferBudgetM]));
+ }
+ const teamOVR={'Small FC':75,'Big FC':82,'Elite FC':86};
+ const targets=[
+  {playerId:'prospect-1',playerName:'Young Prospect',currentClub:'Small FC',targetClub:'Elite FC',ratingAverage:7.8,ratingSampleSize:8,goals:4,assists:2,targetPositionDepth:2,recruitmentPriority:94,clubTier:'ELITE_85_PLUS'},
+  {playerId:'prospect-1',playerName:'Young Prospect',currentClub:'Small FC',targetClub:'Big FC',ratingAverage:7.8,ratingSampleSize:8,goals:4,assists:2,targetPositionDepth:1,recruitmentPriority:82,clubTier:'BIG_80_PLUS'},
+  {playerId:'prospect-2',playerName:'Another Prospect',currentClub:'Small FC',targetClub:'Big FC',ratingAverage:7.5,ratingSampleSize:6,goals:3,assists:1,targetPositionDepth:1,recruitmentPriority:83,clubTier:'BIG_80_PLUS'}
+ ];
  const context={
-  PLAYERS,CLUBS:[{name:'Small FC'},{name:'Big FC'},{name:'Elite FC'}],SEASON,
-  MK_MAX_DEALS:5,
+  PLAYERS,CLUBS,SEASON,MK_MAX_DEALS:5,
   getTeamPowerRating:name=>{
    const club=context.CLUBS.find(row=>row.name===name);
    if(club&&!Object.prototype.hasOwnProperty.call(club,'tactic'))club.tactic='press';
@@ -52,16 +57,19 @@ function marketContext(){
   },
   window:{FOOTMOTScoutTactics:{create:()=>({recruitmentTargets:()=>targets})}},
   cloneFootmotValue:value=>value==null?value:JSON.parse(JSON.stringify(value)),
-  persistMutationOrRollback:async()=>true,
-  uvOpen:()=>{},
-  alert:()=>{},
-  parseSeasonStartYear:()=>2036,
-  managerCareerFinanceApi:()=>null,
-  Date
+  persistMutationOrRollback:async()=>true,uvOpen:()=>{},alert:()=>{},
+  parseSeasonStartYear:()=>2036,managerCareerFinanceApi:()=>financeApi,
+  syncManagerCareerFinanceBudgetSeason:()=>({ok:true}),Date
  };
- vm.runInNewContext(marketSource+'\nthis.mkGenerateProposals=mkGenerateProposals;this.mkValidateDeal=mkValidateDeal;this.mkMove=mkMove;',context);
+ if(financeApi)context.refreshManagerCareerFinanceWorld=()=>{
+  const next=financeApi.initializeWorld(context.PLAYERS,context.CLUBS,context.SEASON.seasonId);
+  if(next.ok){context.PLAYERS=next.players;context.CLUBS=next.clubs;}
+  return next;
+ };
+ vm.runInNewContext(marketSource+'\\nthis.mkGenerateProposals=mkGenerateProposals;this.mkValidateDeal=mkValidateDeal;this.mkMove=mkMove;',context);
  return context;
 }
+function financeMarketContext(){return marketContext(Finance);}
 
 test('AI transfer proposals prioritize young proven players for OVR-above-84 clubs first',async()=>{
  const context=marketContext();
