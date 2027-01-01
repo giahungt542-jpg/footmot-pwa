@@ -295,9 +295,9 @@ test('read-only pre-match pool does not mutate saved season or club state', () =
  const path=require('node:path');
  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  const poolStart=source.indexOf('function getClubAvailablePool(clubName, options = {})');
- const poolEnd=source.indexOf('\\nfunction tickUnavailableForMatch(',poolStart);
+ const poolEnd=source.indexOf(String.fromCharCode(10)+'function tickUnavailableForMatch(',poolStart);
  const lineupStart=source.indexOf('function getClubMatchLineup(clubName, eligiblePlayers, options = {})');
- const lineupEnd=source.indexOf('\\nfunction buildPlayingPool(',lineupStart);
+ const lineupEnd=source.indexOf(String.fromCharCode(10)+'function buildPlayingPool(',lineupStart);
  assert.ok(poolStart>=0&&poolEnd>poolStart,'the match availability resolver must expose its read-only preview mode');
  assert.ok(lineupStart>=0&&lineupEnd>lineupStart,'the lineup selector must expose read-only tactic lookup');
  const players=Array.from({length:11},(_,index)=>({
@@ -330,7 +330,7 @@ test('read-only pre-match pool does not mutate saved season or club state', () =
   localStorage:{getItem:()=> '{}'},
   console:{warn:()=>{}}
  };
- vm.runInNewContext(source.slice(poolStart,poolEnd)+'\\n'+source.slice(lineupStart,lineupEnd),context);
+ vm.runInNewContext(source.slice(poolStart,poolEnd)+String.fromCharCode(10)+source.slice(lineupStart,lineupEnd),context);
  const before=JSON.stringify(context.SEASON);
  const pool=context.getClubAvailablePool('Preview FC',{readOnly:true});
  assert.equal(pool.available.length,10);
