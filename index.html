@@ -2565,7 +2565,7 @@ async function initializeManagerCareerCalendar(){
   try{
    schedule=leagueSchedule(state.active.leagueName,rows);
    calendar=fixtureApi.build(SEASON.seasonId,state.active.leagueName,schedule.teams);
-  }catch(error){SEASON=rollbackSnapshot;throw error;}
+  }catch(error){PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;SEASON=rollbackSnapshot.season;throw error;}
   if(!calendar.ok){SEASON=rollbackSnapshot;return alert('Không thể tạo lịch 38 vòng: '+calendar.error);}
   SEASON.managerCareer={...SEASON.managerCareer,active:{...state.active,calendar}};
   if(!await persistMutationOrRollback(
@@ -2877,10 +2877,16 @@ async function startManagerCareer(name){
   const check=api.takeOffice(SEASON,CLUBS,name,new Date().toISOString());
   if(!check.ok)return alert(managerCareerErrorMessage(check.error));
   if(!await askConfirm('Xác nhận trở thành HLV trưởng '+name+' từ mùa '+SEASON.seasonId+'?'))return;
-  // Recheck after the confirmation so stale eligibility can never be committed.
+  const financeSync=syncManagerCareerFinanceBudgetSeason();
+  if(!financeSync.ok)return alert('Không thể xác nhận hợp đồng/ngân sách toàn thế giới trước khi nhận chức.');
+  // Recheck after the confirmation and finance migration so stale eligibility can never be committed.
   const decision=api.takeOffice(SEASON,CLUBS,name,new Date().toISOString());
   if(!decision.ok)return alert(managerCareerErrorMessage(decision.error));
-  const rollbackSnapshot=cloneFootmotValue(SEASON);
+  const rollbackSnapshot={
+   players:cloneFootmotValue(PLAYERS),
+   clubs:cloneFootmotValue(CLUBS),
+   season:cloneFootmotValue(SEASON)
+  };
   const fixturesApi=window.FOOTMOTManagerCareerFixtures;
   if(!fixturesApi)return alert('Không tải được mô-đun lịch thi đấu HLV. Chưa lưu quyết định nhận chức.');
   const leagueRows=SEASON.standings?.[decision.career.active.leagueName];
@@ -2890,12 +2896,12 @@ async function startManagerCareer(name){
    schedule=leagueSchedule(decision.career.active.leagueName,leagueRows);
    calendar=fixturesApi.build(SEASON.seasonId,decision.career.active.leagueName,schedule.teams);
   }catch(error){SEASON=rollbackSnapshot;throw error;}
-  if(!calendar.ok){SEASON=rollbackSnapshot;alert('Không thể tạo lịch 38 vòng: '+calendar.error+'. Dữ liệu mùa giải được giữ nguyên.');return;}
+  if(!calendar.ok){PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;SEASON=rollbackSnapshot.season;alert('Không thể tạo lịch 38 vòng: '+calendar.error+'. Dữ liệu mùa giải được giữ nguyên.');return;}
   const boardPlan=api.createBoardPlan(
    SEASON.seasonId,name,decision.career.active.leagueName,teamStrength(name)
   );
   if(!boardPlan?.ok){
-   SEASON=rollbackSnapshot;
+   PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;SEASON=rollbackSnapshot.season;
    alert('Không thể xác lập mục tiêu ban lãnh đạo từ dữ liệu sức mạnh CLB. Hồ sơ nhận chức chưa được lưu.');
    return;
   }
@@ -2903,7 +2909,9 @@ async function startManagerCareer(name){
   decision.career.active.board=boardPlan.board;
   SEASON.managerCareer=decision.career;
   if(!await persistMutationOrRollback(
-   {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
+   rollbackSnapshot,snapshot=>{
+    PLAYERS=snapshot.players;CLUBS=snapshot.clubs;SEASON=snapshot.season;
+   },
    'Không thể lưu hồ sơ nhận chức HLV'
   ))return;
   openManagerCareer();
