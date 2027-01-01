@@ -1,5 +1,5 @@
 // FOOTMOT PWA cache - v19 includes the Manager Career fixture calendar and lineup save.
-const C='footmot-v19';
+const C='footmot-v20';
 const SHELL=[
   './',
   'index.html',
