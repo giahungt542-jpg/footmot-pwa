@@ -607,7 +607,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     const manifestLink = document.querySelector('link[rel="manifest"]');
     const manifestResponse = await fetch(manifestLink.href);
     const manifest = await manifestResponse.json();
-    const cache = await caches.open('footmot-v16');
+    const cache = await caches.open('footmot-v17');
     const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
     const workerResponse = await fetch('./sw.js');
     const workerText = await workerResponse.text();
@@ -615,7 +615,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v16'"),
+      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v17'"),
       localScriptPaths: [...document.querySelectorAll('script[src]')]
         .map(script => new URL(script.src, location.href))
         .filter(scriptUrl => scriptUrl.origin === location.origin)
@@ -633,7 +633,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-form-analysis.js', 'ai/ai-world-intelligence.js', 'ai/ai-world-news.js', 'ai/ai-world-news-storage.js',
     'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
     'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-squad-match-engine.js',
-    'ai/ai-roster-depth.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
+    'ai/ai-roster-depth.js', 'ai/ai-manager-career.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
   ];
   for (const asset of shellAssets) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');
@@ -645,17 +645,18 @@ test('PWA manifest and service worker install the shell for offline use', {
 
   await context.setOffline(true);
   const offline = await page.evaluate(async () => {
-    const [pageResponse, coreResponse, syncResponse, eventEngineResponse, newsStorageResponse, worldIntelligenceResponse, worldFormResponse] = await Promise.all([
+    const [pageResponse, coreResponse, syncResponse, eventEngineResponse, newsStorageResponse, worldIntelligenceResponse, worldFormResponse, managerCareerResponse] = await Promise.all([
       fetch('./index.html'),
       fetch('./ai/ai-operations-core.js'),
       fetch('./footmot-sync.js'),
       fetch('./ai/ai-match-event-engine.js'),
       fetch('./ai/ai-world-news-storage.js'),
       fetch('./ai/ai-world-intelligence.js'),
-      fetch('./ai/ai-world-form-analysis.js')
+      fetch('./ai/ai-world-form-analysis.js'),
+      fetch('./ai/ai-manager-career.js')
     ]);
-    const [html, core, sync, eventEngine, newsStorage, worldIntelligence, worldForm] = await Promise.all([
-      pageResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text(), newsStorageResponse.text(), worldIntelligenceResponse.text(), worldFormResponse.text()
+    const [html, core, sync, eventEngine, newsStorage, worldIntelligence, worldForm, managerCareer] = await Promise.all([
+      pageResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text(), newsStorageResponse.text(), worldIntelligenceResponse.text(), worldFormResponse.text(), managerCareerResponse.text()
     ]);
     return {
       pageOk: pageResponse.ok,
@@ -665,11 +666,12 @@ test('PWA manifest and service worker install the shell for offline use', {
       eventEngineOk: eventEngineResponse.ok && eventEngine.includes('chooseGoalScorer'),
       newsStorageOk: newsStorageResponse.ok && newsStorage.includes('footmot_ai_news_drafts_v1'),
       worldIntelligenceOk: worldIntelligenceResponse.ok && worldIntelligence.includes('FOOTMOTWorldIntelligence'),
-      worldFormOk: worldFormResponse.ok && worldForm.includes('FOOTMOTWorldFormAnalysis')
+      worldFormOk: worldFormResponse.ok && worldForm.includes('FOOTMOTWorldFormAnalysis'),
+      managerCareerOk: managerCareerResponse.ok && managerCareer.includes('FOOTMOTManagerCareer')
     };
   });
   assert.deepEqual(offline, {
-    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true, eventEngineOk: true, newsStorageOk: true, worldIntelligenceOk: true, worldFormOk: true
+    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true, eventEngineOk: true, newsStorageOk: true, worldIntelligenceOk: true, worldFormOk: true, managerCareerOk: true
   });
 
   // Verify the entire app can cold-start from its cached shell with the
