@@ -218,6 +218,42 @@
       })[role] || 0;
       if (role === 'CDM' && soleHoldingMidfielder) cost += 0.75;
       if (role === 'CM' && soleCentralMidfielder) cost += 0.45;
+
+      // Preserve the additional protection for elite/core players and captains
+      // that was present in the earlier substitution-selection work.
+      const status = String(player?.status || '').trim().toLowerCase();
+      const statusPenalty = status.includes('siêu sao') ? 2.6
+        : status.includes('trụ cột') ? 1.8
+          : status.includes('lão tướng') ? -0.15 : 0;
+      const captainPenalty = player?.isCaptain === true || player?.captain === true ? 0.35 : 0;
+
+      // A role without a natural active or bench replacement is harder to
+      // sacrifice. A CM is not treated as natural cover for a specialist CDM.
+      const roleCandidates = [...outfield, ...bench].filter(candidate =>
+        candidate && idKey(candidate) !== idKey(player)
+      );
+      const roleCoverCandidates = roleCandidates.filter(candidate => {
+        const roles = String(candidate.position || '').split('/')
+          .map(value => value.trim().toUpperCase());
+        return roles.includes(role) ||
+          (role !== 'CDM' && positionFit(candidate, role) >= 0.72);
+      });
+      const scarcityPenalty = roleCoverCandidates.length ? 0 : 0.55;
+
+      // Keep a stronger starter when the available natural cover is materially
+      // weaker, while still allowing tactical and fitness factors to act.
+      const playerOvr = Number(player?.ovr || 0);
+      const eliteOvrPenalty = playerOvr >= 90 ? 0.45 : playerOvr >= 88 ? 0.25 : 0;
+      const bestCoverOvr = roleCoverCandidates.reduce(
+        (best, candidate) => Math.max(best, Number(candidate.ovr || 0)),
+        -Infinity
+      );
+      const coverGapPenalty = Number.isFinite(bestCoverOvr) && playerOvr > bestCoverOvr + 2
+        ? Math.min(0.8, (playerOvr - bestCoverOvr - 2) * 0.08)
+        : 0;
+
+      cost += statusPenalty + captainPenalty + scarcityPenalty +
+        eliteOvrPenalty + coverGapPenalty;
       const stamina = Number(player?.stamina ?? player?.fitness ?? player?.condition ?? player?.energy);
       if (Number.isFinite(stamina) && stamina >= 0 && stamina <= 55) {
         cost = Math.max(0, cost - 0.55);
@@ -279,11 +315,12 @@
   }
 
   function sortMatchEvents(events) {
-    // Keep the yellow card that triggers a second-yellow dismissal ahead of
-    // its linked red event when both occur in the same match minute.
+    // Match actions stamped at minute M use the pre-change XI. Red cards,
+    // injuries and substitutions update the active lineup from minute M+1.
+    // Keep a yellow ahead of its linked second-yellow dismissal.
     const priority = event => event?.type === 'yellow' ? 0
-      : event?.type === 'red' || event?.type === 'injury' ? 1
-        : event?.type === 'substitution' ? 2 : 3;
+      : event?.type === 'red' || event?.type === 'injury' ? 2
+        : event?.type === 'substitution' ? 3 : 1;
     return events.sort((a, b) =>
       Number(a?.minute || 0) - Number(b?.minute || 0) ||
       priority(a) - priority(b)
@@ -934,6 +971,7 @@
     positionGroup,
     positionFit,
     selectStartingXI,
+    chooseOutgoingPlayer,
     buildMatchTimeline,
     runSubstitutionEngine,
     reconcileEventActors,
