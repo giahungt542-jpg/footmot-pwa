@@ -5,6 +5,16 @@ const Fixtures=require('../ai/ai-manager-career-fixtures.js');
 
 const teams=Array.from({length:20},(_,index)=>'Club '+String(index+1).padStart(2,'0'));
 
+function legacyRoundPairs(input,round){
+ const size=input.length,m=size-1,r=round%m,rest=input.slice(1);
+ const order=[input[0],...rest.slice(r),...rest.slice(0,r)];
+ return Array.from({length:size/2},(_,index)=>{
+  let pair=[order[index],order[size-1-index]];
+  if(index===0&&r%2)pair.reverse();
+  return round>=m?pair.reverse():pair;
+ });
+}
+
 test('builds exactly 38 rounds with 10 unique fixtures per round',()=>{
  const result=Fixtures.build('2037/38','Premier League',teams);
  assert.equal(result.ok,true);
@@ -110,4 +120,15 @@ test('calendar validator rejects invalid played-result payloads',()=>{
  fixture.status='played';
  fixture.result={homeGoals:1,awayGoals:-1,playedAt:'2037-08-01T15:00:00.000Z'};
  assert.equal(Fixtures.validate(calendar).ok,false);
+});
+
+
+test('calendar fixtures exactly match the existing Match Engine roundPairs rotation',()=>{
+ const calendar=Fixtures.build('2037/38','Premier League',teams);
+ for(let round=0;round<38;round++){
+  const actual=calendar.fixtures.filter(fixture=>fixture.round===round+1)
+   .sort((a,b)=>a.matchIndex-b.matchIndex)
+   .map(fixture=>[fixture.home,fixture.away]);
+  assert.deepEqual(actual,legacyRoundPairs(teams,round),'round '+(round+1)+' must match Match Engine');
+ }
 });
