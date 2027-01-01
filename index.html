@@ -2224,6 +2224,9 @@ async function managerCareerPlayRound(){
   const career=managerCareerApi()?.read(SEASON);
   if(!career?.ok||!career.active)return alert('Hồ sơ HLV không hợp lệ hoặc đã kết thúc.');
   const active=career.active,league=active.leagueName,club=active.clubName;
+  const matchPermission=managerCareerApi()?.authorize(SEASON,'direct-managed-club-matches',club);
+  if(!matchPermission?.ok||!matchPermission.allowed)
+   return alert('Hồ sơ HLV không có quyền chỉ đạo trận đấu này. FOOTMOT chưa thay đổi dữ liệu.');
   const calendar=active.calendar;
   if(!calendar||calendar.seasonId!==SEASON?.seasonId||calendar.leagueName!==league||
      !fixtureApi.validate(calendar).ok)
