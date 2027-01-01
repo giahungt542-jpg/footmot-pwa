@@ -146,18 +146,23 @@
  function validateBoardPlan(board){
   if(!isRecord(board)||board.version!==1||!clean(board.seasonId)||
      !clean(board.clubName)||!clean(board.leagueName)||
-     !Number.isFinite(Number(board.confidence))||Number(board.confidence)<0||Number(board.confidence)>100||
-     !isRecord(board.seasonObjective)||!Number.isSafeInteger(Number(board.seasonObjective.targetRank))||
+     typeof board.confidence!=='number'||!Number.isFinite(board.confidence)||board.confidence<0||board.confidence>100||
+     !isRecord(board.seasonObjective)||!clean(board.seasonObjective.title)||
+     !Number.isSafeInteger(Number(board.seasonObjective.targetRank))||
      Number(board.seasonObjective.targetRank)<1||Number(board.seasonObjective.targetRank)>20||
      !['active','achieved','missed'].includes(board.seasonObjective.status)||
+     !(board.seasonObjective.finalRank==null||
+       (Number.isSafeInteger(Number(board.seasonObjective.finalRank))&&Number(board.seasonObjective.finalRank)>=1&&Number(board.seasonObjective.finalRank)<=20))||
      !isRecord(board.shortTerm)||board.shortTerm.windowSize!==5||board.shortTerm.minimumWins!==1||
      !Array.isArray(board.shortTerm.results)||board.shortTerm.results.length>=5||
      board.shortTerm.results.some(result=>!['W','D','L'].includes(result))||
      !Number.isSafeInteger(Number(board.shortTerm.windowsCompleted))||Number(board.shortTerm.windowsCompleted)<0||
      !Number.isSafeInteger(Number(board.shortTerm.failedWindows))||Number(board.shortTerm.failedWindows)<0||
      !isRecord(board.prestige)||!(board.prestige.rivalClub==null||clean(board.prestige.rivalClub))||
+     board.prestige.rivalClub===board.clubName||
+     !['played','wins','draws','losses'].every(key=>Number.isSafeInteger(Number(board.prestige[key]))&&Number(board.prestige[key])>=0)||
      !Number.isSafeInteger(Number(board.completedMatches))||Number(board.completedMatches)<0||Number(board.completedMatches)>38||
-     !Array.isArray(board.history))
+     typeof board.dismissalEligible!=='boolean'||!Array.isArray(board.history)||board.history.length>38)
    return {ok:false,error:'invalid-board-plan'};
   return {ok:true};
  }
