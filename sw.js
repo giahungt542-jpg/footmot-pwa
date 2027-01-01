@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v19 includes the Manager Career fixture calendar and lineup save.
-const C='footmot-v21';
+// FOOTMOT PWA cache - v22 includes Manager Career contracts, club finance and FFP.
+const C='footmot-v22';
 const SHELL=[
   './',
   'index.html',
@@ -22,6 +22,7 @@ const SHELL=[
   'ai/ai-match-event-engine.js',
   'ai/ai-squad-match-engine.js',
   'ai/ai-roster-depth.js',
+  'ai/ai-manager-career-finance.js',
   'ai/ai-manager-career.js',
   'ai/ai-manager-career-fixtures.js',
   'ai/ai-operations-tasks.js',
