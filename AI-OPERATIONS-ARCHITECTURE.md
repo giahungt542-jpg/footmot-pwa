@@ -464,3 +464,13 @@ The current application frequently mutates shared objects in place before callin
 - Manager Career knockout fixtures now use the appointed club's saved XI/tactic and saved substitution orders for quarter-finals, semi-finals and finals. The actual home/away orientation is previewed and must be explicitly confirmed for either leg.
 - A managed knockout result is immutable from the manager UI: a completed leg cannot be rerolled, and a malformed bracket with downstream results is rejected rather than silently deleting match history. Existing cup-stat and injury/suspension journals remain handled by the bracket transaction.
 - Knockout substitution instructions are forwarded to the same shared substitution engine used by league fixtures. The managed side follows the saved plan while the opponent remains AI-controlled; injury and dismissal safety handling remains automatic. The replay reports applied/skipped planned orders.
+
+
+## Global player contracts, club finance and FFP foundation
+
+- Every existing player receives a deterministic initial contract during save migration: annual/weekly wage, signing season, contract term and expiry. Valid saved contracts are preserved; moving a player through an approved transfer updates the club and creates the new club contract.
+- Every club receives a season finance record with estimated revenue, transfer budget, annual wage budget, cash, annual wage bill, transfer-fee amortization, agent fees and FFP status. The baseline is derived from club strength/value and domestic-league context.
+- Legacy transfer budgets are synchronized once with the new club-finance baseline only when the current season has no completed deals. If the save already contains completed transfers, its remaining budgets are preserved and reflected in the finance view.
+- The simplified FOOTMOT FFP rule is `(annual wages + annual transfer amortization + annual agent fees) / annual revenue <= 70%`. Transfer fees are amortized over the new contract term and agent fees are amortized over the same period. FFP checks are performed before a deal is committed.
+- Transfer acceptance updates the incoming player's contract, buyer/seller transfer budgets, buyer cash, annual wage bill, amortization and agent-fee ledger in one rollback-protected transaction. A deal that exceeds the transfer budget, wage budget or FFP limit is rejected.
+- Finance is displayed in player profiles, club profiles and the active Manager Career dashboard. Manual salary negotiation, contract renewal/expiry decisions, board-granted budget negotiations, competing bids and richer club revenue streams remain future stages; the current wages and budgets are a deterministic foundation, not a fully negotiated market.
