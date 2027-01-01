@@ -172,6 +172,9 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
      const market=await generateAndAuditMarket();
      const beforeAge=Object.fromEntries(PLAYERS.map(player=>[String(player.id),Number(player.age||0)]));
      const beforeOvr=Object.fromEntries(PLAYERS.map(player=>[String(player.id),Number(player.ovr||0)]));
+     const beforePlayerIdentity=Object.fromEntries(PLAYERS.map(player=>[String(player.id),{
+      name:String(player.name||''),club:String(player.club||''),ovr:Number(player.ovr||0)
+     }]));
      const beforeValue=Object.fromEntries(PLAYERS.map(player=>[String(player.id),Number(player.valueNum||0)]));
      const matchesBefore=SEASON.matchHistory.length;
 
@@ -262,8 +265,31 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
      const unexpectedAges=PLAYERS.filter(player=>Number(player.age||0)!==beforeAge[String(player.id)]+1).length;
      if(unexpectedAges)throw new Error('Not every saved player aged exactly one year at season close.');
      const changedValues=PLAYERS.filter(player=>Number(player.valueNum||0)!==beforeValue[String(player.id)]).length;
-     if(PLAYERS.some(player=>Number(player.ovr||0)!==beforeOvr[String(player.id)]))
-      throw new Error('Player OVR changed unexpectedly during season close; this system currently updates age/value, not OVR.');
+     const developments=Array.isArray(SEASON.hall?.develop)?SEASON.hall.develop:[];
+     const developedIds=new Set();
+     for(const change of developments){
+      const candidates=Object.entries(beforePlayerIdentity).filter(([,profile])=>
+       profile.name===String(change.n||'')&&profile.club===String(change.club||''));
+      if(candidates.length!==1)
+       throw new Error('Season development entry does not identify exactly one saved player: '+String(change.n)+' ('+String(change.club)+').');
+      const playerId=candidates[0][0];
+      if(developedIds.has(playerId))throw new Error('A player received duplicate OVR development entries: '+playerId);
+      developedIds.add(playerId);
+      const current=PLAYERS.find(player=>String(player.id)===playerId);
+      if(!current||Number(change.from)!==beforeOvr[playerId]||
+         Number(change.to)!==Number(current.ovr||0)||Number(change.from)===Number(change.to))
+       throw new Error('Season OVR development record does not reconcile with the saved before/after ratings: '+playerId);
+      if(Number(change.to)<55||Number(change.to)>95)
+       throw new Error('Season OVR development exceeded the configured 55–95 rating bounds: '+playerId);
+     }
+     const changedOvrPlayers=PLAYERS.filter(player=>
+      Number(player.ovr||0)!==beforeOvr[String(player.id)]);
+     if(changedOvrPlayers.some(player=>!developedIds.has(String(player.id))))
+      throw new Error('A player OVR changed without a matching season-development record.');
+     if(developments.length!==changedOvrPlayers.length)
+      throw new Error('Season-development records include unchanged or missing player OVR changes.');
+     if(PLAYERS.filter(player=>Number(player.ovr||0)>=90).length>5)
+      throw new Error('More than five players reached OVR 90+ after season development.');
      if(!Object.values(SEASON.standings).flat().every(row=>Number(row.played||0)===0))
       throw new Error('Season rollover left nonzero league fixtures in the next season.');
      seasons.push({
