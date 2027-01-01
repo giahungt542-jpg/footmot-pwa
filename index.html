@@ -4787,11 +4787,14 @@ function expectedScoreLambdas(tprA, tprB, opts = {}) {
   const clampGoals = value => Math.max(0.25, Math.min(3.4, value));
   const lambdaA = clampGoals(baseLambda * Math.exp(0.37 * difference) * defence(tprB));
   const lambdaB = clampGoals(baseLambda * Math.exp(-0.37 * difference) * defence(tprA));
+  // A small calibration keeps seeded season goal rates close to the
+  // established full-match baseline while live substitutions still alter phase strength.
+  const phaseScoringCalibration = 0.92;
   return {
     lambdaA: lambdaA * tacticFactor(opts.tacticA, opts.tacticB) *
-      starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB),
+      starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB) * phaseScoringCalibration,
     lambdaB: lambdaB * tacticFactor(opts.tacticB, opts.tacticA) *
-      starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA)
+      starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA) * phaseScoringCalibration
   };
 }
 
