@@ -2116,6 +2116,7 @@ function renderManagerClubActions(name){
    '<button class="btn sm" onclick="openManagerCareer()">Bảng điều khiển HLV</button>';
  }
  if(result?.ok&&result.active)return managerButton;
+ if(SEASON?.managerCareer!=null&&!result?.ok)return managerButton;
  return managerButton+
   '<button class="btn sm" onclick="openClubModal(\''+safe+'\')">Sửa CLB</button>'+
   '<button class="btn sm danger" onclick="deleteClub(\''+safe+'\')">Xóa CLB</button>';
@@ -2239,6 +2240,7 @@ async function resignManagerCareer(){
    'Không thể lưu quyết định từ chức'
   ))return;
   renderManagerCareer();
+  syncManagerCareerUiControls();
  }catch(error){
   alert('Không thể lưu quyết định từ chức: '+(error?.message||'Lỗi không xác định.'));
  }finally{
