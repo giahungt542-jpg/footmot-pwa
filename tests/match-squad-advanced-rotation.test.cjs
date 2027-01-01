@@ -496,3 +496,110 @@ test('substitution events preserve both players positions and explain tactical r
   assert.equal(substitution.roleFit, 0.22);
   assert.equal(substitution.roleChange, 'Đổi vai trò');
 });
+
+
+test('match timeline applies substitutions only after their displayed minute', () => {
+  const home = makeSquad('timeline-home');
+  const away = makeSquad('timeline-away');
+  const incoming = home.bench.find(item => item.id === 'timeline-home-wing2');
+  const events = [{
+    minute: 57,
+    team: 'home',
+    type: 'substitution',
+    playerOffId: 'timeline-home-lw',
+    playerOnId: incoming.id
+  }];
+  const segments = Squad.buildMatchTimeline({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90,
+    phaseLength: 15
+  });
+  const beforeChange = segments.find(segment => segment.fromMinute === 46);
+  const changeMinute = segments.find(segment => segment.fromMinute === 58);
+  assert.ok(beforeChange);
+  assert.ok(changeMinute);
+  assert.equal(beforeChange.toMinute, 57);
+  assert.equal(beforeChange.homePlayerIds.includes('timeline-home-lw'), true);
+  assert.equal(beforeChange.homePlayerIds.includes(incoming.id), false);
+  assert.equal(changeMinute.homePlayerIds.includes('timeline-home-lw'), false);
+  assert.equal(changeMinute.homePlayerIds.includes(incoming.id), true);
+  assert.equal(changeMinute.homePlayers.length, 11);
+});
+
+test('match timeline handles injury replacement and red-card dismissal at the correct minute', () => {
+  const home = makeSquad('timeline-exit-home');
+  const away = makeSquad('timeline-exit-away');
+  const replacement = home.bench.find(item => item.id === 'timeline-exit-home-cb3');
+  const events = [
+    {
+      minute: 40,
+      team: 'home',
+      type: 'injury',
+      playerId: 'timeline-exit-home-cb1'
+    },
+    {
+      minute: 40,
+      team: 'home',
+      type: 'substitution',
+      playerOffId: 'timeline-exit-home-cb1',
+      playerOnId: replacement.id
+    },
+    {
+      minute: 72,
+      team: 'away',
+      type: 'red',
+      playerId: 'timeline-exit-away-cm1'
+    }
+  ];
+  const segments = Squad.buildMatchTimeline({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90
+  });
+  const afterInjurySub = segments.find(segment => segment.fromMinute === 41);
+  const beforeRed = segments.find(segment => segment.fromMinute === 61);
+  const afterRed = segments.find(segment => segment.fromMinute === 73);
+  assert.ok(afterInjurySub && beforeRed && afterRed);
+  assert.equal(afterInjurySub.homePlayers.length, 11);
+  assert.equal(afterInjurySub.homePlayerIds.includes(replacement.id), true);
+  assert.equal(afterRed.awayPlayers.length, 10);
+  assert.equal(afterRed.awayPlayerIds.includes('timeline-exit-away-cm1'), false);
+  assert.equal(beforeRed.awayPlayers.length, 11);
+});
+
+test('match timeline includes extra-time substitution waves and injury exits without replacements', () => {
+  const home = makeSquad('timeline-et-home');
+  const away = makeSquad('timeline-et-away');
+  const events = [
+    {
+      minute: 96,
+      team: 'home',
+      type: 'substitution',
+      playerOffId: 'timeline-et-home-st',
+      playerOnId: 'timeline-et-home-st2'
+    },
+    {
+      minute: 109,
+      team: 'away',
+      type: 'injury',
+      playerId: 'timeline-et-away-cb1'
+    }
+  ];
+  const segments = Squad.buildMatchTimeline({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 120
+  });
+  const beforeEtSub = segments.find(segment => segment.fromMinute === 91);
+  const afterEtSub = segments.find(segment => segment.fromMinute === 97);
+  const afterEtInjury = segments.find(segment => segment.fromMinute === 110);
+  assert.ok(beforeEtSub && afterEtSub && afterEtInjury);
+  assert.equal(beforeEtSub.homePlayerIds.includes('timeline-et-home-st'), true);
+  assert.equal(afterEtSub.homePlayerIds.includes('timeline-et-home-st'), false);
+  assert.equal(afterEtSub.homePlayerIds.includes('timeline-et-home-st2'), true);
+  assert.equal(afterEtInjury.awayPlayers.length, 10);
+});
