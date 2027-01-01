@@ -53,7 +53,7 @@
      calendar.roundCount!==ROUNDS||!Array.isArray(calendar.fixtures)||
      calendar.fixtures.length!==TEAM_COUNT*ROUNDS/2)
    return {ok:false,error:'invalid-calendar'};
-  const ids=new Set(),roundCounts=new Map(),pairHome=new Map();
+  const ids=new Set(),roundCounts=new Map(),roundTeams=new Map(),pairHome=new Map();
   for(const fixture of calendar.fixtures){
    if(!isRecord(fixture)||!clean(fixture.id)||ids.has(fixture.id)||
       fixture.seasonId!==calendar.seasonId||fixture.leagueName!==calendar.leagueName||
@@ -63,10 +63,15 @@
     return {ok:false,error:'invalid-fixture'};
    ids.add(fixture.id);
    roundCounts.set(fixture.round,(roundCounts.get(fixture.round)||0)+1);
+   if(!roundTeams.has(fixture.round))roundTeams.set(fixture.round,new Set());
+   const participants=roundTeams.get(fixture.round);
+   if(participants.has(fixture.home)||participants.has(fixture.away))return {ok:false,error:'duplicate-team-in-round'};
+   participants.add(fixture.home);participants.add(fixture.away);
    const pair=[fixture.home,fixture.away].sort().join('\u0000');
    pairHome.set(pair,(pairHome.get(pair)||0)+1);
   }
   if([...roundCounts.values()].some(count=>count!==TEAM_COUNT/2)||roundCounts.size!==ROUNDS||
+     [...roundTeams.values()].some(participants=>participants.size!==TEAM_COUNT)||
      [...pairHome.values()].some(count=>count!==2)||pairHome.size!==TEAM_COUNT*(TEAM_COUNT-1)/2)
    return {ok:false,error:'invalid-fixture-balance'};
   return {ok:true,fixtureCount:calendar.fixtures.length};
