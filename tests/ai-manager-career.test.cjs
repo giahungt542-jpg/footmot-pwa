@@ -52,6 +52,8 @@ function buildManagerRoundHarness(options={}){
   managerCareerApi:()=>({
    read:current=>({ok:true,active:current.managerCareer.active}),
    validateSubstitutionPlan:plan=>Manager.validateSubstitutionPlan(plan),
+   createBoardPlan:(seasonId,clubName,leagueName,strength)=>Manager.createBoardPlan(seasonId,clubName,leagueName,strength),
+   recordBoardMatch:(board,match)=>Manager.recordBoardMatch(board,match),
    authorize:(current,capability,clubName)=>({ok:true,allowed:options.denyMatchPermission!==true&&capability==='direct-managed-club-matches'&&clubName===current.managerCareer.active.clubName})
   }),
   getClubAvailablePool:()=>({available:[],unavailable:[]}),
@@ -94,7 +96,10 @@ function buildManagerRoundHarness(options={}){
    context.CLUBS.find(club=>club.name===detail.home).h2h.push({opponent:detail.away});
    context.CLUBS.find(club=>club.name===detail.away).h2h.push({opponent:detail.home});
   },
-  autoRankCurrentLeague:leagueName=>assert.equal(leagueName,league),
+  autoRankCurrentLeague:leagueName=>{
+   assert.equal(leagueName,league);
+   context.SEASON.standings[league].forEach((row,index)=>{row.rank=index+1;});
+  },
   persistMutationOrRollback:async(snapshot,restore)=>{
    if(options.persistSuccess===false)return rollbackMutationSnapshot(snapshot,restore);
    return true;
@@ -404,6 +409,9 @@ test('Manager Career round controller applies a complete ten-match round and rep
  await h.context.__runManagerCareerRound();
  assert.equal(h.detailCalls,10,'all ten fixtures are simulated exactly once through the Match Engine');
  assert.equal(h.season.managerCareer.active.clubName,'Round Club 01');
+ assert.equal(h.season.managerCareer.active.board.completedMatches,1);
+ assert.equal(h.season.managerCareer.active.board.shortTerm.results.length,1);
+ assert.equal(h.season.managerCareer.active.board.confidence,73);
  assert.equal(h.season.matchHistory.length,10);
  assert.ok(h.season.matchHistory.every(detail=>detail.fixtureId&&detail.id));
  assert.equal(h.season.matchHistory.filter(detail=>detail.managerControlled).length,1);
