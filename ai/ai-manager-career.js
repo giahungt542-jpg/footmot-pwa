@@ -92,6 +92,36 @@
   });
   return {ok:true,active:{...current.active},career:{version:VERSION,active:null,history:history.slice(-50)}};
  }
+ function validateSubstitutionPlan(value){
+  if(value==null)return {ok:true,plan:{version:1,orders:[]}};
+  if(!isRecord(value)||value.version!==1||!Array.isArray(value.orders)||value.orders.length>5)
+   return {ok:false,error:'invalid-substitution-plan'};
+  const allowedMinutes=new Set([46,57,73,83]);
+  const allowedIntents=new Set(['attack','defend','fresh']);
+  const outgoing=new Set(),incoming=new Set(),windows=new Set(),minuteCounts=new Map();
+  const orders=[];
+  for(const raw of value.orders){
+   if(!isRecord(raw))return {ok:false,error:'invalid-substitution-order'};
+   const minute=Number(raw.minute);
+   const playerOffId=clean(raw.playerOffId),playerOnId=clean(raw.playerOnId);
+   const intent=clean(raw.intent)||'fresh';
+   if(!allowedMinutes.has(minute)||!playerOffId||!playerOnId||
+      playerOffId.length>128||playerOnId.length>128||playerOffId===playerOnId||
+      !allowedIntents.has(intent))
+    return {ok:false,error:'invalid-substitution-order'};
+   if(outgoing.has(playerOffId)||incoming.has(playerOnId)||
+      outgoing.has(playerOnId)||incoming.has(playerOffId))
+    return {ok:false,error:'duplicate-substitution-player'};
+   outgoing.add(playerOffId);incoming.add(playerOnId);
+   minuteCounts.set(minute,(minuteCounts.get(minute)||0)+1);
+   if(minuteCounts.get(minute)>2)return {ok:false,error:'too-many-subs-in-window'};
+   if(minute!==46)windows.add(minute);
+   orders.push({minute,playerOffId,playerOnId,intent});
+  }
+  if(windows.size>3)return {ok:false,error:'too-many-substitution-windows'};
+  orders.sort((a,b)=>a.minute-b.minute);
+  return {ok:true,plan:{version:1,orders}};
+ }
  function authorize(season,capability,clubName){
   const current=read(season);
   if(!current.ok)return {ok:false,allowed:false,reason:'invalid-state',error:current.error};
@@ -114,7 +144,7 @@
   };
  }
  const api=Object.freeze({
-  version:VERSION,read,eligibility,takeOffice,resign,authorize,permissionsFor,
+  version:VERSION,read,eligibility,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
   allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
  });
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
