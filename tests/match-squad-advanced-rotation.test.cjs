@@ -294,3 +294,37 @@ test('a substitute sent off after entering receives only the minutes actually pl
   assert.equal(result.sides.home.activePlayers.some(player => player.id === replacement.id), false);
   assert.ok(result.sides.home.participants.some(player => player.id === replacement.id));
 });
+
+
+test('a core CDM is protected from routine attacking substitutions when midfield alternatives exist', () => {
+  const squad = makeSquad('home');
+  const coreCdm = squad.starters.find(player => player.id === 'home-cdm');
+  const replaceableCentralMid = squad.starters.find(player => player.id === 'home-cm1');
+  coreCdm.status = 'Trụ cột';
+  replaceableCentralMid.status = 'Tân binh';
+
+  const outgoing = Squad.chooseOutgoingPlayer(
+    [coreCdm, replaceableCentralMid, squad.starters.find(player => player.id === 'home-cm2')],
+    'attack',
+    { tactic: 'balanced', minute: 57, difference: -2, bench: squad.bench }
+  );
+
+  assert.equal(outgoing.id, 'home-cm1',
+    'the engine should prefer a less important central midfielder over the core CDM');
+});
+
+test('substitution events retain both roles so the match timeline can explain the position change', () => {
+  const squad = makeSquad('home');
+  squad.bench = [player('home-cdm-cover', 'CDM', 74)];
+  const result = Squad.runSubstitutionEngine({
+    events: [{ minute: 29, team: 'home', type: 'injury', playerId: 'home-cdm' }],
+    home: side('home', squad),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+
+  const sub = result.sides.home.substitutions[0];
+  assert.ok(sub);
+  assert.equal(sub.playerOffPosition, 'CDM');
+  assert.equal(sub.playerOnPosition, 'CDM');
+});
