@@ -4850,13 +4850,18 @@ function createPhasedOpenPlayGoals(options = {}) {
 
   // Keep set-piece goals and goals created by red-card drama. Only the old
   // starting-XI open-play sample is replaced by interval-specific scoring.
+  const phaseStartMinute = Math.max(1, Number(options.fromMinute) || 1);
   const events = originalEvents.filter(event => {
-    if (!['initial_open_play', 'phased_open_play'].includes(event.scoringSource)) return true;
-    if (event.set) {
-      delete event.scoringSource;
-      return true;
+    if (event.scoringSource === 'initial_open_play') {
+      if (event.set) {
+        delete event.scoringSource;
+        return true;
+      }
+      return false;
     }
-    return false;
+    if (event.scoringSource === 'phased_open_play' &&
+        Number(event.minute || 0) >= phaseStartMinute && !event.set) return false;
+    return true;
   });
   const initialHomePower = Number(options.initialHomePower) || 75;
   const initialAwayPower = Number(options.initialAwayPower) || 75;
@@ -4867,6 +4872,13 @@ function createPhasedOpenPlayGoals(options = {}) {
   const goalTally = { home: Object.create(null), away: Object.create(null) };
   const totalGoals = { home: 0, away: 0 };
   const teamFor = side => side === 'home' ? eventHome : eventAway;
+  events.filter(event => event.type === 'goal').forEach(event => {
+    const side = event.team === eventHome ? 'home' : event.team === eventAway ? 'away' : null;
+    const scorerId = event.scorerId ?? event.playerId;
+    if (!side || scorerId == null) return;
+    goalTally[side][scorerId] = (goalTally[side][scorerId] || 0) + 1;
+    if (event.scoringSource === 'phased_open_play') totalGoals[side]++;
+  });
   const redBefore = (side, minute) => events.some(event =>
     event.type === 'red' && event.team === teamFor(side) && Number(event.minute) < minute
   );
@@ -4911,6 +4923,10 @@ function createPhasedOpenPlayGoals(options = {}) {
   };
 
   timeline.forEach(segment => {
+    const scoringFrom = Math.max(segment.fromMinute, phaseStartMinute);
+    const scoringTo = Math.min(segment.toMinute, duration);
+    const scoringDuration = scoringTo - scoringFrom + 1;
+    if (scoringDuration <= 0) return;
     const homePool = segment.homePlayers;
     const awayPool = segment.awayPlayers;
     if (homePool.length < 7 || awayPool.length < 7) return;
@@ -4937,7 +4953,7 @@ function createPhasedOpenPlayGoals(options = {}) {
       playersA: homePool,
       playersB: awayPool
     });
-    const phaseShare = segment.duration / 90;
+    const phaseShare = scoringDuration / 90;
     const homeGoals = Math.max(0, Math.min(7 - totalGoals.home,
       samplePoissonPhase(rates.lambdaA * phaseShare * homeNumericalFactor * (1 + awayMissing * 0.04))));
     const awayGoals = Math.max(0, Math.min(7 - totalGoals.away,
@@ -4948,7 +4964,7 @@ function createPhasedOpenPlayGoals(options = {}) {
         const scorer = pickGoalActor(side, pool);
         if (!scorer) break;
         const team = teamFor(side);
-        const minute = segment.fromMinute + Math.floor(Math.random() * segment.duration);
+        const minute = scoringFrom + Math.floor(Math.random() * scoringDuration);
         const assistPool = pool.filter(player => String(player.id) !== String(scorer.id));
         const assister = Math.random() < 0.7 && assistPool.length
           ? pickScorerWeighted(assistPool, 'assist', Boolean(opponentProfile.oppHasPress))
@@ -4964,8 +4980,8 @@ function createPhasedOpenPlayGoals(options = {}) {
           assist: assister ? assister.name : null,
           assistId: assister ? assister.id : null,
           scoringSource: 'phased_open_play',
-          phaseFromMinute: segment.fromMinute,
-          phaseToMinute: segment.toMinute
+          phaseFromMinute: scoringFrom,
+          phaseToMinute: scoringTo
         };
         if (options.includeTraitMetadata) {
           const candidateTrait = scorer.trait && TRAITS[scorer.trait] ? scorer.trait : null;
