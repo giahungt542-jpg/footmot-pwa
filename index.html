@@ -2021,13 +2021,16 @@ function financeMoneyM(value){
 function playerContractHtml(player){
  const contract=player?.contract;
  if(!contract)return '';
+ const expired=contract.status==='expired';
  return '<div class="dsection"><h3>Hợp đồng & lương</h3>'+
   '<div class="dstats" style="margin-top:10px">'+
-  '<div><b>'+financeMoneyM(contract.annualWageM)+'</b><span>Lương/năm</span></div>'+
-  '<div><b>'+financeMoneyM(contract.weeklyWageM)+'</b><span>Lương/tuần</span></div>'+
+  '<div><b>'+(expired?'—':financeMoneyM(contract.annualWageM))+'</b><span>Lương/năm</span></div>'+
+  '<div><b>'+(expired?'—':financeMoneyM(contract.weeklyWageM))+'</b><span>Lương/tuần</span></div>'+
   '<div><b>'+escapeAttr(contract.expiresSeasonId||'—')+'</b><span>Hết hạn</span></div>'+
   '<div><b>'+escapeAttr(contract.contractYears||'—')+'</b><span>Thời hạn ban đầu</span></div></div>'+
-  '<p style="font-size:11px;color:var(--muted);margin-top:8px">Mô hình hợp đồng toàn thế giới · Đơn vị lương là triệu euro (M). Lương hợp đồng không tự thay đổi khi OVR/giá trị cầu thủ biến động.</p></div>';
+  '<p style="font-size:12px;margin-top:8px;color:'+(expired?'var(--danger)':'var(--accent)')+'">'+
+  (expired?'Hợp đồng đã hết hạn · Cầu thủ hiện không còn nằm trong quỹ lương.':'Hợp đồng còn hiệu lực')+'</p>'+
+  '<p style="font-size:11px;color:var(--muted);margin-top:6px">Mô hình hợp đồng toàn thế giới · Đơn vị lương là triệu euro (M). Lương hợp đồng không tự thay đổi khi OVR/giá trị cầu thủ biến động.</p></div>';
 }
 function clubFinanceHtml(club,compact=false){
  const finance=club?.finance;
@@ -11258,7 +11261,7 @@ async function mkGenerateProposals() {
     if (!p || proposedPlayers.has(String(p.id)) || p.club !== target.currentClub ||
         !clubs.includes(to) || to === p.club || mkSquad(p.club).length <= 7 ||
         mkSquad(to).length >= 24) continue;
-    const fee = Math.max(1, Math.round(Number(p.valueNum || 1)));
+    const fee = p.contract?.status==='expired'?0:Math.max(1, Math.round(Number(p.valueNum || 1)));
     if (Number(SEASON.budgets[to] || 0) < fee) continue;
     const tier = target.clubTier === 'ELITE_85_PLUS' ? 'Lợi thế rất mạnh của CLB OVR trên 84' :
       'Lợi thế của CLB OVR trên 80';
