@@ -160,6 +160,8 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     await confirmCloseSeason();
     if(!Object.values(SEASON.standings).flat().every(row=>Number(row.played||0)===0))
      throw new Error('Close-season flow did not reset all league tables.');
+    // Opening the transfer-market view initializes the market for the new season.
+    mkEnsureMarket();
     if(!mkWindowOpen())throw new Error('Transfer window did not open after season rollover.');
 
     for(let seasonIndex=0;seasonIndex<2;seasonIndex++){
