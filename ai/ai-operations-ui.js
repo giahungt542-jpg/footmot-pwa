@@ -77,7 +77,7 @@
    league_pulse:'ĐUA VÔ ĐỊCH',winning_streak:'CHUỖI THẮNG',unbeaten_run:'BẤT BẠI',
    clean_sheet_run:'GIỮ SẠCH LƯỚI',form_rise:'PHONG ĐỘ TĂNG',form_drop:'PHONG ĐỘ GIẢM',
    player_rising:'CẦU THỦ TIẾN BỘ',player_falling:'RATING GIẢM',
-   player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',player_top_contributions:'ĐÓNG GÓP BÀN THẮNG'
+   player_top_scorer:'VUA PHÁ LƯỚI',player_top_assist:'KIẾN TẠO',player_top_contributions:'ĐÓNG GÓP BÀN THẮNG',elite_profile_review:'HỒ SƠ CẦU THỦ OVR CAO',squad_roster_gaps:'CẢNH BÁO THIẾU HỒ SƠ ĐỘI HÌNH',knockout_top_scorer:'VUA PHÁ LƯỚI KNOCKOUT',knockout_top_assist:'KIẾN TẠO KNOCKOUT',knockout_player_impact:'DẤU ẤN CẦU THỦ Ở CÚP',knockout_top_rated:'RATING KNOCKOUT NỔI BẬT',knockout_elite_performance:'HỒ SƠ NGÔI SAO Ở KNOCKOUT',knockout_trait_spotlight:'DẤU ẤN TRAIT Ở CÚP'
   };
   const evidenceSource=e=>{
    const source=e.evidence?.source;
@@ -85,6 +85,11 @@
    if(source==='season.matchHistory')return 'Nguồn: Lịch sử trận đấu';
    if(source==='season.playerSeasonStats.ratings')return 'Nguồn: Chuỗi rating cầu thủ';
    if(source==='season.playerSeasonStats')return 'Nguồn: Thống kê bàn thắng/kiến tạo mùa';
+   if(source==='season.brackets.matchDetails')return 'Nguồn: Chi tiết trận knockout đã lưu';
+   if(source==='season.brackets.matchDetails.ratings')return 'Nguồn: Rating trận knockout đã lưu';
+   if(source==='players.ovr/status/trait')return 'Nguồn: OVR, nhãn và trait cầu thủ';
+   if(source==='players.club/season.standings/season.brackets')return 'Nguồn: Roster và CLB đang thi đấu trong mùa';
+   if(source==='season.brackets.matchDetails.traits')return 'Nguồn: Sự kiện trait được lưu trong trận cúp';
    return 'Nguồn: Dữ liệu mùa giải';
   };
   const intelligenceFeed=intelligenceInsights.length?intelligenceInsights.slice(0,20).map(e=>
@@ -158,7 +163,7 @@ const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:f
    </div>
    <div class="ao-panel"><h2>⚖️ Match Integrity · Kiểm tra lịch sử & trận cúp</h2><div class="ao-muted">Đã kiểm tra ${totalAudited} chi tiết trận · Lịch sử thường: ${matchAudit?.total??0} · Trận cúp: ${bracketAudit?.length??0} · Hợp lệ: ${totalValid} · Cần xem lại: ${totalInvalid}. Các lượt đã lưu trong legs được ưu tiên để tránh đếm trùng với detail. Chỉ kiểm tra, không tự sửa kết quả.</div>${totalInvalid?matchIssueRows:totalAudited?'<div class="ao-empty">Không phát hiện lỗi thuộc các quy tắc hiện tại. Đây chưa phải kiểm thử toàn bộ logic mô phỏng trận.</div>':'<div class="ao-empty">Chưa có chi tiết trận cúp được lưu. Auditor sẽ tự kiểm tra khi có trận đã mô phỏng.</div>'}</div>
    <div class="ao-panel"><h2>🌍 AI World · Sự kiện từ dữ liệu thật</h2><div class="ao-muted">${worldEvents.length} sự kiện được trích xuất xác định từ lịch sử trận đấu đã lưu. Không tự tạo kết quả hoặc sửa dữ liệu gốc.</div>${eventFeed}</div>
-   <div class="ao-panel"><h2>🌍 AI World · World Intelligence</h2><div class="ao-muted">${intelligenceResult?'Đã phân tích '+intelligenceResult.summary.trackedMatches+' trận lưu, '+intelligenceResult.summary.leaguesInspected+' bảng xếp hạng và '+intelligenceResult.summary.playersCompared+' hồ sơ cầu thủ có đủ rating.':'World Intelligence module chưa được tải.'} Mọi nhận định đều có dữ liệu nguồn; không dự đoán tỷ số, không tự thay đổi dữ liệu mùa giải.</div>${intelligenceResult?intelligenceFeed:'<div class="ao-empty">Không thể chạy World Intelligence.</div>'}</div>
+   <div class="ao-panel"><h2>🌍 AI World · World Intelligence</h2><div class="ao-muted">${intelligenceResult?'Đã phân tích '+intelligenceResult.summary.trackedMatches+' trận lưu, '+intelligenceResult.summary.leaguesInspected+' bảng xếp hạng và '+intelligenceResult.summary.playersCompared+' hồ sơ cầu thủ có đủ rating; '+intelligenceResult.summary.knockoutMatchesInspected+' trận knockout ở '+intelligenceResult.summary.knockoutCompetitionsInspected+' giải.':'World Intelligence module chưa được tải.'} Mọi nhận định đều có dữ liệu nguồn; không dự đoán tỷ số, không tự thay đổi dữ liệu mùa giải.</div>${intelligenceResult?intelligenceFeed:'<div class="ao-empty">Không thể chạy World Intelligence.</div>'}</div>
    <div class="ao-panel"><h2>📈 AI World · Chuỗi phong độ các CLB</h2><div class="ao-muted">${formAnalysis?'Đã quét '+formAnalysis.coverage.validMatches+' trận hợp lệ từ lịch sử.':'Module phân tích phong độ chưa được tải.'} Không cộng gộp các giải khác nhau và không dự đoán kết quả tương lai.</div>${formStorylineFeed}</div>
 
    <div class="ao-panel"><h2>📋 Task Center · ${taskList.filter(t=>t.status==='NEW').length} tác vụ mới</h2><div class="ao-muted">Tác vụ được tạo từ sự kiện có thật trong lịch sử. Duyệt chỉ ghi nhận quyết định của m; không tự thực hiện chuyển nhượng, chỉnh sửa cầu thủ hay thay đổi dữ liệu mùa giải.</div>${taskResult.ok?'': '<div class="ao-empty">Không thể lưu trạng thái tác vụ trên thiết bị này. '+esc(taskResult.error||'')+'</div>'}${taskFeed}</div>
