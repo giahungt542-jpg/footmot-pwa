@@ -794,3 +794,43 @@ test('active-player trait provenance is validated before AI World receives match
     'a remapped scorer must never remain their own assister');
   assert.equal(goal.assist, null);
 });
+
+
+test('off-pitch yellow cards and fouls are not transferred to the incoming substitute', () => {
+  const home = makeSquad('off-pitch-discipline-home');
+  const away = makeSquad('off-pitch-discipline-away');
+  const outgoing = home.starters.find(player => player.id === 'off-pitch-discipline-home-rw');
+  const incoming = home.bench.find(player => player.id === 'off-pitch-discipline-home-wing2');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      {
+        minute: 57, team: 'home', type: 'substitution',
+        playerOff: outgoing.name, playerOffId: outgoing.id,
+        playerOn: incoming.name, playerOnId: incoming.id,
+        player: incoming.name, playerId: incoming.id
+      },
+      {
+        minute: 58, team: 'home', type: 'yellow',
+        player: outgoing.name, playerId: outgoing.id
+      },
+      {
+        minute: 59, team: 'home', type: 'foul',
+        player: outgoing.name, playerId: outgoing.id
+      }
+    ],
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions: 0,
+    maxWindows: 0,
+    random: () => 0.5
+  });
+  assert.equal(result.events.some(event =>
+    event.type === 'yellow' && event.playerId === outgoing.id
+  ), false);
+  assert.equal(result.events.some(event =>
+    event.type === 'foul' && event.playerId === outgoing.id
+  ), false);
+  assert.equal(result.events.some(event =>
+    (event.type === 'yellow' || event.type === 'foul') && event.playerId === incoming.id
+  ), false, 'disciplinary events must never be reassigned to a substitute');
+});
