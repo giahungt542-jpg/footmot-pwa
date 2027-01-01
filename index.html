@@ -1590,6 +1590,19 @@ async function applyRosterDepthMigration(){
   try{
     const result=rosterDepth.apply({players:PLAYERS,clubs:CLUBS,season:SEASON});
     if(!result?.changed)return result;
+    // Reconcile the stored team offsets against the app's real formation-aware
+    // XI selector. The module's standalone baseline is used by tests/fallbacks;
+    // this live pass includes any saved formation and tactical role fit.
+    Object.entries(rosterDepth.TARGET_POWER||{}).forEach(([clubName,target])=>{
+      const club=CLUBS.find(item=>item.name===clubName);
+      if(!club)return;
+      const baseline=typeof computeBasePowerRating==='function'
+        ? Number(computeBasePowerRating(clubName))
+        : Number(rosterDepth.calculateBaseline(PLAYERS,clubName));
+      if(!Number.isFinite(baseline))throw new Error('Không tính được sức mạnh đội hình: '+clubName);
+      club.tprOffset=Math.round((Number(target)-baseline-
+        Number(SEASON?.teamPowerMods?.[clubName]||0)-Number(club.strengthMod||0))*10)/10;
+    });
     await saveData({strict:true});
     console.info('FOOTMOT roster-depth migration committed:',result);
     return result;
