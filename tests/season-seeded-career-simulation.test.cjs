@@ -21,7 +21,7 @@ function createStaticServer(){
   let pathname;
   try { pathname=decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname); }
   catch(_){res.writeHead(400).end('Bad request');return;}
-  const relative=pathname==='/'?'index.html':pathname.replace(/^\\/+/, '');
+  const relative=pathname==='/'?'index.html':pathname.replace(/^\/+/, '');
   const file=path.resolve(ROOT,relative),rel=path.relative(ROOT,file);
   if(rel.startsWith('..')||path.isAbsolute(rel)){res.writeHead(403).end('Forbidden');return;}
   fs.stat(file,(error,stat)=>{
