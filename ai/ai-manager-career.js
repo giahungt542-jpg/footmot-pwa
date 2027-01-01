@@ -243,6 +243,23 @@
   const validated=validateBoardPlan(next);
   return validated.ok?{ok:true,board:next,delta}:{ok:false,error:validated.error};
  }
+ function dismiss(season,timestamp,boardOverride=null){
+  const current=read(season);
+  if(!current.ok)return {ok:false,error:current.error};
+  if(!current.active)return {ok:false,error:'not-employed'};
+  const board=boardOverride||current.active.board;
+  const boardCheck=validateBoardPlan(board);
+  if(!boardCheck.ok)return {ok:false,error:boardCheck.error};
+  if(Number(board.confidence)>5||Number(board.shortTerm.failedWindows)<3)
+   return {ok:false,error:'dismissal-not-ready'};
+  const result=resign(season,timestamp);
+  if(!result.ok)return result;
+  const history=result.career.history.map((item,index)=>index===result.career.history.length-1
+   ? {...item,departureReason:'board-dismissal',boardConfidence:Number(board.confidence),
+      failedWindows:Number(board.shortTerm.failedWindows)}
+   : item);
+  return {ok:true,active:{...result.active},career:{...result.career,history}};
+ }
  function authorize(season,capability,clubName){
   const current=read(season);
   if(!current.ok)return {ok:false,allowed:false,reason:'invalid-state',error:current.error};
@@ -266,7 +283,7 @@
  }
  const api=Object.freeze({
   version:VERSION,read,eligibility,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
-  createBoardPlan,validateBoardPlan,setPrestigeRival,recordBoardMatch,
+  createBoardPlan,validateBoardPlan,setPrestigeRival,recordBoardMatch,dismiss,
   allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
  });
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
