@@ -7,42 +7,69 @@
  const isRecord=x=>Boolean(x&&typeof x==='object'&&!Array.isArray(x));
  const clean=x=>typeof x==='string'?x.trim():'';
  const empty=()=>({version:VERSION,active:null,history:[]});
+ const validDate=x=>Boolean(clean(x)&&Number.isFinite(Date.parse(x)));
  function read(season){
-  if(!isRecord(season))return {ok:false,error:'invalid-season'};
+  if(!isRecord(season)||!clean(season.seasonId))return {ok:false,error:'invalid-season'};
   const raw=season.managerCareer;
   if(raw==null){const career=empty();return {ok:true,career,active:null,history:[]};}
   if(!isRecord(raw)||!Number.isInteger(raw.version)||!Array.isArray(raw.history)||!(raw.active==null||isRecord(raw.active)))
    return {ok:false,error:'invalid-career-state'};
   if(raw.version!==VERSION)return {ok:false,error:'unsupported-version'};
-  if(raw.active&&(!clean(raw.active.clubName)||!clean(raw.active.appointedSeasonId)||!clean(raw.active.appointedAt)||raw.active.status!=='active'))
+  if(raw.active&&(!clean(raw.active.clubName)||!clean(raw.active.appointedSeasonId)||
+     !validDate(raw.active.appointedAt)||raw.active.status!=='active'||
+     (raw.active.leagueName!=null&&!clean(raw.active.leagueName))))
    return {ok:false,error:'invalid-career-state'};
-  if(raw.history.some(x=>!isRecord(x)||!clean(x.clubName)||!clean(x.appointedSeasonId)||!clean(x.leftSeasonId)))
+  if(raw.history.some(x=>!isRecord(x)||!clean(x.clubName)||!clean(x.appointedSeasonId)||
+     !clean(x.leftSeasonId)||!validDate(x.appointedAt)||!validDate(x.leftAt)||
+     !Number.isSafeInteger(Number(x.seasonsManaged))||Number(x.seasonsManaged)<1))
    return {ok:false,error:'invalid-career-state'};
   const career={version:VERSION,active:raw.active?{...raw.active}:null,history:raw.history.map(x=>({...x}))};
   return {ok:true,career,active:career.active,history:career.history};
  }
- function validateStart(season,club){
-  const league=clean(club.domesticLeague);
-  if(!league)return 'missing-league';
+ function eligibility(season,clubs,clubName){
+  if(!isRecord(season)||!clean(season.seasonId))return {ok:false,error:'invalid-season'};
+  const name=clean(clubName);
+  const matching=Array.isArray(clubs)?clubs.filter(c=>isRecord(c)&&clean(c.name)===name):[];
+  if(!name||matching.length!==1)return {ok:false,error:matching.length>1?'duplicate-club':'unknown-club'};
+  const club=matching[0],league=clean(club.domesticLeague);
+  if(!league)return {ok:false,error:'missing-league'};
   const rows=season.standings&&season.standings[league];
-  if(!Array.isArray(rows)||!rows.some(row=>row&&row.club===club.name))return 'club-not-in-league';
-  if(rows.some(row=>Number(row&&row.played||0)>0))return 'league-already-started';
-  return '';
+  if(!Array.isArray(rows)||!rows.length)return {ok:false,error:'club-not-in-league'};
+  const clubRows=rows.filter(row=>isRecord(row)&&clean(row.club)===name);
+  if(clubRows.length!==1)return {ok:false,error:'club-not-in-league'};
+  const seen=new Set();
+  for(const row of rows){
+   if(!isRecord(row)||!clean(row.club))return {ok:false,error:'invalid-season'};
+   const rowName=clean(row.club);
+   if(seen.has(rowName))return {ok:false,error:'invalid-season'};
+   seen.add(rowName);
+   const rawPlayed=row.played==null?0:Number(row.played);
+   if(!Number.isSafeInteger(rawPlayed)||rawPlayed<0)return {ok:false,error:'invalid-season'};
+   if(rawPlayed>0)return {ok:false,error:'league-already-started'};
+  }
+  const rawPhase=season.phaseByLeague&&season.phaseByLeague[league];
+  const phase=rawPhase==null?1:Number(rawPhase);
+  if(!Number.isSafeInteger(phase)||phase<1||phase>4)return {ok:false,error:'invalid-season'};
+  if(phase!==1)return {ok:false,error:'league-already-started'};
+  return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId)};
  }
  function takeOffice(season,clubs,clubName,timestamp){
   const current=read(season);
   if(!current.ok)return {ok:false,error:current.error};
   const name=clean(clubName);
   if(current.active)return {ok:false,error:current.active.clubName===name?'same-club':'already-employed'};
-  const matching=Array.isArray(clubs)?clubs.filter(c=>isRecord(c)&&clean(c.name)===name):[];
-  if(!name||matching.length!==1)return {ok:false,error:matching.length>1?'duplicate-club':'unknown-club'};
-  const seasonId=clean(season.seasonId);
-  if(!seasonId)return {ok:false,error:'invalid-season'};
-  const eligibility=validateStart(season,matching[0]);
-  if(eligibility)return {ok:false,error:eligibility};
+  const check=eligibility(season,clubs,name);
+  if(!check.ok)return check;
   const appointedAt=clean(timestamp);
-  if(!appointedAt||!Number.isFinite(Date.parse(appointedAt)))return {ok:false,error:'invalid-season'};
-  return {ok:true,career:{version:VERSION,active:{clubName:name,appointedSeasonId:seasonId,appointedAt,status:'active'},history:current.history.map(x=>({...x}))}};
+  if(!validDate(appointedAt))return {ok:false,error:'invalid-season'};
+  return {ok:true,career:{
+   version:VERSION,
+   active:{
+    clubName:check.clubName,leagueName:check.leagueName,
+    appointedSeasonId:check.seasonId,appointedAt,status:'active'
+   },
+   history:current.history.map(x=>({...x}))
+  }};
  }
  function seasonCount(startId,endId){
   const a=clean(startId).match(/^(\d{4})\/\d{2}$/),b=clean(endId).match(/^(\d{4})\/\d{2}$/);
@@ -54,18 +81,29 @@
   if(!current.ok)return {ok:false,error:current.error};
   if(!current.active)return {ok:false,error:'not-employed'};
   const leftAt=clean(timestamp);
-  if(!leftAt||!Number.isFinite(Date.parse(leftAt)))return {ok:false,error:'invalid-season'};
+  if(!validDate(leftAt))return {ok:false,error:'invalid-season'};
   const history=current.history.map(x=>({...x}));
-  history.push({clubName:current.active.clubName,appointedSeasonId:current.active.appointedSeasonId,appointedAt:current.active.appointedAt,
+  history.push({
+   clubName:current.active.clubName,leagueName:current.active.leagueName||'',
+   appointedSeasonId:current.active.appointedSeasonId,appointedAt:current.active.appointedAt,
    leftSeasonId:clean(season.seasonId)||current.active.appointedSeasonId,leftAt,
-   seasonsManaged:seasonCount(current.active.appointedSeasonId,season.seasonId)});
+   seasonsManaged:seasonCount(current.active.appointedSeasonId,season.seasonId)
+  });
   return {ok:true,active:{...current.active},career:{version:VERSION,active:null,history:history.slice(-50)}};
  }
  function permissionsFor(season,clubName){
-  const current=read(season),canManage=current.ok&&Boolean(current.active)&&current.active.clubName===clean(clubName);
-  return {canManage,clubName:canManage?current.active.clubName:null,allowed:canManage?ALLOWED.slice():[],denied:DENIED.slice()};
+  const current=read(season);
+  const canManage=current.ok&&Boolean(current.active)&&current.active.clubName===clean(clubName);
+  return {
+   canManage,clubName:canManage?current.active.clubName:null,
+   allowed:canManage?ALLOWED.slice():[],denied:DENIED.slice(),
+   error:current.ok?null:current.error
+  };
  }
- const api=Object.freeze({version:VERSION,read,takeOffice,resign,permissionsFor,allowedCapabilities:ALLOWED,deniedCapabilities:DENIED});
+ const api=Object.freeze({
+  version:VERSION,read,eligibility,takeOffice,resign,permissionsFor,
+  allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
+ });
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.FOOTMOTManagerCareer=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
