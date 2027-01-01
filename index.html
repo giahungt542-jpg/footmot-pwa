@@ -2093,6 +2093,7 @@ function renderManagerCareer(){
   '<div><b>'+avgOvr+'</b><span>OVR đội hình TB</span></div></div>'+
   '<p style="color:var(--muted);margin-top:12px">'+escapeAttr(status)+'</p>'+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+
+  '<button class="btn primary" onclick="switchView(\\'mgr\\')">Xếp đội hình & chiến thuật</button>'+
   (club?'<button class="btn" onclick="openClub(\''+escapeJsStr(active.clubName)+'\')">Xem hồ sơ CLB</button>':'')+
   '<button class="btn danger" onclick="resignManagerCareer()">Từ chức</button></div></div>'+
   (club?'':'<div class="dsection"><b>Cảnh báo:</b> CLB trong hồ sơ HLV không còn tồn tại.</div>')+
@@ -10749,17 +10750,39 @@ view.onclick=e=>{const b=e.target.closest('button');if(!b)return;const {a,p,slot
   if(p){sel=sel===p?null:p;draw()}
   if(slot!==undefined){if(sel)place(+slot);else{sel=xi[slot];draw()}}
 };
-view.onchange=e=>{if(e.target.id==='mgC'){club=e.target.value;load();draw()}if(e.target.id==='mgF'){form=e.target.value;auto();draw('Chưa lưu.')}};
+view.onchange=e=>{
+  if(e.target.id==='mgC'){
+    const careerState=window.FOOTMOTManagerCareer?.read(SEASON);
+    const managedClub=careerState?.ok?careerState.active?.clubName:null;
+    if(!careerState?.ok)return open();
+    if(managedClub&&e.target.value!==managedClub)return open();
+    club=e.target.value;load();draw();
+  }
+  if(e.target.id==='mgF'){form=e.target.value;auto();draw('Chưa lưu.')}
+};
 view.ondragstart=e=>{const b=e.target.closest('[data-p],[data-slot]');if(b){sel=b.dataset.p||xi[b.dataset.slot];e.dataTransfer.setData('text','x')}};
 view.ondragover=e=>{if(e.target.closest('[data-slot]'))e.preventDefault()};
 view.ondrop=e=>{const b=e.target.closest('[data-slot]');if(b&&sel){e.preventDefault();place(+b.dataset.slot)}};
 function open(){
-  const clubs=CLUBS.map(c=>c.name).filter(n=>PLAYERS.some(p=>p.club===n));
-  if(!clubs.includes(club))club=clubs[0];
-  view.innerHTML=`<div class="box"><h2>Câu lạc bộ</h2><select id="mgC">${clubs.map(c=>`<option ${c===club?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div id="mgBody"></div>`;
+  const careerState=window.FOOTMOTManagerCareer?.read(SEASON);
+  if(!careerState?.ok){
+    view.innerHTML='<div class="box"><b>Không thể đọc hồ sơ HLV.</b><p>Trình xếp đội hình đang khóa để tránh thay đổi nhầm CLB khi dữ liệu sự nghiệp không hợp lệ.</p></div>';
+    return;
+  }
+  const managedClub=careerState.active?.clubName||null;
+  const clubs=(managedClub?CLUBS.filter(c=>c.name===managedClub):CLUBS)
+    .map(c=>c.name).filter(n=>PLAYERS.some(p=>p.club===n));
+  if(!clubs.length){
+    club='';
+    view.innerHTML='<div class="box"><b>CLB hiện không có cầu thủ khả dụng.</b><p>Hãy kiểm tra lại hồ sơ đội bóng trước khi xếp đội hình.</p></div>';
+    return;
+  }
+  if(managedClub)club=managedClub;
+  else if(!clubs.includes(club))club=clubs[0];
+  view.innerHTML=`<div class="box"><h2>${managedClub?'CLB bạn đang dẫn dắt':'Câu lạc bộ'}</h2><select id="mgC" ${managedClub?'disabled':''}>${clubs.map(c=>`<option ${c===club?'selected':''}>${esc(c)}</option>`).join('')}</select>${managedClub?'<p style="color:var(--muted);font-size:12px;margin-top:8px">Chỉ được xếp đội hình cho CLB trong hợp đồng HLV hiện tại.</p>':''}</div><div id="mgBody"></div>`;
   load();draw();
 }
-const tab=document.createElement('button');tab.className='tab';tab.dataset.view='mgr';tab.textContent='Manager';
+const tab=document.createElement('button');tab.className='tab';tab.dataset.view='mgr';tab.textContent='Xếp đội hình';
 document.querySelector('.tab[data-view="season"]').after(tab);tab.onclick=()=>switchView('mgr');
 const old=window.switchView;
 window.switchView=function(v){old.apply(this,arguments);view.style.display=v==='mgr'?'':'none';if(v==='mgr')open()};

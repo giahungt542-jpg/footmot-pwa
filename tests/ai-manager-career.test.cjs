@@ -153,4 +153,15 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'the pre-existing squad builder keeps its legacy navigation key');
  assert.match(html,/window\.switchView=function\(v\).*view\.style\.display=v==='mgr'/s,
   'the existing squad builder wrapper remains intact');
+ assert.ok(html.includes("tab.textContent='Xếp đội hình'"),
+  'the old squad builder has a distinct label');
+ assert.ok(html.includes("const managedClub=careerState.active?.clubName||null"),
+  'an active career restricts the squad builder to the appointed club');
+ assert.ok(html.includes("const clubs=(managedClub?CLUBS.filter(c=>c.name===managedClub):CLUBS)"),
+  'the legacy squad builder only lists the appointed club when a career is active');
+ assert.ok(html.includes("${managedClub?'disabled':''}"),
+  'the appointed club selector is disabled while a manager career is active');
+ assert.ok(html.includes("Xếp đội hình & chiến thuật"),
+  'the HLV dashboard links to its own club lineup editor');
+
 });
