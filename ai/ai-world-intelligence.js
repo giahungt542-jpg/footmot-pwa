@@ -185,6 +185,288 @@
    }
    playerById.set(key,player);
   }
+  // Knockout performance: aggregate only uniquely identified, completed saved bracket details.
+  // Duplicate match IDs are excluded; generated/unknown player IDs are not assigned roster identities.
+  const bracketCandidates=[];
+  const bracketObjects=record(season.brackets)?season.brackets:{};
+  const stageDefinitions=[['qf','Tứ kết'],['sf','Bán kết'],['final','Chung kết']];
+  for(const [competition,bracket] of Object.entries(bracketObjects).sort(([a],[b])=>a.localeCompare(b))){
+   if(!record(bracket))continue;
+   for(const [stage,stageLabel] of stageDefinitions){
+    const nodes=stage==='final'?(record(bracket.final)?[bracket.final]:[]):arr(bracket[stage]);
+    nodes.forEach((node,nodeIndex)=>{
+     if(!record(node))return;
+     const details=Array.isArray(node.legs)&&node.legs.length
+      ?node.legs.filter(record)
+      :record(node.detail)?[node.detail]:[];
+     details.forEach((detail,legIndex)=>{
+      const matchId=text(detail.id);
+      const matchCompetition=text(detail.competition)||text(competition);
+      const home=text(detail.home),away=text(detail.away);
+      if(!matchId||!matchCompetition||!home||!away||home===away||
+         score(detail.scoreHome)===null||score(detail.scoreAway)===null)return;
+      const legLabel=details.length>1
+       ?stageLabel+' · '+(legIndex===0?'Lượt đi':'Lượt về')
+       :stageLabel;
+      bracketCandidates.push({
+       id:matchId,competition:matchCompetition,
+       round:text(detail.round)||legLabel,
+       home,away,detail,nodeIndex,stage
+      });
+     });
+    });
+   }
+  }
+  const bracketIdCounts=new Map();
+  for(const row of bracketCandidates)bracketIdCounts.set(row.id,(bracketIdCounts.get(row.id)||0)+1);
+  const matchHistoryIds=new Set(history.map(row=>text(row.match.id)));
+  const knockoutMatches=bracketCandidates.filter(row=>
+   bracketIdCounts.get(row.id)===1&&!matchHistoryIds.has(row.id)
+  );
+  const knockoutByCompetition=new Map();
+  const playerKeyForEvent=value=>{
+   if(typeof value==='string'&&value.trim())return value.trim();
+   if(typeof value==='number'&&Number.isSafeInteger(value))return String(value);
+   return null;
+  };
+  const getKnockoutPlayerRow=(competition,player)=>{
+   if(!knockoutByCompetition.has(competition))knockoutByCompetition.set(competition,new Map());
+   const rows=knockoutByCompetition.get(competition),key=String(player.id);
+   if(!rows.has(key))rows.set(key,{
+    playerId:player.id,playerName:text(player.name),club:text(player.club),
+    ovr:number(player.ovr),status:text(player.status)||null,trait:text(player.trait)||null,
+    goals:0,assists:0,traitHighlights:0,traitGoals:0,
+    traitEventCounts:{},traitGoalCounts:{},traitEventSamples:[],
+    ratings:[],matchIds:new Set(),rounds:new Set()
+   });
+   return rows.get(key);
+  };
+  for(const row of knockoutMatches){
+   const detail=row.detail;
+   const ratings=record(detail.ratings)?detail.ratings:{};
+   const hasCompleteLineups=Array.isArray(detail.homePlayers)&&Array.isArray(detail.awayPlayers);
+   const homeLineup=hasCompleteLineups?new Set(detail.homePlayers.map(value=>String(value))):null;
+   const awayLineup=hasCompleteLineups?new Set(detail.awayPlayers.map(value=>String(value))):null;
+   const belongsToSide=(side,playerId)=>!hasCompleteLineups||
+    (side==='home'?homeLineup:awayLineup).has(String(playerId));
+   for(const [rawId,rawRating] of Object.entries(ratings)){
+    const key=playerKeyForEvent(rawId),player=key===null?null:playerById.get(key);
+    const rating=number(rawRating);
+    if(!player||rating===null||rating<0||rating>10||
+       (hasCompleteLineups&&!homeLineup.has(key)&&!awayLineup.has(key)))continue;
+    const aggregate=getKnockoutPlayerRow(row.competition,player);
+    aggregate.ratings.push(rating);
+    aggregate.matchIds.add(row.id);
+    aggregate.rounds.add(row.round);
+   }
+   for(const event of arr(detail.events)){
+    if(!record(event))continue;
+    const side=event.team==='home'||event.team===row.home
+     ?'home':event.team==='away'||event.team===row.away?'away':null;
+    if(!side)continue;
+    if(event.type==='trait'){
+     const actorKey=playerKeyForEvent(event.playerId??event.scorerId);
+     const actor=actorKey===null?null:playerById.get(actorKey);
+     if(actor&&belongsToSide(side,actor.id)){
+      const aggregate=getKnockoutPlayerRow(row.competition,actor);
+      aggregate.traitHighlights++;
+      // Only the trait name saved on the historical event is evidence.
+      // Do not backfill it from the player's current profile.
+      const traitName=text(event.traitName);
+      if(traitName)aggregate.traitEventCounts[traitName]=(aggregate.traitEventCounts[traitName]||0)+1;
+      if(aggregate.traitEventSamples.length<6)aggregate.traitEventSamples.push({
+       matchId:row.id,round:row.round,eventType:'trait',traitName:traitName||null,
+       description:text(event.traitDesc)||null
+      });
+      aggregate.matchIds.add(row.id);
+      aggregate.rounds.add(row.round);
+     }
+     continue;
+    }
+    if(event.type!=='goal')continue;
+    const scorerKey=playerKeyForEvent(event.scorerId??event.playerId);
+    const scorerCandidate=scorerKey===null?null:playerById.get(scorerKey);
+    if(scorerCandidate&&!belongsToSide(side,scorerCandidate.id))continue;
+    const scorer=scorerCandidate;
+    if(scorer){
+     const aggregate=getKnockoutPlayerRow(row.competition,scorer);
+     aggregate.goals++;
+     const goalTrait=text(event.traitName);
+     if(goalTrait){
+      aggregate.traitGoals++;
+      aggregate.traitGoalCounts[goalTrait]=(aggregate.traitGoalCounts[goalTrait]||0)+1;
+     }
+     if(goalTrait&&aggregate.traitEventSamples.length<6)aggregate.traitEventSamples.push({
+      matchId:row.id,round:row.round,eventType:'goal',traitName:goalTrait,
+      description:text(event.traitDesc)||null
+     });
+     aggregate.matchIds.add(row.id);
+     aggregate.rounds.add(row.round);
+    }
+    const assistKey=playerKeyForEvent(event.assistId);
+    const assister=assistKey===null?null:playerById.get(assistKey);
+    if(assister&&belongsToSide(side,assister.id)&&(!scorer||String(assister.id)!==String(scorer.id))){
+     const aggregate=getKnockoutPlayerRow(row.competition,assister);
+     aggregate.assists++;
+     aggregate.matchIds.add(row.id);
+     aggregate.rounds.add(row.round);
+    }
+   }
+  }
+  let knockoutPlayersWithContributions=0;
+  for(const [competition,rawRows] of knockoutByCompetition){
+   const rows=Array.from(rawRows.values()).map(player=>({
+    ...player,matches:player.matchIds.size,rounds:Array.from(player.rounds).sort((a,b)=>a.localeCompare(b)),
+    averageRating:player.ratings.length?round(mean(player.ratings),2):null,
+    ratingSampleSize:player.ratings.length,
+    goalContributions:player.goals+player.assists
+   }));
+   knockoutPlayersWithContributions+=rows.length;
+   const matchesAnalyzed=knockoutMatches.filter(match=>match.competition===competition).length;
+   const addKnockoutLeaderboard=(field,type,label,unit)=>{
+    const candidates=rows.filter(player=>Number.isSafeInteger(player[field])&&player[field]>0);
+    if(!candidates.length)return;
+    candidates.sort((a,b)=>b[field]-a[field]||b.matches-a.matches||a.playerName.localeCompare(b.playerName)||String(a.playerId).localeCompare(String(b.playerId)));
+    const best=candidates[0][field];
+    const leaders=candidates.filter(player=>player[field]===best);
+    const names=leaders.slice(0,3).map(player=>player.playerName).join(', ');
+    const metric=type==='knockout_player_impact'?'đóng góp bàn thắng':label;
+    const summary=names+' dẫn đầu '+metric+' tại '+competition+' với '+best+' '+unit+
+     ' trong '+matchesAnalyzed+' trận knock-out được lưu.';
+    insights.push({
+     id:'world:knockout-player:'+stableHash(competition+'|'+field),
+     type,priority:best>=5?'high':'normal',
+     title:leaders.length>1
+      ?'Nhiều cầu thủ đồng dẫn đầu '+label+' tại '+competition
+      :leaders[0].playerName+' dẫn đầu '+label+' tại '+competition,
+     summary,competition,
+     playerId:leaders[0].playerId,
+     playerName:names,
+     club:leaders.length===1?leaders[0].club:'',
+     evidence:{
+      competition,statistic:field,leaderValue:best,
+      leaders:leaders.map(player=>({
+       playerId:player.playerId,playerName:player.playerName,club:player.club,
+       ovr:player.ovr,status:player.status,trait:player.trait,
+       goals:player.goals,assists:player.assists,traitHighlights:player.traitHighlights,traitGoals:player.traitGoals,
+       traitEventCounts:player.traitEventCounts,traitGoalCounts:player.traitGoalCounts,traitEventSamples:player.traitEventSamples,matches:player.matches,
+       averageRating:player.averageRating,ratingSampleSize:player.ratingSampleSize,
+       rounds:player.rounds,value:player[field]
+      })),
+      matchesAnalyzed,trackedPlayers:rows.length,
+      source:'season.brackets.matchDetails'
+     }
+    });
+   };
+   addKnockoutLeaderboard('goals','knockout_top_scorer','vua phá lưới','bàn thắng');
+   addKnockoutLeaderboard('assists','knockout_top_assist','kiến tạo','kiến tạo');
+   addKnockoutLeaderboard('goalContributions','knockout_player_impact','đóng góp bàn thắng','bàn thắng + kiến tạo');
+   const traitSpots=rows.filter(player=>player.traitHighlights+player.traitGoals>=2)
+    .sort((a,b)=>
+     (b.traitHighlights+b.traitGoals)-(a.traitHighlights+a.traitGoals)||
+     b.traitGoals-a.traitGoals||
+     (b.averageRating??-1)-(a.averageRating??-1)||
+     a.playerName.localeCompare(b.playerName)
+    );
+   if(traitSpots.length){
+    const leaders=traitSpots.slice(0,3);
+    const names=leaders.map(player=>player.playerName).join(', ');
+    insights.push({
+     id:'world:knockout-trait-spotlight:'+stableHash(competition+'|'+leaders.map(player=>String(player.playerId)).sort().join('|')),
+     type:'knockout_trait_spotlight',priority:'normal',
+     title:'Những dấu ấn trait được ghi nhận tại '+competition,
+     summary:leaders.map(player=>{
+      const labels=[...new Set([...Object.keys(player.traitEventCounts),...Object.keys(player.traitGoalCounts)])];
+      return player.playerName+' có '+player.traitHighlights+' tình huống highlight trait và '+
+       player.traitGoals+' bàn thắng có gắn nhãn trait'+
+       (labels.length?' ('+labels.join(', ')+')':'')+' qua '+player.matches+' trận.';
+     }).join('; ')+'.',
+     competition,playerId:leaders[0].playerId,playerName:names,
+     club:leaders.length===1?leaders[0].club:'',
+     evidence:{
+      competition,minimumRecordedTraitEvents:2,
+      leaders:leaders.map(player=>({
+       playerId:player.playerId,playerName:player.playerName,club:player.club,
+       currentOvr:player.ovr,currentStatus:player.status,currentTrait:player.trait,
+       traitHighlights:player.traitHighlights,traitGoals:player.traitGoals,
+       traitEventCounts:player.traitEventCounts,traitGoalCounts:player.traitGoalCounts,
+       traitEventSamples:player.traitEventSamples,
+       matches:player.matches,rounds:player.rounds
+      })),
+      matchesAnalyzed,source:'season.brackets.matchDetails.traits'
+     }
+    });
+   }
+
+   const rated=rows.filter(player=>player.ratingSampleSize>=2&&player.averageRating!==null)
+    .sort((a,b)=>b.averageRating-a.averageRating||b.matches-a.matches||a.playerName.localeCompare(b.playerName));
+   if(rated.length&&rated[0].averageRating>=7.5){
+    const leaders=rated.filter(player=>player.averageRating===rated[0].averageRating);
+    const names=leaders.slice(0,3).map(player=>player.playerName).join(', ');
+    insights.push({
+     id:'world:knockout-rating:'+stableHash(competition),
+     type:'knockout_top_rated',priority:rated[0].averageRating>=8.5?'high':'normal',
+     title:leaders.length>1?'Các cầu thủ có rating cao nhất tại '+competition:names+' có rating nổi bật tại '+competition,
+     summary:names+' đạt rating trung bình '+rated[0].averageRating+' từ '+rated[0].ratingSampleSize+' lần chấm trong các trận knock-out.',
+     competition,playerId:leaders[0].playerId,playerName:names,
+     club:leaders.length===1?leaders[0].club:'',
+     evidence:{
+      competition,averageRating:leaders[0].averageRating,
+      leaders:leaders.map(player=>({
+       playerId:player.playerId,playerName:player.playerName,club:player.club,
+       ovr:player.ovr,status:player.status,trait:player.trait,
+       matches:player.matches,ratingSampleSize:player.ratingSampleSize,
+       goals:player.goals,assists:player.assists,traitHighlights:player.traitHighlights,
+       traitEventCounts:player.traitEventCounts,rounds:player.rounds
+      })),
+      matchesAnalyzed,source:'season.brackets.matchDetails.ratings'
+     }
+    });
+   }
+
+   // Link a player's existing elite profile to actual knockout output, not reputation alone.
+   const eliteCandidates=rows.filter(player=>
+    player.matches>=2&&
+    (player.ovr>=88||player.status==='Siêu sao'||!!player.trait)&&
+    (player.goalContributions>0||(player.averageRating!==null&&player.averageRating>=7.5))
+   ).sort((a,b)=>
+    b.goalContributions-a.goalContributions||
+    (b.averageRating??-1)-(a.averageRating??-1)||
+    b.matches-a.matches||
+    a.playerName.localeCompare(b.playerName)
+   );
+   if(eliteCandidates.length){
+    const leaders=eliteCandidates.slice(0,3);
+    const names=leaders.map(player=>player.playerName).join(', ');
+    insights.push({
+     id:'world:knockout-elite-profile:'+stableHash(competition+'|'+leaders.map(player=>String(player.playerId)).sort().join('|')),
+     type:'knockout_elite_performance',priority:'normal',
+     title:'Hồ sơ cầu thủ nổi bật có dấu ấn tại '+competition,
+     summary:leaders.map(player=>
+      player.playerName+' (OVR '+(player.ovr??'Chưa rõ')+', '+(player.status||'chưa gắn nhãn')+
+      (player.trait?', trait '+player.trait:'')+') đóng góp '+player.goalContributions+
+      ' bàn thắng/kiến tạo, rating '+(player.averageRating??'chưa đủ mẫu')+
+      ' qua '+player.matches+' trận'
+     ).join('; ')+'.',
+     competition,playerId:leaders[0].playerId,playerName:names,
+     club:leaders.length===1?leaders[0].club:'',
+     evidence:{
+      competition,source:'season.brackets.matchDetails',
+      minimumAppearances:2,leaders:leaders.map(player=>({
+       playerId:player.playerId,playerName:player.playerName,club:player.club,
+       ovr:player.ovr,status:player.status,trait:player.trait,
+       goals:player.goals,assists:player.assists,
+       goalContributions:player.goalContributions,
+       averageRating:player.averageRating,ratingSampleSize:player.ratingSampleSize,
+       traitHighlights:player.traitHighlights,traitGoals:player.traitGoals,
+       traitEventCounts:player.traitEventCounts,traitGoalCounts:player.traitGoalCounts,
+       traitEventSamples:player.traitEventSamples,matches:player.matches,rounds:player.rounds
+      }))
+     }
+    });
+   }
+  }
+
   let playersCompared=0;
   for(const [id,player] of playerById){
    const stat=Object.prototype.hasOwnProperty.call(playerStats,id)?playerStats[id]:null;
@@ -248,6 +530,7 @@
     const goals=count(stat.goals),assists=count(stat.assists);
     leaguePlayers.push({
      id:player.id,name:text(player.name),club,
+     ovr:number(player.ovr),status:text(player.status)||null,trait:text(player.trait)||null,
      goals,assists,
      goalContributions:goals!==null&&assists!==null&&Number.isSafeInteger(goals+assists)?goals+assists:null
     });
@@ -264,15 +547,22 @@
     const title=leaders.length>1
      ?'Cuộc đua '+label+' '+league+' đang có nhiều cầu thủ đồng dẫn đầu'
      :'Cầu thủ dẫn đầu '+label+' tại '+league;
+    const profileSummary=leaders.slice(0,3).map(row=>{
+     const profile=[row.ovr!==null?'OVR '+row.ovr:'',row.status,row.trait?'trait '+row.trait:''].filter(Boolean);
+     return row.name+(profile.length?' ('+profile.join(' · ')+')':'');
+    }).join(', ');
     const summary='Trong '+candidates.length+' hồ sơ cầu thủ có thống kê hợp lệ, '+
-     names+' đang dẫn đầu với '+topValue+' '+unit+'.';
+     (profileSummary||names)+' đang dẫn đầu với '+topValue+' '+unit+'.';
     insights.push({
      id:'world:player-leaderboard:'+stableHash(league+'|'+field),
      type,priority:'normal',title,summary,competition:league,
      playerId:leaders[0].id,playerName:names,club:leaders.length===1?leaders[0].club:'',
      evidence:{
       competition:league,statistic:field,leaderValue:topValue,
-      leaders:leaders.map(row=>({playerId:row.id,playerName:row.name,club:row.club,value:row[field]})),
+      leaders:leaders.map(row=>({
+       playerId:row.id,playerName:row.name,club:row.club,
+       ovr:row.ovr,status:row.status,trait:row.trait,value:row[field]
+      })),
       trackedPlayers:candidates.length,source:'season.playerSeasonStats'
      }
     });
@@ -280,6 +570,106 @@
    addLeaderboard('goals','player_top_scorer','vua phá lưới','bàn thắng');
    addLeaderboard('assists','player_top_assist','kiến tạo','kiến tạo');
    addLeaderboard('goalContributions','player_top_contributions','đóng góp bàn thắng','bàn thắng + kiến tạo');
+  }
+
+  // Elite-profile review: OVR 88 is the existing UI's displayed superstar threshold.
+  // This is a review signal only; never rewrite a player's status or assign a trait.
+  const elitePlayers=Array.from(playerById.values()).filter(player=>{
+   const ovr=number(player.ovr);
+   return ovr!==null&&ovr>=88;
+  });
+  const eliteTaggedSuperstar=elitePlayers.filter(player=>text(player.status)==='Siêu sao').length;
+  const eliteWithTrait=elitePlayers.filter(player=>!!text(player.trait)).length;
+  const eliteReviewCandidates=elitePlayers.filter(player=>
+   text(player.status)!=='Siêu sao'&&!text(player.trait)
+  ).map(player=>({
+   playerId:player.id,playerName:text(player.name),club:text(player.club),
+   ovr:number(player.ovr),status:text(player.status)||null,trait:null
+  })).sort((a,b)=>b.ovr-a.ovr||a.playerName.localeCompare(b.playerName));
+  if(eliteReviewCandidates.length){
+   insights.push({
+    id:'world:elite-profile-review:'+stableHash(eliteReviewCandidates.map(player=>String(player.playerId)).join('|')),
+    type:'elite_profile_review',priority:'normal',
+    title:'Cần rà soát hồ sơ một số cầu thủ OVR cao',
+    summary:eliteReviewCandidates.length+' cầu thủ có OVR từ 88 trở lên hiện chưa mang nhãn Siêu sao và cũng chưa có trait: '+eliteReviewCandidates.map(player=>player.playerName+' (OVR '+player.ovr+')').join(', ')+'. Đây là danh sách cần người quản lý xem xét, không phải lỗi tự động hay đề xuất tự gán đặc tính.',
+    evidence:{
+     thresholdOvr:88,candidates:eliteReviewCandidates,
+     elitePlayerCount:elitePlayers.length,
+     superstarLabelCount:eliteTaggedSuperstar,
+     traitCount:eliteWithTrait,
+     source:'players.ovr/status/trait'
+    }
+   });
+  }
+
+  // Active competition roster integrity: distinguish saved player profiles from
+  // emergency/generated match fillers. This is a warning only; no roster is edited.
+  const activeClubCompetitions=new Map();
+  const addActiveClub=(rawClub,rawCompetition)=>{
+   const club=text(rawClub),competition=text(rawCompetition);
+   if(!club)return;
+   if(!activeClubCompetitions.has(club))activeClubCompetitions.set(club,new Set());
+   if(competition)activeClubCompetitions.get(club).add(competition);
+  };
+  for(const [league,rows] of Object.entries(standings)){
+   if(!Array.isArray(rows))continue;
+   for(const row of rows)if(record(row))addActiveClub(row.club,league);
+  }
+  const activeBrackets=record(season.brackets)?season.brackets:{};
+  const activeStages=['qf','sf','final'];
+  for(const [competition,bracket] of Object.entries(activeBrackets)){
+   if(!record(bracket))continue;
+   for(const stage of activeStages){
+    const nodes=stage==='final'?(record(bracket.final)?[bracket.final]:[]):arr(bracket[stage]);
+    for(const node of nodes){
+     if(!record(node))continue;
+     addActiveClub(node.teamA,competition);
+     addActiveClub(node.teamB,competition);
+     const details=Array.isArray(node.legs)?node.legs.filter(record):
+      record(node.detail)?[node.detail]:[];
+     for(const detail of details){
+      addActiveClub(detail.home,competition);
+      addActiveClub(detail.away,competition);
+     }
+    }
+   }
+  }
+  const rosterByClub=new Map();
+  for(const player of playerById.values()){
+   const club=text(player.club);
+   if(!club)continue;
+   if(!rosterByClub.has(club))rosterByClub.set(club,[]);
+   rosterByClub.get(club).push(player);
+  }
+  const activeClubNames=[...activeClubCompetitions.keys()].sort((a,b)=>a.localeCompare(b));
+  const rosterGapCandidates=activeClubNames.map(club=>{
+   const roster=rosterByClub.get(club)||[];
+   return {
+    club,playerProfiles:roster.length,missingSlots:Math.max(0,11-roster.length),
+    competitions:[...activeClubCompetitions.get(club)].sort((a,b)=>a.localeCompare(b))
+   };
+  }).filter(row=>row.playerProfiles<11)
+   .sort((a,b)=>a.playerProfiles-b.playerProfiles||a.club.localeCompare(b.club));
+  const emptyRosterClubs=rosterGapCandidates.filter(row=>row.playerProfiles===0).length;
+  if(rosterGapCandidates.length){
+   insights.push({
+    id:'world:squad-roster-gaps:'+stableHash(rosterGapCandidates.map(row=>row.club+'|'+row.playerProfiles).join('|')),
+    type:'squad_roster_gaps',
+    priority:emptyRosterClubs>0?'high':'normal',
+    title:'Một số CLB đang thiếu hồ sơ cầu thủ trong dữ liệu mùa',
+    summary:rosterGapCandidates.length+'/'+activeClubNames.length+
+     ' CLB tham gia các giải hoặc nhánh cúp hiện có dưới 11 hồ sơ cầu thủ đã lưu; '+
+     emptyRosterClubs+' CLB chưa có hồ sơ cầu thủ nào. Match Engine có thể dùng cầu thủ tạo tự động để bù quân số, vì vậy các sự kiện của nhóm cầu thủ này không thể được quy về hồ sơ roster có tên. Đây là cảnh báo dữ liệu, không phải thay đổi đội hình.',
+    evidence:{
+     activeClubCount:activeClubNames.length,
+     clubsWithRosterGaps:rosterGapCandidates.length,
+     clubsWithNoProfiles:emptyRosterClubs,
+     minimumRegisteredPlayers:11,
+     clubs:rosterGapCandidates,
+     generatedFillerPolicy:'Match simulation can create emergency/generated players when saved club profiles are insufficient.',
+     source:'players.club/season.standings/season.brackets'
+    }
+   });
   }
 
   const priorityOrder={high:0,normal:1};
@@ -295,6 +685,16 @@
     clubCompetitionSamples:clubSamples,
     playersCompared,
     playerLeaderboardSamples,
+    knockoutMatchesInspected:knockoutMatches.length,
+    knockoutCompetitionsInspected:knockoutByCompetition.size,
+    knockoutPlayersWithContributions,
+    elitePlayers:elitePlayers.length,
+    eliteTaggedSuperstar,
+    eliteWithTrait,
+    eliteReviewCandidates:eliteReviewCandidates.length,
+    activeClubsInspected:activeClubNames.length,
+    clubsWithRosterGaps:rosterGapCandidates.length,
+    clubsWithNoPlayerProfiles:emptyRosterClubs,
     ambiguousRosterIds:ambiguousPlayerIds.size,
     ambiguousClubNames:ambiguousClubNames.size,
     insightCount:insights.length,
