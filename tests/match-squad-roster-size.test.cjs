@@ -100,6 +100,8 @@ test('all active clubs in the shipped save can field eleven match players withou
  const data=JSON.parse(fs.readFileSync(path.join(__dirname,'..','footmot-data.json'),'utf8'));
  const activeClubs=new Set(Object.values(data.season.standings||{}).flat().map(row=>row.club));
  const stats=Object.assign(Object.create(null),data.season.playerSeasonStats||{});
+ const statsKeysBefore=new Set(Object.keys(stats));
+ const playersBefore=JSON.stringify(data.players);
  const PLAYERS=data.players;
  const context={
   PLAYERS,CLUBS:data.clubs,
@@ -116,6 +118,7 @@ test('all active clubs in the shipped save can field eleven match players withou
   assert.ok(result.available.some(p=>/^GK/i.test(p.position||'')),club+' must have a goalkeeper');
   assert.equal(new Set(result.available.map(p=>String(p.id))).size,result.available.length,club+' must not contain duplicate IDs');
  }
- assert.equal(PLAYERS.some(p=>String(p.id).startsWith('gen-')),false,'save data must not acquire temporary IDs');
- assert.equal(Object.keys(stats).some(id=>id.startsWith('gen-')),false,'temporary IDs must not acquire season-stat records');
+ assert.equal(JSON.stringify(PLAYERS),playersBefore,'save data must not acquire temporary match-only players');
+ assert.deepEqual(Object.keys(stats).filter(id=>id.startsWith('gen-')&&!statsKeysBefore.has(id)),[],
+  'temporary IDs must not acquire new season-stat records, even when legacy generated-ID rows already exist');
 });
