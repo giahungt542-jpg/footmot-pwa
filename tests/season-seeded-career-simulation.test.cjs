@@ -83,9 +83,15 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     window.uvOpen=()=>{};
 
     const leagueNames=['Premier League','Bundesliga','Serie A','Ligue 1','La Liga'];
+    const clubRoster=CLUBS.map(club=>{
+     const name=String(club?.name??club??'');
+     return {club:name,registeredPlayers:PLAYERS.filter(player=>String(player.club||'')===name).length};
+    });
+    const clubNames=new Set(clubRoster.map(row=>row.club));
     const initial={
      players:PLAYERS.length,clubs:CLUBS.length,archiveCount:(SEASON.history||[]).length,
-     seasonId:SEASON.seasonId,
+     seasonId:SEASON.seasonId,clubRoster,
+     playersWithoutClub:PLAYERS.filter(player=>!clubNames.has(String(player.club||''))).length,
      playerIds:PLAYERS.map(player=>String(player.id)),
      ages:Object.fromEntries(PLAYERS.map(player=>[String(player.id),Number(player.age||0)])),
      ovr:Object.fromEntries(PLAYERS.map(player=>[String(player.id),Number(player.ovr||0)]))
@@ -310,7 +316,14 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     }
     return {
      seed:initial.seasonId+' / seeded run',
-     roster:{players:initial.players,clubs:initial.clubs},
+     roster:{
+      players:initial.players,clubs:initial.clubs,playersWithoutClub:initial.playersWithoutClub,
+      clubRoster:initial.clubRoster,
+      clubRosterDistribution:Object.fromEntries([...new Set(initial.clubRoster.map(row=>row.registeredPlayers))]
+       .sort((a,b)=>a-b).map(size=>[String(size),initial.clubRoster.filter(row=>row.registeredPlayers===size).length])),
+      clubsWithElevenOrFewer:initial.clubRoster.filter(row=>row.registeredPlayers<=11).length,
+      clubsWithRegisteredBench:initial.clubRoster.filter(row=>row.registeredPlayers>11).length
+     },
      initialArchiveCount:initial.archiveCount,
      finalArchiveCount:(SEASON.history||[]).length,
      completedSeasons:seasons.length,
