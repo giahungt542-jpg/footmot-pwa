@@ -1970,6 +1970,151 @@ function render(){
   else if(state.view==='mgr') renderManagerCareer();
 }
 
+
+/* ============================================================
+   MANAGER CAREER — APPOINTMENT UI
+   ============================================================ */
+function managerCareerApi(){return window.FOOTMOTManagerCareer||null;}
+function managerCareerErrorMessage(code){
+ const messages={
+  'invalid-season':'Dữ liệu mùa giải hiện tại không hợp lệ.',
+  'invalid-career-state':'Hồ sơ HLV có dữ liệu không hợp lệ. Dữ liệu gốc được giữ nguyên.',
+  'unsupported-version':'Phiên bản hồ sơ HLV này chưa được ứng dụng hỗ trợ.',
+  'already-employed':'Bạn đang quản lý một CLB khác. Hãy từ chức trước khi nhận nhiệm vụ mới.',
+  'unknown-club':'Không tìm thấy CLB được chọn.',
+  'duplicate-club':'Tên CLB bị trùng trong dữ liệu, không thể xác định đội bóng an toàn.',
+  'missing-league':'CLB chưa được gắn với một giải VĐQG.',
+  'club-not-in-league':'CLB chưa có vị trí trong bảng xếp hạng giải quốc nội hiện tại.',
+  'league-already-started':'Giải quốc nội đã bắt đầu. Để chỉ đạo đủ 38 vòng từ đầu, bạn chỉ có thể nhận chức trước vòng 1 mùa mới.',
+  'not-employed':'Hiện tại bạn chưa nhận chức HLV.',
+  'same-club':'Bạn đang là HLV của CLB này rồi.'
+ };
+ return messages[code]||'Không thể thực hiện thao tác HLV. Dữ liệu chưa được thay đổi.';
+}
+function openManagerCareer(){
+ overlayStack=[];
+ const overlay=$('#overlay');
+ if(overlay?.classList.contains('show')){
+  overlay.classList.remove('show');
+  document.body.style.overflow='';
+  currentOverlay={type:null,id:null,club:null};
+ }
+ switchView('mgr');
+}
+function renderManagerClubActions(name){
+ const status=window.FOOTMOTManagerCareer?.read(SEASON);
+ let managerButton='';
+ if(!status?.ok)managerButton='<button class="btn sm" disabled>HLV không khả dụng</button>';
+ else if(status.active){
+  managerButton=status.active.clubName===name
+   ? '<button class="btn sm primary" onclick="openManagerCareer()">Vào chế độ HLV</button>'
+   : '<button class="btn sm" disabled>Đang quản lý CLB khác</button>';
+ }else{
+  managerButton='<button class="btn sm primary" onclick="startManagerCareer(\''+escapeJsStr(name)+'\')">Trở thành HLV</button>';
+ }
+ const safe=escapeJsStr(name);
+ return managerButton+
+  '<button class="btn sm" onclick="openClubModal(\''+safe+'\')">Sửa CLB</button>'+
+  '<button class="btn sm danger" onclick="deleteClub(\''+safe+'\')">Xóa CLB</button>';
+}
+function renderManagerHistory(history){
+ if(!Array.isArray(history)||!history.length)return '';
+ const rows=history.slice(-5).reverse().map(item=>
+  '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>'+
+  escapeAttr(item.clubName||'CLB không xác định')+'</b><div style="color:var(--muted);font-size:12px;margin-top:3px">'+
+  'Mùa '+escapeAttr(item.appointedSeasonId||'—')+' · Rời nhiệm sở: '+
+  escapeAttr(item.leftSeasonId||'—')+' · '+Number(item.seasonsManaged||1)+' mùa</div></div>'
+ ).join('');
+ return '<div class="dsection"><h3>Lịch sử cầm quân</h3>'+rows+'</div>';
+}
+function renderManagerCareer(){
+ const host=$('#mgr-content');if(!host)return;
+ const api=managerCareerApi();
+ if(!api){host.innerHTML='<div class="dsection">Không tải được mô-đun Manager Career. Vui lòng tải lại ứng dụng.</div>';return;}
+ const result=api.read(SEASON);
+ if(!result.ok){
+  host.innerHTML='<div class="dsection"><b>Không thể đọc hồ sơ HLV</b><p style="color:var(--muted);margin-top:8px">'+
+   escapeAttr(managerCareerErrorMessage(result.error))+'</p></div>';return;
+ }
+ const active=result.active,history=result.history||[];
+ if(!active){
+  const options=[...CLUBS].sort((a,b)=>a.name.localeCompare(b.name)).map(club=>
+   '<option value="'+escapeAttr(club.name)+'">'+escapeAttr(club.name)+
+   (club.domesticLeague?' · '+escapeAttr(club.domesticLeague):'')+'</option>'
+  ).join('');
+  host.innerHTML='<div class="dsection">'+
+   '<h2 style="margin-bottom:8px">Chưa có hợp đồng HLV</h2>'+
+   '<p style="color:var(--muted);line-height:1.6">Chọn một CLB để nhận chức. FOOTMOT chỉ mở nhận chức khi giải quốc nội chưa bắt đầu, để bạn có thể dẫn dắt đội bóng từ vòng 1 và không làm thay đổi kết quả cũ.</p>'+
+   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+
+   '<select id="mgr-club-select" class="input" style="flex:1;min-width:220px"><option value="">Chọn CLB muốn dẫn dắt</option>'+options+'</select>'+
+   '<button class="btn primary" onclick="startManagerCareerFromSelect()">Nhận chức HLV</button></div></div>'+
+   '<div class="dsection"><h3>Phạm vi quyền hạn</h3>'+
+   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Quyền HLV chỉ bao gồm đội hình, chiến thuật, thay người và chỉ đạo trận đấu của CLB được giao. Không bao gồm sửa OVR, trait, hồ sơ cầu thủ, kết quả, dữ liệu CLB khác hoặc mùa giải toàn cục.</p></div>'+
+   renderManagerHistory(history);
+  return;
+ }
+ const club=CLUBS.find(item=>item.name===active.clubName);
+ const league=club?.domesticLeague||'';
+ const table=league&&SEASON?.standings?.[league]?SEASON.standings[league]:[];
+ const row=table.find(item=>item.club===active.clubName);
+ const roster=PLAYERS.filter(player=>player.club===active.clubName);
+ const avgOvr=roster.length?(roster.reduce((sum,player)=>sum+Number(player.ovr||0),0)/roster.length).toFixed(1):'—';
+ const status=row?(Number(row.played||0)===0?'Chưa bắt đầu mùa giải':Number(row.played||0)+'/38 trận đã đấu'):'Chưa có dữ liệu BXH';
+ host.innerHTML='<div class="dsection">'+
+  '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">'+
+  '<div><span class="status-badge" style="background:rgba(46,230,107,.12);color:#54e58a">ĐANG ĐƯƠNG NHIỆM</span>'+
+  '<h2 style="margin-top:10px">'+escapeAttr(active.clubName)+'</h2>'+
+  '<p style="color:var(--muted);margin-top:4px">Bổ nhiệm từ mùa '+escapeAttr(active.appointedSeasonId)+'</p></div>'+
+  '<div class="ovr big gray" style="font-size:22px;letter-spacing:0">'+(club?initials(club.name):'—')+'</div></div>'+
+  '<div class="dstats" style="margin-top:16px">'+
+  '<div><b>'+escapeAttr(league||'—')+'</b><span>Giải quốc nội</span></div>'+
+  '<div><b>'+(row&&Number.isFinite(Number(row.rank))?Number(row.rank):'—')+'</b><span>Vị trí hiện tại</span></div>'+
+  '<div><b>'+(row?Number(row.played||0):'—')+'</b><span>Trận đã đấu</span></div>'+
+  '<div><b>'+roster.length+'</b><span>Cầu thủ trong đội</span></div>'+
+  '<div><b>'+avgOvr+'</b><span>OVR đội hình TB</span></div></div>'+
+  '<p style="color:var(--muted);margin-top:12px">'+escapeAttr(status)+'</p>'+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+
+  (club?'<button class="btn" onclick="openClub(\''+escapeJsStr(active.clubName)+'\')">Xem hồ sơ CLB</button>':'')+
+  '<button class="btn danger" onclick="resignManagerCareer()">Từ chức</button></div></div>'+
+  (club?'':'<div class="dsection"><b>Cảnh báo:</b> CLB trong hồ sơ HLV không còn tồn tại.</div>')+
+  '<div class="dsection"><h3>Phần tiếp theo đang triển khai</h3>'+
+  '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Hồ sơ nhận chức đã được lưu. Lịch 38 vòng có trận riêng để chỉ đạo, màn hình trước trận và bảng điều khiển trong trận sẽ được nối vào Match Engine ở bước kế tiếp. Việc nhận chức ở bước này chưa mô phỏng, bỏ qua hoặc thay đổi bất kỳ trận nào.</p></div>'+
+  renderManagerHistory(history);
+}
+function startManagerCareerFromSelect(){
+ const name=$('#mgr-club-select')?.value;
+ if(!name)return alert('Hãy chọn một CLB trước.');
+ return startManagerCareer(name);
+}
+async function startManagerCareer(name){
+ const api=managerCareerApi();
+ if(!api||!SEASON)return alert('Không tải được dữ liệu Manager Career.');
+ if(blockedInSandbox())return alert('Không thể nhận chức HLV trong khu vực sandbox.');
+ const decision=api.takeOffice(SEASON,CLUBS,name,new Date().toISOString());
+ if(!decision.ok)return alert(managerCareerErrorMessage(decision.error));
+ if(!await askConfirm('Xác nhận trở thành HLV trưởng '+name+' từ mùa '+SEASON.seasonId+'?'))return;
+ const rollbackSnapshot=cloneFootmotValue(SEASON);
+ SEASON.managerCareer=decision.career;
+ if(!await persistMutationOrRollback(
+  {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
+  'Không thể lưu hồ sơ nhận chức HLV'
+ ))return;
+ openManagerCareer();
+}
+async function resignManagerCareer(){
+ const api=managerCareerApi();if(!api||!SEASON)return;
+ const decision=api.resign(SEASON,new Date().toISOString());
+ if(!decision.ok)return alert(managerCareerErrorMessage(decision.error));
+ if(!await askConfirm('Bạn chắc chắn muốn từ chức HLV '+decision.active.clubName+'? Lịch sử cầm quân sẽ được lưu lại.'))return;
+ const rollbackSnapshot=cloneFootmotValue(SEASON);
+ SEASON.managerCareer=decision.career;
+ if(!await persistMutationOrRollback(
+  {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
+  'Không thể lưu quyết định từ chức'
+ ))return;
+ renderManagerCareer();
+}
+
 /* ============================================================
    PLAYERS RENDER
    ============================================================ */
@@ -2666,9 +2811,7 @@ if(!skipOverlayPush && ov?.classList.contains('show') && !(currentOverlay.type==
       </div>`;
   }).join('');
 
-  $('#overlay-actions').innerHTML = `
-    <button class="btn sm" onclick="openClubModal('${c.name.replace(/'/g,"\\'")}')">Sửa CLB</button>
-    <button class="btn sm danger" onclick="deleteClub('${c.name.replace(/'/g,"\\'")}')">Xóa CLB</button>`;
+  $('#overlay-actions').innerHTML = renderManagerClubActions(name);
 
   $('#overlay-content').innerHTML = `
     <div class="dhero">
@@ -10818,6 +10961,7 @@ body[data-view="uni"] header,body[data-view="uni"]::before{background:url("data:
 body[data-view="fun"] header,body[data-view="fun"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M250%200L-10%20800h520z%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27250%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M800%200L540%20800h520z%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27800%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M1350%200L1090%20800h520z%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%271350%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.4%27/%3E%3C/svg%3E") center top/cover no-repeat,var(--bg)!important}
 body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] header,body[data-view="uni"] header,body[data-view="fun"] header{background-attachment:fixed!important}
 </style>
+<script src="ai/ai-manager-career.js"></script>
 <script src="ai/ai-season-history.js"></script>
 <script src="ai/ai-operations-core.js"></script>
 <script src="ai/ai-world-events.js"></script>
