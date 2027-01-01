@@ -160,8 +160,10 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     await confirmCloseSeason();
     if(!Object.values(SEASON.standings).flat().every(row=>Number(row.played||0)===0))
      throw new Error('Close-season flow did not reset all league tables.');
-    // Opening the transfer-market view initializes the market for the new season.
-    mkEnsureMarket();
+    // The first post-awards action opens the off-season and initializes
+    // the transfer window; the wrapped advancePhase would otherwise consume
+    // one click without simulating a league phase.
+    mkOffseason();
     if(!mkWindowOpen())throw new Error('Transfer window did not open after season rollover.');
 
     for(let seasonIndex=0;seasonIndex<2;seasonIndex++){
