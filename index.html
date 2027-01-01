@@ -2145,6 +2145,8 @@ function managerCareerCalendarHtml(active){
     '<p style="font-size:12px;color:var(--muted);margin-top:8px">Không tự tạo lại lịch vì giải đã có kết quả. FOOTMOT sẽ giữ nguyên dữ liệu hiện tại.</p>')+
    '</div>';
  }
+ if(calendar.seasonId!==SEASON?.seasonId||calendar.leagueName!==league)
+  return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch đang thuộc mùa giải hoặc giải đấu khác với hồ sơ HLV hiện tại. FOOTMOT đã khóa lịch thay vì hiển thị trận có thể sai.</p></div>';
  const checked=api.validate(calendar);
  if(!checked.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch HLV không hợp lệ ('+escapeAttr(checked.error)+'). Trận đấu bị khóa để tránh ghi sai đối thủ hoặc kết quả.</p></div>';
  const fixtures=calendar.fixtures.filter(f=>f.home===active.clubName||f.away===active.clubName)
@@ -2157,17 +2159,25 @@ function managerCareerCalendarHtml(active){
     '<div style="font-size:11px;font-weight:800;color:var(--accent);letter-spacing:.4px">TRẬN TIẾP THEO · VÒNG '+next.fixture.round+'</div>'+
     '<div style="font-size:17px;font-weight:900;margin-top:6px">'+
     (next.fixture.home===active.clubName?'Sân nhà · ':'Sân khách · ')+
-    escapeAttr(next.fixture.home===active.clubName?next.fixture.away:next.fixture.home)+'</div>'+
+    (()=>{
+     const rival=next.fixture.home===active.clubName?next.fixture.away:next.fixture.home;
+     const prefix=league+' · Đội ';
+     return rival.startsWith(prefix)?'Đội bổ sung (AI '+escapeAttr(rival.slice(prefix.length))+')':escapeAttr(rival);
+    })()+'</div>'+
     '<div style="font-size:12px;color:var(--muted);margin-top:4px">Chưa thi đấu · Chưa có kết quả</div></div>'
   : '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">Đã hoàn tất toàn bộ 38 trận VĐQG.</div>';
  const rows=fixtures.map(f=>{
   const home=f.home===active.clubName;
   const opponent=home?f.away:f.home;
+  const fillerPrefix=league+' · Đội ';
+  const opponentLabel=opponent.startsWith(fillerPrefix)
+   ? 'Đội bổ sung (AI '+escapeAttr(opponent.slice(fillerPrefix.length))+')'
+   : escapeAttr(opponent);
   const result=f.status==='played'&&f.result
    ? f.result.homeGoals+' - '+f.result.awayGoals
    : 'Chưa đá';
   return '<div style="display:grid;grid-template-columns:52px 1fr auto;gap:8px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line);font-size:12px">'+
-   '<b>V'+f.round+'</b><span>'+(home?'vs ':'@ ')+escapeAttr(opponent)+'</span>'+
+   '<b>V'+f.round+'</b><span>'+(home?'vs ':'@ ')+opponentLabel+'</span>'+
    '<span style="color:'+(f.status==='played'?'var(--success)':'var(--muted)')+'">'+result+'</span></div>';
  }).join('');
  return '<div class="dsection"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">'+
@@ -2243,8 +2253,8 @@ function renderManagerCareer(){
    '<select id="mgr-club-select" class="input" style="flex:1;min-width:220px"><option value="">Chọn CLB muốn dẫn dắt</option>'+options+'</select>'+
    '<button class="btn primary" '+(available.length?'':'disabled')+' onclick="startManagerCareerFromSelect()">Nhận chức HLV</button></div>'+
    '<p style="color:var(--muted);font-size:12px;margin-top:10px">'+escapeAttr(eligibilityMessage)+'</p></div>'+
-   '<div class="dsection"><h3>Phạm vi và trạng thái triển khai</h3>'+
-   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Hồ sơ hiện lưu CLB, mùa bổ nhiệm và lịch sử cầm quân. Quyền chuyên môn được định nghĩa theo danh sách cho phép; giao diện chỉ đạo 38 vòng, khóa các thao tác ngoài quyền HLV, mục tiêu lãnh đạo và tài chính vẫn đang được nối ở các bước tiếp theo.</p></div>'+
+   '<div class="dsection"><h3>Phạm vi Manager Career hiện tại</h3>'+
+   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Quyền quản trị dữ liệu toàn cục đã bị khóa trong sự nghiệp HLV. Lịch 38 vòng được tạo theo lịch xoay vòng của Match Engine và sẽ được giữ nguyên trong bản lưu. Chức năng trực tiếp điều khiển trận, thay người, mục tiêu ban lãnh đạo, hợp đồng và tài chính vẫn đang được phát triển; chưa có kết quả nào được tự ghi thay bạn.</p></div>'+
    renderManagerHistory(history);
   return;
  }
@@ -2275,8 +2285,8 @@ function renderManagerCareer(){
   (club?'<button class="btn" onclick="openClub(\''+escapeJsStr(active.clubName)+'\')">Xem hồ sơ CLB</button>':'')+
   '<button class="btn danger" onclick="resignManagerCareer()">Từ chức</button></div></div>'+
   (club?'':'<div class="dsection"><b>Cảnh báo:</b> CLB trong hồ sơ HLV không còn tồn tại.</div>')+
-  '<div class="dsection"><h3>Bước triển khai hiện tại</h3>'+
-  '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Hồ sơ nhận chức đã được lưu an toàn. Việc này chưa tự mô phỏng, bỏ qua hoặc thay đổi bất kỳ trận nào. Lịch 38 vòng có trận riêng, màn hình trước trận và bảng điều khiển trong trận sẽ được nối vào Match Engine ở bước kế tiếp. Các thao tác chỉnh sửa dữ liệu ngoài quyền HLV vẫn chưa được khóa toàn diện trong phiên bản nền tảng này.</p></div>'+
+  '<div class="dsection"><h3>Trạng thái triển khai</h3>'+
+  '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Hồ sơ, quyền hạn và lịch 38 vòng đã được lưu. Bạn có thể xem đối thủ, dùng trình xếp đội hình/chiến thuật cho CLB mình dẫn dắt; hồ sơ cầu thủ và dữ liệu CLB khác ở chế độ chỉ xem. Phòng điều khiển trận và thay người trực tiếp chưa được nối vào Match Engine, vì vậy lịch hiện chưa tự ghi tỷ số hay mô phỏng trận của bạn. Một số giải hiện dùng đội bổ sung AI để đủ 20 CLB theo cấu trúc giải hiện tại; các đội này được ghi rõ trong lịch.</p></div>'+
   renderManagerHistory(history);
 }
 function startManagerCareerFromSelect(){
