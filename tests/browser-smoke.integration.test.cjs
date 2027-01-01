@@ -119,7 +119,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       targetPower: window.FOOTMOTRosterDepth.TARGET_POWER[club.name]
     }))
   }));
-  assert.equal(rosterAudit.version, 1);
+  assert.equal(rosterAudit.version, 2);
   assert.equal(rosterAudit.duplicateIds, 0, 'the migration must not introduce duplicate player IDs');
   assert.ok(rosterAudit.clubs.every(club => club.registered >= club.target),
     'every shipped club should have its configured real and AI depth roster');
