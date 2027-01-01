@@ -10034,6 +10034,9 @@ async function simulateBracketMatch(round, idx) {
     seenDetails.add(detail);
     return true;
   });
+  if (isManagedFixture && uniqueRollback.length) {
+    return alert('Nhánh đấu có kết quả ở trận hiện tại hoặc vòng sau cần hoàn tác. Manager Career không tự xóa lịch sử knock-out; hãy kiểm tra nhánh đấu trước khi tiếp tục.');
+  }
 
   if (uniqueRollback.length) {
     const downstreamCount = downstreamNodes.filter(n => bracketNodeDetails(n).length).length;
