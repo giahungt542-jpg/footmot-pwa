@@ -360,7 +360,7 @@ test('knockout fixtures expose a pre-match starting XI preview for both teams', 
   assert.ok(source.includes('openBracketPreMatchLineups'));
   assert.match(source, /function openBracketPreMatchLineups\(round, idx\)/);
   assert.match(source, /Đội hình xuất phát/);
-  assert.match(source, /getClubMatchLineup\(clubName, status\.available\)/);
+  assert.match(source, /getClubMatchLineup\(clubName, status\.available,\s*\{\s*readOnly:\s*true\s*\}\)/);
 });
 
 test('central roles are less likely than wide attackers to be rotated, but remain eligible', () => {
