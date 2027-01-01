@@ -183,3 +183,42 @@ test('invalid snapshots fail closed before mutating any data',()=>{
   assert.throws(()=>RosterDepth.apply(invalid),/valid players, clubs and season data/);
  }
 });
+
+test('the retained one-player Rhinewald FC save is expanded safely without requiring it in the default club catalog',()=>{
+ const snapshot=defaultSnapshot();
+ snapshot.clubs.push({name:'Rhinewald FC',size:1,domesticLeague:'Bundesliga',h2h:[]});
+ snapshot.players.push({id:'rhinewald-existing',name:'Existing Rhinewald Player',club:'Rhinewald FC',position:'CB',ovr:81});
+ const result=RosterDepth.apply(snapshot);
+ const squad=snapshot.players.filter(player=>player.club==='Rhinewald FC');
+ assert.equal(squad.length,18);
+ assert.equal(snapshot.clubs.find(club=>club.name==='Rhinewald FC').size,18);
+ assert.equal(RosterDepth.TARGET_POWER['Rhinewald FC'],75);
+ assert.ok(result.rosterAfter['Rhinewald FC']===18);
+ assert.equal(squad[0].id,'rhinewald-existing','existing player identity must be retained');
+});
+
+test('modern roster aliases avoid duplicating stylised players already present in club saves',()=>{
+ const snapshot=defaultSnapshot();
+ const before=new Map(snapshot.players.map(player=>[player.club+'|'+RosterDepth.normalizeName(player.name),player.id]));
+ RosterDepth.apply(snapshot);
+ const after=snapshot.players;
+ for(const [club,name] of [
+  ['Lazio','Christo Mandaro'],
+  ['Lazio','Danilo Doekho'],
+  ['Lazio','Oliver Provost'],
+  ['Lazio','Kenneth Tayloro'],
+  ['AS Roma','Mile Svilano'],
+  ['AS Roma','Gianluca Mancino'],
+  ['Atalanta','Marco Carnescho'],
+  ['Atalanta','Raoul Bellanovo'],
+  ['RB Leipzig','Willi Orbano'],
+  ['RB Leipzig','David Raumo'],
+  ['Eintracht Frankfurt','Kaua Santoro'],
+  ['Eintracht Frankfurt','Robin Kocho']
+ ]){
+  const normalized=RosterDepth.normalizeName(name);
+  const matches=after.filter(player=>player.club===club&&RosterDepth.normalizeName(player.name)===normalized);
+  assert.equal(matches.length,1,club+' '+name+' must remain represented exactly once');
+  if(before.has(club+'|'+normalized))assert.equal(matches[0].id,before.get(club+'|'+normalized));
+ }
+});
