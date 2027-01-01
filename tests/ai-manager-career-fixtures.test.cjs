@@ -61,3 +61,53 @@ test('validator rejects duplicate IDs and a club scheduled twice in one round',(
  duplicateTeam.fixtures[1].home=duplicateTeam.fixtures[0].home;
  assert.equal(Fixtures.validate(duplicateTeam).ok,false);
 });
+
+test('calendar validator confirms one immutable 20-club participant set across every round',()=>{
+ const calendar=Fixtures.build('2037/38','Premier League',teams);
+ const altered=structuredClone(calendar);
+ altered.teams[19]='Unexpected Club';
+ assert.equal(Fixtures.validate(altered).ok,false,
+  'a calendar cannot silently replace a club while retaining old fixtures');
+ const alteredVenue=structuredClone(calendar);
+ const first=alteredVenue.fixtures[0],second=alteredVenue.fixtures.find(item=>
+  item.round!==first.round&&item.home===first.away&&item.away===first.home);
+ assert.ok(second);
+ second.home=first.home;
+ second.away=first.away;
+ second.id=Fixtures.fixtureId(second.seasonId,second.leagueName,second.round,second.home,second.away);
+ assert.equal(Fixtures.validate(alteredVenue).ok,false,
+  'both meetings between a pair must be at opposite venues');
+});
+ 
+test('next fixture resolves the earliest unplayed fixture for a club',()=>{
+ const calendar=Fixtures.build('2037/38','Premier League',teams);
+ const next=Fixtures.nextFixture(calendar,teams[0]);
+ assert.equal(next.ok,true);
+ assert.equal(next.fixture.round,1);
+ assert.ok([next.fixture.home,next.fixture.away].includes(teams[0]));
+ assert.equal(next.remaining,38);
+ assert.equal(Fixtures.nextFixture(calendar,'Unknown FC').error,'unknown-club');
+});
+ 
+test('fixture completion is immutable, validates scores and rejects duplicate result writes',()=>{
+ const calendar=Fixtures.build('2037/38','Premier League',teams);
+ const scheduled=calendar.fixtures[0];
+ const done=Fixtures.complete(calendar,scheduled.id,2,1,'2037-08-01T15:00:00.000Z');
+ assert.equal(done.ok,true);
+ assert.equal(done.fixture.status,'played');
+ assert.deepEqual(done.fixture.result,{homeGoals:2,awayGoals:1,playedAt:'2037-08-01T15:00:00.000Z'});
+ assert.equal(calendar.fixtures[0].status,'scheduled',
+  'the source calendar remains unchanged until its caller commits the returned copy');
+ assert.equal(Fixtures.nextFixture(done.calendar,scheduled.home).remaining,37);
+ assert.equal(Fixtures.complete(done.calendar,scheduled.id,2,1,'2037-08-01T15:00:00.000Z').error,'fixture-already-played');
+ assert.equal(Fixtures.complete(calendar,scheduled.id,-1,1,'2037-08-01T15:00:00.000Z').error,'invalid-result');
+ assert.equal(Fixtures.complete(calendar,scheduled.id,1,1,'not-a-date').error,'invalid-result');
+});
+ 
+test('calendar validator rejects invalid played-result payloads',()=>{
+ const calendar=Fixtures.build('2037/38','Premier League',teams);
+ const fixture=calendar.fixtures[0];
+ fixture.status='played';
+ fixture.result={homeGoals:1,awayGoals:-1,playedAt:'2037-08-01T15:00:00.000Z'};
+ assert.equal(Fixtures.validate(calendar).ok,false);
+});
