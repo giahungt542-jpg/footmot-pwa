@@ -201,8 +201,10 @@ test('the app migrates all existing players and clubs and exposes their contract
  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  assert.match(source,/initializeWorld\(PLAYERS,CLUBS,SEASON\?\.seasonId\)/,
   'legacy saves receive global contracts and club finance during migration');
- assert.match(source,/SEASON\.financeBudgetModelV1/,
-  'legacy transfer budgets are seeded once without resetting completed deals');
+ assert.match(source,/SEASON\.financeBudgetModelV1[\s\S]*?SEASON\.financeBudgetSeasonId=SEASON\.seasonId/,
+  'legacy transfer budgets are seeded once per season without resetting completed deals');
+ assert.match(source,/window\.fmYouth=async function\(\)[\s\S]*?mkManagerCareerBlocksWorldMarket/,
+  'youth creation is blocked while the user is appointed as a manager');
  assert.match(source,/playerContractHtml\(p\)/,
   'player profiles expose annual/weekly wages and contract expiry');
  assert.match(source,/clubFinanceHtml\(c\)/,
