@@ -848,3 +848,46 @@ test('World Intelligence recognizes Manager Career synthetic league fillers sepa
  assert.equal(result.summary.syntheticLeagueFillerRows,1);
  assert.equal(result.summary.standingsRowsWithoutClubRecord,0);
 });
+
+
+test('World Intelligence gives actionable roster-gap evidence for a club present only in a knockout bracket',()=>{
+ const snapshot={
+  players:[
+   ...Array.from({length:11},(_,index)=>({
+    id:'north-'+index,name:'North Player '+index,club:'North FC',position:index===0?'GK':'CM'
+   }))
+  ],
+  clubs:[{name:'North FC',domesticLeague:'League One'}],
+  season:{
+   standings:{'League One':[{club:'North FC',played:0}]},
+   matchHistory:[],
+   brackets:{
+    'Global Club WC':{
+     qf:[{teamA:'North FC',teamB:'Marcini Vezodo',legs:[],detail:null}],
+     sf:[],final:null
+    }
+   }
+  }
+ };
+ const before=JSON.stringify(snapshot);
+ const result=WorldIntelligence.analyze(snapshot);
+ const insight=result.insights.find(item=>item.type==='squad_roster_gaps');
+ assert.ok(insight);
+ assert.equal(insight.priority,'high');
+ const missing=insight.evidence.clubs.find(row=>row.club==='Marcini Vezodo');
+ assert.ok(missing);
+ assert.equal(missing.playerProfiles,0);
+ assert.equal(missing.missingSlots,11);
+ assert.deepEqual(missing.competitions,['Global Club WC']);
+ assert.equal(JSON.stringify(snapshot),before,'roster-gap analysis must remain read-only');
+});
+
+test('Operations Center renders the individual clubs behind roster and competition coverage warnings',()=>{
+ const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
+ assert.match(ui,/function intelligenceEvidenceDetails\(e\)/);
+ assert.match(ui,/evidence\.clubs/);
+ assert.match(ui,/evidence\.clubsNotListedInStandings/);
+ assert.match(ui,/row\.playerProfiles/);
+ assert.match(ui,/row\.missingSlots/);
+ assert.match(ui,/intelligenceEvidenceDetails\(e\)/);
+});
