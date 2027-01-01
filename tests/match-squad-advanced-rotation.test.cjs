@@ -294,3 +294,73 @@ test('a substitute sent off after entering receives only the minutes actually pl
   assert.equal(result.sides.home.activePlayers.some(player => player.id === replacement.id), false);
   assert.ok(result.sides.home.participants.some(player => player.id === replacement.id));
 });
+
+test('an important lone CDM is protected when an attacking substitution is needed', () => {
+  const home = makeSquad('home');
+  const cdm = home.starters.find(candidate => candidate.id === 'home-cdm');
+  cdm.ovr = 89;
+  cdm.status = 'Trụ cột';
+  // No natural CDM cover on the bench: attacking changes should come from
+  // the full-back/central/forward options before the holding midfielder.
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', scorerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', scorerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  const firstWave = result.sides.home.substitutions.filter(event => event.minute === 57);
+  assert.ok(firstWave.length > 0);
+  assert.equal(firstWave.some(event => event.playerOffId === cdm.id), false,
+    'the key lone CDM should stay on while other suitable outfield choices exist');
+});
+
+test('a trait highlight is discarded when its player has already been substituted off', () => {
+  const home = makeSquad('home');
+  const finisher = player('home-finisher', 'ST', 88, { trait: 'Sát thủ vòng cấm' });
+  const replacement = player('home-fresh-striker', 'ST', 80, { trait: 'Sút xa' });
+  home.starters[9] = finisher;
+  home.bench = [replacement];
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 60, team: 'home', type: 'substitution', playerOffId: finisher.id, playerOnId: replacement.id },
+      { minute: 75, team: 'home', type: 'trait', player: finisher.name, playerId: finisher.id,
+        traitName: 'Sát thủ vòng cấm', traitDesc: 'Finisher dứt điểm trong vòng cấm' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.99
+  });
+  assert.equal(result.events.some(event => event.type === 'trait' && event.playerId === finisher.id), false);
+  assert.equal(result.events.some(event => event.type === 'trait' && event.playerId === replacement.id), false,
+    'a departed player's trait moment must not be reassigned to the substitute');
+});
+
+test('a goal reassigned to a substitute loses the former scorer trait when they differ', () => {
+  const home = makeSquad('home');
+  const finisher = player('home-poacher', 'ST', 90, { trait: 'Sát thủ vòng cấm' });
+  const substitute = player('home-long-shot', 'ST', 82, { trait: 'Sút xa' });
+  home.starters[9] = finisher;
+  home.bench = [substitute];
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 60, team: 'home', type: 'substitution', playerOffId: finisher.id, playerOnId: substitute.id },
+      { minute: 90, team: 'home', type: 'goal', player: finisher.name, playerId: finisher.id,
+        scorer: finisher.name, scorerId: finisher.id, traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'Finisher ghi bàn trong vòng cấm' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.99
+  });
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.ok(goal);
+  assert.equal(goal.playerId, substitute.id);
+  assert.equal(goal.scorerId, substitute.id);
+  assert.equal(goal.player, substitute.name);
+  assert.equal(goal.scorer, substitute.name);
+  assert.equal(goal.traitName, null);
+  assert.equal(goal.traitDesc, null);
+});
