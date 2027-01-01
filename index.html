@@ -2109,6 +2109,28 @@ function renderLeagueTable(){
 /* ============================================================
    PLAYER SEASON STATS & MATCH RATINGS
    ============================================================ */
+function footmotPlayerIdKey(id) {
+  if (typeof id === 'string' && id.trim()) return id;
+  if (typeof id === 'number' && Number.isFinite(id)) return String(id);
+  return null;
+}
+function sameFootmotPlayerId(a, b) {
+  const left = footmotPlayerIdKey(a), right = footmotPlayerIdKey(b);
+  return left !== null && right !== null && left === right;
+}
+function findFootmotPlayerById(id) {
+  const key = footmotPlayerIdKey(id);
+  if (key === null) return null;
+  let found = null;
+  for (const player of PLAYERS) {
+    if (footmotPlayerIdKey(player?.id) !== key) continue;
+    // Refuse ambiguous numeric/string aliases rather than crediting the wrong profile.
+    if (found) return null;
+    found = player;
+  }
+  return found;
+}
+
 function getSeasonPlayerStats(pid) {
   if (!SEASON) return { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 };
   if (!SEASON.playerSeasonStats) SEASON.playerSeasonStats = {};
@@ -2216,7 +2238,7 @@ function openAllRatingsModal(pid) {
 }
 
 function renderAllRatingsModal(pid) {
-  const p = PLAYERS.find(x => x.id === pid);
+  const p = findFootmotPlayerById(pid);
   const s = getSeasonPlayerStats(pid);
   const title = document.getElementById('allRatingsTitle');
   const body = document.getElementById('allRatingsGrid');
@@ -2382,13 +2404,13 @@ function playerMatchesHtml(p, page = 0) {
 }
 
 function showMatchPage(id, page) {
-  const p = PLAYERS.find(x => x.id === id);
+  const p = findFootmotPlayerById(id);
   if (p) document.querySelector('#player-matches').outerHTML = playerMatchesHtml(p, page);
 }
 
 function openPlayer(id, scrollTop = 0){
   restoreScrollTop = scrollTop;
-  const p = PLAYERS.find(x=>x.id===id);
+  const p = findFootmotPlayerById(id);
   if(!p) return;
 const ov = $('#overlay');
 if(!skipOverlayPush && ov?.classList.contains('show') && currentOverlay.id !== p.id) overlayStack.push({...currentOverlay, scrollTop:ov.scrollTop||0});
@@ -2690,7 +2712,7 @@ function refreshClub(club) {
 }
 
 async function setMainPos(id, pos) {
-  const p = PLAYERS.find(x => x.id === id);
+  const p = findFootmotPlayerById(id);
   if (!p) return;
   const club = p.club;
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
@@ -2715,7 +2737,7 @@ function posChips(p) {
 
 async function dropPlayer(ev, group) {
   ev.preventDefault();
-  const p = PLAYERS.find(x => x.id === ev.dataTransfer.getData('text'));
+  const p = findFootmotPlayerById(ev.dataTransfer.getData('text'));
   if (!p || posGroup(p.position) === group) return;
   const club = p.club;
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
@@ -2733,13 +2755,13 @@ async function dropPlayer(ev, group) {
 
 // Thả lên thẻ cùng hàng thì đổi chỗ trái/phải cho nhau
 async function swapPlayers(ev, targetId) {
-  const a = PLAYERS.find(x => x.id === ev.dataTransfer.getData('text')), b = PLAYERS.find(x => x.id === targetId);
+  const a = findFootmotPlayerById(ev.dataTransfer.getData('text')), b = findFootmotPlayerById(targetId);
   if (!a || !b || a === b || a.club !== b.club || posGroup(a.position) !== posGroup(b.position)) return; // khác hàng: để hàng xử lý
   ev.preventDefault();
   ev.stopPropagation();
   const club = a.club;
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
-  const cards = [...ev.currentTarget.parentNode.children].map(el => PLAYERS.find(x => x.id === el.dataset.pid));
+  const cards = [...ev.currentTarget.parentNode.children].map(el => findFootmotPlayerById(el.dataset.pid));
   const i = cards.indexOf(a), k = cards.indexOf(b);
   [cards[i], cards[k]] = [cards[k], cards[i]];
   cards.forEach((p, n) => p.slot = n);
@@ -3081,7 +3103,7 @@ function openPlayerModal(id){
   }
 
   if(id){
-    const p = PLAYERS.find(x=>x.id===id);
+    const p = findFootmotPlayerById(id);
     if(!p) return;
     title.textContent = 'Sửa cầu thủ';
     $('#pm-id').value = p.id;
@@ -3160,7 +3182,7 @@ async function savePlayer(){
 
   // Xác nhận khi gán trait mới
   if(id){
-    const oldP = PLAYERS.find(x => x.id === id);
+    const oldP = findFootmotPlayerById(id);
     const oldTrait = oldP ? (oldP.trait || '') : '';
     if(trait && trait !== oldTrait){
       const info = TRAITS[trait];
@@ -3173,7 +3195,7 @@ async function savePlayer(){
 
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   if(id){
-    const p = PLAYERS.find(x=>x.id===id);
+    const p = findFootmotPlayerById(id);
     if(p){
       Object.assign(p, {name, club, position:pos, nationality:nat, flag, ovr, age, valueNum:val, valueLabel:vlabel, status, trait, matches, goals, assists, trophies, bio, transfers: readTransfers()});
     }
@@ -3195,7 +3217,7 @@ async function savePlayer(){
 }
 
 async function deletePlayer(id){
-  const p = PLAYERS.find(x=>x.id===id);
+  const p = findFootmotPlayerById(id);
   if(!p) return;
   if(!await askConfirm(`Xóa cầu thủ ${p.name} (${p.club})?`)) return;
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
@@ -3930,7 +3952,7 @@ function isC1Locked(key) {
 
 function cupLeadersHtml(comp) {
   const list = Object.entries((SEASON.cupStats || {})[comp] || {})
-    .map(([pid, st]) => ({ p: PLAYERS.find(x => x.id === pid), st, avg: (st.ratings || []).length ? st.ratings.reduce((a, b) => a + Number(b), 0) / st.ratings.length : 0 }))
+    .map(([pid, st]) => ({ p: findFootmotPlayerById(pid), st, avg: (st.ratings || []).length ? st.ratings.reduce((a, b) => a + Number(b), 0) / st.ratings.length : 0 }))
     .filter(x => x.p);
   const top = (label, value, text, ok = x => value(x) > 0) => {
     const best = list.filter(ok).sort((a, b) => value(b) - value(a) || b.avg - a.avg)[0];
@@ -3967,7 +3989,7 @@ function awardC1() {
   const season = getC1Season(), winner = SEASON.brackets[C1].final?.winner || null;
   const stats = Object.entries((SEASON.cupStats || {})[C1] || {}).map(([pid, st]) => ({ pid, st,
     avg: (st.ratings || []).length ? st.ratings.reduce((a, b) => a + Number(b), 0) / st.ratings.length : 0 }))
-    .filter(x => PLAYERS.some(p => p.id === x.pid));
+    .filter(x => PLAYERS.some(p => sameFootmotPlayerId(p.id, x.pid)));
   const best = (val, ok) => stats.filter(ok).sort((a, b) => val(b) - val(a) || b.avg - a.avg)[0]?.pid;
   const wanted = [];
   if (winner) {
@@ -4004,14 +4026,14 @@ function awardC1() {
       const identity = JSON.stringify([pid, trophy]);
       if (removed.has(identity)) return;
       removed.add(identity);
-      const p = PLAYERS.find(x => x.id === pid);
+      const p = findFootmotPlayerById(pid);
       if (p) p.trophies = (p.trophies || []).filter(x => x !== trophy);
     });
     const c = CLUBS.find(x => x.name === previousClub);
     if (c?.league?.[C1]) c.league[C1] = c.league[C1].filter(y => y !== season);
   }
   wanted.forEach(([pid, trophy]) => {
-    const p = PLAYERS.find(x => x.id === pid);
+    const p = findFootmotPlayerById(pid);
     if (!p) return;
     if (!Array.isArray(p.trophies)) p.trophies = [];
     if (!p.trophies.includes(trophy)) p.trophies.push(trophy);
@@ -4571,7 +4593,7 @@ function capGoals(events, playing) {
 function rollPositions(ids) {
   const out = {};
   ids.forEach(id => {
-    const alt = posList(PLAYERS.find(p => p.id === id)?.position).slice(1);
+    const alt = posList(findFootmotPlayerById(id)?.position).slice(1);
     if (alt.length && Math.random() < 0.07) out[id] = alt[Math.floor(Math.random() * alt.length)];
   });
   return out;
@@ -5753,7 +5775,7 @@ function renderMatchHistory() {
       `<span class="event-chip tactical">🛡️ ${fmtMin(shift.minute)}' ${escapeAttr(shift.team)} lùi sâu phòng ngự; đối thủ gia tăng sức ép</span>`
     ).join('');
     const topRatings = Object.entries(m.ratings || {}).map(([pid, r]) => {
-      const pl = PLAYERS.find(p => p.id === pid);
+      const pl = findFootmotPlayerById(pid);
       return pl ? { name: pl.name, r } : null;
     }).filter(Boolean).sort((a,b) => b.r - a.r).slice(0, 3);
     const ratingHtml = topRatings.map(tr => `<span class="event-chip rating">⭐ ${escapeAttr(tr.name)} ${tr.r}</span>`).join('');
@@ -5846,7 +5868,7 @@ function getLeagueTopPlayers(leagueName) {
   const clubSet = new Set(rows.map(r => r.club));
   const list = [];
   Object.entries(SEASON.playerSeasonStats || {}).forEach(([pid, st]) => {
-    const p = PLAYERS.find(x => x.id === pid);
+    const p = findFootmotPlayerById(pid);
     if (!p || !clubSet.has(p.club)) return;
     const matches = Number(st.matches || 0);
     if (!matches) return;
@@ -5966,7 +5988,7 @@ async function confirmCloseSeason() {
 
   // 1. Cộng stats VĐQG vào sự nghiệp
   Object.entries(SEASON.playerSeasonStats || {}).forEach(([pid, st]) => {
-    const p = PLAYERS.find(x => x.id === pid);
+    const p = findFootmotPlayerById(pid);
     if (!p) return;
     p.matches = Number(p.matches||0) + Number(st.matches||0);
     p.goals = Number(p.goals||0) + Number(st.goals||0);
@@ -6027,7 +6049,7 @@ async function confirmCloseSeason() {
       if (!entries.length || comp === C1) return;
       let topScorer = null, topAssist = null, topRating = null;
       entries.forEach(([pid, s]) => {
-        const p = PLAYERS.find(x => x.id === pid);
+        const p = findFootmotPlayerById(pid);
         if (!p) return;
         const g = Number(s.goals||0), a = Number(s.assists||0);
         const rArr = Array.isArray(s.ratings) ? s.ratings : [];
@@ -6404,7 +6426,7 @@ case 'freekick':
 function roleOf(p) { return p?.traitRole || (/^(GK|CB|LB|RB|CDM)/.test(p?.position || '') ? 'def' : 'atk'); }
 function traitKeyFor(name, p) { return name === 'Vua tốc độ' && roleOf(p) === 'def' ? 'speed_def' : TRAITS[name]?.key; }
 async function setTraitRole(playerId, role, clubName) {
-  const p = PLAYERS.find(x => x.id === playerId);
+  const p = findFootmotPlayerById(playerId);
   if (!p) return;
   const rollbackSnapshot = cloneFootmotValue(PLAYERS);
   p.traitRole = role;
@@ -6415,7 +6437,7 @@ async function setTraitRole(playerId, role, clubName) {
   )) { openTraitModal('Vua tốc độ', clubName, '', playerId); return; }
   openTraitModal('Vua tốc độ', clubName, '', playerId);
   // vẽ lại logo ở trang đang mở phía sau
-  const updated = PLAYERS.find(x => x.id === playerId);
+  const updated = findFootmotPlayerById(playerId);
   const key = traitKeyFor('Vua tốc độ', updated);
   document.querySelectorAll(`[data-speed="${playerId}"]`).forEach(el => el.innerHTML = traitIconSvg(key));
 }
@@ -6450,7 +6472,7 @@ function openTraitModal(traitName, clubName = '', oppClubName = '', playerId = '
   const t = TRAITS[traitName];
   if (!t) return;
 
-  const player = PLAYERS.find(x => x.id === playerId);
+  const player = findFootmotPlayerById(playerId);
   const role = roleOf(player);
   const bonus = traitName === 'Vua tốc độ' ? (role === 'def' ? { prevent: 3.8 } : { goal: 3.8 }) : { ...(t.bonus || {}) };
   const cNorm = normClub(clubName);
@@ -6857,7 +6879,7 @@ function getTopCardPlayers(limit){
     const y = Number(st.yellowCards || 0);
     const r = Number(st.redCards || 0);
     if (y <= 0 && r <= 0) return;
-    const p = PLAYERS.find(x => x.id === pid);
+    const p = findFootmotPlayerById(pid);
     if (!p) return;
     list.push({ p, y, r, total: y + r * 2 });
   });
@@ -6929,7 +6951,7 @@ function renderHome(){
   if(statsEntries.length){
     let bestScorer = null, bestAssist = null, bestRating = null;
     statsEntries.forEach(([pid, st]) => {
-      const p = PLAYERS.find(x => x.id === pid);
+      const p = findFootmotPlayerById(pid);
       if(!p) return;
       const g = Number(st.goals||0), a = Number(st.assists||0);
       const rArr = Array.isArray(st.ratings) ? st.ratings : [];
@@ -7902,7 +7924,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
 
 function addCareer(pid, field, n) {
   if (inSandbox()) return;
-  const p = PLAYERS.find(x => x.id === pid);
+  const p = findFootmotPlayerById(pid);
   if (p) p[field] = Math.max(0, Number(p[field] || 0) + n);
 }
 
@@ -8036,7 +8058,7 @@ function applyCupContribution(competition, contribution, sign) {
     for (const [pid, delta] of Object.entries(contribution || {})) {
       const st = cs[pid];
       if (!st) throw new Error('Không tìm thấy thống kê cúp của cầu thủ ' + pid);
-      const player = PLAYERS.find(p => p.id === pid);
+      const player = findFootmotPlayerById(pid);
       if (player && !inSandbox()) {
         for (const field of ['matches','goals','assists']) {
           if (Number(player[field] || 0) < Number(delta[field] || 0)) {
@@ -8293,7 +8315,7 @@ function restoreBracketTransaction(competition, snapshot) {
   if (snapshot.hadCupStatLedger) SEASON.cupStatLedger = snapshot.cupStatLedger;
   else delete SEASON.cupStatLedger;
   snapshot.careers.forEach(saved => {
-    const p = PLAYERS.find(x => x.id === saved.id);
+    const p = findFootmotPlayerById(saved.id);
     if (!p) return;
     saved.fields.forEach(({field,exists,value}) => {
       if (exists) p[field] = value;
@@ -8597,7 +8619,7 @@ function getKicks(d) {
   if (!d?.pens) return [];
   if (!d.kicks) {
     const out = e => (d.events || []).some(x => x.playerId === e && (x.type === 'red' || x.type === 'injury'));
-    const takers = [d.homePlayers, d.awayPlayers].map(ids => (ids || []).filter(id => !out(id)).map(id => PLAYERS.find(p => p.id === id)).filter(Boolean)
+    const takers = [d.homePlayers, d.awayPlayers].map(ids => (ids || []).filter(id => !out(id)).map(id => findFootmotPlayerById(id)).filter(Boolean)
       .sort((a, b) => (d.ratings?.[b.id] || 0) - (d.ratings?.[a.id] || 0) || b.ovr - a.ovr));
     const n = [0, 0];
     d.kicks = buildKicks(d.pens).map(k => {
@@ -8752,7 +8774,7 @@ function buildScorersSummaryHtml(events, side) {
 }
 
 function getCleanTraitSvg(traitName, playerId) {
-  const key = traitKeyFor(traitName, PLAYERS.find(x => x.id === playerId)) || traitName || '';
+  const key = traitKeyFor(traitName, findFootmotPlayerById(playerId)) || traitName || '';
   let raw = typeof traitIconSvg === 'function' ? (traitIconSvg(key) || '') : '';
 
   if (key === 'aerial' && raw) {
@@ -8764,7 +8786,7 @@ function getCleanTraitSvg(traitName, playerId) {
 }
 function renderRatingsHtml(d) {
   const ev = d.events || [];
-  const all = Object.entries(d.ratings || {}).map(([pid, r]) => ({ p: PLAYERS.find(x => x.id === pid), r: Number(r) }))
+  const all = Object.entries(d.ratings || {}).map(([pid, r]) => ({ p: findFootmotPlayerById(pid), r: Number(r) }))
     .filter(x => x.p).sort((a, b) => b.r - a.r);
   if (!all.length) return '<div style="color:var(--muted);text-align:center;padding:20px">Trận này chưa có rating.</div>';
   const column = team => {
@@ -9027,7 +9049,7 @@ function uvNominees() {
   const same = getC1Season() === b.season, cup = same ? SEASON.cupStats?.[C1] || {} : {};
   const c1Win = same ? SEASON.brackets?.[C1]?.final?.winner : null;
   return Object.entries(b.stats).filter(([, s]) => s.n >= 20).map(([id, s]) => {
-    const p = PLAYERS.find(x => x.id === id) || SEASON.retired?.find(x => x.id === id);
+    const p = findFootmotPlayerById(id) || SEASON.retired?.find(x => x.id === id);
     if (!p) return null;
     const c = cup[id] || {}, cr = uvAvg(c);
     const goals = s.g + (c.goals || 0), assists = s.a + (c.assists || 0), avg = (s.sum + cr.avg * cr.n) / (s.n + cr.n);
@@ -9046,7 +9068,7 @@ async function uvPickBallon(id) {
       && !await askConfirm('C1 mùa ' + b.season + ' chưa có nhà vô địch. Vẫn trao Quả bóng vàng bây giờ?')) return;
   const title = `Quả bóng vàng ${b.season}`;
   PLAYERS.forEach(p => { if (p.trophies?.includes(title)) p.trophies = p.trophies.filter(t => t !== title); });
-  const p = PLAYERS.find(x => x.id === id) || SEASON.retired?.find(x => x.id === id);
+  const p = findFootmotPlayerById(id) || SEASON.retired?.find(x => x.id === id);
   if (!p) return alert('Không tìm thấy cầu thủ được chọn trong dữ liệu hiện tại.');
   p.trophies = [...(p.trophies || []), title];
   b.frozen = list; b.pick = id;
@@ -9284,7 +9306,7 @@ async function mkConfirmProposal(id) {
   if (!q) return alert('Đề xuất không còn khả dụng.');
   if (!mkWindowOpen()) return alert('Kỳ chuyển nhượng đã khóa vì mùa giải đã bắt đầu.');
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
-  const p = PLAYERS.find(x => x.id === q.playerId);
+  const p = findFootmotPlayerById(q.playerId);
   if (!p || p.club !== q.from) {
     const staleSnapshot = cloneFootmotValue(SEASON);
     q.status = 'stale';
@@ -9339,7 +9361,7 @@ async function mkManual() {
   const fee = Number(document.getElementById('mk-fee')?.value);
   if (!mkWindowOpen()) return alert('Kỳ chuyển nhượng đã khóa.');
   if (mkDealCount() >= MK_MAX_DEALS) return alert('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
-  const p = PLAYERS.find(x => x.id === playerId);
+  const p = findFootmotPlayerById(playerId);
   const error = mkValidateDeal(p, to, fee);
   if (error) return alert(error);
   if (!await askConfirm(`Xác nhận ${p.name}: ${p.club} → ${to}, phí €${fee}M?`)) return;
@@ -9367,7 +9389,7 @@ function mkHtml(card, e) {
   const pending = m.proposals.filter(q => q.status === 'pending');
   const history = m.deals.filter(d => !d.cancelled);
   const proposalsHtml = pending.length ? pending.map(q => {
-    const p = PLAYERS.find(x => x.id === q.playerId);
+    const p = findFootmotPlayerById(q.playerId);
     const valid = p && p.club === q.from && mkValidateDeal(p, q.to, Number(q.fee)) === '';
     return `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><b>${e(q.playerName)}</b> · ${e(q.from)} → <b>${e(q.to)}</b><br>Phí đề xuất: €${Number(q.fee)}M<br><small style="color:var(--muted)">${e(q.reason || 'Đề xuất từ AI')}</small><div style="display:flex;gap:6px;margin-top:8px"><button class="btn primary sm" ${!open || !valid ? 'disabled' : ''} onclick="mkConfirmProposal('${e(q.id)}')">Xác nhận</button><button class="btn sm" onclick="mkRejectProposal('${e(q.id)}')">Từ chối</button></div>${!valid ? '<small style="color:var(--muted)">Đề xuất không còn hợp lệ do dữ liệu đội hình/ngân sách đã thay đổi.</small>' : ''}</div>`;
   }).join('') : '<p style="color:var(--muted)">Chưa có đề xuất đang chờ.</p>';
@@ -9381,7 +9403,7 @@ function mkHtml(card, e) {
 const mkSaveOriginal = savePlayer;
 savePlayer = async function (...args) {
   const playerId = $('#pm-id')?.value;
-  const existing = PLAYERS.find(p => p.id === playerId);
+  const existing = findFootmotPlayerById(playerId);
   const requestedClub = $('#pm-club')?.value;
   const blocked = Boolean(existing && requestedClub && requestedClub !== existing.club);
   if (blocked) $('#pm-club').value = existing.club;
@@ -9506,7 +9528,7 @@ function draw(){
     box.onclick=e=>{const b=e.target.closest('[data-ref]');if(b)(b.dataset.type==='c'?openClub:openPlayer)(b.dataset.ref)}}
   const row=(type,ref,html)=>`<li><button type="button" data-type="${type}" data-ref="${esc(ref)}">${html}</button></li>`;
   box.innerHTML=`<h2>FOOTMOT Daily, ${date.split('-').reverse().join('/')}</h2><ul>${d.news.map(n=>row(n.type,n.ref,`<em>${esc(n.tag)}</em><br><b>${esc(n.title)}</b><small>${esc(n.why)}</small>`)).join('')}</ul>
-  <h2>Gương mặt hôm nay</h2><ul>${d.stars.map(s=>{const p=PLAYERS.find(x=>x.id===s.id);return p?row('p',p.id,`<em>${s.label}</em><br><b>${esc(p.flag)} ${esc(p.name)}</b><small>${esc(p.club)}, OVR ${p.ovr}, ${p.valueNum}M, ${p.goals} bàn, ${p.assists} kiến tạo. Lý do: ${esc(s.why)}</small>`):''}).join('')}</ul>`;
+  <h2>Gương mặt hôm nay</h2><ul>${d.stars.map(s=>{const p=findFootmotPlayerById(s.id);return p?row('p',p.id,`<em>${s.label}</em><br><b>${esc(p.flag)} ${esc(p.name)}</b><small>${esc(p.club)}, OVR ${p.ovr}, ${p.valueNum}M, ${p.goals} bàn, ${p.assists} kiến tạo. Lý do: ${esc(s.why)}</small>`):''}).join('')}</ul>`;
 }
 const old=window.renderHome;
 window.renderHome=function(){old.apply(this,arguments);draw()};
@@ -9645,7 +9667,7 @@ function club(){
   $i('uCo').innerHTML=[['Sức mạnh 11 người',avg(sq.slice(0,11)).toFixed(1)],...lines.map(l=>[l[0],l[1]?l[1].toFixed(1):'chưa có']),['Độ sâu',sq.length+' cầu thủ'],['Giá trị đội hình',Math.round(sq.reduce((s,p)=>s+p.valueNum,0))+'M'],['Phong độ',row?(row.form||[]).slice(-5).join(' ')||'chưa đá':'chưa có'],['Vấn đề',issues.join(', ')||'chưa thấy']].map(([k,v])=>card(`<small>${k}</small><b>${esc(v)}</b>`,'c',n)).join('')+sq.slice(0,3).map(p=>card(`<small>Nổi bật</small><b>${esc(p.name)} ${p.ovr}</b>`,'p',p.id)).join('');
 }
 function player(){
-  const p=PLAYERS.find(x=>x.id===$i('uP').value),r=(SEASON.playerSeasonStats?.[p.id]?.ratings||[]).slice(-5);
+  const p=findFootmotPlayerById($i('uP').value),r=(SEASON.playerSeasonStats?.[p.id]?.ratings||[]).slice(-5);
   const vals=[...(p.transfers||[]).map(t=>t.value),p.valueNum],max=Math.max(...vals,1);
   const pts=vals.map((v,i)=>`${vals.length>1?i*300/(vals.length-1):150},${65-v/max*55}`).join(' ');
   const stage=p.age<=21?'Tài năng trẻ':p.age<=25?'Đang phát triển':p.age<=30?'Đỉnh cao':'Kỳ cựu';
@@ -9744,7 +9766,7 @@ const saved=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){r
 function auto(){const used=new Set();xi=slots().map(r=>{const p=squad().filter(p=>!used.has(p.id)).sort((a,b)=>b.ovr*fit(b,r)-a.ovr*fit(a,r))[0];if(p)used.add(p.id);return p?p.id:null})}
 function load(){const s=saved()[club];sel=null;if(s&&F[s.form]){form=s.form;xi=s.xi.map(id=>squad().some(p=>p.id===id)?id:null)}else auto()}
 function draw(msg=''){
-  const R=slots(),get=id=>PLAYERS.find(p=>p.id===id),inXi=xi.map(get);
+  const R=slots(),get=id=>findFootmotPlayerById(id),inXi=xi.map(get);
   let i=0;const rows=['GK',...F[form]].map(line=>`<div class="row">${line.split(' ').map(r=>{const n=i++,p=inXi[n];return`<button type="button" class="slot ${sel===xi[n]&&sel?'sel':''}" data-slot="${n}" draggable="true"><small>${r}</small>${p?`${esc(p.name)}<br><b>${p.ovr}</b>${fit(p,r)<1?' ⚠':''}`:'trống'}</button>`}).join('')}</div>`).join('');
   const have=inXi.filter(Boolean),av=a=>a.length?(a.reduce((s,p)=>s+p.ovr,0)/a.length).toFixed(1):'chưa có';
   const line=g=>av(inXi.filter((p,n)=>p&&grp(R[n])===g));
@@ -9875,7 +9897,7 @@ window.switchView=function(v){old.apply(this,arguments);view.style.display=v==='
 (function(){
 const hash=s=>[...s].reduce((h,c)=>(Math.imul(h,31)+c.charCodeAt(0))>>>0,7);
 const e=v=>escapeAttr(String(v??''));
-const find=id=>PLAYERS.find(x=>x.id===id)||SEASON.retired?.find(x=>x.id===id);
+const find=id=>findFootmotPlayerById(id)||SEASON.retired?.find(x=>x.id===id);
 const titles=(p,s)=>(p?.trophies||[]).filter(t=>t.includes(s)&&!/Quả bóng vàng|Kopa/.test(t));
 // Chỉ số phòng ngự: app không ghi nhận khi mô phỏng trận nên được giả lập cố định theo cầu thủ và mùa
 function defense(p,avg,s){
