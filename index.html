@@ -8626,6 +8626,9 @@ async function simulateBracketMatch(round, idx) {
   }
 
   const [h, a] = leg ? [node.teamB, node.teamA] : [node.teamA, node.teamB];
+  // The first leg's prediction dialog already displays both XIs. The return
+  // leg gets the same pre-kickoff preview, using its reversed home/away order.
+  if (leg === 1 && !await showPreMatchLineup(h, a)) return;
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
   const fullSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   let detail;
@@ -8806,6 +8809,45 @@ function popCard(html, color) {
   });
 }
 
+function renderPreMatchLineupHtml(home, away) {
+  const teamPanel = clubName => {
+    const available = getClubAvailablePool(clubName).available || [];
+    const lineup = getClubMatchLineup(clubName, available);
+    const starters = Array.isArray(lineup.starters) ? lineup.starters : [];
+    const playerRows = starters.map((player, index) => {
+      const position = String(player.position || '—').split('/')[0].trim();
+      return `<div style="display:grid;grid-template-columns:28px 34px minmax(0,1fr) 25px;gap:4px;align-items:center;padding:3px 2px;border-bottom:1px solid rgba(150,170,200,.12);font-size:10.5px">
+        <span style="color:#7f93aa">${index + 1}.</span>
+        <b style="color:#c8ff3c">${escapeAttr(position)}</b>
+        <span style="overflow-wrap:anywhere;text-align:left">${escapeAttr(player.name || 'Cầu thủ')}</span>
+        <b style="text-align:right;color:#f5c542">${Number(player.ovr) || '—'}</b>
+      </div>`;
+    }).join('');
+    return `<section style="min-width:0;background:rgba(255,255,255,.035);border:1px solid rgba(150,170,200,.18);border-radius:10px;padding:8px">
+      <div style="font-weight:800;font-size:12px;color:#eef3f8;margin-bottom:3px;text-align:left">${escapeAttr(clubName)}</div>
+      <div style="font-size:10px;color:#92a5bc;text-align:left;margin-bottom:5px">${escapeAttr(lineup.formation || '4-3-3')} · ${starters.length}/11 đá chính</div>
+      ${starters.length ? playerRows : '<div style="font-size:11px;color:#f59e0b">Chưa xác định được đội hình.</div>'}
+    </section>`;
+  };
+  return `<details open style="margin:10px 0 14px;text-align:left">
+    <summary style="cursor:pointer;font-weight:800;color:#c8ff3c;font-size:13px;padding:5px 0">👥 Xem đội hình xuất phát dự kiến</summary>
+    <div style="max-height:36vh;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px">
+      ${teamPanel(home)}${teamPanel(away)}
+    </div>
+    <div style="font-size:10px;color:#8294a9;margin-top:4px">Đội hình được lấy theo sơ đồ và XI đã lưu; cầu thủ vắng mặt sẽ được thay bằng lựa chọn sẵn sàng phù hợp.</div>
+  </details>`;
+}
+
+async function showPreMatchLineup(home, away) {
+  const result = await popCard(`<b style="font-size:18px">⚽ Đội hình trước giờ bóng lăn</b>
+    ${renderPreMatchLineupHtml(home, away)}
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
+      <button class="btn" data-v="cancel">Huỷ</button>
+      <button class="btn primary" data-v="start">Bắt đầu trận</button>
+    </div>`, '#17314a');
+  return result.v === 'start';
+}
+
 async function askPrediction(h, a, comp, two) {
   let w, x, l;
   try {
@@ -8819,6 +8861,7 @@ async function askPrediction(h, a, comp, two) {
     <div style="font-size:26px;font-weight:900;color:#c8ff3c">${pct}%</div><div style="font-size:11px;opacity:.6">cơ hội ${two ? 'đi tiếp' : 'thắng'}</div></button>`;
   const first = Math.round(w + x / 2);
   const r = await popCard(`<b style="font-size:18px">🔮 ${two ? 'Ai sẽ đi tiếp?' : 'Ai sẽ thắng?'}</b>
+    ${renderPreMatchLineupHtml(h, a)}
     <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap">${card(h, 'A', first)}${card(a, 'B', 100 - first)}</div>
     <div style="display:flex;gap:8px;justify-content:center;margin-top:16px"><button class="btn" data-v="cancel">Huỷ</button><button class="btn" data-v="skip">Không đoán</button></div>`, '#2a4a7a');
   if (r.v === 'cancel') return false;
@@ -8917,9 +8960,11 @@ function playLive(d, done) {
         const big = ['goal', 'red', 'penmiss', 'var'].includes(e.type) || e.set;
         const minor = ['foul', 'chance'].includes(e.type) && !e.set;
         const color = { goal: '#c8ff3c', red: '#ef4444', penmiss: '#f59e0b', var: '#4aa8ff', yellow: '#f5c542' }[e.type] || (e.set ? '#f59e0b' : 'rgba(150,170,200,.25)');
+        const verifiedTraitDesc = getVerifiedMatchEventTrait(e) ? e.traitDesc : '';
+        const eventDescription = e.note || verifiedTraitDesc || '';
         const card = `<div style="border:${big ? 2 : 1}px solid ${color};border-radius:10px;padding:${big ? '8px 10px' : '4px 8px'};background:${big ? 'rgba(255,255,255,.07)' : 'transparent'};font-size:${big ? 15 : minor ? 12.5 : 13}px;line-height:1.45;text-align:${home ? 'right' : 'left'}">
-          ${icon[e.type] || '•'} <b>${escapeAttr(e.player || '')}</b>${e.type === 'goal' && e.assist ? ` <small>KT: ${escapeAttr(e.assist)}</small>` : ''}
-          ${e.note || e.traitDesc ? `<div style="font-size:11.5px;color:#cbd6e4">${escapeAttr(e.note || e.traitDesc)}</div>` : ''}</div>`;
+          ${icon[e.type] || '•'} <b>${escapeAttr(e.player || e.scorer || '')}</b>${e.type === 'goal' && e.assist ? ` <small>KT: ${escapeAttr(e.assist)}</small>` : ''}
+          ${eventDescription ? `<div style="font-size:11.5px;color:#cbd6e4">${escapeAttr(eventDescription)}</div>` : ''}</div>`;
         q('feed').insertAdjacentHTML('afterbegin', `<div style="display:grid;grid-template-columns:1fr 46px 1fr;gap:6px;align-items:center;margin-bottom:5px">
           <div>${home ? card : ''}</div><b style="font-size:12px;color:#8fa2b8">${fmtMin(minute)}'</b><div>${home ? '' : card}</div></div>`);
         wait = Math.max(wait, big ? 2000 : minor ? 800 : 1200);
@@ -9029,6 +9074,17 @@ function switchMatchTab(btn, i) {
   btn.parentNode.parentNode.querySelectorAll('[data-tab]').forEach(el => el.style.display = el.dataset.tab === String(i) ? '' : 'none');
 }
 
+function getVerifiedMatchEventTrait(event) {
+  const traitName = event && typeof event.traitName === 'string' ? event.traitName : '';
+  if (!traitName || !Object.prototype.hasOwnProperty.call(TRAITS || {}, traitName)) return null;
+  const playerId = event.playerId ?? event.scorerId;
+  const player = findFootmotPlayerById(playerId);
+  if (!player || player.trait !== traitName) return null;
+  const actorName = String(event.player || event.scorer || '').trim();
+  if (actorName && actorName !== player.name) return null;
+  return traitName;
+}
+
 function renderMatchDetailHtml(d) {
   const tacticalEvents = (d.tacticalShifts || []).map(shift => ({
     minute: shift.minute,
@@ -9054,7 +9110,8 @@ function renderMatchDetailHtml(d) {
     }
 
     const isHome = e.team === 'home' || e.team === d.home;
-    const isDef = e.type === 'trait' && isDefenseTrait(e.traitName);
+    const verifiedTraitName = getVerifiedMatchEventTrait(e);
+    const isDef = e.type === 'trait' && verifiedTraitName && isDefenseTrait(verifiedTraitName);
     const icon = e.type === 'goal' ? '⚽'
       : e.type === 'yellow' ? '🟨'
       : e.type === 'red' ? '🟥'
@@ -9067,12 +9124,14 @@ function renderMatchDetailHtml(d) {
       : e.type === 'tactical' ? '🛡️'
       : (isDef ? '🛡️' : '💎');
 
-    const traitClick = e.traitDesc
-    ? ` onclick="showTraitInfo('${escapeJsStr(e.traitName || 'Trait')}','${escapeJsStr(e.traitDesc)}')" style="cursor:pointer"`
+    const traitClick = verifiedTraitName && e.traitDesc
+    ? ` onclick="showTraitInfo('${escapeJsStr(verifiedTraitName)}','${escapeJsStr(e.traitDesc)}')" style="cursor:pointer"`
     : '';
-    const svgHtml = getCleanTraitSvg(e.traitName, e.playerId ?? e.scorerId);
-    const traitMini = e.traitName
-      ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
+    const svgHtml = verifiedTraitName
+      ? getCleanTraitSvg(verifiedTraitName, e.playerId ?? e.scorerId)
+      : '';
+    const traitMini = verifiedTraitName
+      ? `<span class="md-trait-mini" title="${escapeAttr(verifiedTraitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
     const assistHtml = e.type === 'substitution'
       ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')}</span>`
