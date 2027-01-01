@@ -4337,6 +4337,7 @@ function renderBracket(){
         <div class="b-vs">VS</div>
         ${renderTeamBtn(round, idx, 'teamB', m.teamB)}
         <div style="display:flex;justify-content:center;gap:6px;margin-top:4px;flex-wrap:wrap">
+          <button type="button" class="btn sm" ${off} onclick="openBracketPreMatchLineups('${round}',${idx})">👥 Đội hình xuất phát</button>
           <button type="button" class="btn sm" ${off} onclick="simulateBracketMatch('${round}',${idx})">⚡ Mô phỏng</button>
           ${agg ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('${round}',${idx})">📊 Tổng ${agg[0]}-${agg[1]}</button>`
             : detail ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('${round}',${idx})">📊 ${detail.scoreHome}-${detail.scoreAway}</button>` : ''}
@@ -8961,6 +8962,63 @@ function playLive(d, done) {
   next(600);
 }
 
+function openBracketPreMatchLineups(round, idx) {
+  const bracket = SEASON?.brackets?.[state.bracket];
+  const match = round === 'final' ? bracket?.final : bracket?.[round]?.[idx];
+  if (!match?.teamA || !match?.teamB) return alert('Trận đấu chưa có đủ hai đội.');
+  const buildTeam = clubName => {
+    const status = getClubAvailablePool(clubName);
+    const lineup = getClubMatchLineup(clubName, status.available);
+    const posOrder = ['GK', 'LB', 'CB', 'RB', 'LWB', 'RWB', 'CDM', 'CM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'ST', 'CF', 'SS'];
+    const ordered = [...lineup.starters].sort((a, b) => {
+      const pos = player => {
+        const value = String(player.position || '').split('/')[0].toUpperCase();
+        const index = posOrder.indexOf(value);
+        return index < 0 ? 99 : index;
+      };
+      return pos(a) - pos(b);
+    });
+    const rows = ordered.map((player, index) => {
+      const trait = player.trait && TRAITS[player.trait] ? ' · ' + escapeAttr(player.trait) : '';
+      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-bottom:1px solid rgba(148,163,184,.13)">
+        <span style="min-width:0"><b style="color:var(--gold);margin-right:7px">${index + 1}.</b>${escapeAttr(player.name || 'Cầu thủ')}<small style="display:block;color:var(--muted);margin-left:20px">${escapeAttr(player.position || '—')}${trait}</small></span>
+        <b style="white-space:nowrap">${Number(player.ovr || 0)}</b>
+      </div>`;
+    }).join('');
+    const bench = lineup.bench.length
+      ? lineup.bench.map(player => `${escapeAttr(player.name || 'Cầu thủ')} (${escapeAttr(player.position || '—')})`).join(' · ')
+      : 'Chưa có cầu thủ dự bị hợp lệ';
+    const unavailable = status.unavailable?.length
+      ? `<div style="margin-top:8px;color:#fca5a5;font-size:11px">Vắng mặt: ${status.unavailable.map(player => escapeAttr(player.name || 'Cầu thủ')).join(', ')}</div>`
+      : '';
+    return `<section style="min-width:0;border:1px solid var(--border);border-radius:12px;padding:10px;background:rgba(15,23,42,.55)">
+      <h3 style="margin:0 0 4px;text-align:center">${escapeAttr(clubName)}</h3>
+      <div style="text-align:center;color:var(--gold);font-weight:800;font-size:12px;margin-bottom:7px">Sơ đồ ${escapeAttr(lineup.formation || '4-3-3')} · ${lineup.starters.length}/11 đá chính</div>
+      ${rows}
+      <div style="margin-top:9px;font-size:11px;color:var(--muted)"><b>Dự bị:</b> ${bench}</div>
+      ${unavailable}
+    </section>`;
+  };
+  let modal = document.getElementById('footmot-pre-match-lineups');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'footmot-pre-match-lineups';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,.88);display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto';
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = `<div style="width:min(980px,100%);max-height:92vh;overflow:auto;background:var(--panel,#101a30);color:var(--text,#e5edf8);border:1px solid var(--border);border-radius:16px;padding:14px;box-shadow:0 20px 70px #0009">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+      <div><h2 style="margin:0;color:var(--gold)">Đội hình xuất phát</h2><small style="color:var(--muted)">Thông tin trước giờ bóng lăn · chưa mô phỏng trận</small></div>
+      <button type="button" class="btn sm" onclick="document.getElementById('footmot-pre-match-lineups')?.remove()">Đóng</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:10px">
+      ${buildTeam(match.teamA)}
+      ${buildTeam(match.teamB)}
+    </div>
+  </div>`;
+  modal.onclick = event => { if (event.target === modal) modal.remove(); };
+}
+
 function openBracketMatchDetail(round, idx) {
   const n = SEASON.brackets[state.bracket];
   window.lastDetail = n && (round === 'final' ? n.final : n[round][idx])?.detail;
@@ -9075,7 +9133,7 @@ function renderMatchDetailHtml(d) {
       ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
     const assistHtml = e.type === 'substitution'
-      ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')}</span>`
+      ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')} · ${escapeAttr(e.positionOff || '—')} → ${escapeAttr(e.positionOn || '—')} (${escapeAttr(e.roleChange || 'Điều chỉnh vai trò')})</span>`
       : (e.type === 'goal' && e.assist)
         ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>`
         : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');

@@ -294,3 +294,205 @@ test('a substitute sent off after entering receives only the minutes actually pl
   assert.equal(result.sides.home.activePlayers.some(player => player.id === replacement.id), false);
   assert.ok(result.sides.home.participants.some(player => player.id === replacement.id));
 });
+
+
+test('a sole starting CDM is protected from routine attacking substitutions', () => {
+  const home = makeSquad('home');
+  home.starters = home.starters.map(player =>
+    player.id === 'home-cdm' ? { ...player, ovr: 88 } : player
+  );
+  home.bench = [
+    player('home-cam-bench', 'CAM', 80),
+    player('home-wing-bench', 'LW', 79),
+    player('home-cdm-bench', 'CDM', 77)
+  ];
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  assert.equal(result.sides.home.substitutions.some(event =>
+    event.playerOffId === 'home-cdm'
+  ), false, 'the only CDM should remain unless the team has a compelling structural reason');
+});
+
+
+test('remapped goal actors lose the original scorer trait and off-pitch trait highlights are removed', () => {
+  const home = makeSquad('home');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 30, team: 'home', type: 'injury', player: 'home-cb1', playerId: 'home-cb1' },
+      {
+        minute: 68, team: 'home', type: 'goal',
+        player: 'home-cb1', playerId: 'home-cb1',
+        scorer: 'home-cb1', scorerId: 'home-cb1',
+        traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'home-cb1 dứt điểm trong vòng cấm'
+      },
+      {
+        minute: 69, team: 'home', type: 'trait',
+        player: 'home-cb1', playerId: 'home-cb1',
+        traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'home-cb1 tạo dấu ấn'
+      }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.ok(goal);
+  assert.notEqual(goal.scorerId, 'home-cb1');
+  assert.equal(goal.traitName, null);
+  assert.equal(goal.traitDesc, null);
+  assert.equal(result.events.some(event => event.type === 'trait' && event.playerId === 'home-cb1'), false);
+});
+
+
+test('knockout fixtures expose a pre-match starting XI preview for both teams', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.ok(source.includes('openBracketPreMatchLineups'));
+  assert.match(source, /function openBracketPreMatchLineups\(round, idx\)/);
+  assert.match(source, /Đội hình xuất phát/);
+  assert.match(source, /getClubMatchLineup\(clubName, status\.available\)/);
+});
+
+test('central roles are less likely than wide attackers to be rotated, but remain eligible', () => {
+  const home = makeSquad('home');
+  home.starters = home.starters.map(player => {
+    if (player.id === 'home-cb1') return { ...player, ovr: 72 };
+    if (player.id === 'home-cm1') return { ...player, ovr: 72 };
+    if (player.id === 'home-cdm') return { ...player, ovr: 72 };
+    return player;
+  });
+  home.bench = [
+    player('home-st-bench', 'ST', 77),
+    player('home-lw-bench', 'LW', 77),
+    player('home-rw-bench', 'RW', 77),
+    player('home-cb-bench', 'CB', 80),
+    player('home-cm-bench', 'CM', 80),
+    player('home-cdm-bench', 'CDM', 80)
+  ];
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  const outgoing = result.sides.home.substitutions.map(event => event.playerOffId);
+  assert.ok(outgoing.some(id => ['home-lw', 'home-rw', 'home-st'].includes(id)),
+    'wide and forward roles should remain the first refresh targets');
+  assert.ok(outgoing.every(id => id !== 'home-cdm'),
+    'the only holding midfielder should be retained during ordinary chasing changes');
+});
+
+test('a much stronger reserve goalkeeper can enter as a rare late tactical change', () => {
+  const home = makeSquad('home');
+  home.starters = home.starters.map(player =>
+    player.id === 'home-gk' ? { ...player, ovr: 65 } : player
+  );
+  home.bench = [
+    player('home-gk-elite-reserve', 'GK', 80),
+    player('home-st-bench', 'ST', 75),
+    player('home-lw-bench', 'LW', 75)
+  ];
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 12, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  assert.ok(result.sides.home.substitutions.some(event =>
+    event.playerOffId === 'home-gk' && event.playerOnId === 'home-gk-elite-reserve'
+  ), 'a keeper change is possible only for a compelling late-game quality gap');
+});
+
+test('an unavailable reserve goalkeeper is never selected for an outfield player', () => {
+  const home = makeSquad('home');
+  home.bench = [
+    player('home-gk-only-bench', 'GK', 90),
+    player('home-wing-bench', 'RW', 76)
+  ];
+  const result = Squad.runSubstitutionEngine({
+    events: [],
+    home: side('home', home, 'press'),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  assert.ok(result.sides.home.substitutions.every(event =>
+    event.playerOnId !== 'home-gk-only-bench'
+  ), 'a goalkeeper may replace only another goalkeeper');
+});
+
+test('centre-backs remain eligible for a late attacking change when no other outfield role is available', () => {
+  const home = {
+    starters: [player('home-gk', 'GK', 82), player('home-cb', 'CB', 78)],
+    bench: [player('home-cb-reserve', 'CB', 77)]
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    maxSubstitutions: 1,
+    random: () => 0.5
+  });
+  assert.equal(result.sides.home.substitutions.length, 1);
+  assert.equal(result.sides.home.substitutions[0].playerOffId, 'home-cb');
+  assert.equal(result.sides.home.substitutions[0].playerOnId, 'home-cb-reserve');
+});
+
+test('central midfielders remain eligible for a fresh-legs change when required', () => {
+  const home = {
+    starters: [player('home-gk', 'GK', 82), player('home-cm', 'CM', 72)],
+    bench: [player('home-cm-reserve', 'CM', 78)]
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    maxSubstitutions: 1,
+    random: () => 0.5
+  });
+  assert.equal(result.sides.home.substitutions.length, 1);
+  assert.equal(result.sides.home.substitutions[0].playerOffId, 'home-cm');
+  assert.equal(result.sides.home.substitutions[0].playerOnId, 'home-cm-reserve');
+});
+
+
+test('substitution events preserve both players positions and explain tactical role changes', () => {
+  const home = {
+    starters: [player('home-gk', 'GK', 82), player('home-lb', 'LB', 75)],
+    bench: [player('home-wing', 'LW', 82)]
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    maxSubstitutions: 1,
+    random: () => 0.5
+  });
+  const substitution = result.sides.home.substitutions[0];
+  assert.ok(substitution);
+  assert.equal(substitution.positionOff, 'LB');
+  assert.equal(substitution.positionOn, 'LW');
+  assert.equal(substitution.roleFit, 0.22);
+  assert.equal(substitution.roleChange, 'Đổi vai trò');
+});
