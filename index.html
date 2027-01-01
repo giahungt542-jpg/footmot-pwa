@@ -5807,11 +5807,19 @@ function getClubMatchLineup(clubName, eligiblePlayers, options = {}) {
   }
 
   let plan = null;
-  try {
-    const saved = JSON.parse(localStorage.getItem('footmot-squads-v1') || '{}');
-    plan = saved && typeof saved === 'object' ? saved[clubName] : null;
-  } catch (error) {
-    console.warn('FOOTMOT saved formation could not be read:', error);
+  // In a Manager Career the XI belongs to the career save, not to one device.
+  const careerState = window.FOOTMOTManagerCareer?.read(SEASON);
+  if (careerState?.ok && careerState.active?.clubName === clubName &&
+      careerState.active.lineup && typeof careerState.active.lineup === 'object') {
+    plan = careerState.active.lineup;
+  }
+  if (!plan) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('footmot-squads-v1') || '{}');
+      plan = saved && typeof saved === 'object' ? saved[clubName] : null;
+    } catch (error) {
+      console.warn('FOOTMOT saved formation could not be read:', error);
+    }
   }
   const club = CLUBS.find(row => row.name === clubName);
   const tactic = options.readOnly === true
@@ -10986,7 +10994,14 @@ const fit=(p,r)=>{const a=String(p.position).split('/');return a.includes(r)?1:a
 let club,form='4-3-3',xi=[],sel=null;
 const slots=()=>['GK',...F[form].join(' ').split(' ')];
 const squad=()=>PLAYERS.filter(p=>p.club===club).sort((a,b)=>b.ovr-a.ovr);
-const saved=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}};
+const saved=()=>{
+  let local={};
+  try{local=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+  const careerState=window.FOOTMOTManagerCareer?.read(SEASON);
+  if(careerState?.ok&&careerState.active?.clubName===club&&careerState.active.lineup)
+    return {...local,[club]:careerState.active.lineup};
+  return local;
+};
 function auto(){const used=new Set();xi=slots().map(r=>{const p=squad().filter(p=>!used.has(p.id)).sort((a,b)=>b.ovr*fit(b,r)-a.ovr*fit(a,r))[0];if(p)used.add(p.id);return p?p.id:null})}
 function load(){const s=saved()[club];sel=null;if(s&&F[s.form]){form=s.form;xi=s.xi.map(id=>squad().some(p=>p.id===id)?id:null)}else auto()}
 function draw(msg=''){
@@ -11004,16 +11019,39 @@ function draw(msg=''){
   const money=k=>deals.filter(d=>d[k]===club).reduce((s,d)=>s+Number(d.fee||0),0);
   const tile=(k,v)=>`<div class="fmC"><small>${k}</small><b>${esc(v)}</b></div>`;
   const pRow=p=>`<button type="button" class="fmC ${sel===p.id?'sel':''}" data-p="${esc(p.id)}" draggable="true"><b>${esc(p.flag)} ${esc(p.name)}</b><small>${esc(p.position)}, OVR ${p.ovr}, ${p.age} tuổi, ${p.valueNum}M, ${esc(p.nationality)}</small></button>`;
-  $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><p style="color:var(--muted);font-size:12px">Đội hình đã lưu sẽ được dùng cho mô phỏng VĐQG và knock-out; cầu thủ vắng mặt được thay bằng người dự bị phù hợp vị trí.</p><div class="pitch">${rows}</div>
+  $i('mgBody').innerHTML=`<div class="box"><h2>Sơ đồ chiến thuật</h2><select id="mgF">${Object.keys(F).map(f=>`<option ${f===form?'selected':''}>${f}</option>`).join('')}</select><button class="btn" data-a="auto">Xếp tự động</button><button class="btn" data-a="save">Lưu đội hình</button><p>Chạm cầu thủ rồi chạm vị trí để đổi. ⚠ là trái sở trường. ${msg}</p><p style="color:var(--muted);font-size:12px">${managerMode?'Đội hình HLV được lưu trong hồ sơ sự nghiệp và đồng bộ cùng save.':'Đội hình đã lưu trên thiết bị sẽ được dùng cho mô phỏng VĐQG và knock-out.'} Cầu thủ vắng mặt được thay bằng người dự bị phù hợp vị trí.</p><div class="pitch">${rows}</div>
   <div class="fmG">${tile('Tổng OVR',have.reduce((s,p)=>s+p.ovr,0))+tile('OVR trung bình',av(have))+tile('Hàng công',line(3))+tile('Tuyến giữa',line(2))+tile('Hàng thủ',line(1))+tile('Độ phù hợp vị trí',suit+'%')}</div></div>
   <div class="box"><h2>Đội hình chính</h2><div class="fmG">${have.map(pRow).join('')}</div><h2>Dự bị</h2><div class="fmG">${squad().filter(p=>!xi.includes(p.id)).map(pRow).join('')||'<p>Không có cầu thủ dự bị.</p>'}</div></div>
   <div class="box"><h2>Ngân sách</h2><div class="fmG">${tile('Ngân sách hiện tại',SEASON.budgets?.[club]!==undefined?SEASON.budgets[club]+'M':'chưa mở kỳ chuyển nhượng')+tile('Giá trị đội hình',Math.round(squad().reduce((s,p)=>s+Number(p.valueNum),0))+'M')+tile('Đã chi',money('to')+'M')+tile('Đã thu',money('from')+'M')}</div><p>${deals.map(d=>esc(d.text)).join('<br>')||'Chưa có thương vụ nào.'}</p>${marketAction}</div>`;
 }
 const view=document.createElement('section');view.className='wrap';view.id='view-mgr';view.style.display='none';$i('view-season').after(view);
 function place(n){const old=xi.indexOf(sel);if(old>=0)xi[old]=xi[n];xi[n]=sel;sel=null;draw('Chưa lưu.')}
-view.onclick=e=>{const b=e.target.closest('button');if(!b)return;const {a,p,slot}=b.dataset;
+view.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const {a,p,slot}=b.dataset;
   if(a==='auto'){auto();sel=null;draw('Chưa lưu.')}
-  if(a==='save'){const s=saved();s[club]={form,xi};try{localStorage.setItem(KEY,JSON.stringify(s));draw('Đã lưu trên máy này.')}catch(x){draw('Không lưu được.')}}
+  if(a==='save'){
+    const careerState=window.FOOTMOTManagerCareer?.read(SEASON);
+    if(careerState?.active){
+      if(!careerState.ok||careerState.active.clubName!==club){
+        draw('Không thể lưu: CLB không khớp với hợp đồng HLV.');return;
+      }
+      const rollbackSnapshot=cloneFootmotValue(SEASON);
+      SEASON.managerCareer={
+        ...SEASON.managerCareer,
+        active:{...careerState.active,lineup:{form,xi:xi.slice()}}
+      };
+      if(!await persistMutationOrRollback(
+        {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
+        'Không thể lưu đội hình trong sự nghiệp HLV'
+      )){
+        draw('Chưa lưu được. Save trước đó đã được khôi phục.');return;
+      }
+      draw('Đã lưu đội hình vào hồ sơ sự nghiệp HLV.');
+    }else{
+      const s=saved();s[club]={form,xi};
+      try{localStorage.setItem(KEY,JSON.stringify(s));draw('Đã lưu trên máy này.')}
+      catch(x){draw('Không lưu được.')}
+    }
+  }
   if(a==='market')uvOpen('window');
   if(p){sel=sel===p?null:p;draw()}
   if(slot!==undefined){if(sel)place(+slot);else{sel=xi[slot];draw()}}
