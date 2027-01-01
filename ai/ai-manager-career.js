@@ -88,7 +88,8 @@
    clubName:current.active.clubName,leagueName:current.active.leagueName||'',
    appointedSeasonId:current.active.appointedSeasonId,appointedAt:current.active.appointedAt,
    leftSeasonId:clean(season.seasonId)||current.active.appointedSeasonId,leftAt,
-   seasonsManaged:seasonCount(current.active.appointedSeasonId,season.seasonId)
+   seasonsManaged:seasonCount(current.active.appointedSeasonId,season.seasonId),
+   departureReason:'resignation'
   });
   return {ok:true,active:{...current.active},career:{version:VERSION,active:null,history:history.slice(-50)}};
  }
