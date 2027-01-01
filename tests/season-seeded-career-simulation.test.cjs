@@ -185,11 +185,11 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
 
      for(const league of leagueNames){
       state.league=league;
-      const rows=SEASON.standings[league]||[];
       const phaseTargets=[7,24,38];
       for(let phase=0;phase<3;phase++){
        const alertStart=capturedAlerts.length;
        await advancePhase();
+       const rows=SEASON.standings[league]||[];
        const phaseAlerts=capturedAlerts.slice(alertStart);
        const failure=phaseAlerts.find(message=>
         /Mô phỏng giai đoạn bị hủy|Không thể bắt đầu mô phỏng|Không thể lưu mốc chuyển giai đoạn|Một thao tác chỉnh sửa khác chưa hoàn tất|Không thể xác nhận các thao tác chỉnh sửa/i.test(message));
@@ -202,6 +202,7 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
          'Progress: '+progress+'; phase state: '+String(SEASON.phaseByLeague?.[league]));
        }
       }
+      const rows=SEASON.standings[league]||[];
       if(!rows.length||rows.some(row=>Number(row.played||0)!==38))
        throw new Error(seasonId+' '+league+' failed to complete 38 matches per club.');
       if(Number(SEASON.phaseByLeague?.[league])!==4)
