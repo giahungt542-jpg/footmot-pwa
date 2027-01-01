@@ -145,7 +145,7 @@ test('player editor persists trait, status and OVR on the same roster record for
     'editing a player should update OVR, status and trait on the live PLAYERS object');
   assert.match(saveSource, /persistMutationOrRollback\(/,
     'the edited player state should be persisted before the editor closes');
-  assert.match(saveSource, /snapshot => \{ PLAYERS = snapshot\.players; \}/,
+  assert.match(saveSource, /snapshot => \{ PLAYERS = snapshot\.players;CLUBS=snapshot\.clubs; \}/,
     'failed persistence should restore the previous player roster');
 });
 
