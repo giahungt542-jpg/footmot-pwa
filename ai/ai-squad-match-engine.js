@@ -468,8 +468,10 @@
           playerId: incoming.id,
           playerOn: incoming.name,
           playerOnId: incoming.id,
+          playerOnPosition: primaryPosition(incoming),
           playerOff: outgoing.name,
           playerOffId: outgoing.id,
+          playerOffPosition: primaryPosition(outgoing),
           reason: youthOpportunity ? 'Trao cơ hội cho cầu thủ trẻ' : reason,
           note: incoming.name + ' vào thay ' + outgoing.name + ' · ' +
             (youthOpportunity ? 'Trao cơ hội cho cầu thủ trẻ' : reason),
