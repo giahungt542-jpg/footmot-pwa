@@ -547,6 +547,8 @@
       const preventionChance = clamp(defensiveBoost * 0.60, 0, 0.08);
       if (preventionChance <= 0) return;
       event.substitutionDefenseEvaluated = true;
+      if (typeof options.canPrevent === 'function' &&
+          !options.canPrevent(event, attackingSide, events)) return;
       const randomValue = Number(
         typeof options.random === 'function' ? options.random() : Math.random()
       );
@@ -589,7 +591,8 @@
       const scorerId = event.playerId ?? event.scorerId;
       if (scorerId == null) return;
       const player = playersBySide[side].get(String(scorerId));
-      if (typeof options.canScore === 'function' && !options.canScore(scorerId, player)) return;
+      if (typeof options.canScore === 'function' &&
+          !options.canScore(scorerId, player, event, side, events)) return;
       const scorerName = player?.name || event.player || '';
       if (!scorerName) return;
       event.type = 'goal';
