@@ -9075,7 +9075,7 @@ function renderMatchDetailHtml(d) {
       ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
     const assistHtml = e.type === 'substitution'
-      ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')}</span>`
+      ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')}${e.playerOffPosition || e.playerOnPosition ? ' · vị trí ' + escapeAttr(e.playerOffPosition || '?') + ' → ' + escapeAttr(e.playerOnPosition || '?') : ''}</span>`
       : (e.type === 'goal' && e.assist)
         ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>`
         : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
