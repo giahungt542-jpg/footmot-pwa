@@ -10144,6 +10144,17 @@ async function simulateBracketMatch(round, idx) {
   playLive(detail, () => {
     openBracketMatchDetail(round, idx);
     if (managerActive) renderManagerCareer();
+    if (isManagedFixture) {
+      const planned = Array.isArray(detail.managerSubstitutionResults)
+        ? detail.managerSubstitutionResults : [];
+      const applied = planned.filter(item => item.status === 'applied').length;
+      const skipped = planned.length - applied;
+      const feedback = planned.length
+        ? ' Kế hoạch thay người: '+applied+'/'+planned.length+' lệnh đã thực hiện'+
+          (skipped?' ('+skipped+' lệnh không thể thực hiện do diễn biến trận hoặc giới hạn thay người).':'.')
+        : '';
+      alert('Đã lưu kết quả trận knock-out của '+managerActive.clubName+'.'+feedback);
+    }
     if (guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
   });
   } finally {
