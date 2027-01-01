@@ -138,10 +138,20 @@ test('fixture results must advance in order and cannot skip earlier rounds',()=>
  let calendar=Fixtures.build('2037/38','Premier League',teams);
  const next=Fixtures.nextFixture(calendar,teams[0]);
  assert.equal(next.fixture.round,1);
+ const roundState=Fixtures.nextRound(calendar);
+ assert.equal(roundState.round,1);
+ assert.equal(roundState.fixtures.length,10);
  const roundTwo=calendar.fixtures.find(fixture=>fixture.round===2&&
   (fixture.home===teams[0]||fixture.away===teams[0]));
  assert.ok(roundTwo);
  assert.equal(Fixtures.complete(calendar,roundTwo.id,1,0,'2037-08-08T15:00:00.000Z').error,
+  'fixture-out-of-order');
+ const firstDone=Fixtures.complete(calendar,next.fixture.id,1,0,'2037-08-01T15:00:00.000Z');
+ assert.equal(firstDone.ok,true);
+ assert.equal(Fixtures.nextRound(firstDone.calendar).round,1,
+  'the league remains in round one while any other match in the round is pending');
+ assert.equal(Fixtures.nextRound(firstDone.calendar).fixtures.length,9);
+ assert.equal(Fixtures.complete(firstDone.calendar,roundTwo.id,1,0,'2037-08-08T15:00:00.000Z').error,
   'fixture-out-of-order');
  const corrupted=structuredClone(calendar);
  const future=corrupted.fixtures.find(fixture=>fixture.id===roundTwo.id);
@@ -153,6 +163,8 @@ test('fixture results must advance in order and cannot skip earlier rounds',()=>
   assert.equal(done.ok,true);
   calendar=done.calendar;
  }
+ assert.equal(Fixtures.nextRound(calendar).round,2,
+  'the league advances only when all ten matches from the prior round are complete');
  const completed=Fixtures.complete(calendar,roundTwo.id,2,1,'2037-08-08T15:00:00.000Z');
  assert.equal(completed.ok,true,
   'round two becomes available only after all participating clubs finish round one');
