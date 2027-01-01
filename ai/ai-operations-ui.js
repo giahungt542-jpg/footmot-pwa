@@ -93,8 +93,31 @@
    if(source==='clubs.domesticLeague/season.standings')return 'Nguồn: Danh mục CLB và bảng xếp hạng mùa';
    return 'Nguồn: Dữ liệu mùa giải';
   };
+  const intelligenceEvidenceDetails=e=>{
+   const evidence=e?.evidence||{};
+   if(e.type==='squad_roster_gaps'&&Array.isArray(evidence.clubs)){
+    return evidence.clubs.slice(0,12).map(row=>
+     esc(row.club)+' · '+Number(row.playerProfiles||0)+' hồ sơ · thiếu '+Number(row.missingSlots||0)+
+     ' · '+esc((Array.isArray(row.competitions)?row.competitions:[]).join(' / '))
+    ).join('<br>');
+   }
+   if(e.type==='club_competition_coverage'){
+    const groups=[
+     ['Chưa có trong BXH',evidence.clubsNotListedInStandings],
+     ['Dòng BXH chưa khớp CLB',evidence.standingsRowsWithoutClubRecord],
+     ['Sai giải',evidence.standingsLeagueMismatches],
+     ['Dòng trùng',evidence.duplicateStandingsRows],
+     ['Tên CLB mơ hồ',evidence.ambiguousStandingsRows],
+     ['Giải chưa có bảng',evidence.leaguesWithoutTables]
+    ];
+    return groups.flatMap(([label,rows])=>Array.isArray(rows)?rows.map(row=>
+     esc(label)+' · '+esc(row.club)+' · '+esc(row.league)+(row.catalogueLeague?' · metadata: '+esc(row.catalogueLeague):'')
+    ):[]).slice(0,12).join('<br>');
+   }
+   return '';
+  };
   const intelligenceFeed=intelligenceInsights.length?intelligenceInsights.slice(0,20).map(e=>
-   '<div class="ao-issue"><span class="ao-pill '+(e.priority==='high'?'high':'')+'">'+esc(intelligenceTypeLabels[e.type]||e.type)+'</span><div style="min-width:0;flex:1"><b>'+esc(e.title)+'</b><div class="ao-muted">'+esc(e.summary)+'</div><div class="ao-muted">'+esc([e.competition,e.club,e.playerName].filter(Boolean).join(' · '))+' · '+esc(evidenceSource(e))+'</div></div></div>'
+   '<div class="ao-issue"><span class="ao-pill '+(e.priority==='high'?'high':'')+'">'+esc(intelligenceTypeLabels[e.type]||e.type)+'</span><div style="min-width:0;flex:1"><b>'+esc(e.title)+'</b><div class="ao-muted">'+esc(e.summary)+'</div><div class="ao-muted">'+esc([e.competition,e.club,e.playerName].filter(Boolean).join(' · '))+' · '+esc(evidenceSource(e))+'</div>'+(intelligenceEvidenceDetails(e)?'<div class="ao-muted">'+intelligenceEvidenceDetails(e)+'</div>':'')+'</div></div>'
   ).join(''):'<div class="ao-empty">Chưa đủ dữ liệu để phát hiện biến động đáng tin cậy. Cần có lịch sử trận, bảng xếp hạng hoặc tối thiểu 10 lần chấm rating liên tiếp.</div>';
 const taskResult=window.FOOTMOTTasks?window.FOOTMOTTasks.sync(worldEvents):{ok:false,tasks:[]};
   const taskList=(taskResult.tasks||[]).sort((a,b)=>({NEW:0,APPROVED:1,COMPLETED:2,REJECTED:3,IGNORED:4}[a.status]??5)-({NEW:0,APPROVED:1,COMPLETED:2,REJECTED:3,IGNORED:4}[b.status]??5));
