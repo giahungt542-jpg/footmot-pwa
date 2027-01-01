@@ -4875,9 +4875,11 @@ function createPhasedOpenPlayGoals(options = {}) {
   events.filter(event => event.type === 'goal').forEach(event => {
     const side = event.team === eventHome ? 'home' : event.team === eventAway ? 'away' : null;
     const scorerId = event.scorerId ?? event.playerId;
-    if (!side || scorerId == null) return;
-    goalTally[side][scorerId] = (goalTally[side][scorerId] || 0) + 1;
-    if (event.scoringSource === 'phased_open_play') totalGoals[side]++;
+    if (!side) return;
+    totalGoals[side]++;
+    if (scorerId != null) {
+      goalTally[side][scorerId] = (goalTally[side][scorerId] || 0) + 1;
+    }
   });
   const redBefore = (side, minute) => events.some(event =>
     event.type === 'red' && event.team === teamFor(side) && Number(event.minute) < minute
