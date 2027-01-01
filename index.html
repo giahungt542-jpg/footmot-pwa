@@ -6304,9 +6304,15 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   goalsA = events.filter(e => e.type === 'goal' && e.team === homeClub).length;
   goalsB = events.filter(e => e.type === 'goal' && e.team === awayClub).length;
 
+  const managerPlannedSubs = {home:[],away:[]};
+  if (opts.managerClubName === homeClub && Array.isArray(opts.managerSubstitutionPlan?.orders))
+    managerPlannedSubs.home = opts.managerSubstitutionPlan.orders;
+  if (opts.managerClubName === awayClub && Array.isArray(opts.managerSubstitutionPlan?.orders))
+    managerPlannedSubs.away = opts.managerSubstitutionPlan.orders;
   const runLeagueSubstitutions = matchEvents =>
     window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
       events: matchEvents,
+      plannedSubstitutions: managerPlannedSubs,
       home: {
         sideKey: 'home', eventKey: homeClub, teamName: homeClub,
         tactic: getTactic(homeClub), starters: homePlayers, bench: homeBench
@@ -6386,6 +6392,9 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     participants: awayPlayers,
     minutes: Object.fromEntries(awayPlayers.map(player => [player.id, 90]))
   };
+  const managerMatchSide = opts.managerClubName === homeClub
+    ? homeMatch : opts.managerClubName === awayClub ? awayMatch : null;
+  const managerSubstitutionResults = managerMatchSide?.plannedSubstitutionResults || [];
   const homeParticipants = homeMatch.participants || homePlayers;
   const awayParticipants = awayMatch.participants || awayPlayers;
   const minutes = { ...(homeMatch.minutes || {}), ...(awayMatch.minutes || {}) };
@@ -6413,6 +6422,7 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     scoringTimeline: { model: 'active-lineup-phases-v1', phases: phaseTimelineCount },
     ratings,
     minutes,
+    managerSubstitutionResults,
     homePlayers: homeParticipants.map(player => player.id),
     awayPlayers: awayParticipants.map(player => player.id)
   };
