@@ -39,9 +39,12 @@
    const prior=trailingValid?trailing.slice(0,5):[];
    const recent=trailingValid?trailing.slice(5):[];
    const recentAvg=trailingValid?mean(recent):null,priorAvg=trailingValid?mean(prior):null;
-   const matches=num(st.matches)??num(p.matches),goals=num(st.goals),assists=num(st.assists),minutes=num(st.minutes);
-   const per90=minutes!==null&&minutes>0&&goals!==null&&assists!==null?round((goals+assists)*90/minutes):null;
-   const report={id:p.id,name:p.name,club:p.club,position:p.position,ovr:num(p.ovr),age:num(p.age),matches,minutes,goals,assists,averageRating:round(avg),recentRating:round(recentAvg),previousFiveRating:round(priorAvg),ratingTrend:recentAvg!==null&&priorAvg!==null?round(recentAvg-priorAvg):null,goalContributionsPer90:per90,injuryCount:num(st.injured),suspensionCount:num(st.suspended),yellowCards:num(st.yellowCards),redCards:num(st.redCards),ratingSampleSize:ratings.length};
+   // Season analytics must not substitute cumulative career totals for missing season data.
+   const matches=num(st.matches),goals=num(st.goals),assists=num(st.assists),minutes=num(st.minutes);
+   const goalContributions=goals!==null&&assists!==null&&Number.isSafeInteger(goals)&&goals>=0&&
+    Number.isSafeInteger(assists)&&assists>=0&&Number.isSafeInteger(goals+assists)?goals+assists:null;
+   const per90=minutes!==null&&minutes>0&&goalContributions!==null?round(goalContributions*90/minutes):null;
+   const report={id:p.id,name:p.name,club:p.club,position:p.position,ovr:num(p.ovr),age:num(p.age),matches,minutes,goals,assists,goalContributions,averageRating:round(avg),recentRating:round(recentAvg),previousFiveRating:round(priorAvg),ratingTrend:recentAvg!==null&&priorAvg!==null?round(recentAvg-priorAvg):null,goalContributionsPer90:per90,injuryCount:num(st.injured),suspensionCount:num(st.suspended),yellowCards:num(st.yellowCards),redCards:num(st.redCards),ratingSampleSize:ratings.length};
    const findings=[];
    if(avg!==null)findings.push({kind:'rating',text:'Điểm rating trung bình '+round(avg)+' từ '+ratings.length+' lần chấm.',evidence:{averageRating:round(avg),sampleSize:ratings.length}});
    if(recentAvg!==null&&priorAvg!==null)findings.push({kind:recentAvg-priorAvg>=0.25?'improving':recentAvg-priorAvg<=-0.25?'declining':'stable',text:'5 rating gần nhất '+round(recentAvg)+' so với 5 rating trước đó '+round(priorAvg)+'.',evidence:{recentFive:round(recentAvg),previousFive:round(priorAvg)}});
@@ -52,23 +55,32 @@
    return {...report,findings};
   }
   function playerRanking(metric='ovr',limit=10){
-   const allowed=['ovr','averageRating','goals','assists','goalContributionsPer90'];
+   const allowed=['ovr','averageRating','goals','assists','goalContributions','goalContributionsPer90'];
    if(!allowed.includes(metric))metric='ovr';
    const rows=Array.from(playerById.keys(),playerReport).filter(Boolean).filter(p=>p[metric]!==null&&p[metric]!==undefined);
-   rows.sort((a,b)=>b[metric]-a[metric]);
+   rows.sort((a,b)=>b[metric]-a[metric]||String(a.name||'').localeCompare(String(b.name||''))||String(a.id).localeCompare(String(b.id));
    return rows.slice(0,Math.max(1,Math.min(50,limit))).map((p,i)=>({rank:i+1,...p}));
   }
+  const clubNameCounts=new Map();
+  for(const club of clubs){
+   const key=String(club.name??'').trim().toLowerCase();
+   if(key)clubNameCounts.set(key,(clubNameCounts.get(key)||0)+1);
+  }
+  const ambiguousClubNames=[...clubNameCounts.values()].filter(count=>count>1).length;
   function clubReport(name){
-   const club=clubs.find(c=>String(c.name)===String(name));if(!club)return null;
-   const roster=players.filter(p=>p.club===club.name&&idKey(p.id)!==null&&!ambiguousPlayerIds.has(idKey(p.id)));
+   const key=String(name??'').trim().toLowerCase();
+   if(!key||clubNameCounts.get(key)!==1)return null;
+   const club=clubs.find(c=>String(c.name??'').trim().toLowerCase()===key);if(!club)return null;
+   const roster=players.filter(p=>String(p.club??'').trim().toLowerCase()===key&&idKey(p.id)!==null&&!ambiguousPlayerIds.has(idKey(p.id)));
    const league=String(club.domesticLeague||'');
    const table=arr(standings[league]);
-   const standing=table.find(x=>record(x)&&x.club===club.name)||null;
+   const standing=table.find(x=>record(x)&&String(x.club??'').trim().toLowerCase()===key)||null;
    const squadOvr=roster.map(p=>num(p.ovr)).filter(v=>v!==null);
    const avgOvr=mean(squadOvr);
    const rosterStats=roster.map(p=>playerReport(p.id)).filter(Boolean);
    const topRated=rosterStats.filter(p=>p.averageRating!==null).sort((a,b)=>b.averageRating-a.averageRating).slice(0,3);
-   const topScorers=rosterStats.filter(p=>p.goals!==null).sort((a,b)=>b.goals-a.goals).slice(0,3);
+   const topScorers=rosterStats.filter(p=>p.goals!==null).sort((a,b)=>b.goals-a.goals||String(a.name).localeCompare(String(b.name))||String(a.id).localeCompare(String(b.id))).slice(0,3);
+   const topContributors=rosterStats.filter(p=>p.goalContributions!==null).sort((a,b)=>b.goalContributions-a.goalContributions||String(a.name).localeCompare(String(b.name))||String(a.id).localeCompare(String(b.id))).slice(0,3);
    const gf=standing?num(standing.gf):null,ga=standing?num(standing.ga):null;
    const gd=standing&&gf!==null&&ga!==null?gf-ga:null;
    const findings=[];
@@ -79,7 +91,7 @@
    if(avgOvr!==null)findings.push({kind:'squad',text:'OVR trung bình của '+squadOvr.length+' cầu thủ thuộc CLB: '+round(avgOvr)+'.',evidence:{sampleSize:squadOvr.length,averageOvr:round(avgOvr)}});
    const recentForm=Array.isArray(standing?.form)?standing.form.filter(x=>['W','D','L'].includes(x)):[];
    if(recentForm.length)findings.push({kind:'form',text:'Kết quả gần nhất theo bảng: '+recentForm.join(' · ')+'.',evidence:{form:recentForm}});
-   return {name:club.name,league,size:club.size,listedPlayers:roster.length,averageOvr:round(avgOvr),powerRating:num(club.powerRating),tactic:club.tactic||null,standing:standing?{...standing,goalDifference:gd}:null,topRated,topScorers,findings};
+   return {name:club.name,league,size:club.size,listedPlayers:roster.length,averageOvr:round(avgOvr),powerRating:num(club.powerRating),tactic:club.tactic||null,standing:standing?{...standing,goalDifference:gd}:null,topRated,topScorers,topContributors,findings};
   }
   function comparePlayers(ids){
    const seen=new Set();
@@ -88,7 +100,7 @@
    }).filter(Boolean);
   }
   function compareClubs(names){return (Array.isArray(names)?names:[]).map(clubReport).filter(Boolean);}
-  return Object.freeze({playerReport,playerRanking,clubReport,comparePlayers,compareClubs,counts:{players:players.length,clubs:clubs.length,competitions:Object.keys(standings).length,playerStatRecords:Object.keys(stats).length,ambiguousPlayerIds:ambiguousPlayerIds.size}});
+  return Object.freeze({playerReport,playerRanking,clubReport,comparePlayers,compareClubs,counts:{players:players.length,clubs:clubs.length,competitions:Object.keys(standings).length,playerStatRecords:Object.keys(stats).length,ambiguousPlayerIds:ambiguousPlayerIds.size,ambiguousClubNames}});
  }
  const api=Object.freeze({create});
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
