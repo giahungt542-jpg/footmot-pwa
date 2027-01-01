@@ -122,7 +122,25 @@
     else if(hasPendingEarlier)return {ok:false,error:'fixture-out-of-order'};
    }
   }
+  // The whole league moves round by round. A later round cannot start while
+  // even an unrelated fixture from an earlier round remains scheduled.
+  const pendingRounds=calendar.fixtures
+   .filter(fixture=>fixture.status==='scheduled').map(fixture=>fixture.round);
+  const earliestPendingRound=pendingRounds.length?Math.min(...pendingRounds):null;
+  if(earliestPendingRound!==null&&calendar.fixtures.some(fixture=>
+    fixture.status==='played'&&fixture.round>earliestPendingRound))
+   return {ok:false,error:'fixture-out-of-order'};
   return {ok:true,fixtureCount:FIXTURE_COUNT};
+ }
+ function nextRound(calendar){
+  const check=validate(calendar);
+  if(!check.ok)return {ok:false,error:check.error};
+  const pending=calendar.fixtures.filter(fixture=>fixture.status==='scheduled');
+  if(!pending.length)return {ok:true,round:null,fixtures:[],remaining:0,total:TEAM_COUNT/2};
+  const round=Math.min(...pending.map(fixture=>fixture.round));
+  const fixtures=pending.filter(fixture=>fixture.round===round)
+   .sort((a,b)=>a.matchIndex-b.matchIndex);
+  return {ok:true,round,fixtures,remaining:fixtures.length,total:TEAM_COUNT/2};
  }
  function nextFixture(calendar,clubName){
   const check=validate(calendar);
@@ -142,6 +160,9 @@
   if(fixture.status!=='scheduled')return {ok:false,error:'fixture-already-played'};
   if(!validScore(homeGoals)||!validScore(awayGoals)||!validDate(playedAt))
    return {ok:false,error:'invalid-result'};
+  const currentRound=nextRound(calendar);
+  if(!currentRound.ok||currentRound.round!==fixture.round)
+   return {ok:false,error:'fixture-out-of-order'};
   const homeNext=nextFixture(calendar,fixture.home);
   const awayNext=nextFixture(calendar,fixture.away);
   if(homeNext.fixture?.id!==fixture.id||awayNext.fixture?.id!==fixture.id)
@@ -160,7 +181,7 @@
  }
  const api=Object.freeze({
   version:VERSION,teamCount:TEAM_COUNT,roundCount:ROUNDS,
-  build,validate,fixtureId,nextFixture,complete
+  build,validate,fixtureId,nextFixture,nextRound,complete
  });
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.FOOTMOTManagerCareerFixtures=api;
