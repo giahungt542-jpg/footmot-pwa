@@ -318,7 +318,6 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
      finalSeasonId:SEASON.seasonId,
      playersWithoutIdentity:PLAYERS.filter(player=>player.id===null||player.id===undefined).length,
      playerCountStable:PLAYERS.length===initial.players&&PLAYERS.every(player=>initial.playerIds.includes(String(player.id))),
-     pageErrors:[...pageErrors]
     };
    });
    report.pageErrors=pageErrors;
