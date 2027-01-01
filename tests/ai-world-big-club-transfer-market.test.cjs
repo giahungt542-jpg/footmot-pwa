@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
+const Finance=require('../ai/ai-manager-career-finance.js');
 
 const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
 function section(startMarker,endMarker){
@@ -85,4 +86,57 @@ test('the transfer system can build squads to 24 players, but not exceed the con
  assert.equal(valid,'');
  context.PLAYERS.push(...playersFor('Big FC',13,'extra'));
  assert.equal(context.mkValidateDeal(player,'Big FC',5),'Big FC đã đủ 24 cầu thủ.');
+});
+
+
+function financeMarketContext(){
+ const context=marketContext();
+ const initialized=Finance.initializeWorld(context.PLAYERS,context.CLUBS,context.SEASON.seasonId);
+ context.PLAYERS=initialized.players;
+ context.CLUBS=initialized.clubs;
+ context.SEASON.budgets=Object.fromEntries(context.CLUBS.map(club=>[club.name,club.finance.transferBudgetM]));
+ context.managerCareerFinanceApi=()=>Finance;
+ context.refreshManagerCareerFinanceWorld=()=>{
+  const next=Finance.initializeWorld(context.PLAYERS,context.CLUBS,context.SEASON.seasonId);
+  if(next.ok){context.PLAYERS=next.players;context.CLUBS=next.clubs;}
+  return next;
+ };
+ vm.runInNewContext(marketSource+'\nthis.mkMove=mkMove;',context);
+ return context;
+}
+
+test('confirmed AI transfer updates the player contract, buyer amortization and both club budgets',()=>{
+ const context=financeMarketContext();
+ const player=context.PLAYERS.find(p=>p.id==='prospect-1');
+ const oldClub=context.CLUBS.find(club=>club.name==='Small FC');
+ const newClub=context.CLUBS.find(club=>club.name==='Big FC');
+ const sellerBudget=oldClub.finance.transferBudgetM;
+ const buyerBudget=newClub.finance.transferBudgetM;
+ const deal=context.mkMove(player,'Big FC',5,'ai-approved');
+ const moved=context.PLAYERS.find(p=>p.id==='prospect-1');
+ const seller=context.CLUBS.find(club=>club.name==='Small FC');
+ const buyer=context.CLUBS.find(club=>club.name==='Big FC');
+ assert.equal(moved.club,'Big FC');
+ assert.equal(moved.contract.clubName,'Big FC');
+ assert.equal(moved.contract.status,'active');
+ assert.equal(deal.annualWageM,moved.contract.annualWageM);
+ assert.equal(seller.finance.transferBudgetM,sellerBudget+5);
+ assert.equal(buyer.finance.transferBudgetM,buyerBudget-5);
+ assert.equal(context.SEASON.budgets['Small FC'],seller.finance.transferBudgetM);
+ assert.equal(context.SEASON.budgets['Big FC'],buyer.finance.transferBudgetM);
+ assert.equal(buyer.finance.transferLedger.length,1);
+ assert.ok(buyer.finance.annualTransferAmortizationM>0);
+ assert.ok(buyer.finance.annualAgentFeesM>0);
+ assert.equal(buyer.finance.annualWageBillM,
+  context.PLAYERS.filter(p=>p.club==='Big FC').reduce((sum,p)=>sum+p.contract.annualWageM,0));
+});
+
+test('transfer validation rejects a deal that breaches the 70 percent FFP threshold',()=>{
+ const context=financeMarketContext();
+ const buyer=context.CLUBS.find(club=>club.name==='Big FC');
+ buyer.finance.annualWageBillM=buyer.finance.annualRevenueM*0.69;
+ buyer.finance.wageBudgetM=buyer.finance.annualRevenueM;
+ context.SEASON.budgets['Big FC']=100;
+ const player=context.PLAYERS.find(p=>p.id==='prospect-1');
+ assert.match(context.mkValidateDeal(player,'Big FC',5),/vượt ngưỡng FFP 70%/);
 });
