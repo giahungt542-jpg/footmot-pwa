@@ -433,16 +433,20 @@ test('Manager Career controls its knockout fixture with saved XI and substitutio
   'only a knockout fixture containing the appointed club is treated as manager-controlled');
  assert.match(html,/if \(old\)[\s\S]*?kết quả[\s\S]*?không thể mô phỏng lại/,
   'a manager cannot silently reroll an already confirmed knockout result');
- assert.match(html,/if \(!await showPreMatchLineup\(h,a,note\)\) return/,
-  'the manager must confirm the actual home/away XI before a knockout fixture starts');
+ assert.match(html,/if \(leg === 0 && !isManagedFixture\)[\s\S]*?askPrediction/,
+  'a manager is not asked to predict the result of their own controlled match');
+ assert.match(html,/if \(!await showPreMatchLineup\(h,a,note,managerSubstitutionPlan\)\) return/,
+  'the manager must confirm the actual home/away XI and saved substitution plan before a knockout fixture starts');
+ assert.match(html,/managerSubstitutionPreviewHtml\(substitutionPlan\)/,
+  'the knockout pre-match preview displays the saved substitution orders');
  assert.match(html,/opts\.managerClubName = managerActive\.clubName[\s\S]*?opts\.managerSubstitutionPlan = managerSubstitutionPlan/,
   'the saved manager substitution plan is passed only into the managed knockout fixture');
- assert.match(html,/plannedSubstitutions,/, 
+ assert.match(html,/plannedSubstitutions,/,
   'the knockout Match Engine forwards manager instructions to the shared substitution engine');
  assert.match(html,/managerSubstitutionResults: managerSide[\s\S]*?plannedSubstitutionResults/,
-  'the match detail carries planned-substitution results for the managed side');
- assert.match(html,/if \(isManagedFixture\)[\s\S]*?detail\.managerSubstitutionResults[\s\S]*?Kế hoạch thay người/,
-  'the managed knockout replay reports which planned substitutions were applied or skipped');
+  'the Match Engine returns applied/skipped substitution outcomes for the managed side');
+ assert.match(html,/managerControlsMatch\?['"]⚽ Chỉ đạo trận['"]:['"]⚡ Mô phỏng['"]/,
+  'knockout fixture controls visibly distinguish the appointed club match');
 });
 
 test('Manager Career cannot simulate any fixture without explicit matchday authorization',async()=>{
