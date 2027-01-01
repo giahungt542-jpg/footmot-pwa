@@ -5310,6 +5310,8 @@ async function setTactic(name, el) {
     snapshot => { CLUBS = snapshot.clubs; },
     'Không thể lưu chiến thuật CLB'
   )) {
+    el.value = getTactic(name);
+    if (el.nextElementSibling) el.nextElementSibling.innerHTML = tacticDesc(el.value);
     initFilters();
     render();
     renderSeason();
@@ -7722,14 +7724,18 @@ function openTraitModal(traitName, clubName = '', oppClubName = '', playerId = '
     </div>
   ` : '';
 
-  const roleHtml = traitName === 'Vua tốc độ' && player ? `
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-      <span style="font-size:12px;color:var(--muted)">Vai trò:</span>
-      <select class="sel" style="flex:1" onchange="setTraitRole('${player.id}', this.value, '${escapeJsStr(clubName)}')">
-        <option value="atk" ${role === 'atk' ? 'selected' : ''}>Tấn công</option>
-        <option value="def" ${role === 'def' ? 'selected' : ''}>Phòng thủ</option>
-      </select>
-    </div>` : '';
+  const roleHtml = traitName === 'Vua tốc độ' && player
+    ? (managerCareerReadOnly()
+      ? '<p style="font-size:12px;color:var(--muted);margin:0 0 12px">Vai trò trait được quản trị ở cấp dữ liệu cầu thủ; HLV có thể xem nhưng không thể chỉnh sửa.</p>'
+      : `
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+          <span style="font-size:12px;color:var(--muted)">Vai trò:</span>
+          <select class="sel" style="flex:1" onchange="setTraitRole('${player.id}', this.value, '${escapeJsStr(clubName)}')">
+            <option value="atk" ${role === 'atk' ? 'selected' : ''}>Tấn công</option>
+            <option value="def" ${role === 'def' ? 'selected' : ''}>Phòng thủ</option>
+          </select>
+        </div>`)
+    : '';
   let extraBox = '';
   const note = { 'Thánh thoát pressing': 'Giảm kiến tạo của <b>Nhạc trưởng</b> đối phương còn <b>+3.8%</b>.', 'Kẻ gác đền': 'Giảm tỉ lệ sút pen của <b>Thánh penalty</b> đối phương còn <b>78-80%</b>.' }[traitName];
   if (note) extraBox = `<div class="trait-counter-box counter"><b>Khắc chế:</b> ${note}</div>`;
