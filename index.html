@@ -2197,13 +2197,28 @@ function managerCareerCalendarHtml(active){
   '<div style="margin-top:8px">'+rows+'</div></details>'+
   '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">Mỗi lần chỉ đạo vòng, trận của CLB bạn dùng đội hình/chiến thuật đã lưu; các trận còn lại do AI xử lý và đồng bộ vào BXH, thống kê, chấn thương và lịch sử. Thay người/đổi chiến thuật thủ công giữa trận và các giải knock-out sẽ được nối ở giai đoạn kế tiếp.</p></div>';
 }
-async function showManagerRoundPreview(home,away,round,aiCount){
+function managerSubstitutionPreviewHtml(plan){
+ const orders=Array.isArray(plan?.orders)?plan.orders:[];
+ if(!orders.length)return '<div style="margin-top:10px;padding:9px;border-radius:9px;background:var(--panel);font-size:12px">Thay người: Match Engine tự quyết định theo diễn biến trận.</div>';
+ const rows=orders.map(order=>{
+  const outgoing=PLAYERS.find(player=>String(player.id)===order.playerOffId);
+  const incoming=PLAYERS.find(player=>String(player.id)===order.playerOnId);
+  return '<div style="font-size:12px;padding:5px 0;border-bottom:1px solid var(--line)">'+
+   '<b>'+order.minute+'\'</b> · '+escapeAttr(outgoing?.name||'Cầu thủ không còn trong đội hình')+
+   ' → '+escapeAttr(incoming?.name||'Cầu thủ không còn trong danh sách dự bị')+
+   ' <span style="color:var(--muted)">· '+escapeAttr(order.intent==='attack'?'Tăng tấn công':order.intent==='defend'?'Gia cố phòng ngự':'Làm mới')+'</span></div>';
+ }).join('');
+ return '<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:9px;text-align:left">'+
+  '<b style="font-size:12px">Kế hoạch thay người đã lưu</b>'+rows+'</div>';
+}
+async function showManagerRoundPreview(home,away,round,aiCount,substitutionPlan){
  const result=await popCard(
   '<b style="font-size:18px">⚽ Vòng '+round+'/38 · Trận của bạn</b>'+
   renderPreMatchLineupHtml(home,away)+
   '<div style="margin-top:12px;padding:10px;border:1px solid rgba(150,170,200,.18);border-radius:10px;text-align:left">'+
   '<b>'+aiCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận này sẽ do AI mô phỏng cùng vòng. Đội của bạn dùng đội hình và chiến thuật đã lưu; Match Engine tự xử lý sự kiện và thay người.</p>'+
-  '<p style="font-size:12px;color:var(--muted);margin-top:6px">Bạn chưa thể thay người hoặc đổi chiến thuật trực tiếp trong khi trận đang diễn ra.</p></div>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:6px">Các lệnh thay người đã lưu sẽ được áp dụng đúng phút; thay người do chấn thương/thẻ đỏ vẫn do Match Engine xử lý. Đổi chiến thuật trực tiếp trong trận chưa có ở giai đoạn này.</p></div>'+
+  managerSubstitutionPreviewHtml(substitutionPlan)+
   '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px">'+
   '<button class="btn" data-v="cancel">Quay lại</button>'+
   '<button class="btn primary" data-v="start">Bắt đầu vòng đấu</button></div>',
@@ -2232,6 +2247,12 @@ async function managerCareerPlayRound(){
   const matchPermission=careerModule?.authorize(SEASON,'direct-managed-club-matches',club);
   if(!matchPermission?.ok||!matchPermission.allowed)
    return alert('Hồ sơ HLV không có quyền chỉ đạo trận đấu này. FOOTMOT chưa thay đổi dữ liệu.');
+  const managerAvailability=getClubAvailablePool(club,{readOnly:true});
+  const managerLineup=getClubMatchLineup(club,managerAvailability.available,{readOnly:true});
+  const starterIds=new Set((managerLineup.starters||[]).map(player=>String(player.id)));
+  const benchIds=new Set((managerLineup.bench||[]).map(player=>String(player.id)));
+  if(substitutionPlan.orders.some(order=>!starterIds.has(order.playerOffId)||!benchIds.has(order.playerOnId)))
+   return alert('Kế hoạch thay người không còn khớp với đội hình xuất phát/dự bị hiện tại. Hãy mở kế hoạch, kiểm tra lại cầu thủ rồi lưu trước khi đá.');
   const calendar=active.calendar;
   if(!calendar||calendar.seasonId!==SEASON?.seasonId||calendar.leagueName!==league||
      !fixtureApi.validate(calendar).ok)
@@ -2286,7 +2307,7 @@ async function managerCareerPlayRound(){
   const existingHistory=Array.isArray(SEASON.matchHistory)?SEASON.matchHistory:[];
   if(roundFixtures.some(fixture=>existingHistory.some(detail=>detail?.fixtureId===fixture.id)))
    return alert('Lịch sử đã có kết quả gắn với fixture của vòng này. FOOTMOT không cộng trùng và giữ nguyên save.');
-  if(!await showManagerRoundPreview(managerFixture.home,managerFixture.away,roundState.round,aiCount))return;
+  if(!await showManagerRoundPreview(managerFixture.home,managerFixture.away,roundState.round,aiCount,substitutionPlan))return;
   rollbackSnapshot={
    season:cloneFootmotValue(SEASON),
    clubs:cloneFootmotValue(CLUBS)
@@ -2396,8 +2417,15 @@ async function managerCareerPlayRound(){
   const resultText=managedResult
    ? managedResult.home+' '+managedResult.scoreHome+' - '+managedResult.scoreAway+' '+managedResult.away
    : 'trận CLB đã được ghi nhận trước đó';
+  const planResults=managedDetail?.managerSubstitutionResults||[];
+  const planApplied=planResults.filter(item=>item.status==='applied').length;
+  const planSkipped=planResults.length-planApplied;
+  const substitutionFeedback=planResults.length
+   ? ' Kế hoạch thay người: '+planApplied+'/'+planResults.length+' lệnh đã thực hiện'+
+     (planSkipped?' ('+planSkipped+' lệnh không thể thực hiện do cầu thủ không còn trên sân/dự bị hoặc giới hạn thay người).':'.')
+   : '';
   const completionMessage='Vòng '+roundState.round+'/38 đã hoàn tất. '+resultText+
-   '. '+roundState.fixtures.length+' trận đã được xử lý; bảng xếp hạng, lịch, thống kê, chấn thương và lịch sử đã cập nhật.';
+   '. '+roundState.fixtures.length+' trận đã được xử lý; bảng xếp hạng, lịch, thống kê, chấn thương và lịch sử đã cập nhật.'+substitutionFeedback;
   if(managedDetail&&typeof playLive==='function'){
    try{
     playLive(managedDetail,()=>{
