@@ -5366,6 +5366,14 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     maxWindows: 3
   });
   if (substitutionState) events = substitutionState.events;
+  if (window.FOOTMOTMatchPhaseEngine?.applySubstitutionImpact) {
+    events = window.FOOTMOTMatchPhaseEngine.applySubstitutionImpact(events, {
+      home: { sideKey: 'home', eventKey: homeClub, teamName: homeClub, starters: homePlayers, bench: homeBench },
+      away: { sideKey: 'away', eventKey: awayClub, teamName: awayClub, starters: awayPlayers, bench: awayBench }
+    });
+  }
+  goalsA = events.filter(event => event.type === 'goal' && event.team === homeClub).length;
+  goalsB = events.filter(event => event.type === 'goal' && event.team === awayClub).length;
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
     minutes: Object.fromEntries(homePlayers.map(player => [player.id, 90]))
@@ -8204,6 +8212,12 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     scoreContext: aggregateScore
   });
   if (substitutionState) events = substitutionState.events;
+  if (window.FOOTMOTMatchPhaseEngine?.applySubstitutionImpact) {
+    events = window.FOOTMOTMatchPhaseEngine.applySubstitutionImpact(events, {
+      home: { sideKey: 'home', eventKey: 'home', teamName: homeClub, starters: homePlayers, bench: homeBench },
+      away: { sideKey: 'away', eventKey: 'away', teamName: awayClub, starters: awayPlayers, bench: awayBench }
+    });
+  }
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
     activePlayers: homePlayers,
@@ -10454,6 +10468,7 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-match-integrity.js"></script>
 <script src="ai/ai-match-event-engine.js"></script>
 <script src="ai/ai-squad-match-engine.js"></script>
+<script src="ai/ai-match-phase-engine.js"></script>
 <script src="ai/ai-world-intelligence.js"></script>
 <script src="ai/ai-operations-tasks.js"></script>
 <script src="ai/ai-operations-ui.js"></script>
