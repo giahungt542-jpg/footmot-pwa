@@ -51,8 +51,11 @@ function buildManagerRoundHarness(options={}){
   SEASON:season,CLUBS:clubs,
   managerCareerApi:()=>({
    read:current=>({ok:true,active:current.managerCareer.active}),
+   validateSubstitutionPlan:plan=>Manager.validateSubstitutionPlan(plan),
    authorize:(current,capability,clubName)=>({ok:true,allowed:options.denyMatchPermission!==true&&capability==='direct-managed-club-matches'&&clubName===current.managerCareer.active.clubName})
   }),
+  getClubAvailablePool:()=>({available:[],unavailable:[]}),
+  getClubMatchLineup:()=>({starters:[],bench:[]}),
   beginSeasonMutation:async()=>true,
   endSeasonMutation:()=>{},
   alert:message=>alerts.push(String(message)),
@@ -348,8 +351,8 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'saving a manager XI persists it with rollback protection in the career save');
  assert.match(html,/async function showManagerRoundPreview\([^)]*\)[\s\S]*?renderPreMatchLineupHtml\(home,away\)[\s\S]*?data-v="cancel"[\s\S]*?data-v="start"/,
   'the manager sees both starting lineups and can cancel before the round starts');
- assert.match(html,/async function managerCareerPlayRound\(\)[\s\S]*?fixtureApi\.nextRound\(calendar\)[\s\S]*?showManagerRoundPreview\(managerFixture\.home,managerFixture\.away,roundState\.round,aiCount\)/,
-  'the manager flow resolves and previews the actual next scheduled fixture');
+ assert.match(html,/async function managerCareerPlayRound\(\)[\s\S]*?fixtureApi\.nextRound\(calendar\)[\s\S]*?showManagerRoundPreview\(managerFixture\.home,managerFixture\.away,roundState\.round,aiCount,substitutionPlan\)/,
+  'the manager flow resolves and previews the actual next scheduled fixture with its saved substitution plan');
  assert.match(html,/schedule\.teams\.length!==fixtureApi\.teamCount[\s\S]*?schedule\.teams\.some\(\(name,index\)=>name!==calendar\.teams\[index\]\)/,
   'round processing refuses a calendar whose team order differs from the Match Engine schedule');
  assert.match(html,/roundState\.fixtures\.length!==10[\s\S]*?managerFixtures\.length!==1/,
