@@ -2895,7 +2895,7 @@ async function startManagerCareer(name){
   try{
    schedule=leagueSchedule(decision.career.active.leagueName,leagueRows);
    calendar=fixturesApi.build(SEASON.seasonId,decision.career.active.leagueName,schedule.teams);
-  }catch(error){SEASON=rollbackSnapshot;throw error;}
+  }catch(error){PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;SEASON=rollbackSnapshot.season;throw error;}
   if(!calendar.ok){PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;SEASON=rollbackSnapshot.season;alert('Không thể tạo lịch 38 vòng: '+calendar.error+'. Dữ liệu mùa giải được giữ nguyên.');return;}
   const boardPlan=api.createBoardPlan(
    SEASON.seasonId,name,decision.career.active.leagueName,teamStrength(name)
