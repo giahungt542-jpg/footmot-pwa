@@ -359,6 +359,15 @@
         }
       }
 
+      const creditedActorId = event.playerId ?? event.scorerId;
+      const creditedActor = creditedActorId == null
+        ? null
+        : active.find(player => idKey(player) === String(creditedActorId));
+      if (event.traitName && (!creditedActor || creditedActor.trait !== event.traitName)) {
+        event.traitName = null;
+        event.traitDesc = null;
+      }
+
       if (event.assistId != null && !active.some(player => idKey(player) === String(event.assistId))) {
         event.assistId = null;
         event.assist = null;
