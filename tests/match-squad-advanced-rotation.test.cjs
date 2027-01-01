@@ -435,3 +435,40 @@ test('an unavailable reserve goalkeeper is never selected for an outfield player
     event.playerOnId !== 'home-gk-only-bench'
   ), 'a goalkeeper may replace only another goalkeeper');
 });
+
+test('centre-backs remain eligible for a late attacking change when no other outfield role is available', () => {
+  const home = {
+    starters: [player('home-gk', 'GK', 82), player('home-cb', 'CB', 78)],
+    bench: [player('home-cb-reserve', 'CB', 77)]
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    maxSubstitutions: 1,
+    random: () => 0.5
+  });
+  assert.equal(result.sides.home.substitutions.length, 1);
+  assert.equal(result.sides.home.substitutions[0].playerOffId, 'home-cb');
+  assert.equal(result.sides.home.substitutions[0].playerOnId, 'home-cb-reserve');
+});
+
+test('central midfielders remain eligible for a fresh-legs change when required', () => {
+  const home = {
+    starters: [player('home-gk', 'GK', 82), player('home-cm', 'CM', 72)],
+    bench: [player('home-cm-reserve', 'CM', 78)]
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    maxSubstitutions: 1,
+    random: () => 0.5
+  });
+  assert.equal(result.sides.home.substitutions.length, 1);
+  assert.equal(result.sides.home.substitutions[0].playerOffId, 'home-cm');
+  assert.equal(result.sides.home.substitutions[0].playerOnId, 'home-cm-reserve');
+});
