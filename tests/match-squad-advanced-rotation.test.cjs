@@ -84,7 +84,12 @@ test('normal first wave is near minute 57 and minutes are reconciled for both pl
   assert.ok(first);
   assert.equal(first.minute, 57);
   assert.equal(result.sides.home.minutes[first.playerOffId], 57);
-  assert.equal(result.sides.home.minutes[first.playerOnId], 33);
+  const laterExit = result.sides.home.substitutions.find(event =>
+    event.playerOffId === first.playerOnId
+  );
+  const expectedMinutes = (laterExit ? laterExit.minute : 90) - first.minute;
+  assert.equal(result.sides.home.minutes[first.playerOnId], expectedMinutes,
+    'the incoming player receives minutes only until their actual exit, including a later tactical substitution');
 });
 
 test('a trailing team adds attacking options while a leading team adds defensive cover', () => {
