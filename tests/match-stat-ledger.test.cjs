@@ -481,8 +481,24 @@ test('failed two-leg cup rollback can restore the complete pre-transaction snaps
 
 test('season archive preserves complete league and ghost match history as detached snapshots', () => {
   const archiveSource = section('function createSeasonArchive(', '\nfunction getNextSeasonId');
+  const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
   const context = {
-    cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
+    SEASON: {},
+    PLAYERS: [],
+    cloneFootmotValue: clone,
+    window: {
+      FOOTMOTSeasonHistory: {
+        createArchiveSnapshot: ({ season, players }) => ({
+          snapshotVersion: 1,
+          seasonId: season.seasonId,
+          leagues: {},
+          brackets: clone(season.brackets || {}),
+          matchHistory: clone(season.matchHistory || []),
+          ghostHistory: clone(season.ghostHistory || []),
+          playerSnapshots: clone(players || [])
+        })
+      }
+    }
   };
   vm.runInNewContext(archiveSource + '\nthis.createSeasonArchive = createSeasonArchive;', context);
 
