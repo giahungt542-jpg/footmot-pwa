@@ -15,9 +15,12 @@ function section(startMarker, endMarker) {
   return source.slice(start, end);
 }
 
+const identityHelpers = section('function footmotPlayerIdKey(id) {', '\nfunction getSeasonPlayerStats(pid)');
+
 function leagueHarness(season) {
   const context = { SEASON: season };
   const code = [
+    identityHelpers,
     section('function eventPlayerId(event) {', '\n// Toàn bộ trận của cầu thủ'),
     section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
     section('function ensureAppliedMatchStatIds() {', '\nfunction applyDetailToPlayerStats'),
@@ -26,8 +29,6 @@ function leagueHarness(season) {
   vm.runInNewContext(code, context);
   return context;
 }
-
-const identityHelpers = section('function footmotPlayerIdKey(id) {', '\nfunction getSeasonPlayerStats(pid)');
 
 function cupHarness(season, players) {
   const context = {
@@ -604,4 +605,26 @@ test('valid standings result updates both teams with consistent match and goal t
     JSON.stringify({ played: away.played, win: away.win, draw: away.draw, loss: away.loss, gf: away.gf, ga: away.ga, form: away.form }),
     JSON.stringify({ played: 4, win: 1, draw: 1, loss: 2, gf: 5, ga: 7, form: ['L', 'L', 'W', 'D'] })
   );
+});
+
+
+test('prototype-like player IDs remain ordinary own keys in season and cup stat maps',()=>{
+ const season={};
+ const league=leagueHarness(season);
+ const row=league.ensureSeasonPlayerStats('__proto__');
+ assert.ok(row);
+ assert.equal(Object.prototype.hasOwnProperty.call(season.playerSeasonStats,'__proto__'),true);
+ assert.equal(row.matches,0);
+ const players=[{id:'__proto__',matches:0,goals:0,assists:0}];
+ const cupSeason={};
+ const cup=cupHarness(cupSeason,players);
+ const contribution=cup.cupDetailContribution({
+  ratings:{},
+  events:[{type:'goal',team:'North FC',playerId:'__proto__',scorerId:'__proto__',assistId:null}]
+ });
+ assert.equal(Object.prototype.hasOwnProperty.call(contribution,'__proto__'),true);
+ cup.applyCupContribution('Cup',contribution,1);
+ assert.equal(Object.prototype.hasOwnProperty.call(cupSeason.cupStats.Cup,'__proto__'),true);
+ assert.equal(cupSeason.cupStats.Cup['__proto__'].goals,1);
+ assert.equal(players[0].goals,1);
 });
