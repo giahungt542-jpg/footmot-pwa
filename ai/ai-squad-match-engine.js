@@ -366,8 +366,24 @@
         return;
       }
 
-      const actorId = event.playerId ?? event.scorerId;
-      if (actorId != null && !active.some(player => idKey(player) === String(actorId))) {
+      // Goal ownership is determined by scorerId first. Other actor events
+      // use playerId. Trait highlights must belong to an active player with
+      // the exact trait and matching credited name; never pass stale metadata
+      // into AI World just because the numeric player ID still exists.
+      const actorId = event.type === 'goal'
+        ? (event.scorerId ?? event.playerId)
+        : (event.playerId ?? event.scorerId);
+      let actor = actorId == null ? null : active.find(player =>
+        idKey(player) === String(actorId)
+      ) || null;
+
+      if (event.type === 'trait') {
+        const actorName = String(event.player || event.scorer || '').trim();
+        if (!actor || !event.traitName || actor.trait !== event.traitName ||
+            (actorName && actorName !== actor.name)) return;
+      }
+
+      if (actorId != null && !actor) {
         const oldPlayer = players.get(String(actorId));
         const oldGroup = positionGroup(oldPlayer);
         const replacement = [...active]
@@ -379,27 +395,35 @@
           })[0] || null;
 
         if (!replacement) {
-          if (event.type === 'trait') return;
-          if (event.type === 'goal') return;
+          if (event.type === 'trait' || event.type === 'goal') return;
           event.player = '';
           event.playerId = null;
         } else {
           // Trait highlights describe the original player's action; never
           // transfer them to a substitute, even when both share a trait.
           if (event.type === 'trait') return;
+          actor = replacement;
           event.player = replacement.name;
-          if (event.playerId != null) event.playerId = replacement.id;
+          event.playerId = replacement.id;
           if (event.scorerId != null || event.type === 'goal') {
             event.scorer = replacement.name;
             event.scorerId = replacement.id;
           }
-          // A remapped goal has a new actor. Clear any trait generated for
-          // the original scorer so the badge and description cannot mismatch.
           if (event.type === 'goal') {
             event.traitName = null;
             event.traitDesc = null;
           }
         }
+      }
+
+      if (event.type === 'goal' && event.traitName &&
+          (!actor || actor.trait !== event.traitName)) {
+        event.traitName = null;
+        event.traitDesc = null;
+      }
+      if (event.type === 'goal' && actor) {
+        event.player = actor.name;
+        event.scorer = actor.name;
       }
 
       if (event.assistId != null && !active.some(player => idKey(player) === String(event.assistId))) {
@@ -411,7 +435,6 @@
 
     return sortMatchEvents(output);
   }
-
   // Build chronological snapshots of the actual players on the pitch.
   // A change logged at minute M applies from minute M+1, so another event
   // in the same displayed minute is resolved against the pre-change lineup.
