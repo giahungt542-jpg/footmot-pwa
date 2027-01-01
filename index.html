@@ -2481,6 +2481,7 @@ function renderManagerCareer(){
  const row=table.find(item=>item.club===active.clubName);
  const roster=PLAYERS.filter(player=>player.club===active.clubName);
  const avgOvr=roster.length?(roster.reduce((sum,player)=>sum+Number(player.ovr||0),0)/roster.length).toFixed(1):'—';
+ const managerTactic=getTactic(active.clubName);
  const played=Number(row?.played||0);
  const status=row?(played===0?'Chưa bắt đầu mùa giải':played+'/38 trận đã đấu'):'Chưa có dữ liệu BXH';
  host.innerHTML='<div class="dsection">'+
@@ -2497,6 +2498,11 @@ function renderManagerCareer(){
   '<div><b>'+avgOvr+'</b><span>OVR đội hình TB</span></div></div>'+
   '<p style="color:var(--muted);margin-top:12px">'+escapeAttr(status)+'</p>'+
   managerCareerCalendarHtml(active)+
+  '<div class="dsection"><h3>Chiến thuật đội bóng</h3>'+
+  '<select class="input" style="margin-top:8px" onchange="setTactic(\''+escapeJsStr(active.clubName)+'\',this)">'+
+  Object.entries(TACTICS).map(([key,item])=>'<option value="'+escapeAttr(key)+'" '+(key===managerTactic?'selected':'')+'>'+escapeAttr(item.name)+'</option>').join('')+
+  '</select><div class="lore-box" style="margin-top:8px">'+tacticDesc(managerTactic)+'</div>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chiến thuật áp dụng cho các trận tiếp theo; sơ đồ và 11 cầu thủ xuất phát được lưu trong trình xếp đội hình.</p></div>'+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+
   '<button class="btn primary" onclick="switchView(\'mgr\')">Xếp đội hình & chiến thuật</button>'+
   (club?'<button class="btn" onclick="openClub(\''+escapeJsStr(active.clubName)+'\')">Xem hồ sơ CLB</button>':'')+
