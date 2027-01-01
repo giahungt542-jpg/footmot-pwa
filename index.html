@@ -2012,7 +2012,7 @@ function managerCareerBlockManagedLeagueSimulation(){
   return SEASON?.managerCareer!=null;
  }
  if(!result.active||!result.active.leagueName||result.active.leagueName!==state.league)return false;
- alert('Bạn đang quản lý '+result.active.clubName+'. Mô phỏng theo giai đoạn sẽ tự chạy qua các trận của đội nên giải này đang bị khóa. Lịch 38 vòng đã được lưu; phòng điều khiển trận trực tiếp chưa hoàn tất và không có kết quả nào bị tự mô phỏng thay bạn.');
+ alert('Bạn đang quản lý '+result.active.clubName+'. Mô phỏng theo giai đoạn sẽ bỏ qua quyền chỉ đạo từng trận nên giải này đang bị khóa. Hãy mở Manager Career và dùng nút Chỉ đạo trận để xử lý tuần tự đủ 38 vòng; dữ liệu giải chưa được thay đổi.');
  return true;
 }
 function managerCareerBlockManagedKnockoutMatch(round,idx){
@@ -2745,7 +2745,7 @@ function renderManagerCareer(){
    '<button class="btn primary" '+(available.length?'':'disabled')+' onclick="startManagerCareerFromSelect()">Nhận chức HLV</button></div>'+
    '<p style="color:var(--muted);font-size:12px;margin-top:10px">'+escapeAttr(eligibilityMessage)+'</p></div>'+
    '<div class="dsection"><h3>Phạm vi Manager Career hiện tại</h3>'+
-   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Quyền quản trị dữ liệu toàn cục đã bị khóa trong sự nghiệp HLV. Lịch 38 vòng được tạo theo lịch xoay vòng của Match Engine và sẽ được giữ nguyên trong bản lưu. Chức năng trực tiếp điều khiển trận, thay người, mục tiêu ban lãnh đạo, hợp đồng và tài chính vẫn đang được phát triển; chưa có kết quả nào được tự ghi thay bạn.</p></div>'+
+   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Quyền quản trị dữ liệu toàn cục đã bị khóa trong sự nghiệp HLV. Lịch 38 vòng được tạo theo lịch xoay vòng của Match Engine và sẽ được giữ nguyên trong bản lưu. Bạn có thể chỉ đạo từng vòng VĐQG, dùng đội hình/chiến thuật đã lưu, lập kế hoạch thay người và quản lý mục tiêu ban lãnh đạo. Trận knock-out của CLB cũng dùng XI và kế hoạch thay người của HLV. Hợp đồng, lương, ngân sách và thị trường chuyển nhượng riêng là các phần tiếp theo.</p></div>'+
    renderManagerHistory(history);
   return;
  }
