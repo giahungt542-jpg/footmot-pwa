@@ -419,3 +419,28 @@ test('substitution scoring impact is bounded and does not reprocess already conv
   const goal = events.find(event => event.type === 'goal');
   assert.ok(goal.substitutionImpact <= 0.16);
 });
+
+
+test('substitution-driven chance conversion respects the scorer seasonal goal cap', () => {
+  const outgoing = { id: 'out-fullback', name: 'Outgoing Fullback', position: 'LB', ovr: 70 };
+  const incoming = { id: 'in-forward', name: 'Incoming Forward', position: 'ST', ovr: 82 };
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOnId: incoming.id, playerOffId: outgoing.id,
+      positionOn: incoming.position, positionOff: outgoing.position,
+      tacticalIntent: 'attack'
+    },
+    { minute: 70, team: 'home', type: 'chance', player: incoming.name, playerId: incoming.id }
+  ];
+  const converted = Engine.applySubstitutionImpact(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [outgoing, incoming],
+    awayPlayers: [],
+    random: () => 0,
+    canScore: () => false
+  });
+  assert.equal(converted, 0);
+  assert.equal(events.find(event => event.type === 'chance').type, 'chance');
+});
