@@ -327,7 +327,7 @@ test('trait highlight allocator passes the correct team side to its partner sele
   assert.deepEqual(events.map(event => event.team), ['home', 'away']);
 });
 
-test('league and knockout entry points use match-available trait rosters and shared trait highlights', () => {
+test('league and knockout entry points use active-lineup phases and shared trait highlights', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
@@ -336,9 +336,11 @@ test('league and knockout entry points use match-available trait rosters and sha
   assert.match(source, /getTeamTraitProfile\(awayClub, homeClub, awayPlayers, homePlayers\)/);
   assert.match(source, /FOOTMOTMatchEventEngine\.appendTraitHighlightEvents\(events/);
   assert.ok((source.match(/appendTraitHighlightEvents\(events/g) || []).length >= 2);
-  assert.match(source, /FOOTMOTMatchEventEngine\.applySubstitutionImpact\(events/);
-  assert.ok((source.match(/applySubstitutionImpact\(events/g) || []).length >= 2,
-    'league and knockout match paths must both apply post-substitution scoring influence');
+  assert.match(source, /function createPhasedOpenPlayGoals\(options = \{\}\)/);
+  assert.ok((source.match(/createPhasedOpenPlayGoals\(\{/g) || []).length >= 4,
+    'league and knockout regulation/extra-time paths must rebuild scoring from active-lineup phases');
+  assert.match(source, /buildMatchTimeline/);
+  assert.match(source, /scoringSource: 'phased_open_play'/);
 });
 
 
