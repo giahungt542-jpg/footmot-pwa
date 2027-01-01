@@ -78,6 +78,8 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     const capturedAlerts=[];
     window.alert=message=>capturedAlerts.push(String(message));
     window.askPrediction=async()=>null;
+    // Automated season runs accept the new return-leg XI preview instead of waiting for a human click.
+    window.showPreMatchLineup=async()=>true;
     window.playLive=()=>{};
     window.render=()=>{};
     window.renderSeason=()=>{};
