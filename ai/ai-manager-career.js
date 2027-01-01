@@ -122,6 +122,122 @@
   orders.sort((a,b)=>a.minute-b.minute);
   return {ok:true,plan:{version:1,orders}};
  }
+ function createBoardPlan(seasonId,clubName,leagueName,strength){
+  const season=clean(seasonId),club=clean(clubName),league=clean(leagueName);
+  const value=Number(strength);
+  if(!season||!club||!league||!Number.isFinite(value)||value<1||value>100)
+   return {ok:false,error:'invalid-board-input'};
+  let targetRank,title,priority;
+  if(value>=88){targetRank=2;title:'Đua vô địch · Top 2';priority='critical';}
+  else if(value>=84){targetRank=4;title='Giành vé dự Champions League · Top 4';priority='high';}
+  else if(value>=80){targetRank=6;title='Cạnh tranh nhóm đầu · Top 6';priority='high';}
+  else if(value>=76){targetRank=10;title='Kết thúc trong nửa trên · Top 10';priority='normal';}
+  else if(value>=72){targetRank=14;title='Kết thúc an toàn · Top 14';priority='normal';}
+  else{targetRank=17;title:'Trụ hạng · Top 17';priority='survival';}
+  return {ok:true,board:{
+   version:1,seasonId:season,clubName:club,leagueName:league,
+   assessedStrength:Math.round(value*10)/10,confidence:70,
+   seasonObjective:{id:'domestic-rank',title,targetRank,priority,status:'active',finalRank:null},
+   shortTerm:{windowSize:5,minimumWins:1,results:[],windowsCompleted:0,failedWindows:0,lastWindow:null},
+   prestige:{rivalClub:null,played:0,wins:0,draws:0,losses:0,lastResult:null},
+   completedMatches:0,dismissalEligible:false,history:[]
+  }};
+ }
+ function validateBoardPlan(board){
+  if(!isRecord(board)||board.version!==1||!clean(board.seasonId)||
+     !clean(board.clubName)||!clean(board.leagueName)||
+     !Number.isFinite(Number(board.confidence))||Number(board.confidence)<0||Number(board.confidence)>100||
+     !isRecord(board.seasonObjective)||!Number.isSafeInteger(Number(board.seasonObjective.targetRank))||
+     Number(board.seasonObjective.targetRank)<1||Number(board.seasonObjective.targetRank)>20||
+     !['active','achieved','missed'].includes(board.seasonObjective.status)||
+     !isRecord(board.shortTerm)||board.shortTerm.windowSize!==5||board.shortTerm.minimumWins!==1||
+     !Array.isArray(board.shortTerm.results)||board.shortTerm.results.length>=5||
+     board.shortTerm.results.some(result=>!['W','D','L'].includes(result))||
+     !Number.isSafeInteger(Number(board.shortTerm.windowsCompleted))||Number(board.shortTerm.windowsCompleted)<0||
+     !Number.isSafeInteger(Number(board.shortTerm.failedWindows))||Number(board.shortTerm.failedWindows)<0||
+     !isRecord(board.prestige)||!(board.prestige.rivalClub==null||clean(board.prestige.rivalClub))||
+     !Number.isSafeInteger(Number(board.completedMatches))||Number(board.completedMatches)<0||Number(board.completedMatches)>38||
+     !Array.isArray(board.history))
+   return {ok:false,error:'invalid-board-plan'};
+  return {ok:true};
+ }
+ function setPrestigeRival(board,rivalClub,leagueTeams){
+  const check=validateBoardPlan(board);
+  if(!check.ok)return check;
+  const rival=clean(rivalClub);
+  const teams=Array.isArray(leagueTeams)?leagueTeams.map(clean):[];
+  if(rival&&(!teams.includes(rival)||rival===board.clubName))
+   return {ok:false,error:'invalid-prestige-rival'};
+  return {ok:true,board:{
+   ...board,
+   prestige:{...board.prestige,rivalClub:rival||null}
+  }};
+ }
+ function recordBoardMatch(board,match){
+  const check=validateBoardPlan(board);
+  if(!check.ok)return check;
+  if(!isRecord(match)||!clean(match.home)||!clean(match.away)||
+     !Number.isSafeInteger(Number(match.round))||Number(match.round)!==Number(board.completedMatches)+1||
+     Number(match.round)<1||Number(match.round)>38||
+     !Number.isSafeInteger(Number(match.scoreHome))||Number(match.scoreHome)<0||
+     !Number.isSafeInteger(Number(match.scoreAway))||Number(match.scoreAway)<0||
+     !Number.isSafeInteger(Number(match.rank))||Number(match.rank)<1||Number(match.rank)>20||
+     !validDate(match.playedAt)||
+     ![match.home,match.away].includes(board.clubName)||match.home===match.away)
+   return {ok:false,error:'invalid-board-match'};
+  const isHome=match.home===board.clubName;
+  const goalsFor=Number(isHome?match.scoreHome:match.scoreAway);
+  const goalsAgainst=Number(isHome?match.scoreAway:match.scoreHome);
+  const opponent=isHome?match.away:match.home;
+  const outcome=goalsFor>goalsAgainst?'W':goalsFor<goalsAgainst?'L':'D';
+  let delta=outcome==='W'?2:outcome==='L'?-3:0;
+  const rank=Number(match.rank),target=Number(board.seasonObjective.targetRank);
+  delta+=rank<=target?1:-1;
+  const results=[...board.shortTerm.results,outcome];
+  let shortTerm={...board.shortTerm,results,lastWindow:board.shortTerm.lastWindow?{...board.shortTerm.lastWindow}:null};
+  if(results.length===5){
+   const wins=results.filter(result=>result==='W').length;
+   const met=wins>=board.shortTerm.minimumWins;
+   const windowNumber=Number(board.shortTerm.windowsCompleted)+1;
+   delta+=met?5:-8;
+   shortTerm={
+    ...shortTerm,results:[],windowsCompleted:windowNumber,
+    failedWindows:Number(board.shortTerm.failedWindows)+(met?0:1),
+    lastWindow:{number:windowNumber,wins,met,fromMatch:Number(match.round)-4,toMatch:Number(match.round)}
+   };
+  }
+  const prestige={...board.prestige};
+  let prestigeMatch=false;
+  if(prestige.rivalClub===opponent){
+   prestigeMatch=true;
+   prestige.played++;
+   if(outcome==='W'){prestige.wins++;delta+=4;}
+   else if(outcome==='D'){prestige.draws++;delta+=1;}
+   else{prestige.losses++;delta-=3;}
+   prestige.lastResult={round:Number(match.round),outcome,goalsFor,goalsAgainst};
+  }
+  let seasonObjective={...board.seasonObjective};
+  let finalRank=seasonObjective.finalRank;
+  if(Number(match.round)===38){
+   finalRank=rank;
+   seasonObjective={...seasonObjective,finalRank,status:rank<=target?'achieved':'missed'};
+   delta+=rank<=target?10:-14;
+  }
+  const confidence=Math.max(0,Math.min(100,Number(board.confidence)+delta));
+  const completedMatches=Number(match.round);
+  const dismissalEligible=confidence<=15&&shortTerm.failedWindows>=2;
+  const history=[...board.history,{
+   round:completedMatches,opponent,outcome,goalsFor,goalsAgainst,
+   rank,confidenceDelta:delta,confidence,prestigeMatch,
+   windowCompleted:results.length===0
+  }].slice(-38);
+  const next={
+   ...board,confidence,seasonObjective,shortTerm,prestige,
+   completedMatches,dismissalEligible,history
+  };
+  const validated=validateBoardPlan(next);
+  return validated.ok?{ok:true,board:next,delta}:{ok:false,error:validated.error};
+ }
  function authorize(season,capability,clubName){
   const current=read(season);
   if(!current.ok)return {ok:false,allowed:false,reason:'invalid-state',error:current.error};
@@ -145,6 +261,7 @@
  }
  const api=Object.freeze({
   version:VERSION,read,eligibility,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
+  createBoardPlan,validateBoardPlan,setPrestigeRival,recordBoardMatch,
   allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
  });
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
