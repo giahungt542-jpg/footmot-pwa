@@ -1,4 +1,4 @@
-// FOOTMOT PWA cache - v14 adds detailed season archive snapshots and player timelines.
+// FOOTMOT PWA cache - v15 adds historical and modern roster-depth data.
 const C='footmot-v15';
 const SHELL=[
   './',
