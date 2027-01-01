@@ -207,7 +207,7 @@
       }
       const actualCount = players.filter(player => player.club === clubName).length;
       rosterAfter[clubName] = actualCount;
-      club.size = Math.max(Number(club.size || 0),actualCount);
+      club.size = actualCount;
       const targetPower = TARGET_POWER[clubName];
       if (Number.isFinite(targetPower)) {
         const baseline = calculateBaseline(players,clubName);
