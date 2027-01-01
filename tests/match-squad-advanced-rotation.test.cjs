@@ -362,3 +362,76 @@ test('knockout fixtures expose a pre-match starting XI preview for both teams', 
   assert.match(source, /Đội hình xuất phát/);
   assert.match(source, /getClubMatchLineup\(clubName, status\.available\)/);
 });
+
+test('central roles are less likely than wide attackers to be rotated, but remain eligible', () => {
+  const home = makeSquad('home');
+  home.starters = home.starters.map(player => {
+    if (player.id === 'home-cb1') return { ...player, ovr: 72 };
+    if (player.id === 'home-cm1') return { ...player, ovr: 72 };
+    if (player.id === 'home-cdm') return { ...player, ovr: 72 };
+    return player;
+  });
+  home.bench = [
+    player('home-st-bench', 'ST', 77),
+    player('home-lw-bench', 'LW', 77),
+    player('home-rw-bench', 'RW', 77),
+    player('home-cb-bench', 'CB', 80),
+    player('home-cm-bench', 'CM', 80),
+    player('home-cdm-bench', 'CDM', 80)
+  ];
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 18, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  const outgoing = result.sides.home.substitutions.map(event => event.playerOffId);
+  assert.ok(outgoing.some(id => ['home-lw', 'home-rw', 'home-st'].includes(id)),
+    'wide and forward roles should remain the first refresh targets');
+  assert.ok(outgoing.every(id => id !== 'home-cdm'),
+    'the only holding midfielder should be retained during ordinary chasing changes');
+});
+
+test('a much stronger reserve goalkeeper can enter as a rare late tactical change', () => {
+  const home = makeSquad('home');
+  home.starters = home.starters.map(player =>
+    player.id === 'home-gk' ? { ...player, ovr: 65 } : player
+  );
+  home.bench = [
+    player('home-gk-elite-reserve', 'GK', 80),
+    player('home-st-bench', 'ST', 75),
+    player('home-lw-bench', 'LW', 75)
+  ];
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 12, team: 'away', type: 'goal', playerId: 'away-st' },
+      { minute: 41, team: 'away', type: 'goal', playerId: 'away-st' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  assert.ok(result.sides.home.substitutions.some(event =>
+    event.playerOffId === 'home-gk' && event.playerOnId === 'home-gk-elite-reserve'
+  ), 'a keeper change is possible only for a compelling late-game quality gap');
+});
+
+test('an unavailable reserve goalkeeper is never selected for an outfield player', () => {
+  const home = makeSquad('home');
+  home.bench = [
+    player('home-gk-only-bench', 'GK', 90),
+    player('home-wing-bench', 'RW', 76)
+  ];
+  const result = Squad.runSubstitutionEngine({
+    events: [],
+    home: side('home', home, 'press'),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  assert.ok(result.sides.home.substitutions.every(event =>
+    event.playerOnId !== 'home-gk-only-bench'
+  ), 'a goalkeeper may replace only another goalkeeper');
+});
