@@ -204,4 +204,54 @@ test('phased scoring selects goal scorers from the lineup active at that minute'
  });
  assert.equal(capped.goalsHome,7,
   'preserved set-piece/red-card goals must count toward the overall team score ceiling');
+
+ const extraTimeEvents=[
+  {
+   minute:57,team:'home',type:'substitution',
+   playerOffId:'phase-home-st',playerOnId:'phase-home-st2',
+   positionOff:'ST',positionOn:'ST'
+  },
+  {
+   minute:105,team:'home',type:'substitution',
+   playerOffId:'phase-home-st2',playerOnId:incoming.id,
+   positionOff:'ST',positionOn:'ST'
+  },
+  {
+   minute:84,team:'home',type:'goal',
+   player:'Phase Home Second Striker',playerId:'phase-home-st2',
+   scorer:'Phase Home Second Striker',scorerId:'phase-home-st2',
+   scoringSource:'phased_open_play'
+  }
+ ];
+ const extraTime=context.createPhasedOpenPlayGoals({
+  events:extraTimeEvents,
+  homeClub:'Home FC',
+  awayClub:'Away FC',
+  eventHome:'home',
+  eventAway:'away',
+  homePlayers:home.starters,
+  awayPlayers:away.starters,
+  homeBench:home.bench,
+  awayBench:away.bench,
+  duration:120,
+  fromMinute:91,
+  initialHomePower:75,
+  initialAwayPower:75,
+  tacticHome:'balanced',
+  tacticAway:'balanced',
+  isKnockout:true,
+  includeTraitMetadata:true
+ });
+ const extraTimeHomeGoals=extraTime.events.filter(event=>
+  event.type==='goal'&&event.team==='home'&&event.minute>90
+ );
+ assert.ok(extraTimeHomeGoals.some(event=>
+  event.minute<=105&&event.scorerId==='phase-home-st2'
+ ));
+ assert.ok(extraTimeHomeGoals.some(event=>
+  event.minute>105&&event.scorerId===incoming.id
+ ));
+ assert.equal(extraTimeHomeGoals.some(event=>
+  event.minute>105&&event.scorerId==='phase-home-st2'
+ ),false,'the 105th-minute extra-time substitution must affect scoring from 106 onward');
 });
