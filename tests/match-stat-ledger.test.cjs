@@ -27,6 +27,8 @@ function leagueHarness(season) {
   return context;
 }
 
+const identityHelpers = section('function footmotPlayerIdKey(id) {', '\nfunction getSeasonPlayerStats(pid)');
+
 function cupHarness(season, players) {
   const context = {
     SEASON: season,
@@ -34,6 +36,7 @@ function cupHarness(season, players) {
     inSandbox: () => false
   };
   const code = [
+    identityHelpers,
     section('function eventPlayerId(event) {', '\n// Toàn bộ trận của cầu thủ'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
     section('function cupDetailContribution(detail) {', '\nfunction readAvailability')
@@ -342,6 +345,7 @@ function knockoutHarness(season, players) {
     cloneFootmotValue: value => value == null ? value : JSON.parse(JSON.stringify(value))
   };
   const code = [
+    identityHelpers,
     section('function eventPlayerId(event) {', '\n// Toàn bộ trận của cầu thủ'),
     section('function ensureSeasonPlayerStats(pid) {', '\nfunction calcRatingAvg'),
     section('function addCareer(pid, field, n) {', '\n// Cộng bù 1 lần'),
