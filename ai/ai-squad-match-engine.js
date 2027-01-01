@@ -355,6 +355,31 @@
       const windows = [];
       let used = 0;
       let halftimeSubstitutionCount = 0;
+      // Track actual on-pitch intervals instead of treating a substitute's
+      // initial entry-to-full-time estimate as their final minutes. A player
+      // can enter, then be injured or sent off before the match ends.
+      const eventMinutes = events.map(event => Number(event?.minute)).filter(Number.isFinite);
+      const matchEndMinute = Math.max(duration, ...eventMinutes);
+      const appearanceIntervals = new Map();
+      side.starters.forEach(player => {
+        const key = idKey(player);
+        if (key) appearanceIntervals.set(key, { enteredAt: 0, exitedAt: matchEndMinute });
+      });
+      const closeAppearance = (player, minute) => {
+        const interval = appearanceIntervals.get(idKey(player));
+        if (!interval) return;
+        const value = Number(minute);
+        const exitedAt = Math.max(interval.enteredAt,
+          Math.min(matchEndMinute, Number.isFinite(value) ? value : interval.enteredAt));
+        interval.exitedAt = Math.min(interval.exitedAt, exitedAt);
+      };
+      const startAppearance = (player, minute) => {
+        const key = idKey(player);
+        const value = Number(minute);
+        if (!key || !Number.isFinite(value)) return;
+        const enteredAt = Math.max(0, Math.min(matchEndMinute, value));
+        appearanceIntervals.set(key, { enteredAt, exitedAt: matchEndMinute });
+      };
 
       const openWindow = (minute, phase) => {
         // Half-time substitutions do not consume one of the three in-game windows.
@@ -366,10 +391,16 @@
       };
 
       const addSubstitution = (minute, outgoing, incoming, reason, intent, phase = 'in_play') => {
-        if (!outgoing || !incoming || used >= maxSubs || !openWindow(minute, phase)) return false;
+        if (!outgoing || !incoming || used >= maxSubs) return false;
+        const value = Number(minute);
+        const substitutionMinute = Math.max(0, Math.min(matchEndMinute,
+          Number.isFinite(value) ? value : matchEndMinute));
+        if (substitutionMinute >= matchEndMinute) return false;
         const outIndex = active.findIndex(player => idKey(player) === idKey(outgoing));
         const benchIndex = bench.findIndex(player => idKey(player) === idKey(incoming));
-        if (outIndex < 0 || benchIndex < 0) return false;
+        if (outIndex < 0 || benchIndex < 0 || !openWindow(substitutionMinute, phase)) return false;
+        closeAppearance(outgoing, substitutionMinute);
+        startAppearance(incoming, substitutionMinute);
         active.splice(outIndex, 1);
         bench.splice(benchIndex, 1);
         active.push(incoming);
@@ -456,6 +487,7 @@
           );
           if (!outgoing) return;
           if (event.type === 'red') {
+            closeAppearance(outgoing, item.minute);
             active.splice(active.indexOf(outgoing), 1);
             return;
           }
@@ -465,6 +497,7 @@
           if (!incoming || !addSubstitution(
             item.minute, outgoing, incoming, 'Chấn thương', 'injury', item.phase
           )) {
+            closeAppearance(outgoing, item.minute);
             active.splice(active.indexOf(outgoing), 1);
           }
           return;
@@ -511,39 +544,22 @@
       });
 
       const minutes = Object.create(null);
-      side.starters.forEach(player => { minutes[idKey(player)] = duration; });
-      events.forEach(event => {
-        if (!sameSide(event, side) || (event.type !== 'red' && event.type !== 'injury')) return;
-        const key = String(event.playerId ?? event.scorerId ?? '');
-        if (Object.prototype.hasOwnProperty.call(minutes, key)) {
-          minutes[key] = Math.min(minutes[key], Math.max(1, Number(event.minute) || duration));
-        }
-      });
-      substitutions.forEach(event => {
-        const offKey = String(event.playerOffId);
-        const onKey = String(event.playerOnId);
-        minutes[offKey] = Math.min(Number(minutes[offKey] ?? duration), Number(event.minute));
-        minutes[onKey] = Math.max(1, duration - Number(event.minute));
-      });
-      // Also shorten a substitute's minutes if that player is later injured or sent off.
-      events.forEach(event => {
-        if (!sameSide(event, side) || (event.type !== 'red' && event.type !== 'injury')) return;
-        const key = String(event.playerId ?? event.scorerId ?? '');
-        if (Object.prototype.hasOwnProperty.call(minutes, key)) {
-          minutes[key] = Math.min(minutes[key], Math.max(1, Number(event.minute) || duration));
-        }
-      });
-
+      const playerById = new Map([...side.starters, ...side.bench]
+        .filter(player => player && player.id != null)
+        .map(player => [idKey(player), player]));
       const participantMap = new Map();
-      side.starters.forEach(player => participantMap.set(idKey(player), player));
-      substitutions.forEach(event => {
-        const incoming = side.bench.find(player => idKey(player) === String(event.playerOnId));
-        if (incoming) participantMap.set(idKey(incoming), incoming);
+      appearanceIntervals.forEach((interval, key) => {
+        const playedMinutes = Math.max(0, interval.exitedAt - interval.enteredAt);
+        minutes[key] = playedMinutes;
+        const player = playerById.get(key);
+        // A player who entered at the final whistle has no appearance and
+        // must not receive a rating or be eligible for a penalty shootout.
+        if (player && playedMinutes > 0) participantMap.set(key, player);
       });
       sideResults[side.sideKey] = {
         starters: side.starters,
         bench: side.bench,
-        activePlayers: active,
+        activePlayers: active.filter(player => participantMap.has(idKey(player))),
         participants: [...participantMap.values()],
         substitutions,
         minutes,
