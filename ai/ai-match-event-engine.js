@@ -759,9 +759,12 @@
     const sideFor = team => team === 'home' || team === homeTeam ? 'home'
       : team === 'away' || team === awayTeam ? 'away' : null;
     const resultFor = side => side === 'home' ? home : side === 'away' ? away : null;
-    const strength = (players, side) => {
-      if (typeof options.getTeamStrength === 'function') {
-        const value = Number(options.getTeamStrength(players, side));
+    const strength = (players, side, kind) => {
+      const callback = kind === 'defense'
+        ? (options.getDefensiveStrength || options.getTeamStrength)
+        : (options.getAttackStrength || options.getTeamStrength);
+      if (typeof callback === 'function') {
+        const value = Number(callback(players, side));
         if (Number.isFinite(value)) return value;
       }
       const squad = Array.isArray(players) ? players : [];
@@ -769,16 +772,22 @@
         sum + Number(player?.ovr || 0), 0) / squad.length : 0;
     };
     const strengthCache = new Map();
-    const strengthAt = (side, minute) => {
+    const strengthAt = (side, minute, kind) => {
       const result = resultFor(side);
       const active = activePlayersAt(result, minute, 'after');
-      const key = side + ':' + String(minute);
-      if (!strengthCache.has(key)) strengthCache.set(key, strength(active, side));
+      const key = side + ':' + String(minute) + ':' + kind;
+      if (!strengthCache.has(key)) strengthCache.set(key, strength(active, side, kind));
       return strengthCache.get(key);
     };
     const baseline = {
-      home: strength(Array.isArray(home?.starters) ? home.starters : [], 'home'),
-      away: strength(Array.isArray(away?.starters) ? away.starters : [], 'away')
+      home: {
+        attack: strength(Array.isArray(home?.starters) ? home.starters : [], 'home', 'attack'),
+        defense: strength(Array.isArray(home?.starters) ? home.starters : [], 'home', 'defense')
+      },
+      away: {
+        attack: strength(Array.isArray(away?.starters) ? away.starters : [], 'away', 'attack'),
+        defense: strength(Array.isArray(away?.starters) ? away.starters : [], 'away', 'defense')
+      }
     };
 
     const reconciled = reconcileTimelineActors(events, {
@@ -805,8 +814,8 @@
         const incoming = activePlayersAt(resultFor(side), minute, 'after')
           .find(player => String(player?.id) === String(incomingId));
         if (!incoming) return;
-        const currentStrength = strengthAt(side, Math.min(Number(options.maxMinute) || 90, minute + 1));
-        const improvement = currentStrength - baseline[side];
+        const currentStrength = strengthAt(side, Math.min(Number(options.maxMinute) || 90, minute + 1), 'attack');
+        const improvement = currentStrength - baseline[side].attack;
         const chanceProbability = clamp(improvement * 0.012, 0, 0.10);
         if (chanceProbability <= 0 || random() >= chanceProbability) return;
         const nextExit = output
@@ -847,8 +856,8 @@
       if (!side) return;
       const minute = Number(event.minute) || 0;
       const opponent = side === 'home' ? 'away' : 'home';
-      const ownDelta = strengthAt(side, minute) - baseline[side];
-      const opponentDelta = strengthAt(opponent, minute) - baseline[opponent];
+      const ownDelta = strengthAt(side, minute, 'attack') - baseline[side].attack;
+      const opponentDelta = strengthAt(opponent, minute, 'defense') - baseline[opponent].defense;
       if (event.type === 'chance') {
         const conversionChance = clamp((ownDelta - opponentDelta) * 0.008, 0, 0.08);
         event.substitutionImpactEvaluated = true;
@@ -876,7 +885,7 @@
         event.substitutionImpact = Number(conversionChance.toFixed(4));
         converted++;
       } else if (event.type === 'goal') {
-        const defendingDelta = strengthAt(opponent, minute) - baseline[opponent];
+        const defendingDelta = strengthAt(opponent, minute, 'defense') - baseline[opponent].defense;
         const preventionChance = clamp(defendingDelta * 0.006, 0, 0.05);
         event.substitutionImpactEvaluated = true;
         if (preventionChance <= 0 ||
