@@ -294,6 +294,10 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the manager dashboard exposes the appointed club tactic directly and refreshes its description after changes');
  assert.match(html,/function posChips\(p\)[\s\S]*?if\(managerCareerReadOnly\(\)\)return/,
   'player profile positions cannot be edited from a manager player view');
+ assert.match(html,/const roleHtml = traitName === 'Vua tốc độ'[\s\S]*?managerCareerReadOnly\(\)[\s\S]*?Vai trò trait được quản trị ở cấp dữ liệu cầu thủ/,
+  'player trait-role settings are visibly read-only to the appointed manager');
+ assert.match(html,/Không thể lưu chiến thuật CLB'[\s\S]*?el\.value = getTactic\(name\)[\s\S]*?el\.nextElementSibling\.innerHTML = tacticDesc\(el\.value\)/,
+  'a failed tactic save restores the visible selector to the committed club tactic');
  assert.ok(html.includes('<script src="ai/ai-manager-career-fixtures.js"></script>'),
   'the dedicated deterministic fixture module is loaded by the app');
  assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(SEASON\.seasonId,decision\.career\.active\.leagueName,schedule\.teams\)[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistMutationOrRollback/,
