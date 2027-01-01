@@ -416,6 +416,111 @@
     return added;
   }
 
+  // Apply a small, bounded scoring effect to opportunities occurring after
+  // substitutions. This is the first staged-scoring layer: later chances are
+  // evaluated against the actual personnel changes instead of the starting XI.
+  function applySubstitutionImpact(events, options = {}) {
+    if (!Array.isArray(events) || !events.length) return 0;
+    const homeTeam = options.homeTeam ?? 'home';
+    const awayTeam = options.awayTeam ?? 'away';
+    const playersBySide = {
+      home: new Map((Array.isArray(options.homePlayers) ? options.homePlayers : [])
+        .filter(player => player && player.id != null).map(player => [String(player.id), player])),
+      away: new Map((Array.isArray(options.awayPlayers) ? options.awayPlayers : [])
+        .filter(player => player && player.id != null).map(player => [String(player.id), player]))
+    };
+    const sideOf = team => {
+      if (team === 'home' || team === homeTeam) return 'home';
+      if (team === 'away' || team === awayTeam) return 'away';
+      return null;
+    };
+    const roleOf = value => String(value || '').split('/')[0].trim().toUpperCase();
+    const attackValue = role => ({
+      GK: 0.10, CB: 0.78, LCB: 0.78, RCB: 0.78,
+      LB: 0.88, RB: 0.88, LWB: 0.98, RWB: 0.98,
+      CDM: 0.95, CM: 1.03, CAM: 1.10, LM: 1.05, RM: 1.05,
+      LW: 1.12, RW: 1.12, ST: 1.15, CF: 1.14, SS: 1.10
+    })[role] ?? 1;
+    const defenseValue = role => ({
+      GK: 1.20, CB: 1.16, LCB: 1.16, RCB: 1.16,
+      LB: 1.04, RB: 1.04, LWB: 1.00, RWB: 1.00,
+      CDM: 1.13, CM: 1.02, CAM: 0.88, LM: 0.90, RM: 0.90,
+      LW: 0.86, RW: 0.86, ST: 0.75, CF: 0.76, SS: 0.78
+    })[role] ?? 0.9;
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+    const impacts = { home: [], away: [] };
+    let converted = 0;
+
+    events.filter(event => event && event.type === 'substitution')
+      .sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0))
+      .forEach(event => {
+        const side = sideOf(event.team);
+        if (!side) return;
+        const incoming = playersBySide[side].get(String(event.playerOnId ?? event.playerId ?? ''));
+        const outgoing = playersBySide[side].get(String(event.playerOffId ?? ''));
+        const inRole = roleOf(event.positionOn || incoming?.position);
+        const outRole = roleOf(event.positionOff || outgoing?.position);
+        if (!inRole || !outRole) return;
+        const qualityDelta = clamp(
+          (Number(incoming?.ovr || 0) - Number(outgoing?.ovr || 0)) / 100,
+          -0.15, 0.15
+        );
+        const intent = event.tacticalIntent || 'fresh';
+        const attackingIntent = intent === 'attack' ? 0.020 : intent === 'fresh' ? 0.008 : 0;
+        const defensiveIntent = intent === 'defend' ? 0.020 : 0;
+        const attackDelta = clamp(
+          (attackValue(inRole) - attackValue(outRole)) * 0.10 +
+          qualityDelta * 0.30 + attackingIntent,
+          -0.06, 0.08
+        );
+        const defenseDelta = clamp(
+          (defenseValue(inRole) - defenseValue(outRole)) * 0.10 +
+          qualityDelta * 0.25 + defensiveIntent,
+          -0.06, 0.08
+        );
+        impacts[side].push({
+          minute: Number(event.minute) || 0,
+          attack: attackDelta,
+          defense: defenseDelta
+        });
+      });
+
+    events.forEach(event => {
+      if (!event || event.type !== 'chance' || event.substitutionImpactApplied) return;
+      const side = sideOf(event.team);
+      if (!side) return;
+      const minute = Number(event.minute) || 0;
+      const ownAttack = impacts[side]
+        .filter(item => item.minute <= minute)
+        .reduce((total, item) => total + item.attack, 0);
+      const opponent = side === 'home' ? 'away' : 'home';
+      const opponentDefense = impacts[opponent]
+        .filter(item => item.minute <= minute)
+        .reduce((total, item) => total + item.defense, 0);
+      const netImpact = ownAttack - opponentDefense;
+      const conversionChance = clamp(netImpact * 1.45, 0, 0.16);
+      if (conversionChance <= 0) return;
+      const randomValue = Number(
+        typeof options.random === 'function' ? options.random() : Math.random()
+      );
+      if (!Number.isFinite(randomValue) || randomValue >= conversionChance) return;
+      const scorerId = event.playerId ?? event.scorerId;
+      if (scorerId == null) return;
+      const player = playersBySide[side].get(String(scorerId));
+      const scorerName = player?.name || event.player || '';
+      if (!scorerName) return;
+      event.type = 'goal';
+      event.player = scorerName;
+      event.scorer = scorerName;
+      event.scorerId = scorerId;
+      event.note = 'Cơ hội được chuyển hóa sau tác động của những điều chỉnh nhân sự';
+      event.substitutionImpactApplied = true;
+      event.substitutionImpact = Number(conversionChance.toFixed(4));
+      converted++;
+    });
+    return converted;
+  }
+
   root.FOOTMOTMatchEventEngine = Object.freeze({
     chooseCardSide,
     redCardProbabilities,
@@ -424,6 +529,7 @@
     enforceRedCardDiscipline,
     chooseGoalScorer,
     appendTraitHighlightEvents,
+    applySubstitutionImpact,
     spaceCardEvents
   });
   if (typeof module !== 'undefined' && module.exports) {
