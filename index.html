@@ -12055,11 +12055,19 @@ window.fmYouth=async function(){
   if(PLAYERS.filter(p=>p.club===club).length>=14)return msg(club+' đã đủ 14 cầu thủ.');
   const ovr=n('ovr',40,85),age=n('age',15,21),value=Math.max(0,Number(v('value'))||0),pot=Math.max(ovr,n('pot',40,92));
   if(!await askConfirm(`Thêm ${name}, ${age} tuổi, OVR ${ovr}, tiềm năng ${pot} vào ${club}?`))return;
-  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
+  const rollbackSnapshot = {
+    players:cloneFootmotValue(PLAYERS),
+    clubs:cloneFootmotValue(CLUBS)
+  };
   PLAYERS.push({id:'youth-'+Date.now(),name,club,position:[v('pos'),v('pos2')].filter((x,i,a)=>x&&a.indexOf(x)===i).join('/'),nationality:nat,flag:flagOf(nat)||'🏳️',ovr,age,potential:pot,valueNum:value,valueLabel:value+'M',status:'Tài năng trẻ',trait:'',matches:0,goals:0,assists:0,trophies:[],bio:'Cầu thủ trẻ tự tạo.',transfers:[{m:7,y:mkStartYear(),club,value}]});
+  const financeState=refreshManagerCareerFinanceWorld();
+  if(!financeState.ok){
+    PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;
+    return msg('Không thể tạo hợp đồng cho cầu thủ trẻ; dữ liệu trước thao tác đã được giữ nguyên.');
+  }
   if (!await persistMutationOrRollback(
-    { players: rollbackSnapshot },
-    snapshot => { PLAYERS = snapshot.players; },
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players;CLUBS=snapshot.clubs; },
     'Không thể lưu cầu thủ trẻ'
   )) return;
   render();uvOpen('window');document.getElementById('fy-msg').textContent='Đã thêm '+name+' vào '+club+'.';
