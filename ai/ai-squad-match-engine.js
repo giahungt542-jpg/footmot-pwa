@@ -203,28 +203,56 @@
     }
     if (!preferred.length) preferred = outfield;
 
+    const outgoingProtection = player => {
+      const role = primaryPosition(player);
+      const bench = Array.isArray(context.bench) ? context.bench : [];
+      const hasRoleCover = bench.some(candidate =>
+        candidate && candidate.id != null && positionFit(candidate, role) >= 0.72
+      );
+      let protection = 0;
+      // A lone specialist CDM is the team's screen in front of the centre-backs.
+      // Do not sacrifice that role for an attacking change when no suitable cover exists.
+      if (role === 'CDM') protection += hasRoleCover ? 0.65 : 1.45;
+      const status = String(player.status || '').toLowerCase();
+      if (status.includes('siêu sao')) protection += 0.55;
+      else if (status.includes('trụ cột')) protection += 0.3;
+      if (player.captain === true || player.isCaptain === true) protection += 0.45;
+      const ovr = Number(player.ovr || 0);
+      if (ovr >= 90) protection += 0.45;
+      else if (ovr >= 88) protection += 0.25;
+      const bestCover = bench
+        .filter(candidate => candidate && positionFit(candidate, role) >= 0.72)
+        .reduce((best, candidate) => Math.max(best, Number(candidate.ovr || 0)), -Infinity);
+      if (Number.isFinite(bestCover) && ovr > bestCover + 2) {
+        protection += Math.min(0.8, (ovr - bestCover - 2) * 0.08);
+      }
+      return Math.min(2.1, protection);
+    };
+
     const outgoingScore = player => {
       const role = primaryPosition(player);
       const qualityPenalty = Number(player.ovr || 0) * 0.018;
+      const protectedValue = outgoingProtection(player);
       if (intent === 'attack') {
         const priority = ({
           LB: 4.7, RB: 4.7, LWB: 4.6, RWB: 4.6,
-          CDM: 4.0, CM: 3.1, CAM: 2.6,
+          // CDM changes are a last resort; keep the central screen intact where possible.
+          CDM: 1.7, CM: 3.1, CAM: 2.6,
           CB: difference <= -2 ? 1.35 : 0.3,
           LCB: difference <= -2 ? 1.3 : 0.3,
           RCB: difference <= -2 ? 1.3 : 0.3
         })[role] ?? 0.5;
-        return priority - qualityPenalty;
+        return priority - qualityPenalty - protectedValue;
       }
       if (intent === 'defend') {
         const priority = ({
           ST: 4.7, CF: 4.6, SS: 4.5, LW: 4.0, RW: 4.0,
-          LM: 3.6, RM: 3.6, CAM: 3.45, CM: 2.1, CDM: 1.4
+          LM: 3.6, RM: 3.6, CAM: 3.45, CM: 2.1, CDM: 0.7
         })[role] ?? 0.5;
-        return priority - qualityPenalty;
+        return priority - qualityPenalty - protectedValue;
       }
       const wideRefresh = ['press', 'total'].includes(tactic) && isWideRole(player) ? 0.12 : 0;
-      return roleRunningLoad(player, tactic) + wideRefresh - qualityPenalty;
+      return roleRunningLoad(player, tactic) + wideRefresh - qualityPenalty - protectedValue;
     };
 
     return [...preferred].sort((a, b) =>
@@ -285,6 +313,14 @@
       }
 
       const actorId = event.playerId ?? event.scorerId;
+      // A trait highlight describes the named player's own action. If that
+      // player has already left the pitch, never transfer the highlight to a teammate.
+      if (event.type === 'trait') {
+        const traitActor = active.find(player => idKey(player) === String(actorId ?? ''));
+        if (!traitActor || (event.traitName && traitActor.trait !== event.traitName)) return;
+        output.push(event);
+        return;
+      }
       if (actorId != null && !active.some(player => idKey(player) === String(actorId))) {
         const oldPlayer = players.get(String(actorId));
         const oldGroup = positionGroup(oldPlayer);
@@ -308,7 +344,9 @@
             event.scorer = replacement.name;
             event.scorerId = replacement.id;
           }
-          if (event.type === 'trait' && event.traitName && replacement.trait !== event.traitName) {
+          if (event.traitName && replacement.trait !== event.traitName) {
+            // Goals may be reassigned to a same-role substitute, but their
+            // former scorer's trait must never follow them to the new actor.
             event.traitName = null;
             event.traitDesc = null;
           }
@@ -525,7 +563,7 @@
         if (random() > 0.98) return;
         const enteredThisWindow = new Set();
         for (let index = 0; index < count && used < maxSubs && bench.length; index++) {
-          const context = { tactic: side.tactic, minute: item.minute, difference };
+          const context = { tactic: side.tactic, minute: item.minute, difference, bench };
           const candidates = active.filter(player => !enteredThisWindow.has(idKey(player)));
           const outgoing = chooseOutgoingPlayer(candidates, intent, context);
           const incoming = outgoing ? chooseBenchPlayer(bench, outgoing, intent, context) : null;
