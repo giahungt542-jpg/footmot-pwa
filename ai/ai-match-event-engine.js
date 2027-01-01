@@ -507,6 +507,7 @@
       const scorerId = event.playerId ?? event.scorerId;
       if (scorerId == null) return;
       const player = playersBySide[side].get(String(scorerId));
+      if (typeof options.canScore === 'function' && !options.canScore(scorerId, player)) return;
       const scorerName = player?.name || event.player || '';
       if (!scorerName) return;
       event.type = 'goal';
