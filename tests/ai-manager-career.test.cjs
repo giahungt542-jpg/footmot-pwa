@@ -89,7 +89,10 @@ function buildManagerRoundHarness(options={}){
    context.CLUBS.find(club=>club.name===detail.away).h2h.push({opponent:detail.home});
   },
   autoRankCurrentLeague:leagueName=>assert.equal(leagueName,league),
-  persistMutationOrRollback:async()=>options.persistSuccess!==false,
+  persistMutationOrRollback:async(snapshot,restore)=>{
+   if(options.persistSuccess===false)return rollbackMutationSnapshot(snapshot,restore);
+   return true;
+  },
   rollbackMutationSnapshot:async(snapshot,restore)=>{
    rollbackCalls++;restore(snapshot);return false;
   },
@@ -378,6 +381,19 @@ test('Manager Career rolls the entire round and club H2H back when a match fails
   'club H2H records must be restored together with the league save');
  assert.equal(h.liveReplayCalls,0,
   'a failed round must never show a replay for an uncommitted result');
+});
+
+test('Manager Career does not show the match replay or retain results when durable save fails',async()=>{
+ const h=buildManagerRoundHarness({persistSuccess:false});
+ await h.context.__runManagerCareerRound();
+ assert.equal(h.detailCalls,10);
+ assert.equal(h.rollbackCalls,1);
+ assert.deepEqual(h.season,h.initialSeason,
+  'a failed persistence acknowledgement must restore the entire season snapshot');
+ assert.deepEqual(h.clubs,h.initialClubs,
+  'club H2H must roll back if the save cannot be committed');
+ assert.equal(h.liveReplayCalls,0,
+  'the manager must not be shown a result that the save did not commit');
 });
 
 test('malformed and future manager states fail closed',()=>{
