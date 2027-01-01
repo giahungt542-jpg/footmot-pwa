@@ -212,7 +212,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
  const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
  assert.ok(sw.includes("'ai/ai-manager-career-fixtures.js'"),
   'the dedicated calendar module is part of the PWA offline shell');
- assert.match(html,/function getClubMatchLineup\([^)]*\)[\s\S]*?careerState\.active\.lineup[\s\S]*?if\(!plan\)[\s\S]*?localStorage\.getItem\('footmot-squads-v1'\)/,
+ assert.match(html,/function getClubMatchLineup\([^)]*\)[\s\S]*?careerState\.active\.lineup[\s\S]*?if\s*\(!plan\)[\s\S]*?localStorage\.getItem\('footmot-squads-v1'\)/,
   'the Match Engine prioritizes the save-backed manager XI over device-local squad plans');
  assert.match(html,/const saved=\(\)=>\{[\s\S]*?careerState\.active\.lineup[\s\S]*?return \{\.\.\.local,\[club\]:careerState\.active\.lineup\};/,
   'the manager squad editor reloads its XI from the career save');
