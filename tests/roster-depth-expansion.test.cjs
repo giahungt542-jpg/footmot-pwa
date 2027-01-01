@@ -42,6 +42,8 @@ test('roster-depth migration expands every shipped club with real and generated 
   const roster=snapshot.players.filter(player=>player.club===clubName);
   assert.ok(roster.length>=target,clubName+' should reach its target registered squad size');
   assert.equal(result.rosterAfter[clubName],roster.length);
+  assert.equal(snapshot.clubs.find(club=>club.name===clubName).size,roster.length,
+   clubName+' saved squad size should match its actual registered player count');
   assert.ok(roster.every(player=>Number(player.ovr)>=55&&Number(player.ovr)<=92),
    clubName+' player OVR values must stay in the configured bounds');
   assert.ok(roster.every(player=>String(player.id||'').length>0),clubName+' profiles need stable IDs');
