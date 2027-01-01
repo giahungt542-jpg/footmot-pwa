@@ -172,9 +172,16 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'the common transfer market has a career-aware permission gate');
  assert.ok(html.includes("if(tab==='window'&&managerCareerBlocksWorldMarket('mở'))return;"),
   'the common transfer overlay cannot be opened during a Manager Career');
- assert.ok(html.includes("if(managerCareerBlocksWorldMarket('thực hiện giao dịch'))return;"),
+ assert.ok(html.includes("if(mkManagerCareerBlocksWorldMarket('thực hiện giao dịch'))return;"),
   'manual global transfers cannot move players while a Manager Career is active');
  assert.ok(html.includes("Thị trường chuyển nhượng riêng của HLV sẽ được mở ở giai đoạn tiếp theo."),
   'the squad builder explains that manager-specific transfers are a later stage');
+
+ const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+  .filter(match=>!/\bsrc\s*=/.test(match[1]));
+ assert.ok(scripts.length>=8,'the app should have its expected inline scripts');
+ scripts.forEach((match,index)=>{
+  assert.doesNotThrow(()=>new Function(match[2]),'inline app script '+(index+1)+' must parse');
+ });
 
 });

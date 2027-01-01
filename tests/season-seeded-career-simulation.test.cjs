@@ -65,9 +65,13 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     return url.origin===origin?route.continue():route.abort();
    });
    await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
-   await page.waitForFunction(()=>typeof PLAYERS!=='undefined'&&PLAYERS.length>0&&
-    typeof CLUBS!=='undefined'&&CLUBS.length>0&&SEASON&&
-    SEASON.standings&&Object.keys(SEASON.standings).length===5,{timeout:30000});
+   try {
+    await page.waitForFunction(()=>typeof PLAYERS!=='undefined'&&PLAYERS.length>0&&
+     typeof CLUBS!=='undefined'&&CLUBS.length>0&&SEASON&&
+     SEASON.standings&&Object.keys(SEASON.standings).length===5,{timeout:30000});
+   } catch(error) {
+    throw new Error(error.message+'; renderer page errors: '+(pageErrors.join(' | ')||'none captured'));
+   }
 
    const report=await page.evaluate(async()=>{
     // All persistence/UI effects stay inside this disposable browser context.

@@ -83,14 +83,18 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   });
 
   await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => {
-    try {
-      return typeof PLAYERS !== 'undefined' &&
-        Array.isArray(PLAYERS) && PLAYERS.length > 0 &&
-        Array.isArray(CLUBS) && CLUBS.length > 0 &&
-        localStorage.getItem('footmot_v5_bundle') !== null;
-    } catch (_) { return false; }
-  }, undefined, { timeout: 20000 });
+  try {
+    await page.waitForFunction(() => {
+      try {
+        return typeof PLAYERS !== 'undefined' &&
+          Array.isArray(PLAYERS) && PLAYERS.length > 0 &&
+          Array.isArray(CLUBS) && CLUBS.length > 0 &&
+          localStorage.getItem('footmot_v5_bundle') !== null;
+      } catch (_) { return false; }
+    }, undefined, { timeout: 20000 });
+  } catch (error) {
+    throw new Error(error.message + '; renderer page errors: ' + (pageErrors.join(' | ') || 'none captured'));
+  }
 
   const before = await page.evaluate(() => ({
     title: document.title,
