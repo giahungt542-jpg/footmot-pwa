@@ -224,6 +224,16 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the manager flow resolves and previews the actual next scheduled fixture');
  assert.match(html,/schedule\.teams\.length!==fixtureApi\.teamCount[\s\S]*?schedule\.teams\.some\(\(name,index\)=>name!==calendar\.teams\[index\]\)/,
   'round processing refuses a calendar whose team order differs from the Match Engine schedule');
+ assert.match(html,/roundState\.fixtures\.length!==10[\s\S]*?managerFixtures\.length!==1/,
+  'the simulator fails closed unless the round contains ten fixtures and exactly one managed fixture');
+ assert.match(html,/Number\(row\.played\|\|0\)!==roundState\.round-1[\s\S]*?roundPairs\(schedule\.teams,roundState\.round-1\)/,
+  'all standings rows and actual home/away pairings must match the current round');
+ assert.match(html,/existingHistory\.some\(detail=>detail\?\.fixtureId===fixture\.id\)/,
+  'fixture IDs already present in match history cannot be simulated a second time');
+ assert.match(html,/detail\.fixtureId=fixture\.id;[\s\S]*?applyDetailToPlayerStats\(detail\)!==true/,
+  'a match result is linked to one fixture and duplicate stat-ledger writes abort the round');
+ assert.match(html,/if\(!managedResult\|\|!managedDetail\)[\s\S]*?vòng đấu được hoàn tác/,
+  'the round is rolled back if the managed fixture cannot produce a match detail');
  assert.match(html,/rollbackSnapshot=\{[\s\S]*?season:cloneFootmotValue\(SEASON\)[\s\S]*?clubs:cloneFootmotValue\(CLUBS\)/,
   'the whole round is protected by season and club rollback snapshots');
  assert.match(html,/for\(const fixture of roundState\.fixtures\)[\s\S]*?simulateMatchDetail\([\s\S]*?applyDetailToStandings\([\s\S]*?applyDetailToPlayerStats\([\s\S]*?recordH2H\(detail\)[\s\S]*?fixtureApi\.complete\(/,
