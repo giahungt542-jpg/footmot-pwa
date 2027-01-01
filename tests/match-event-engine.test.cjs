@@ -417,7 +417,7 @@ test('substitution scoring impact is bounded and does not reprocess already conv
   assert.equal(Engine.applySubstitutionImpact(events, options), 1);
   assert.equal(Engine.applySubstitutionImpact(events, options), 0);
   const goal = events.find(event => event.type === 'goal');
-  assert.ok(goal.substitutionImpact <= 0.16);
+  assert.ok(goal.substitutionImpact <= 0.10);
 });
 
 
