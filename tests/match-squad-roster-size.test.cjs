@@ -49,9 +49,27 @@ test('when one starter is unavailable the eleven-player squad has only ten eligi
  assert.equal(result.available.some(p=>String(p.id).startsWith('gen-')),false);
 });
 
-test('automatic squad expansion is not invoked during load or match preparation',()=>{
- assert.doesNotMatch(source,/ensureAllClubSquadDepth|ensureClubSquadDepth/,
-  'squad depth must come from registered players and confirmed transfers, not silent NPC generation');
+test('registered squad depth is applied once during startup and never manufactured during match preparation',()=>{
+ const migration=source.indexOf('async function applyRosterDepthMigration(){');
+ const firstInline=source.indexOf('<script>');
+ const moduleTag=source.indexOf('<script src="ai/ai-roster-depth.js"></script>');
+ const loaderStart=source.indexOf('async function loadData(){');
+ const loaderEnd=source.indexOf('\nasync function saveData(',loaderStart);
+ assert.ok(moduleTag>=0&&firstInline>moduleTag,
+  'roster-depth module must load before application startup scripts execute');
+ assert.ok(migration>=0&&loaderStart>migration,
+  'the idempotent roster-depth migration must be available before data loading');
+ assert.ok(loaderEnd>loaderStart);
+ const loader=source.slice(loaderStart,loaderEnd);
+ assert.equal((loader.match(/await applyRosterDepthMigration\(\)/g)||[]).length,3,
+  'desktop, browser-save and fresh-default loading paths must all migrate once');
+ assert.match(migration>=0?source.slice(migration,loaderStart):'',/rosterDepthVersion/);
+ assert.match(migration>=0?source.slice(migration,loaderStart):'',/saveData\(\{strict:true\}\)/);
+ assert.match(migration>=0?source.slice(migration,loaderStart):'',/PLAYERS=snapshot\.players/);
+ assert.match(migration>=0?source.slice(migration,loaderStart):'',/CLUBS=snapshot\.clubs/);
+ assert.match(migration>=0?source.slice(migration,loaderStart):'',/SEASON=snapshot\.season/);
+ assert.doesNotMatch(availableSource,/applyRosterDepthMigration|FOOTMOTRosterDepth/,
+  'match preparation must use registered saved players and only its existing temporary fallback');
 });
 
 
