@@ -83,16 +83,19 @@ test('red-card phase integration links dismissal, discipline, numerical advantag
 
 test('extra-time aggregate tie allows a fourth substitution wave without exceeding six players',()=>{
  const home=buildSide('et-home'),away=buildSide('et-away');
+ const values=[0.5,0.1,0.5,0.4,0.5,0.9,0.5,0.9,0.5];
+ let cursor=0;
  const result=Squad.runSubstitutionEngine({
   events:[],
   home:side('home',home),away:side('away',away),
   duration:120,maxSubstitutions:6,maxWindows:4,
-  scoreContext:{home:1,away:0},random:seededRandom(0x105f1)
+  scoreContext:{home:1,away:0},random:()=>values[cursor++]??0.9
  });
  for(const key of ['home','away']){
   const row=result.sides[key];
-  assert.ok(row.substitutionCount<=6);
-  assert.ok(row.substitutionWindows.length<=4);
+  assert.equal(row.substitutionCount,6);
+  assert.equal(row.substitutionWindows.length,4);
+  assert.ok(row.substitutionWindows.includes(105));
   assert.equal(row.substitutionCount,row.substitutions.length);
  }
 });
