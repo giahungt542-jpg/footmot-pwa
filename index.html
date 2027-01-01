@@ -1976,6 +1976,48 @@ function render(){
 /* ============================================================
    MANAGER CAREER — APPOINTMENT UI
    ============================================================ */
+function managerCareerFinanceApi(){return window.FOOTMOTManagerCareerFinance||null;}
+function refreshManagerCareerFinanceWorld(){
+ const api=managerCareerFinanceApi();
+ if(!api||!Array.isArray(PLAYERS)||!Array.isArray(CLUBS)||!SEASON)
+  return {ok:false,error:'finance-module-unavailable'};
+ const result=api.initializeWorld(PLAYERS,CLUBS,SEASON.seasonId);
+ if(result.ok){PLAYERS=result.players;CLUBS=result.clubs;}
+ return result;
+}
+function financeMoneyM(value){
+ const number=Number(value);
+ return Number.isFinite(number)?number.toFixed(1)+'M €':'—';
+}
+function playerContractHtml(player){
+ const contract=player?.contract;
+ if(!contract)return '';
+ return '<div class="dsection"><h3>Hợp đồng & lương</h3>'+
+  '<div class="dstats" style="margin-top:10px">'+
+  '<div><b>'+financeMoneyM(contract.annualWageM)+'</b><span>Lương/năm</span></div>'+
+  '<div><b>'+financeMoneyM(contract.weeklyWageM)+'</b><span>Lương/tuần</span></div>'+
+  '<div><b>'+escapeAttr(contract.expiresSeasonId||'—')+'</b><span>Hết hạn</span></div>'+
+  '<div><b>'+escapeAttr(contract.contractYears||'—')+'</b><span>Thời hạn ban đầu</span></div></div>'+
+  '<p style="font-size:11px;color:var(--muted);margin-top:8px">Mô hình hợp đồng toàn thế giới · Đơn vị lương là triệu euro (M). Lương hợp đồng không tự thay đổi khi OVR/giá trị cầu thủ biến động.</p></div>';
+}
+function clubFinanceHtml(club,compact=false){
+ const finance=club?.finance;
+ if(!finance)return '';
+ const api=managerCareerFinanceApi();
+ const ffp=finance.ffp||(api?.calculateFFP(finance));
+ const status=ffp?.status==='compliant'?'Trong ngưỡng 70%':
+  ffp?.status==='breach'?'Vượt ngưỡng FFP':'Chưa đủ dữ liệu';
+ const ratio=Number.isFinite(Number(ffp?.ratio))?(Number(ffp.ratio)*100).toFixed(1)+'%':'—';
+ return '<div class="dsection"><h3>'+ (compact?'Tài chính CLB':'Tài chính & FFP') +'</h3>'+
+  '<div class="dstats" style="margin-top:10px">'+
+  '<div><b>'+financeMoneyM(finance.transferBudgetM)+'</b><span>Ngân sách chuyển nhượng</span></div>'+
+  '<div><b>'+financeMoneyM(finance.wageBudgetM)+'</b><span>Ngân sách lương/năm</span></div>'+
+  '<div><b>'+financeMoneyM(finance.annualWageBillM)+'</b><span>Quỹ lương hiện tại</span></div>'+
+  '<div><b>'+financeMoneyM(finance.annualRevenueM)+'</b><span>Doanh thu ước tính</span></div></div>'+
+  '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px">'+
+  '<b>'+escapeAttr(status)+'</b><span style="color:var(--muted)">Chi phí FFP: '+ratio+' doanh thu</span></div>'+
+  '<p style="font-size:11px;color:var(--muted);line-height:1.5;margin-top:7px">FFP tính theo lương năm + phí chuyển nhượng phân bổ hằng năm + phí đại diện phân bổ hằng năm. Ngưỡng mô phỏng FOOTMOT là 70% doanh thu; ngân sách được khởi tạo theo sức mạnh/giá trị CLB.</p></div>';
+}
 function managerCareerApi(){return window.FOOTMOTManagerCareer||null;}
 function managerCareerReadOnly(){
  const api=managerCareerApi(),result=api?.read(SEASON);
@@ -2771,6 +2813,7 @@ function renderManagerCareer(){
   '<div><b>'+roster.length+'</b><span>Cầu thủ trong đội</span></div>'+
   '<div><b>'+avgOvr+'</b><span>OVR đội hình TB</span></div></div>'+
   '<p style="color:var(--muted);margin-top:12px">'+escapeAttr(status)+'</p>'+
+  clubFinanceHtml(club,true)+
   managerBoardHtml(active)+
   managerCareerCalendarHtml(active)+
   '<div class="dsection"><h3>Chiến thuật đội bóng</h3>'+
@@ -2785,7 +2828,7 @@ function renderManagerCareer(){
   '<button class="btn danger" onclick="resignManagerCareer()">Từ chức</button></div></div>'+
   (club?'':'<div class="dsection"><b>Cảnh báo:</b> CLB trong hồ sơ HLV không còn tồn tại.</div>')+
   '<div class="dsection"><h3>Trạng thái triển khai</h3>'+
-  '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Bạn có thể xem đội hình trước giờ bóng lăn, dùng XI và chiến thuật đã lưu; Match Engine mô phỏng trận của CLB bạn và phát lại diễn biến, còn AI xử lý 9 trận còn lại trong vòng. Thay người trực tiếp, đổi chiến thuật ngay trong trận và các giải knock-out vẫn đang được phát triển. Hồ sơ cầu thủ và dữ liệu CLB khác ở chế độ chỉ xem. Một số giải hiện dùng đội bổ sung AI để đủ 20 CLB theo cấu trúc hiện tại; lịch ghi rõ các đội này.</p></div>'+
+  '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Bạn có thể chỉ đạo từng vòng VĐQG và các trận knock-out có CLB mình tham dự; XI, chiến thuật và kế hoạch thay người đã lưu được áp dụng trong Match Engine. Thay người thủ công và đổi chiến thuật trực tiếp giữa trận vẫn đang được phát triển. Hợp đồng, lương và ngân sách đã được khởi tạo cho toàn bộ cầu thủ/CLB; thị trường cạnh tranh, đàm phán hợp đồng và điều chỉnh ngân sách theo mùa là phần tiếp theo. Hồ sơ cầu thủ và dữ liệu CLB khác ở chế độ chỉ xem.</p></div>'+
   renderManagerHistory(history);
 }
 function startManagerCareerFromSelect(){
@@ -3490,6 +3533,7 @@ if(!skipOverlayPush && ov?.classList.contains('show') && currentOverlay.id !== p
       </div>
     </div>
 
+        ${playerContractHtml(p)}
         ${seasonPlayerBoxHtml(p,readOnlyManager)}
 
         ${playerSeasonHistoryHtml(p)}
@@ -3601,6 +3645,7 @@ if(!skipOverlayPush && ov?.classList.contains('show') && !(currentOverlay.type==
       <div><b>${avgAge}</b><span>Tuổi TB</span></div>
       <div><b>#${rank}</b><span>Xếp hạng giá trị</span></div>
     </div>
+    ${clubFinanceHtml(c)}
 
     ${(() => {
       const tpr = getTeamPowerRating(name);
@@ -4789,6 +4834,12 @@ function migrateData() {
     SEASON.tprAuto = true;
   }
   PLAYERS.forEach(p => { p.flag = flagOf(p.nationality) || p.flag; });
+  const financeApi=managerCareerFinanceApi();
+  if(financeApi){
+    const financeState=financeApi.initializeWorld(PLAYERS,CLUBS,SEASON?.seasonId);
+    if(financeState.ok){PLAYERS=financeState.players;CLUBS=financeState.clubs;}
+    else console.warn('FOOTMOT global contract/finance migration skipped:',financeState.error);
+  }
 }
 /* ============================================================
    STANDINGS EDITOR
@@ -11926,6 +11977,7 @@ body[data-view="uni"] header,body[data-view="uni"]::before{background:url("data:
 body[data-view="fun"] header,body[data-view="fun"]::before{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%201600%20800%27%20preserveAspectRatio%3D%27xMidYMin%20slice%27%3E%3Cpath%20d%3D%27M250%200L-10%20800h520z%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27250%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%2322e4ff%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M800%200L540%20800h520z%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%27800%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23ff4fd8%27%20fill-opacity%3D%27.4%27/%3E%3Cpath%20d%3D%27M1350%200L1090%20800h520z%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.08%27/%3E%3Ccircle%20cx%3D%271350%27%20cy%3D%2720%27%20r%3D%2740%27%20fill%3D%27%23c9ff3d%27%20fill-opacity%3D%27.4%27/%3E%3C/svg%3E") center top/cover no-repeat,var(--bg)!important}
 body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] header,body[data-view="uni"] header,body[data-view="fun"] header{background-attachment:fixed!important}
 </style>
+<script src="ai/ai-manager-career-finance.js"></script>
 <script src="ai/ai-manager-career.js"></script>
 <script src="ai/ai-manager-career-fixtures.js"></script>
 <script src="ai/ai-season-history.js"></script>
