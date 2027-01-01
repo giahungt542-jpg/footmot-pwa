@@ -2385,11 +2385,16 @@ async function managerCareerPlayRound(){
    : 'trận CLB đã được ghi nhận trước đó';
   const completionMessage='Vòng '+roundState.round+'/38 đã hoàn tất. '+resultText+
    '. '+roundState.fixtures.length+' trận đã được xử lý; bảng xếp hạng, lịch, thống kê, chấn thương và lịch sử đã cập nhật.';
-  if(managedDetail){
-   playLive(managedDetail,()=>{
-    renderManagerCareer();
-    alert(completionMessage);
-   });
+  if(managedDetail&&typeof playLive==='function'){
+   try{
+    playLive(managedDetail,()=>{
+     renderManagerCareer();
+     alert(completionMessage);
+    });
+   }catch(replayError){
+    console.error('Manager Career match replay failed after the round was saved:',replayError);
+    alert(completionMessage+' Phát lại trận gặp lỗi nên kết quả vẫn đã được lưu; bạn có thể xem lại trong lịch sử trận.');
+   }
   }else{
    alert(completionMessage);
   }
