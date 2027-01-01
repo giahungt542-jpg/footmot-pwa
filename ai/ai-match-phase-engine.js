@@ -55,6 +55,9 @@
       const roleWeight = group === 'fwd' ? 4.6 : group === 'mid' ? 1.7 : 0.55;
       return roleWeight * (0.7 + clamp(Number(player.ovr) || 0, 0, 100) / 100);
     };
+    // Sort by weight first so edge-case random values (such as exactly
+    // zero in deterministic tests) still select the most credible attacker.
+    pool.sort((a, b) => score(b) - score(a) || idKey(a).localeCompare(idKey(b)));
     const total = pool.reduce((sum, player) => sum + score(player), 0);
     let roll = random() * total;
     for (const player of pool) {
