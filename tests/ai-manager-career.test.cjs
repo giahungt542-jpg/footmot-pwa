@@ -153,6 +153,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   /function openPlayerModal\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-player-profile'/,
   /function savePlayer\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-player-profile'/,
   /function deletePlayer\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-player-profile'/,
+  /function uvPickBallon\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-player-profile'/,
   /function openClubModal\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-club-data'/,
   /function saveClub\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-club-data'/,
   /function deleteClub\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-club-data'/,
