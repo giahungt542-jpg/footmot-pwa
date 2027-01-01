@@ -692,13 +692,16 @@
   const duplicateStandingsRows = [];
   const ambiguousStandingsRows = [];
   const leaguesWithoutTables = [];
-  const managerSyntheticRows = [];
+  const syntheticLeagueFillerRows = [];
   let standingsRowsInspected = 0;
   const activeManagerLeague = record(season.managerCareer?.active)
    ? text(season.managerCareer.active.leagueName) : '';
 
   for (const [league,rawRows] of Object.entries(standings)) {
    if (!Array.isArray(rawRows)) continue;
+   const savedSchedule = record(season.sched?.[league]) ? season.sched[league] : {};
+   const scheduledFillNames = new Set(arr(savedSchedule.fill)
+    .filter(record).map(row=>text(row.club)).filter(Boolean));
    const tableNames = new Set();
    const seenRows = new Set();
    for (const row of rawRows) {
@@ -719,9 +722,10 @@
     } else if (matches.length === 0) {
      const prefix = league + ' · Đội ';
      const suffix = clubName.startsWith(prefix) ? clubName.slice(prefix.length) : '';
-     const isManagerFiller = Boolean(activeManagerLeague === league && /^\d+$/.test(suffix));
-     if (isManagerFiller) managerSyntheticRows.push({league,club:clubName});
-     else standingsRowsWithoutClubRecord.push({league,club:clubName});
+     const isManagerFiller = activeManagerLeague === league && /^\d+$/.test(suffix);
+     if (scheduledFillNames.has(clubName) || isManagerFiller) {
+      syntheticLeagueFillerRows.push({league,club:clubName});
+     } else standingsRowsWithoutClubRecord.push({league,club:clubName});
     } else if (matches[0].league.toLowerCase() !== league.toLowerCase()) {
      standingsLeagueMismatches.push({league,club:clubName,catalogueLeague:matches[0].league});
     }
@@ -748,7 +752,7 @@
   duplicateStandingsRows.sort(sortCoverageRows);
   ambiguousStandingsRows.sort(sortCoverageRows);
   leaguesWithoutTables.sort(sortCoverageRows);
-  managerSyntheticRows.sort(sortCoverageRows);
+  syntheticLeagueFillerRows.sort(sortCoverageRows);
   const hasCoverageFindings = clubsNotListedInStandings.length||
    standingsRowsWithoutClubRecord.length||standingsLeagueMismatches.length||
    duplicateStandingsRows.length||ambiguousStandingsRows.length||leaguesWithoutTables.length;
@@ -790,7 +794,7 @@
     title:'Độ khớp giữa danh mục CLB và bảng xếp hạng cần rà soát',
     summary:notes.join('; ')+
      '. CLB chưa có dòng BXH không mặc định bị xem là lỗi: có thể họ không tham dự giải ở mùa hiện tại. '+ 
-     managerSyntheticRows.length+' đội bổ sung AI của Manager Career được nhận diện riêng và không tính là CLB thiếu hồ sơ.',
+     syntheticLeagueFillerRows.length+' đội bổ sung AI của trong lịch mô phỏng/Manager Career được nhận diện riêng và không tính là CLB thiếu hồ sơ.',
     evidence:{
      source:'clubs.domesticLeague/season.standings',
      clubsWithDomesticLeague:catalogueRows.length,
@@ -802,7 +806,7 @@
      duplicateStandingsRows,
      ambiguousStandingsRows,
      leaguesWithoutTables,
-     managerSyntheticRows
+     syntheticLeagueFillerRows
     }
    });
   }
@@ -832,7 +836,7 @@
     standingsRowsWithoutClubRecord:standingsRowsWithoutClubRecord.length,
     standingsLeagueMismatches:standingsLeagueMismatches.length,
     duplicateStandingsRows:duplicateStandingsRows.length,
-    managerSyntheticRows:managerSyntheticRows.length,
+    syntheticLeagueFillerRows:syntheticLeagueFillerRows.length,
     activeClubsInspected:activeClubNames.length,
     clubsWithRosterGaps:rosterGapCandidates.length,
     clubsWithNoPlayerProfiles:emptyRosterClubs,
