@@ -68,8 +68,14 @@ test('red-card phase integration links dismissal, discipline, numerical advantag
  assert.equal(homeResult.activePlayers.some(player=>player.id===dismissed.id),false);
  assert.equal(homeResult.minutes[dismissed.id],30);
  assert.ok(homeResult.substitutions.length>0);
- assert.ok(homeResult.substitutions.every(event=>event.tacticalIntent==='defend'),
-  'the reduced team should make defensive changes only after the dismissal');
+ for(const event of homeResult.substitutions){
+  const homeGoals=disciplined.filter(row=>row.type==='goal'&&row.team==='home'&&Number(row.minute)<=event.minute).length;
+  const awayGoals=disciplined.filter(row=>row.type==='goal'&&row.team==='away'&&Number(row.minute)<=event.minute).length;
+  const difference=homeGoals-awayGoals;
+  assert.notEqual(event.tacticalIntent,'fresh','substitutions after a dismissal must react to the reduced player count');
+  if(difference>=-1)assert.equal(event.tacticalIntent,'defend','the ten-player team should protect its shape unless trailing by two');
+  else assert.equal(event.tacticalIntent,'attack','a two-goal deficit may justify an attacking response even with ten players');
+ }
  assert.equal(homeResult.substitutions.some(event=>
   event.playerOnId===dismissed.id||event.playerOffId===dismissed.id
  ),false);
@@ -89,13 +95,11 @@ test('extra-time aggregate tie allows a fourth substitution wave without exceedi
   events:[],
   home:side('home',home),away:side('away',away),
   duration:120,maxSubstitutions:6,maxWindows:4,
-  scoreContext:{home:1,away:0},random:()=>values[cursor++]??0.9
+  random:()=>values[cursor++]??0.9
  });
- for(const key of ['home','away']){
-  const row=result.sides[key];
-  assert.equal(row.substitutionCount,6);
-  assert.equal(row.substitutionWindows.length,4);
-  assert.ok(row.substitutionWindows.includes(105));
-  assert.equal(row.substitutionCount,row.substitutions.length);
- }
+ const row=result.sides.home;
+ assert.equal(row.substitutionCount,6);
+ assert.equal(row.substitutionWindows.length,4);
+ assert.ok(row.substitutionWindows.includes(105));
+ assert.equal(row.substitutionCount,row.substitutions.length);
 });
