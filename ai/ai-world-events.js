@@ -237,18 +237,37 @@
    const reds=events.filter(e=>e.type==='red');
    if(reds.length)out.push({id:'match:'+matchId+':red-cards',type:'red_card',priority:'high',title:'Trận đấu có thẻ đỏ',summary:reds.length+' thẻ đỏ được ghi nhận trong trận '+home+' – '+away+'.',count:reds.length,...base});
    const goals=events.filter(e=>e.type==='goal');
-   const scorerCounts=new Map();
+   const scorerCounts=new Map(),assistCounts=new Map();
    for(const g of goals){
     const identity=playerIdentity(g,true);
     if(identity){
-     const current=scorerCounts.get(identity.key)||{count:0,name:clean(g.scorer)||clean(g.player)||'Cầu thủ không rõ',playerId:identity.id};
+     const current=scorerCounts.get(identity.key)||{count:0,name:clean(g.scorer)||clean(g.player)||'Cầu thủ không rõ',playerId:identity.id,team:clean(g.team)||'đội bóng'};
      current.count++;scorerCounts.set(identity.key,current);
     }
+    const rawAssistId=g.assistId;
+    const assistKey=typeof rawAssistId==='string'&&rawAssistId.trim()&&!rawAssistId.trim().startsWith('gen-')
+     ?rawAssistId.trim():typeof rawAssistId==='number'&&Number.isSafeInteger(rawAssistId)?String(rawAssistId):'';
+    if(assistKey){
+     const current=assistCounts.get(assistKey)||{count:0,name:clean(g.assist)||'Cầu thủ không rõ',playerId:rawAssistId};
+     current.count++;assistCounts.set(assistKey,current);
+    }
    }
-   for(const [key,v] of scorerCounts)if(v.count>=3){
-    const firstGoal=goals.find(g=>playerIdentity(g,true)?.key===key);
-    const team=clean(firstGoal?.team)||'đội bóng';
-    out.push({id:'match:'+matchId+':hat-trick:'+stableHash(key),type:'hat_trick',priority:'high',title:'Hat-trick trong trận',summary:v.name+' ghi '+v.count+' bàn cho '+team+'.',playerId:v.playerId,playerName:v.name,goals:v.count,...base});
+   for(const [key,v] of scorerCounts){
+    if(v.count===2){
+     out.push({id:'match:'+matchId+':brace:'+stableHash(key),type:'brace',priority:'normal',
+      title:v.name+' lập cú đúp',summary:v.name+' ghi cú đúp ('+v.count+' bàn) cho '+v.team+'.',
+      playerId:v.playerId,playerName:v.name,goals:v.count,...base});
+    }else if(v.count>=3){
+     out.push({id:'match:'+matchId+':hat-trick:'+stableHash(key),type:'hat_trick',priority:'high',
+      title:'Hat-trick trong trận',summary:v.name+' ghi '+v.count+' bàn cho '+v.team+'.',
+      playerId:v.playerId,playerName:v.name,goals:v.count,...base});
+    }
+   }
+   for(const [key,v] of assistCounts)if(v.count>=2){
+    out.push({id:'match:'+matchId+':multi-assist:'+stableHash(key),type:'multi_assist',
+     priority:v.count>=3?'high':'normal',title:v.name+' có nhiều pha kiến tạo',
+     summary:v.name+' thực hiện '+v.count+' pha kiến tạo trong trận '+home+' – '+away+'.',
+     playerId:v.playerId,playerName:v.name,assists:v.count,...base});
    }
 
    // Trait được ghi nhận từ event highlight hoặc bàn thắng có metadata trait.

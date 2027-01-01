@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v12 adds AI World form analysis.
-const C='footmot-v12';
+// FOOTMOT PWA cache - v13 adds AI World player milestone stories.
+const C='footmot-v13';
 const SHELL=[
   './',
   'index.html',
