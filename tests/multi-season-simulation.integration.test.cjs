@@ -57,7 +57,26 @@ function createStaticServer() {
 
 async function acceptConfirmation(page, expectedText) {
   const dialog = page.locator('[role="dialog"]').last();
-  await dialog.waitFor({ state: 'visible', timeout: 20000 });
+  try {
+    await dialog.waitFor({ state: 'visible', timeout: 20000 });
+  } catch (error) {
+    const diagnostics = await page.evaluate(() => ({
+      seasonId: SEASON?.seasonId,
+      league: state?.league,
+      phase: SEASON?.phaseByLeague?.[state?.league],
+      rows: (SEASON?.standings?.[state?.league] || []).slice(0, 3).map(row => ({
+        club: row.club, played: row.played, win: row.win, draw: row.draw, loss: row.loss
+      })),
+      phaseAdvanceBusy,
+      closeSeasonBusy,
+      activeMutationOwner: activeSeasonMutation?.owner || null,
+      mutationOverlay: Boolean(document.getElementById('seasonMutationLock')),
+      dialogs: [...document.querySelectorAll('[role="dialog"]')].map(node => node.innerText),
+      pageTail: document.body.innerText.slice(-700)
+    }));
+    throw new Error('Expected confirmation dialog did not appear: ' + JSON.stringify(diagnostics) +
+      ' / ' + (error?.message || 'timeout'));
+  }
   const body = await dialog.innerText();
   if (expectedText) assert.match(body, expectedText);
   await dialog.locator('button[data-v="1"]').click();
@@ -212,7 +231,9 @@ test('seeded multi-season simulation exercises all five leagues, both cups, roll
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
     const pageErrors = [];
+    const browserConsole = [];
     page.on('pageerror', error => pageErrors.push(error.message));
+    page.on('console', message => browserConsole.push({ type: message.type(), text: message.text() }));
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       return url.origin === origin ? route.continue() : route.abort();
@@ -512,6 +533,7 @@ test('seeded multi-season simulation exercises all five leagues, both cups, roll
 
     assert.deepEqual(pageErrors, [], 'browser runtime threw uncaught errors: ' + JSON.stringify(pageErrors));
     runs.push({
+      browserWarnings: browserConsole.filter(entry => entry.type === 'warning' || entry.type === 'error').slice(0, 10),
       seed: plan.seed,
       fullSeasons: plan.seasons,
       firstSeason,
