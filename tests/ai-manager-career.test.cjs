@@ -127,6 +127,56 @@ test('permissions are restricted to the appointed club and coaching actions',()=
  assert.deepEqual(other.allowed,[]);
 });
 
+test('authorization defaults to existing behavior without a manager and is least-privilege with an active manager',()=>{
+ const season=fixture();
+ assert.equal(Manager.authorize(season,'edit-player-profile').allowed,true,
+  'existing non-career editor behavior remains unchanged');
+ season.managerCareer=Manager.takeOffice(season,clubs,'North FC',timestamp).career;
+ for(const capability of ['manage-lineup','manage-tactics','manage-substitutions','direct-managed-club-matches']){
+  assert.equal(Manager.authorize(season,capability).allowed,true,capability+' is allowed for the appointed club');
+ }
+ for(const capability of ['edit-player-profile','edit-player-ovr','edit-player-traits','edit-club-data','edit-match-results','manage-other-clubs','change-global-season']){
+  assert.equal(Manager.authorize(season,capability).allowed,false,capability+' is denied to a manager');
+ }
+ assert.deepEqual(Manager.authorize(season,'manage-tactics','South FC'),{
+  ok:true,allowed:false,reason:'other-club'
+ });
+ const corrupt=structuredClone(season);
+ corrupt.managerCareer.active.appointedAt='not-a-date';
+ assert.equal(Manager.authorize(corrupt,'manage-lineup').ok,false,
+  'corrupt career state fails closed instead of granting manager permissions');
+});
+
+test('Manager Career UI protects legacy global editors and preserves managed-club coaching controls',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const entryGuards=[
+  /function openPlayerModal\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-player-profile'/,
+  /function savePlayer\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-player-profile'/,
+  /function deletePlayer\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-player-profile'/,
+  /function openClubModal\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-club-data'/,
+  /function saveClub\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-club-data'/,
+  /function deleteClub\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-club-data'/,
+  /function openEditStandingsModal\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-match-results'/,
+  /function saveStandings\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('edit-match-results'/,
+  /function openChangeSeasonModal\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('change-global-season'/,
+  /function applyChangeSeason\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('change-global-season'/,
+  /function confirmCloseSeason\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('change-global-season'/
+ ];
+ entryGuards.forEach((re,index)=>assert.match(html,re,'protected editor entry point '+(index+1)));
+ assert.match(html,/function setTactic\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('manage-tactics'/
+  ,'tactics remain available only through the manager capability check');
+ assert.match(html,/function swapPlayers\([^)]*\)\s*\{\s*const dragged=[\s\S]*?managerCareerBlockAction\('manage-lineup'/
+  ,'lineup ordering is scoped to the appointed club');
+ assert.match(html,/function advancePhase\([^)]*\)\s*\{\s*if\(managerCareerBlockManagedLeagueSimulation\(\)\)return;/
+  ,'managed domestic league cannot be fast-forwarded over the manager matches');
+ assert.match(html,/function simulateBracketMatch\([^)]*\)\s*\{\s*if\(managerCareerBlockManagedKnockoutMatch\(round,idx\)\)return;/
+  ,'a managed knockout fixture cannot be auto-simulated in place of the manager');
+ assert.match(html,/function syncManagerCareerUiControls\(\)[\s\S]*?season-edit-standings[\s\S]*?season-advance-phase/
+  ,'global administrative controls visibly reflect the manager permission state');
+ assert.match(html,/if\(result\?\.ok&&result\.active\)return managerButton;/,
+  'other club cards do not expose edit/delete actions during a manager appointment');
+});
+
 test('malformed and future manager states fail closed',()=>{
  const bad=fixture();
  bad.managerCareer={version:1,active:{clubName:'North FC'},history:[]};
