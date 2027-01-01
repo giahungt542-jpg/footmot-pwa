@@ -2131,6 +2131,89 @@ function renderManagerHistory(history){
  ).join('');
  return '<div class="dsection"><h3>Lịch sử cầm quân</h3>'+rows+'</div>';
 }
+function managerCareerCalendarHtml(active){
+ const api=window.FOOTMOTManagerCareerFixtures;
+ const league=active?.leagueName||'';
+ if(!api)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--muted)">Không tải được mô-đun lịch thi đấu. Dữ liệu mùa giải chưa bị thay đổi.</p></div>';
+ const calendar=active?.calendar;
+ if(!calendar){
+  const rows=SEASON?.standings?.[league]||[];
+  const canInitialize=rows.length>0&&rows.every(row=>Number(row.played||0)===0);
+  return '<div class="dsection"><h3>Lịch VĐQG · 38 vòng</h3>'+
+   '<p style="color:var(--muted);margin-top:8px">Lịch riêng của sự nghiệp HLV chưa được lưu trong bản mùa giải này.</p>'+
+   (canInitialize?'<button class="btn sm primary" style="margin-top:10px" onclick="initializeManagerCareerCalendar()">Khởi tạo lịch 38 vòng</button>':
+    '<p style="font-size:12px;color:var(--muted);margin-top:8px">Không tự tạo lại lịch vì giải đã có kết quả. FOOTMOT sẽ giữ nguyên dữ liệu hiện tại.</p>')+
+   '</div>';
+ }
+ const checked=api.validate(calendar);
+ if(!checked.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch HLV không hợp lệ ('+escapeAttr(checked.error)+'). Trận đấu bị khóa để tránh ghi sai đối thủ hoặc kết quả.</p></div>';
+ const fixtures=calendar.fixtures.filter(f=>f.home===active.clubName||f.away===active.clubName)
+  .sort((a,b)=>a.round-b.round);
+ const next=api.nextFixture(calendar,active.clubName);
+ if(!next.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Không xác định được lịch của CLB đang dẫn dắt.</p></div>';
+ const played=fixtures.filter(f=>f.status==='played').length;
+ const nextHtml=next.fixture
+  ? '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">'+
+    '<div style="font-size:11px;font-weight:800;color:var(--accent);letter-spacing:.4px">TRẬN TIẾP THEO · VÒNG '+next.fixture.round+'</div>'+
+    '<div style="font-size:17px;font-weight:900;margin-top:6px">'+
+    (next.fixture.home===active.clubName?'Sân nhà · ':'Sân khách · ')+
+    escapeAttr(next.fixture.home===active.clubName?next.fixture.away:next.fixture.home)+'</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin-top:4px">Chưa thi đấu · Chưa có kết quả</div></div>'
+  : '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">Đã hoàn tất toàn bộ 38 trận VĐQG.</div>';
+ const rows=fixtures.map(f=>{
+  const home=f.home===active.clubName;
+  const opponent=home?f.away:f.home;
+  const result=f.status==='played'&&f.result
+   ? f.result.homeGoals+' - '+f.result.awayGoals
+   : 'Chưa đá';
+  return '<div style="display:grid;grid-template-columns:52px 1fr auto;gap:8px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line);font-size:12px">'+
+   '<b>V'+f.round+'</b><span>'+(home?'vs ':'@ ')+escapeAttr(opponent)+'</span>'+
+   '<span style="color:'+(f.status==='played'?'var(--success)':'var(--muted)')+'">'+result+'</span></div>';
+ }).join('');
+ return '<div class="dsection"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">'+
+  '<div><h3>Lịch VĐQG · 38 vòng</h3><p style="font-size:12px;color:var(--muted);margin-top:4px">Lịch đã lưu ổn định · '+checked.fixtureCount+' trận toàn giải</p></div>'+
+  '<b style="font-size:14px">'+played+'/38 trận</b></div>'+
+  '<div style="height:7px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:10px"><div style="height:100%;width:'+Math.round(played/38*100)+'%;background:var(--accent)"></div></div>'+
+  nextHtml+
+  '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:750;padding:6px 0">Xem toàn bộ 38 vòng của CLB</summary>'+
+  '<div style="margin-top:8px">'+rows+'</div></details>'+
+  '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">Lịch được đồng bộ theo đúng phép xoay vòng của Match Engine. Điều khiển và mô phỏng trận từng vòng sẽ được nối ở bước tiếp theo; hiện tại lịch chưa tự ghi kết quả.</p></div>';
+}
+async function initializeManagerCareerCalendar(){
+ if(!await beginSeasonMutation('manager-calendar','Đang khởi tạo lịch thi đấu HLV…'))return;
+ try{
+  const careerApi=managerCareerApi(),fixtureApi=window.FOOTMOTManagerCareerFixtures;
+  const state=careerApi?.read(SEASON);
+  if(!state?.ok||!state.active)return alert('Không có hồ sơ HLV hợp lệ để tạo lịch.');
+  if(!fixtureApi)return alert('Không tải được mô-đun lịch thi đấu.');
+  if(state.active.calendar){
+   const existing=fixtureApi.validate(state.active.calendar);
+   if(existing.ok)return alert('Lịch thi đấu đã được khởi tạo.');
+   return alert('Lịch hiện tại không hợp lệ. FOOTMOT giữ nguyên dữ liệu để tránh ghi đè.');
+  }
+  const rows=SEASON?.standings?.[state.active.leagueName]||[];
+  if(!rows.length||rows.some(row=>Number(row.played||0)>0))
+   return alert('Không thể tự tạo lịch mới sau khi giải đã có kết quả. Dữ liệu mùa cũ được giữ nguyên.');
+  const rollbackSnapshot=cloneFootmotValue(SEASON);
+  let schedule,calendar;
+  try{
+   schedule=leagueSchedule(state.active.leagueName,rows);
+   calendar=fixtureApi.build(SEASON.seasonId,state.active.leagueName,schedule.teams);
+  }catch(error){SEASON=rollbackSnapshot;throw error;}
+  if(!calendar.ok){SEASON=rollbackSnapshot;return alert('Không thể tạo lịch 38 vòng: '+calendar.error);}
+  SEASON.managerCareer={...SEASON.managerCareer,active:{...state.active,calendar}};
+  if(!await persistMutationOrRollback(
+   {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
+   'Không thể lưu lịch thi đấu HLV'
+  ))return;
+  renderManagerCareer();
+ }catch(error){
+  alert('Không thể khởi tạo lịch thi đấu: '+(error?.message||'Lỗi không xác định.'));
+ }finally{
+  endSeasonMutation('manager-calendar');
+ }
+}
+
 function renderManagerCareer(){
  const host=$('#mgr-content');if(!host)return;
  const api=managerCareerApi();
@@ -2186,6 +2269,7 @@ function renderManagerCareer(){
   '<div><b>'+roster.length+'</b><span>Cầu thủ trong đội</span></div>'+
   '<div><b>'+avgOvr+'</b><span>OVR đội hình TB</span></div></div>'+
   '<p style="color:var(--muted);margin-top:12px">'+escapeAttr(status)+'</p>'+
+  managerCareerCalendarHtml(active)+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+
   '<button class="btn primary" onclick="switchView(\'mgr\')">Xếp đội hình & chiến thuật</button>'+
   (club?'<button class="btn" onclick="openClub(\''+escapeJsStr(active.clubName)+'\')">Xem hồ sơ CLB</button>':'')+
@@ -2213,6 +2297,17 @@ async function startManagerCareer(name){
   const decision=api.takeOffice(SEASON,CLUBS,name,new Date().toISOString());
   if(!decision.ok)return alert(managerCareerErrorMessage(decision.error));
   const rollbackSnapshot=cloneFootmotValue(SEASON);
+  const fixturesApi=window.FOOTMOTManagerCareerFixtures;
+  if(!fixturesApi)return alert('Không tải được mô-đun lịch thi đấu HLV. Chưa lưu quyết định nhận chức.');
+  const leagueRows=SEASON.standings?.[decision.career.active.leagueName];
+  if(!Array.isArray(leagueRows)||!leagueRows.length)return alert('Không tìm thấy bảng xếp hạng hợp lệ để tạo lịch. Chưa lưu quyết định nhận chức.');
+  let schedule,calendar;
+  try{
+   schedule=leagueSchedule(decision.career.active.leagueName,leagueRows);
+   calendar=fixturesApi.build(SEASON.seasonId,decision.career.active.leagueName,schedule.teams);
+  }catch(error){SEASON=rollbackSnapshot;throw error;}
+  if(!calendar.ok){SEASON=rollbackSnapshot;alert('Không thể tạo lịch 38 vòng: '+calendar.error+'. Dữ liệu mùa giải được giữ nguyên.');return;}
+  decision.career.active.calendar=calendar;
   SEASON.managerCareer=decision.career;
   if(!await persistMutationOrRollback(
    {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
@@ -11185,6 +11280,7 @@ body[data-view="fun"] header,body[data-view="fun"]::before{background:url("data:
 body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] header,body[data-view="uni"] header,body[data-view="fun"] header{background-attachment:fixed!important}
 </style>
 <script src="ai/ai-manager-career.js"></script>
+<script src="ai/ai-manager-career-fixtures.js"></script>
 <script src="ai/ai-season-history.js"></script>
 <script src="ai/ai-operations-core.js"></script>
 <script src="ai/ai-world-events.js"></script>
