@@ -236,8 +236,20 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the round is rolled back if the managed fixture cannot produce a match detail');
  assert.match(html,/rollbackSnapshot=\{[\s\S]*?season:cloneFootmotValue\(SEASON\)[\s\S]*?clubs:cloneFootmotValue\(CLUBS\)/,
   'the whole round is protected by season and club rollback snapshots');
- assert.match(html,/for\(const fixture of roundState\.fixtures\)[\s\S]*?simulateMatchDetail\([\s\S]*?applyDetailToStandings\([\s\S]*?applyDetailToPlayerStats\([\s\S]*?recordH2H\(detail\)[\s\S]*?fixtureApi\.complete\(/,
+ assert.match(html,/for\(const fixture of roundFixtures\)[\s\S]*?simulateMatchDetail\([\s\S]*?applyDetailToStandings\([\s\S]*?applyDetailToPlayerStats\(detail\)[\s\S]*?recordH2H\(detail\)[\s\S]*?fixtureApi\.complete\(/,
   'all ten fixtures use Match Engine details and update standings, stats, H2H and immutable fixture results');
+ assert.match(html,/roundState\.fixtures\.length!==10[\s\S]*?managerFixtures\.length!==1/,
+  'a round requires exactly ten fixtures and exactly one match for the appointed club');
+ assert.match(html,/const expectedPairs=roundPairs\(schedule\.teams,roundState\.round-1\)[\s\S]*?fixture\.home!==expectedPairs\[index\]\[0\][\s\S]*?fixture\.away!==expectedPairs\[index\]\[1\]/,
+  'all home/away pairings are checked against the same Match Engine round generator');
+ assert.match(html,/allRows\.some\(row=>!Number\.isSafeInteger\(Number\(row\.played\|\|0\)\)[\s\S]*?Number\(row\.played\|\|0\)!==roundState\.round-1/,
+  'all twenty league teams must have completed exactly the previous number of rounds');
+ assert.match(html,/existingHistory\.some\(detail=>detail\?\.fixtureId===fixture\.id\)/,
+  'a fixture already present in match history cannot be simulated again');
+ assert.match(html,/detail\.fixtureId=fixture\.id[\s\S]*?applyDetailToPlayerStats\(detail\)!==true/,
+  'match details use stable fixture identities and duplicate stat-ledger writes abort the round');
+ assert.match(html,/if\(!managedResult\|\|!managedDetail\)/,
+  'a round cannot commit without the appointed club match detail');
  assert.match(html,/SEASON\.matchHistory\.push\(\.\.\.newHistory\)[\s\S]*?autoRankCurrentLeague\(league\)[\s\S]*?persistMutationOrRollback\(/,
   'league history, ranking and all round results are persisted atomically');
  assert.match(html,/persistMutationOrRollback\([\s\S]*?if\(managedDetail\)\{\s*playLive\(managedDetail/,
