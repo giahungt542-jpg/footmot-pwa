@@ -845,6 +845,6 @@ test('World Intelligence recognizes Manager Career synthetic league fillers sepa
  const result=WorldIntelligence.analyze(snapshot);
  const insight=result.insights.find(item=>item.type==='club_competition_coverage');
  assert.equal(insight,undefined,'a recognized Manager Career filler must not create a missing-club warning');
- assert.equal(result.summary.managerSyntheticRows,1);
+ assert.equal(result.summary.syntheticLeagueFillerRows,1);
  assert.equal(result.summary.standingsRowsWithoutClubRecord,0);
 });
