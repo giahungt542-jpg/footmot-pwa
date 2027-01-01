@@ -834,3 +834,43 @@ test('off-pitch yellow cards and fouls are not transferred to the incoming subst
     (event.type === 'yellow' || event.type === 'foul') && event.playerId === incoming.id
   ), false, 'disciplinary events must never be reassigned to a substitute');
 });
+
+
+test('a same-minute substitution cannot replace a player who was sent off', () => {
+  const home = makeSquad('same-minute-red-home');
+  const away = makeSquad('same-minute-red-away');
+  const outgoing = home.starters.find(player => player.id === 'same-minute-red-home-rw');
+  const incoming = home.bench.find(player => player.id === 'same-minute-red-home-wing2');
+  const events = [
+    { minute: 57, team: 'home', type: 'red', player: outgoing.name, playerId: outgoing.id },
+    {
+      minute: 57, team: 'home', type: 'substitution',
+      playerOff: outgoing.name, playerOffId: outgoing.id,
+      playerOn: incoming.name, playerOnId: incoming.id,
+      player: incoming.name, playerId: incoming.id
+    }
+  ];
+  const timeline = Squad.buildMatchTimeline({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    duration: 90
+  });
+  const afterMinute = timeline.find(segment => segment.fromMinute === 58);
+  assert.ok(afterMinute);
+  assert.equal(afterMinute.homePlayers.length,10,
+    'the dismissed player must leave the team short-handed');
+  assert.equal(afterMinute.homePlayerIds.includes(incoming.id),false,
+    'a same-minute substitution cannot restore the dismissed player count');
+
+  const result = Squad.runSubstitutionEngine({
+    events,
+    home: side('home', home),
+    away: side('away', away),
+    maxSubstitutions:0,
+    maxWindows:0,
+    random:()=>0.5
+  });
+  assert.equal(result.events.some(event=>event.type==='substitution'),false);
+  assert.equal(result.sides.home.activePlayers.length,10);
+});
