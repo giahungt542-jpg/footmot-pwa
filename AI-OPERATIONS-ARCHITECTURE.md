@@ -478,3 +478,6 @@ The current application frequently mutates shared objects in place before callin
 
 - Expired player contracts are marked as expired at season rollover and stop contributing to the club's annual wage bill. The transfer market treats those players as free agents: they can move on a zero-fee contract, while charging a transfer fee for an expired player is rejected. The receiving club still must pass wage-budget and FFP checks.
 - Finance initialization is idempotent across reloads and seasons. The budget map is synchronized once per season; existing completed deals preserve the remaining budget, while a new season receives a fresh baseline. Contract/finance refresh is also triggered for newly created players and clubs.
+
+
+- Board confidence first shows a dismissal warning at 15/100 or lower after at least two failed five-match windows. Actual termination is deliberately stricter: confidence must be 5/100 or lower after at least three failed windows. The dismissal is committed with the completed round, and career history records it separately from voluntary resignation.
