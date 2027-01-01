@@ -351,6 +351,17 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'saving a manager XI persists it with rollback protection in the career save');
  assert.match(html,/async function showManagerRoundPreview\([^)]*\)[\s\S]*?renderPreMatchLineupHtml\(home,away\)[\s\S]*?data-v="cancel"[\s\S]*?data-v="start"/,
   'the manager sees both starting lineups and can cancel before the round starts');
+ assert.match(html,/function managerSubstitutionPlanHtml\(active\)[\s\S]*?id="mgr-sub-minute-"[\s\S]*?id="mgr-sub-out-"[\s\S]*?id="mgr-sub-in-"/,
+  'the manager can prepare substitution orders using current starters and bench players');
+ assert.match(html,/async function saveManagerSubstitutionPlan\(\)[\s\S]*?authorize\(SEASON,'manage-substitutions'/,
+  'saving substitution orders requires the appointed club substitution capability');
+ assert.match(html,/function simulateMatchDetail\([^)]*opts = \{\}[\s\S]*?managerPlannedSubs = \{home:\[\],away:\[\]\}[\s\S]*?plannedSubstitutions: managerPlannedSubs/,
+  'the saved substitution plan is passed into the existing Match Engine rather than only displayed');
+ assert.match(html,/const isManagerFixture=managerFixture\?\.id===fixture\.id[\s\S]*?managerSubstitutionPlan:substitutionPlan/,
+  'only the appointed club fixture receives the manager substitution plan');
+ assert.match(html,/managerSubstitutionResults:|plannedSubstitutionResults/,
+  'the Match Engine exposes whether each planned order was applied or skipped');
+
  assert.match(html,/async function managerCareerPlayRound\(\)[\s\S]*?fixtureApi\.nextRound\(calendar\)[\s\S]*?showManagerRoundPreview\(managerFixture\.home,managerFixture\.away,roundState\.round,aiCount,substitutionPlan\)/,
   'the manager flow resolves and previews the actual next scheduled fixture with its saved substitution plan');
  assert.match(html,/schedule\.teams\.length!==fixtureApi\.teamCount[\s\S]*?schedule\.teams\.some\(\(name,index\)=>name!==calendar\.teams\[index\]\)/,
