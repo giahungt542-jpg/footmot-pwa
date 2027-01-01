@@ -11134,6 +11134,7 @@ function mkValidateDeal(p, to, fee) {
   if (!p || !PLAYERS.some(x => x.id === p.id)) return 'Không tìm thấy cầu thủ.';
   if (!to || !CLUBS.some(c => c.name === to) || p.club === to) return 'Hãy chọn một CLB khác hợp lệ.';
   if (!Number.isFinite(fee) || fee < 0) return 'Giá chuyển nhượng không hợp lệ.';
+  if (p.contract?.status==='expired'&&fee>0)return 'Cầu thủ đã hết hợp đồng; thương vụ tự do không được thu phí chuyển nhượng.';
   if (mkSquad(p.club).length <= 7) return `${p.club} cần giữ lại ít nhất 8 cầu thủ.`;
   if (mkSquad(to).length >= 24) return `${to} đã đủ 24 cầu thủ.`;
   if (Number(SEASON.budgets[to] || 0) < fee) return `${to} không đủ ngân sách (còn €${SEASON.budgets[to] || 0}M).`;
