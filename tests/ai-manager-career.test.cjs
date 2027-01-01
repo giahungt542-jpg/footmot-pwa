@@ -141,6 +141,8 @@ test('authorization defaults to existing behavior without a manager and is least
  assert.deepEqual(Manager.authorize(season,'manage-tactics','South FC'),{
   ok:true,allowed:false,reason:'other-club'
  });
+ assert.equal(Manager.authorize(season,'invented-admin-action').allowed,false,
+  'unknown capabilities are denied by default');
  const corrupt=structuredClone(season);
  corrupt.managerCareer.active.appointedAt='not-a-date';
  assert.equal(Manager.authorize(corrupt,'manage-lineup').ok,false,
@@ -176,8 +178,22 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   ,'global administrative controls visibly reflect the manager permission state');
  assert.match(html,/if\(result\?\.ok&&result\.active\)return managerButton;/,
   'other club cards do not expose edit/delete actions during a manager appointment');
+ assert.match(html,/function managerCareerReadOnly\(\)[\s\S]*?function managerCareerAllows\(/,
+  'player views use one shared read-only decision for an active career');
+ assert.match(html,/const readOnlyManager=managerCareerReadOnly\(\)[\s\S]*?Chế độ HLV · Hồ sơ cầu thủ chỉ xem/,
+  'player profile actions are replaced by a clear read-only label');
+ assert.match(html,/function seasonPlayerBoxHtml\(p, readOnly = managerCareerReadOnly\(\)\)[\s\S]*?Số liệu này được ghi nhận từ các trận đã đấu/,
+  'season statistics no longer display manual edit controls to managers');
+ assert.match(html,/const canEditRatings=!managerCareerReadOnly\(\)[\s\S]*?canEditRatings/,
+  'rating history remains viewable but cannot be manually edited in a manager career');
+ assert.match(html,/const canManageLineup=managerCareerAllows\('manage-lineup',name\)[\s\S]*?const canManageTactics=managerCareerAllows\('manage-tactics',name\)/,
+  'club controls are scoped to the appointed club capabilities');
+ assert.match(html,/\$\{canManageTactics \?/,
+  'opponent tactic configuration is read-only');
+ assert.match(html,/function posChips\(p\)[\s\S]*?if\(managerCareerReadOnly\(\)\)return/,
+  'player profile positions cannot be edited from a manager player view');
 });
-
+ 
 test('malformed and future manager states fail closed',()=>{
  const bad=fixture();
  bad.managerCareer={version:1,active:{clubName:'North FC'},history:[]};
