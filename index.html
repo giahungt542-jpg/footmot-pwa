@@ -2027,8 +2027,9 @@ function managerCareerBlockManagedKnockoutMatch(round,idx){
  const bracket=SEASON?.brackets?.[state.bracket];
  const node=round==='final'?bracket?.final:bracket?.[round]?.[idx];
  if(!node||![node.teamA,node.teamB].includes(result.active.clubName))return false;
- alert('Trận '+result.active.clubName+' phải do bạn trực tiếp chỉ đạo. Bản điều khiển trận knock-out của Manager Career chưa được kết nối, vì vậy FOOTMOT giữ nguyên fixture thay vì tự mô phỏng hoặc ghi kết quả thay bạn.');
- return true;
+ // The knockout controller below now performs the manager-only permission,
+ // saved-plan and pre-match checks before allowing this fixture to run.
+ return false;
 }
 function syncManagerCareerUiControls(){
  const api=managerCareerApi();
@@ -9297,6 +9298,12 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   });
 
   const aggregateScore = { home: Number(ag[0] || 0), away: Number(ag[1] || 0) };
+  const plannedSubstitutions = opts.managerSubstitutionPlan?.orders?.length
+    ? {
+        [opts.managerClubName === homeClub ? 'home' : 'away']:
+          opts.managerSubstitutionPlan.orders
+      }
+    : {};
   const runKnockoutSubstitutions = (matchEvents, duration, maxSubs, maxWindows, continuation = false) =>
     window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
       events: matchEvents,
@@ -9312,6 +9319,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
       maxSubstitutions: maxSubs,
       maxWindows,
       scoreContext: aggregateScore,
+      plannedSubstitutions,
       ...(continuation ? { fromMinute: 91, preserveExistingSubstitutions: true } : {})
     });
 
@@ -9447,6 +9455,8 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   applyInjuryAndRedCards([...homeParticipants, ...awayParticipants], events, minutes);
   events.sort((a, b) => a.minute - b.minute);
 
+  const managerSide = opts.managerClubName === homeClub
+    ? 'home' : opts.managerClubName === awayClub ? 'away' : null;
   return {
     id: createUniqueMatchId('ko'),
     competition, round: roundLabel,
@@ -9458,6 +9468,9 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     scoreHome, scoreAway, aet, pens, kicks, winner, stoppage, agg: opts.agg || null,
     scoringTimeline: { model: 'active-lineup-phases-v1', phases: phaseTimelineCount },
     events, ratings, minutes,
+    managerSubstitutionResults: managerSide
+      ? (substitutionState?.sides?.[managerSide]?.plannedSubstitutionResults || [])
+      : [],
     homePlayers: homeParticipants.map(p => p.id), awayPlayers: awayParticipants.map(p => p.id)
   };
 }
@@ -9979,6 +9992,33 @@ async function simulateBracketMatch(round, idx) {
   const old = two ? node.legs?.[leg] : node.detail;
   const first = leg ? node.legs[0] : null;
   const roundLabel = round === 'qf' ? 'Tứ kết' : (round === 'sf' ? 'Bán kết' : 'Chung kết');
+  const managerState = managerCareerApi()?.read(SEASON);
+  if (!managerState?.ok && SEASON?.managerCareer != null)
+    return alert('Hồ sơ HLV không hợp lệ; trận knock-out bị khóa để bảo vệ dữ liệu.');
+  const managerActive = managerState?.active || null;
+  const isManagedFixture = Boolean(managerActive &&
+    [node.teamA,node.teamB].includes(managerActive.clubName));
+  let managerSubstitutionPlan = null;
+  if (isManagedFixture) {
+    const permission = managerCareerApi()?.authorize(
+      SEASON,'direct-managed-club-matches',managerActive.clubName
+    );
+    if (!permission?.ok || !permission.allowed)
+      return alert('Hồ sơ HLV không có quyền chỉ đạo trận knock-out này.');
+    if (old)
+      return alert('Trận knock-out này đã có kết quả. Trong Manager Career, kết quả đã xác nhận không thể mô phỏng lại để tránh sửa lịch sử.');
+    const planCheck = managerCareerApi()?.validateSubstitutionPlan(managerActive.substitutionPlan);
+    if (!planCheck?.ok)
+      return alert('Kế hoạch thay người không hợp lệ. Hãy kiểm tra và lưu lại trước khi đá.');
+    managerSubstitutionPlan = planCheck.plan;
+    const availability = getClubAvailablePool(managerActive.clubName,{readOnly:true});
+    const lineup = getClubMatchLineup(managerActive.clubName,availability.available,{readOnly:true});
+    const starters = new Set((lineup.starters||[]).map(player=>String(player.id)));
+    const bench = new Set((lineup.bench||[]).map(player=>String(player.id)));
+    if (managerSubstitutionPlan.orders.some(order=>
+      !starters.has(order.playerOffId)||!bench.has(order.playerOnId)))
+      return alert('Kế hoạch thay người không còn khớp với XI/dự bị hiện tại. Hãy kiểm tra lại trước khi đá.');
+  }
 
   const downstreamNodes = round === 'qf'
     ? [br.final, ...(br.sf || []).slice().reverse()]
@@ -10017,10 +10057,20 @@ async function simulateBracketMatch(round, idx) {
   }
 
   const [h, a] = leg ? [node.teamB, node.teamA] : [node.teamA, node.teamB];
-  // The return leg shows the reversed home/away XI and requires explicit
-  // start confirmation before any rollback or match-state mutation occurs.
-  if (leg === 1 && !await showPreMatchLineup(h, a)) return;
+  // Every manager-controlled knockout leg gets an explicit pre-match check.
+  // The second leg uses reversed home/away lineups and the saved aggregate score.
+  if (isManagedFixture) {
+    const opponent = h === managerActive.clubName ? a : h;
+    const note = 'Bạn đang chỉ đạo '+managerActive.clubName+' ở '+roundLabel+
+      (two?' · '+(leg?'lượt về':'lượt đi'):'')+'. Đối thủ: '+opponent+
+      '. Đội hình, chiến thuật và kế hoạch thay người đã lưu sẽ được dùng cho trận này. Kết quả đã xác nhận sẽ không thể mô phỏng lại.';
+    if (!await showPreMatchLineup(h,a,note)) return;
+  } else if (leg === 1 && !await showPreMatchLineup(h, a)) return;
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
+  if (isManagedFixture) {
+    opts.managerClubName = managerActive.clubName;
+    opts.managerSubstitutionPlan = managerSubstitutionPlan;
+  }
   const fullSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   let detail;
   try {
@@ -10090,6 +10140,7 @@ async function simulateBracketMatch(round, idx) {
   renderBracket();
   playLive(detail, () => {
     openBracketMatchDetail(round, idx);
+    if (managerActive) renderManagerCareer();
     if (guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
   });
   } finally {
@@ -10239,9 +10290,13 @@ function renderPreMatchLineupHtml(home, away) {
   </details>`;
 }
 
-async function showPreMatchLineup(home, away) {
+async function showPreMatchLineup(home, away, managerNote = '') {
+  const note = managerNote
+    ? `<div style="margin:10px 0;padding:10px;border:1px solid rgba(201,255,61,.25);border-radius:9px;background:rgba(201,255,61,.06);font-size:12px;line-height:1.5;color:#cbd6e4;text-align:left">${escapeAttr(managerNote)}</div>`
+    : '';
   const result = await popCard(`<b style="font-size:18px">⚽ Đội hình trước giờ bóng lăn</b>
     ${renderPreMatchLineupHtml(home, away)}
+    ${note}
     <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
       <button class="btn" data-v="cancel">Huỷ</button>
       <button class="btn primary" data-v="start">Bắt đầu trận</button>
