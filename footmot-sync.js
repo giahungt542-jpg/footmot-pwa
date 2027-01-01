@@ -69,7 +69,7 @@
   // Global async entry points that can mutate PLAYERS, CLUBS, or SEASON.
   [
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
-    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason', 'startManagerCareer', 'resignManagerCareer',
     'closeSandbox', 'openSandbox', 'simulateBracketMatch', 'uvPickBallon',
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'mkGenerateProposals',
