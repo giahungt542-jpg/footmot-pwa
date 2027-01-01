@@ -334,6 +334,18 @@
       players: new Map([...side.starters, ...side.bench].map(player => [idKey(player), player]))
     }));
     const output = [];
+    const sideIdentity = event => {
+      const state = sideStates.find(item => sameSide(event, item.side));
+      return state ? String(state.side.sideKey ?? state.side.eventKey ?? state.side.teamName) : String(event?.team ?? '');
+    };
+    const eventPlayerKey = (event, playerId) =>
+      JSON.stringify([sideIdentity(event), Number(event?.minute) || 0, String(playerId ?? '')]);
+    const sameMinuteRedOuts = new Set(events
+      .filter(event => event?.type === 'red')
+      .map(event => eventPlayerKey(event, event.playerId ?? event.scorerId)));
+    const sameMinuteInjuries = new Set(events
+      .filter(event => event?.type === 'injury')
+      .map(event => eventPlayerKey(event, event.playerId ?? event.scorerId)));
 
     sortMatchEvents([...events]).forEach(event => {
       const state = sideStates.find(item => sameSide(event, item.side));
@@ -353,8 +365,17 @@
       };
 
       if (event.type === 'substitution') {
-        remove(event.playerOffId);
-        add(event.playerOnId);
+        const outgoingId = event.playerOffId;
+        const incomingId = event.playerOnId ?? event.playerId;
+        const key = eventPlayerKey(event, outgoingId);
+        const outgoingActive = active.some(player => idKey(player) === String(outgoingId ?? ''));
+        const validInjuryReplacement = sameMinuteInjuries.has(key);
+        const incoming = players.get(String(incomingId ?? ''));
+        if (sameMinuteRedOuts.has(key) ||
+            (!outgoingActive && !validInjuryReplacement) ||
+            !incoming || active.some(player => idKey(player) === idKey(incoming))) return;
+        remove(outgoingId);
+        add(incomingId);
         output.push(event);
         return;
       }
@@ -523,6 +544,9 @@
           const sameMinuteSubOuts = new Set(sideChanges
             .filter(event => event.type === 'substitution')
             .map(event => String(event.playerOffId ?? '')));
+          const sameMinuteRedOuts = new Set(sideChanges
+            .filter(event => event.type === 'red')
+            .map(event => String(event.playerId ?? event.scorerId ?? '')));
           // Dismissals and injuries are applied before substitutions. An
           // injury that is immediately replaced is handled by the substitution
           // itself, avoiding a false temporary man-down state.
@@ -533,8 +557,16 @@
               remove(side, id);
             });
           sideChanges.filter(event => event.type === 'substitution').forEach(event => {
-            remove(side, event.playerOffId);
-            add(side, event.playerOnId ?? event.playerId);
+            const outgoingId = String(event.playerOffId ?? '');
+            const incomingId = event.playerOnId ?? event.playerId;
+            const outgoingActive = side.active.some(player => idKey(player) === outgoingId);
+            const incoming = side.players.get(String(incomingId ?? ''));
+            // A sending-off cannot be disguised as a substitution in the
+            // same minute. Also reject stale/duplicate substitutions.
+            if (sameMinuteRedOuts.has(outgoingId) || !outgoingActive || !incoming ||
+                side.active.some(player => idKey(player) === idKey(incoming))) return;
+            remove(outgoingId);
+            add(incomingId);
           });
         });
         processedMinutes.add(minute);
