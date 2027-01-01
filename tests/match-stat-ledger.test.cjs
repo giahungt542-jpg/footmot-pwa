@@ -169,6 +169,8 @@ test('player league statistics remain attached to the same ID across a confirmed
   ctx.PLAYERS = players;
   ctx.CLUBS = [{ name: 'Alpha' }, { name: 'Beta' }];
   ctx.MK_MAX_DEALS = 5;
+  ctx.managerCareerFinanceApi=()=>null;
+  ctx.syncManagerCareerFinanceBudgetSeason=()=>({ok:true});
   ctx.mkSquad = club => ctx.PLAYERS.filter(player => player.club === club);
   ctx.mkClubs = () => ctx.CLUBS.map(club => club.name);
   ctx.mkStartYear = () => 2036;
