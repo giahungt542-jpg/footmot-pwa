@@ -287,3 +287,59 @@ test('pre-match lineup previews read availability and saved tactics without muta
  assert.match(source,/getClubAvailablePool\(clubName, \{ readOnly: true \}\)/);
  assert.match(source,/getClubMatchLineup\(clubName, status\.available, \{ readOnly: true \}\)/);
 });
+
+
+test('read-only pre-match pool does not mutate saved season or club state', () => {
+ const fs=require('node:fs');
+ const vm=require('node:vm');
+ const path=require('node:path');
+ const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const poolStart=source.indexOf('function getClubAvailablePool(clubName, options = {})');
+ const poolEnd=source.indexOf('\\nfunction tickUnavailableForMatch(',poolStart);
+ const lineupStart=source.indexOf('function getClubMatchLineup(clubName, eligiblePlayers, options = {})');
+ const lineupEnd=source.indexOf('\\nfunction buildPlayingPool(',lineupStart);
+ assert.ok(poolStart>=0&&poolEnd>poolStart,'the match availability resolver must expose its read-only preview mode');
+ assert.ok(lineupStart>=0&&lineupEnd>lineupStart,'the lineup selector must expose read-only tactic lookup');
+ const players=Array.from({length:11},(_,index)=>({
+  id:'preview-player-'+index,
+  name:'Preview Player '+index,
+  club:'Preview FC',
+  position:index===0?'GK':index===10?'ST':index<5?'CB':'CM',
+  ovr:70,
+  trait:''
+ }));
+ const context={
+  PLAYERS:players,
+  CLUBS:[{name:'Preview FC',tactic:'legacy-invalid-tactic'}],
+  SEASON:{playerSeasonStats:{'preview-player-10':{injured:2,suspended:0}}},
+  footmotPlayerIdKey:id=>typeof id==='string'&&id.trim()?id:String(id),
+  ensureSeasonPlayerStats:()=>{throw new Error('preview must not create or normalize season-stat rows');},
+  TACTICS:{balanced:{shape:'4-3-3'}},
+  suggestTactic:()=> 'balanced',
+  strongestEleven:list=>list.slice(0,11),
+  window:{
+   FOOTMOTSquadMatchEngine:{
+    FORMATIONS:{'4-3-3':{}},
+    selectStartingXI:(list,options)=>({
+     formation:options.formation,
+     starters:list.slice(0,11),
+     bench:list.slice(11)
+    })
+   }
+  },
+  localStorage:{getItem:()=> '{}'},
+  console:{warn:()=>{}}
+ };
+ vm.runInNewContext(source.slice(poolStart,poolEnd)+'\\n'+source.slice(lineupStart,lineupEnd),context);
+ const before=JSON.stringify(context.SEASON);
+ const pool=context.getClubAvailablePool('Preview FC',{readOnly:true});
+ assert.equal(pool.available.length,10);
+ assert.equal(pool.unavailable.length,1);
+ assert.equal(pool.unavailable[0].id,'preview-player-10');
+ const lineup=context.getClubMatchLineup('Preview FC',pool.available,{readOnly:true});
+ assert.equal(lineup.starters.length,10);
+ assert.equal(context.CLUBS[0].tactic,'legacy-invalid-tactic',
+  'preview must not persist a suggested tactic onto the club');
+ assert.equal(JSON.stringify(context.SEASON),before,
+  'preview must not create, normalize or otherwise mutate season-stat rows');
+});
