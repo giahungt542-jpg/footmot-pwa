@@ -205,8 +205,8 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
      const duplicateIds=leagueDetails.map(match=>match.id).filter((id,index,all)=>!id||all.indexOf(id)!==index);
      if(duplicateIds.length)throw new Error('Duplicate or missing league match IDs found.');
      const leagueGoals=leagueDetails.reduce((sum,match)=>{
-      const home=(match.events||[]).filter(event=>event.type==='goal'&&event.team==='home').length;
-      const away=(match.events||[]).filter(event=>event.type==='goal'&&event.team==='away').length;
+      const home=(match.events||[]).filter(event=>event.type==='goal'&&event.team===match.home).length;
+      const away=(match.events||[]).filter(event=>event.type==='goal'&&event.team===match.away).length;
       if(home!==match.scoreHome||away!==match.scoreAway)
        throw new Error('League match score/event mismatch: '+match.id);
       return sum+home+away;
