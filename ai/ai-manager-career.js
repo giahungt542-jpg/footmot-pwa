@@ -106,6 +106,18 @@
    return {allowed:false,active:true,error:'wrong-club',clubName:current.active.clubName};
   return {allowed:true,active:true,error:null,clubName:current.active.clubName,capability:cap};
  }
+ function authorize(season,capability,clubName){
+  const current=read(season);
+  if(!current.ok)return {ok:false,allowed:false,reason:'invalid-state',error:current.error};
+  if(!current.active)return {ok:true,allowed:true,reason:'no-active-manager'};
+  const action=clean(capability);
+  if(!action)return {ok:false,allowed:false,reason:'invalid-capability',error:'invalid-capability'};
+  const target=clubName==null?current.active.clubName:clean(clubName);
+  const permission=permissionsFor(season,target);
+  if(!permission.canManage)return {ok:true,allowed:false,reason:'other-club'};
+  const allowed=permission.allowed.includes(action);
+  return {ok:true,allowed,reason:allowed?'allowed':'capability-not-allowed'};
+ }
  function permissionsFor(season,clubName){
   const current=read(season);
   const canManage=current.ok&&Boolean(current.active)&&current.active.clubName===clean(clubName);
