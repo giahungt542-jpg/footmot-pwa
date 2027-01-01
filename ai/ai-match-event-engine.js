@@ -534,7 +534,7 @@
     }
 
     events.forEach(event => {
-      if (!event || event.type !== 'chance' ||
+      if (!event || event.type !== 'chance' || event.set ||
           event.substitutionImpactApplied || event.substitutionImpactEvaluated) return;
       const side = sideOf(event.team);
       if (!side) return;
