@@ -4852,9 +4852,10 @@ function migrateData() {
     const financeState=financeApi.initializeWorld(PLAYERS,CLUBS,SEASON?.seasonId);
     if(financeState.ok){
       PLAYERS=financeState.players;CLUBS=financeState.clubs;
-      if(SEASON&&!SEASON.financeBudgetModelV1){
-        const hasCompletedDeal=Array.isArray(SEASON.market?.deals)&&
-          SEASON.market.deals.some(deal=>!deal.cancelled&&(deal.status==='completed'||deal.manual||!deal.status));
+      if(SEASON&&(!SEASON.financeBudgetModelV1||SEASON.financeBudgetSeasonId!==SEASON.seasonId)){
+        const currentMarket=SEASON.market?.season===SEASON.seasonId?SEASON.market:null;
+        const hasCompletedDeal=Array.isArray(currentMarket?.deals)&&
+          currentMarket.deals.some(deal=>!deal.cancelled&&(deal.status==='completed'||deal.manual||!deal.status));
         if(!hasCompletedDeal){
           SEASON.budgets={...(SEASON.budgets||{})};
           CLUBS.forEach(club=>{
@@ -4862,6 +4863,7 @@ function migrateData() {
           });
         }
         SEASON.financeBudgetModelV1=true;
+        SEASON.financeBudgetSeasonId=SEASON.seasonId;
       }
       if(SEASON?.budgets&&typeof SEASON.budgets==='object'){
         CLUBS.forEach(club=>{
@@ -11076,6 +11078,30 @@ function mkEnsureMarket() {
   m.deals.forEach(d => { if (d.cancelled == null) d.cancelled = false; });
   m.completedCount = m.deals.filter(d => !d.cancelled && (d.status === 'completed' || d.manual || !d.status)).length;
   if (!SEASON.budgets || typeof SEASON.budgets !== 'object') SEASON.budgets = {};
+  const financeApi=managerCareerFinanceApi();
+  if(financeApi&&CLUBS.some(club=>club.finance?.seasonId!==SEASON.seasonId)){
+    const initialized=refreshManagerCareerFinanceWorld();
+    if(!initialized.ok)throw new Error('Không thể cập nhật hợp đồng/tài chính sang mùa mới.');
+  }
+  if(financeApi&&SEASON.financeBudgetSeasonId!==SEASON.seasonId){
+    const hasCompletedCurrentDeal=Array.isArray(m.deals)&&
+      m.deals.some(deal=>!deal.cancelled&&(deal.status==='completed'||deal.manual||!deal.status));
+    if(!hasCompletedCurrentDeal){
+      SEASON.budgets={};
+      CLUBS.forEach(club=>{
+        if(club.finance)SEASON.budgets[club.name]=club.finance.transferBudgetM;
+      });
+    }else{
+      CLUBS.forEach(club=>{
+        const budget=Number(SEASON.budgets[club.name]);
+        if(club.finance&&Number.isFinite(budget)&&budget>=0)
+          club.finance.transferBudgetM=budget;
+        else if(club.finance)SEASON.budgets[club.name]=club.finance.transferBudgetM;
+      });
+    }
+    SEASON.financeBudgetModelV1=true;
+    SEASON.financeBudgetSeasonId=SEASON.seasonId;
+  }
   mkClubs().forEach(name => {
     const club=CLUBS.find(item=>item.name===name);
     if (!Number.isFinite(Number(SEASON.budgets[name])))
