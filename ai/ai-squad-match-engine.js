@@ -430,9 +430,15 @@
         event.scorerId = actor.id;
       }
 
-      if (event.assistId != null && !active.some(player => idKey(player) === String(event.assistId))) {
-        event.assistId = null;
-        event.assist = null;
+      if (event.assistId != null) {
+        const assister = active.find(player => idKey(player) === String(event.assistId)) || null;
+        const goalScorerId = event.type === 'goal'
+          ? (event.scorerId ?? event.playerId)
+          : null;
+        if (!assister || (goalScorerId != null && idKey(assister) === String(goalScorerId))) {
+          event.assistId = null;
+          event.assist = null;
+        }
       }
       output.push(event);
     });
