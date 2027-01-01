@@ -590,6 +590,17 @@ test('the board cannot dismiss a manager before the final dismissal threshold',(
  assert.equal(result.ok,false);
  assert.equal(result.error,'dismissal-not-ready');
 });
+test('the round controller records board dismissal and explains the threshold in the UI',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(html,/Number\(boardUpdate\.board\.confidence\)<=5[\s\S]*?shortTerm\.failedWindows\)>=3/,
+  'dismissal requires both very low confidence and three failed five-match windows');
+ assert.match(html,/careerApi\?\.dismiss\(SEASON,managedResult\.playedAt,boardUpdate\.board\)/,
+  'a board dismissal is committed in the same durable round transaction');
+ assert.match(html,/Ban lãnh đạo đã chấm dứt hợp đồng HLV/,
+  'the manager receives a clear dismissal notice after the saved match');
+ assert.match(html,/Bị sa thải bởi ban lãnh đạo/,
+  'career history distinguishes dismissal from voluntary resignation');
+});
 test('board final objective is assessed at the end of the 38-match season',()=>{
  let board=Manager.createBoardPlan('2037/38','North FC','Premier League',85).board;
  for(let round=1;round<=38;round++){
