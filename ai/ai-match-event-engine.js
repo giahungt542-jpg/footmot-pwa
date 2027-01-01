@@ -607,6 +607,303 @@
     return converted;
   }
 
+  function activePlayersAt(sideResult, minute, moment = 'after') {
+    const timeline = Array.isArray(sideResult?.lineupTimeline) ? sideResult.lineupTimeline : [];
+    if (!timeline.length) {
+      return Array.isArray(sideResult?.activePlayers)
+        ? [...sideResult.activePlayers]
+        : Array.isArray(sideResult?.starters) ? [...sideResult.starters] : [];
+    }
+    const target = Math.max(0, Number(minute) || 0);
+    let selected = timeline[0];
+    for (const entry of timeline) {
+      const at = Number(entry?.minute) || 0;
+      if (at < target) {
+        selected = entry;
+        continue;
+      }
+      if (at > target || moment === 'before') break;
+      selected = entry;
+    }
+    return Array.isArray(selected?.players) ? [...selected.players] : [];
+  }
+
+  function defaultTimelineActor(players, event) {
+    const roleScore = player => {
+      const position = String(player?.position || '').split('/')[0].trim().toUpperCase();
+      const attack = ({ ST: 5, CF: 4.8, SS: 4.6, LW: 4.5, RW: 4.5, CAM: 3.9,
+        LM: 3.4, RM: 3.4, CM: 2.8, CDM: 2.2, LB: 1.3, RB: 1.3, CB: 0.8,
+        LCB: 0.8, RCB: 0.8, GK: -100 })[position] ?? 1;
+      return attack + Number(player?.ovr || 0) * 0.025;
+    };
+    return [...(players || [])]
+      .filter(player => player && !/^GK/i.test(String(player.position || '')))
+      .sort((a, b) => roleScore(b) - roleScore(a) ||
+        String(a.id).localeCompare(String(b.id)))[0] || null;
+  }
+
+  function reconcileTimelineActors(events, options = {}) {
+    const home = options.home || null;
+    const away = options.away || null;
+    const homeTeam = options.homeTeam ?? 'home';
+    const awayTeam = options.awayTeam ?? 'away';
+    const sideFor = team => team === 'home' || team === homeTeam ? 'home'
+      : team === 'away' || team === awayTeam ? 'away' : null;
+    const resultFor = side => side === 'home' ? home : side === 'away' ? away : null;
+    const allPlayers = sideResult => [
+      ...(Array.isArray(sideResult?.starters) ? sideResult.starters : []),
+      ...(Array.isArray(sideResult?.bench) ? sideResult.bench : [])
+    ];
+    const output = [];
+    let droppedOffPitch = 0;
+    let reassignedActors = 0;
+    const ordered = sortMatchEvents(Array.isArray(events) ? events : []);
+
+    ordered.forEach(event => {
+      if (!event || typeof event !== 'object') return;
+      const side = sideFor(event.team);
+      const sideResult = resultFor(side);
+      if (!sideResult) {
+        output.push(event);
+        return;
+      }
+      if (event.type === 'substitution') {
+        const before = activePlayersAt(sideResult, event.minute, 'before');
+        const after = activePlayersAt(sideResult, event.minute, 'after');
+        const outgoingActive = before.some(player =>
+          String(player?.id) === String(event.playerOffId ?? '')
+        );
+        const incomingActive = after.some(player =>
+          String(player?.id) === String(event.playerOnId ?? event.playerId ?? '')
+        );
+        if (outgoingActive && incomingActive) output.push(event);
+        else droppedOffPitch++;
+        return;
+      }
+
+      const moment = ['red', 'yellow', 'injury', 'foul'].includes(event.type) ? 'before' : 'after';
+      const active = activePlayersAt(sideResult, event.minute, moment);
+      const actorId = event.type === 'goal'
+        ? (event.scorerId ?? event.playerId)
+        : (event.playerId ?? event.scorerId);
+      let actor = actorId == null ? null : active.find(player =>
+        String(player?.id) === String(actorId)
+      ) || null;
+
+      if (event.type === 'trait') {
+        if (!actor || !event.traitName || actor.trait !== event.traitName) {
+          droppedOffPitch++;
+          return;
+        }
+      } else if (actorId != null && !actor) {
+        if (!['goal', 'chance', 'penmiss'].includes(event.type)) {
+          droppedOffPitch++;
+          return;
+        }
+        const choose = typeof options.chooseGoalScorer === 'function'
+          ? options.chooseGoalScorer : defaultTimelineActor;
+        actor = choose(active, event, side);
+        if (!actor || actor.id == null) {
+          droppedOffPitch++;
+          return;
+        }
+        event.player = actor.name || event.player || '';
+        event.playerId = actor.id;
+        if (event.type === 'goal') {
+          event.scorer = actor.name || event.scorer || '';
+          event.scorerId = actor.id;
+          event.traitName = null;
+          event.traitDesc = null;
+          event.assist = null;
+          event.assistId = null;
+        }
+        reassignedActors++;
+      }
+
+      if (event.type === 'goal' && event.traitName &&
+          (!actor || actor.trait !== event.traitName)) {
+        event.traitName = null;
+        event.traitDesc = null;
+      }
+
+      if (event.type === 'goal' && event.assistId != null) {
+        const assister = active.find(player => String(player?.id) === String(event.assistId));
+        if (!assister || String(assister.id) === String(event.scorerId ?? event.playerId)) {
+          event.assist = null;
+          event.assistId = null;
+        }
+      }
+      output.push(event);
+    });
+
+    return {
+      events: sortMatchEvents(output),
+      droppedOffPitch,
+      reassignedActors
+    };
+  }
+
+  function applyChronologicalMatchImpact(events, options = {}) {
+    const home = options.home || null;
+    const away = options.away || null;
+    const homeTeam = options.homeTeam ?? 'home';
+    const awayTeam = options.awayTeam ?? 'away';
+    const randomSource = typeof options.random === 'function' ? options.random : Math.random;
+    const random = () => {
+      const value = Number(randomSource());
+      return Number.isFinite(value) ? Math.max(0, Math.min(0.999999999, value)) : 0;
+    };
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+    const sideFor = team => team === 'home' || team === homeTeam ? 'home'
+      : team === 'away' || team === awayTeam ? 'away' : null;
+    const resultFor = side => side === 'home' ? home : side === 'away' ? away : null;
+    const strength = (players, side) => {
+      if (typeof options.getTeamStrength === 'function') {
+        const value = Number(options.getTeamStrength(players, side));
+        if (Number.isFinite(value)) return value;
+      }
+      const squad = Array.isArray(players) ? players : [];
+      return squad.length ? squad.reduce((sum, player) =>
+        sum + Number(player?.ovr || 0), 0) / squad.length : 0;
+    };
+    const strengthCache = new Map();
+    const strengthAt = (side, minute) => {
+      const result = resultFor(side);
+      const active = activePlayersAt(result, minute, 'after');
+      const key = side + ':' + String(minute);
+      if (!strengthCache.has(key)) strengthCache.set(key, strength(active, side));
+      return strengthCache.get(key);
+    };
+    const baseline = {
+      home: strength(Array.isArray(home?.starters) ? home.starters : [], 'home'),
+      away: strength(Array.isArray(away?.starters) ? away.starters : [], 'away')
+    };
+
+    const reconciled = reconcileTimelineActors(events, {
+      home, away, homeTeam, awayTeam,
+      chooseGoalScorer: options.chooseGoalScorer
+    });
+    const output = reconciled.events;
+    let converted = 0;
+    let prevented = 0;
+    let generatedChances = 0;
+
+    // Create at most one new attacking opportunity per side. Its scorer must
+    // still be on the pitch at the generated minute, not merely have entered.
+    if (options.generateAttackingChances === true) {
+      const created = { home: 0, away: 0 };
+      const substitutions = output.filter(event =>
+        event && event.type === 'substitution' && event.tacticalIntent === 'attack'
+      );
+      substitutions.forEach(event => {
+        const side = sideFor(event.team);
+        if (!side || created[side] >= 1) return;
+        const minute = Number(event.minute) || 0;
+        const incomingId = event.playerOnId ?? event.playerId;
+        const incoming = activePlayersAt(resultFor(side), minute, 'after')
+          .find(player => String(player?.id) === String(incomingId));
+        if (!incoming) return;
+        const currentStrength = strengthAt(side, Math.min(Number(options.maxMinute) || 90, minute + 1));
+        const improvement = currentStrength - baseline[side];
+        const chanceProbability = clamp(improvement * 0.012, 0, 0.10);
+        if (chanceProbability <= 0 || random() >= chanceProbability) return;
+        const nextExit = output
+          .filter(other => other && sideFor(other.team) === side && Number(other.minute) > minute)
+          .filter(other =>
+            (other.type === 'substitution' &&
+              String(other.playerOffId ?? '') === String(incomingId)) ||
+            ((other.type === 'injury' || other.type === 'red') &&
+              String(other.playerId ?? other.scorerId ?? '') === String(incomingId))
+          )
+          .reduce((next, other) => Math.min(next, Number(other.minute) || next), Number(options.maxMinute) || 90);
+        const lastMinute = Math.min(Number(options.maxMinute) || 90, nextExit - 1);
+        if (lastMinute <= minute) return;
+        const generatedMinute = minute + 1 + Math.floor(random() * (lastMinute - minute));
+        const active = activePlayersAt(resultFor(side), generatedMinute, 'after');
+        const scorer = active.find(player => String(player?.id) === String(incomingId));
+        if (!scorer) return;
+        output.push({
+          minute: generatedMinute,
+          team: event.team,
+          type: 'chance',
+          player: scorer.name || event.playerOn || 'Cầu thủ vào sân',
+          playerId: scorer.id,
+          note: 'Tạo cơ hội theo sức mạnh đội hình sau thay người',
+          createdBySubstitution: true
+        });
+        created[side]++;
+        generatedChances++;
+      });
+    }
+
+    // Resolve every goal/chance using the active XI at that exact minute.
+    // The power swing is measured against the starting XI, not accumulated
+    // once per substitution, so a player who later leaves stops contributing.
+    output.forEach(event => {
+      if (!event || event.set || event.substitutionImpactEvaluated) return;
+      const side = sideFor(event.team);
+      if (!side) return;
+      const minute = Number(event.minute) || 0;
+      const opponent = side === 'home' ? 'away' : 'home';
+      const ownDelta = strengthAt(side, minute) - baseline[side];
+      const opponentDelta = strengthAt(opponent, minute) - baseline[opponent];
+      if (event.type === 'chance') {
+        const conversionChance = clamp((ownDelta - opponentDelta) * 0.008, 0, 0.08);
+        event.substitutionImpactEvaluated = true;
+        if (conversionChance <= 0 || random() >= conversionChance) return;
+        const active = activePlayersAt(resultFor(side), minute, 'after');
+        const currentActor = active.find(player =>
+          String(player?.id) === String(event.playerId ?? event.scorerId ?? '')
+        );
+        const scorer = currentActor || (typeof options.chooseGoalScorer === 'function'
+          ? options.chooseGoalScorer(active, event, side) : defaultTimelineActor(active, event));
+        if (!scorer || scorer.id == null) return;
+        if (typeof options.canScore === 'function' &&
+            !options.canScore(scorer.id, scorer, event, side, output)) return;
+        event.type = 'goal';
+        event.player = scorer.name || event.player || '';
+        event.playerId = scorer.id;
+        event.scorer = scorer.name || event.scorer || '';
+        event.scorerId = scorer.id;
+        event.assist = null;
+        event.assistId = null;
+        event.traitName = null;
+        event.traitDesc = null;
+        event.note = 'Cơ hội được chuyển hóa nhờ đội hình đang thi đấu';
+        event.substitutionImpactApplied = true;
+        event.substitutionImpact = Number(conversionChance.toFixed(4));
+        converted++;
+      } else if (event.type === 'goal') {
+        const defendingDelta = strengthAt(opponent, minute) - baseline[opponent];
+        const preventionChance = clamp(defendingDelta * 0.006, 0, 0.05);
+        event.substitutionImpactEvaluated = true;
+        if (preventionChance <= 0 ||
+            (typeof options.canPrevent === 'function' && !options.canPrevent(event, side, output)) ||
+            random() >= preventionChance) return;
+        event.type = 'chance';
+        event.player = event.scorer || event.player || '';
+        event.playerId = event.scorerId ?? event.playerId;
+        delete event.scorer;
+        delete event.scorerId;
+        delete event.assist;
+        delete event.assistId;
+        event.note = 'Cơ hội bị cản phá bởi đội hình phòng ngự sau điều chỉnh nhân sự';
+        event.preventedBySubstitution = true;
+        event.substitutionImpactEvaluated = true;
+        prevented++;
+      }
+    });
+
+    return {
+      events: sortMatchEvents(output),
+      converted,
+      prevented,
+      generatedChances,
+      droppedOffPitch: reconciled.droppedOffPitch,
+      reassignedActors: reconciled.reassignedActors
+    };
+  }
+
   root.FOOTMOTMatchEventEngine = Object.freeze({
     chooseCardSide,
     redCardProbabilities,
@@ -616,6 +913,8 @@
     chooseGoalScorer,
     appendTraitHighlightEvents,
     applySubstitutionImpact,
+    reconcileTimelineActors,
+    applyChronologicalMatchImpact,
     spaceCardEvents
   });
   if (typeof module !== 'undefined' && module.exports) {
