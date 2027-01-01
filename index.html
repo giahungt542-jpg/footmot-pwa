@@ -5036,7 +5036,26 @@ function createPhasedOpenPlayGoals(options = {}) {
 /* ============================================================
    INJURY / SUSPENSION / AVAILABLE POOL
    ============================================================ */
-function getClubAvailablePool(clubName) {
+function getClubAvailablePool(clubName, options = {}) {
+  // Pre-match previews must be observational: they may inspect availability
+  // without creating or normalizing season-stat rows before a match is played.
+  const readStatus = playerId => {
+    if (options.readOnly !== true) return ensureSeasonPlayerStats(playerId);
+    const key = footmotPlayerIdKey(playerId);
+    if (key === null) return null;
+    const root = SEASON?.playerSeasonStats;
+    if (root != null && (typeof root !== 'object' || Array.isArray(root))) {
+      throw new Error('Sổ thống kê cầu thủ theo mùa không hợp lệ; từ chối đọc đội hình.');
+    }
+    if (!root || !Object.prototype.hasOwnProperty.call(root, key)) {
+      return { injured: 0, suspended: 0 };
+    }
+    const row = root[key];
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      throw new Error('Bản ghi thống kê cầu thủ theo mùa không hợp lệ: ' + key);
+    }
+    return row;
+  };
   // Registered squads stay exactly as saved. No automatic NPCs are added to
   // manufacture substitutes; clubs grow through the confirmed transfer flow.
   const registeredClub = typeof CLUBS !== 'undefined' && Array.isArray(CLUBS)
@@ -5067,7 +5086,7 @@ function getClubAvailablePool(clubName) {
       available.push(player);
       return;
     }
-    const status = ensureSeasonPlayerStats(player.id);
+    const status = readStatus(player.id);
     if (!status) return;
     if (Number(status.injured || 0) > 0 || Number(status.suspended || 0) > 0) unavailable.push(player);
     else available.push(player);
@@ -5351,7 +5370,7 @@ function strongestEleven(pool) {
   return bestRatedXI(pool);
 }
 
-function getClubMatchLineup(clubName, eligiblePlayers) {
+function getClubMatchLineup(clubName, eligiblePlayers, options = {}) {
   const engine = window.FOOTMOTSquadMatchEngine;
   if (!engine || typeof engine.selectStartingXI !== 'function') {
     const starters = strongestEleven(eligiblePlayers);
@@ -5365,7 +5384,10 @@ function getClubMatchLineup(clubName, eligiblePlayers) {
   } catch (error) {
     console.warn('FOOTMOT saved formation could not be read:', error);
   }
-  const tactic = getTactic(clubName);
+  const club = CLUBS.find(row => row.name === clubName);
+  const tactic = options.readOnly === true
+    ? (club && TACTICS[club.tactic] ? club.tactic : suggestTactic(clubName))
+    : getTactic(clubName);
   const preferredFormation = plan && typeof plan.form === 'string' ? plan.form : '';
   const tacticFormation = TACTICS[tactic]?.shape || '4-3-3';
   const formation = engine.FORMATIONS[preferredFormation]
@@ -9026,6 +9048,9 @@ async function simulateBracketMatch(round, idx) {
   }
 
   const [h, a] = leg ? [node.teamB, node.teamA] : [node.teamA, node.teamB];
+  // The return leg shows the reversed home/away XI and requires explicit
+  // start confirmation before any rollback or match-state mutation occurs.
+  if (leg === 1 && !await showPreMatchLineup(h, a)) return;
   const opts = !two ? {} : leg ? { agg: [first.scoreAway, first.scoreHome] } : { noET: true };
   const fullSnapshot = { players: cloneFootmotValue(PLAYERS), clubs: cloneFootmotValue(CLUBS), season: cloneFootmotValue(SEASON) };
   let detail;
@@ -9206,6 +9231,55 @@ function popCard(html, color) {
   });
 }
 
+function renderPreMatchLineupHtml(home, away) {
+  const teamPanel = clubName => {
+    const status = getClubAvailablePool(clubName, { readOnly: true });
+    const lineup = getClubMatchLineup(clubName, status.available, { readOnly: true });
+    const starters = Array.isArray(lineup.starters) ? lineup.starters : [];
+    const bench = Array.isArray(lineup.bench) ? lineup.bench : [];
+    const playerRows = starters.map((player, index) => {
+      const position = String(player.position || '—').split('/')[0].trim();
+      const trait = player.trait && TRAITS[player.trait] ? ' · ' + escapeAttr(player.trait) : '';
+      return `<div style="display:grid;grid-template-columns:22px 34px minmax(0,1fr) 25px;gap:4px;align-items:center;padding:4px 2px;border-bottom:1px solid rgba(150,170,200,.12);font-size:10.5px">
+        <span style="color:#7f93aa">${index + 1}.</span>
+        <b style="color:#c8ff3c">${escapeAttr(position)}</b>
+        <span style="overflow-wrap:anywhere;text-align:left">${escapeAttr(player.name || 'Cầu thủ')}${trait}</span>
+        <b style="text-align:right;color:#f5c542">${Number(player.ovr) || '—'}</b>
+      </div>`;
+    }).join('');
+    const benchHtml = bench.length
+      ? bench.map(player => `${escapeAttr(player.name || 'Cầu thủ')} (${escapeAttr(player.position || '—')})`).join(' · ')
+      : 'Chưa có cầu thủ dự bị hợp lệ';
+    const unavailableHtml = status.unavailable?.length
+      ? `<div style="font-size:10px;color:#fca5a5;margin-top:5px">Vắng mặt: ${status.unavailable.map(player => escapeAttr(player.name || 'Cầu thủ')).join(', ')}</div>`
+      : '';
+    return `<section style="min-width:0;background:rgba(255,255,255,.035);border:1px solid rgba(150,170,200,.18);border-radius:10px;padding:8px">
+      <div style="font-weight:800;font-size:12px;color:#eef3f8;margin-bottom:3px;text-align:left">${escapeAttr(clubName)}</div>
+      <div style="font-size:10px;color:#92a5bc;text-align:left;margin-bottom:5px">${escapeAttr(lineup.formation || '4-3-3')} · ${starters.length}/11 đá chính</div>
+      ${starters.length ? playerRows : '<div style="font-size:11px;color:#f59e0b">Chưa xác định được đội hình.</div>'}
+      <div style="font-size:10px;color:#a9bacb;margin-top:6px"><b>Dự bị:</b> ${benchHtml}</div>
+      ${unavailableHtml}
+    </section>`;
+  };
+  return `<details open style="margin:10px 0 14px;text-align:left">
+    <summary style="cursor:pointer;font-weight:800;color:#c8ff3c;font-size:13px;padding:5px 0">👥 Đội hình dự kiến trước giờ bóng lăn</summary>
+    <div style="max-height:36vh;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:7px;margin-top:7px">
+      ${teamPanel(home)}${teamPanel(away)}
+    </div>
+    <div style="font-size:10px;color:#8294a9;margin-top:4px">Lấy theo sơ đồ và XI đã lưu; chỉ cầu thủ sẵn sàng mới được đưa vào danh sách.</div>
+  </details>`;
+}
+
+async function showPreMatchLineup(home, away) {
+  const result = await popCard(`<b style="font-size:18px">⚽ Đội hình trước giờ bóng lăn</b>
+    ${renderPreMatchLineupHtml(home, away)}
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:12px">
+      <button class="btn" data-v="cancel">Huỷ</button>
+      <button class="btn primary" data-v="start">Bắt đầu trận</button>
+    </div>`, '#17314a');
+  return result?.v === 'start';
+}
+
 async function askPrediction(h, a, comp, two) {
   let w, x, l;
   try {
@@ -9219,6 +9293,7 @@ async function askPrediction(h, a, comp, two) {
     <div style="font-size:26px;font-weight:900;color:#c8ff3c">${pct}%</div><div style="font-size:11px;opacity:.6">cơ hội ${two ? 'đi tiếp' : 'thắng'}</div></button>`;
   const first = Math.round(w + x / 2);
   const r = await popCard(`<b style="font-size:18px">🔮 ${two ? 'Ai sẽ đi tiếp?' : 'Ai sẽ thắng?'}</b>
+    ${renderPreMatchLineupHtml(h, a)}
     <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap">${card(h, 'A', first)}${card(a, 'B', 100 - first)}</div>
     <div style="display:flex;gap:8px;justify-content:center;margin-top:16px"><button class="btn" data-v="cancel">Huỷ</button><button class="btn" data-v="skip">Không đoán</button></div>`, '#2a4a7a');
   if (r.v === 'cancel') return false;
@@ -9318,7 +9393,7 @@ function playLive(d, done) {
         const minor = ['foul', 'chance'].includes(e.type) && !e.set;
         const color = { goal: '#c8ff3c', red: '#ef4444', penmiss: '#f59e0b', var: '#4aa8ff', yellow: '#f5c542' }[e.type] || (e.set ? '#f59e0b' : 'rgba(150,170,200,.25)');
         const card = `<div style="border:${big ? 2 : 1}px solid ${color};border-radius:10px;padding:${big ? '8px 10px' : '4px 8px'};background:${big ? 'rgba(255,255,255,.07)' : 'transparent'};font-size:${big ? 15 : minor ? 12.5 : 13}px;line-height:1.45;text-align:${home ? 'right' : 'left'}">
-          ${icon[e.type] || '•'} <b>${escapeAttr(e.player || '')}</b>${e.type === 'goal' && e.assist ? ` <small>KT: ${escapeAttr(e.assist)}</small>` : ''}
+          ${icon[e.type] || '•'} <b>${escapeAttr(e.player || e.scorer || '')}</b>${e.type === 'goal' && e.assist ? ` <small>KT: ${escapeAttr(e.assist)}</small>` : ''}
           ${e.note || (getVerifiedMatchEventTrait(e) ? e.traitDesc : '') ? `<div style="font-size:11.5px;color:#cbd6e4">${escapeAttr(e.note || (getVerifiedMatchEventTrait(e) ? e.traitDesc : ''))}</div>` : ''}</div>`;
         q('feed').insertAdjacentHTML('afterbegin', `<div style="display:grid;grid-template-columns:1fr 46px 1fr;gap:6px;align-items:center;margin-bottom:5px">
           <div>${home ? card : ''}</div><b style="font-size:12px;color:#8fa2b8">${fmtMin(minute)}'</b><div>${home ? '' : card}</div></div>`);
@@ -9366,8 +9441,8 @@ function openBracketPreMatchLineups(round, idx) {
   const match = round === 'final' ? bracket?.final : bracket?.[round]?.[idx];
   if (!match?.teamA || !match?.teamB) return alert('Trận đấu chưa có đủ hai đội.');
   const buildTeam = clubName => {
-    const status = getClubAvailablePool(clubName);
-    const lineup = getClubMatchLineup(clubName, status.available);
+    const status = getClubAvailablePool(clubName, { readOnly: true });
+    const lineup = getClubMatchLineup(clubName, status.available, { readOnly: true });
     const posOrder = ['GK', 'LB', 'CB', 'RB', 'LWB', 'RWB', 'CDM', 'CM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'ST', 'CF', 'SS'];
     const ordered = [...lineup.starters].sort((a, b) => {
       const pos = player => {
