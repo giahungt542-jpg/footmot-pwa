@@ -4337,6 +4337,7 @@ function renderBracket(){
         <div class="b-vs">VS</div>
         ${renderTeamBtn(round, idx, 'teamB', m.teamB)}
         <div style="display:flex;justify-content:center;gap:6px;margin-top:4px;flex-wrap:wrap">
+          <button type="button" class="btn sm" ${off} onclick="openPreMatchLineup('${escapeJsStr(m.teamA || '')}','${escapeJsStr(m.teamB || '')}','${escapeJsStr(key)}','${escapeJsStr(round === 'final' ? 'Chung kết' : round === 'qf' ? 'Tứ kết' : 'Bán kết') + (two ? (view === 0 ? ' · Lượt đi' : ' · Lượt về') : '')}')">👥 Đội hình</button>
           <button type="button" class="btn sm" ${off} onclick="simulateBracketMatch('${round}',${idx})">⚡ Mô phỏng</button>
           ${agg ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('${round}',${idx})">📊 Tổng ${agg[0]}-${agg[1]}</button>`
             : detail ? `<button type="button" class="btn sm primary" onclick="openBracketMatchDetail('${round}',${idx})">📊 ${detail.scoreHome}-${detail.scoreAway}</button>` : ''}
@@ -5870,6 +5871,189 @@ async function advancePhase() {
   }
 }
 
+
+function ensurePreMatchLineupStyles() {
+  if (document.getElementById('preMatchLineupStyles')) return;
+  const style = document.createElement('style');
+  style.id = 'preMatchLineupStyles';
+  style.textContent = `
+    #preMatchLineupModal,#leagueFixtureModal{position:fixed;inset:0;z-index:9997;background:rgba(2,7,14,.84);display:flex;align-items:center;justify-content:center;padding:14px}
+    .pml-panel{width:min(1120px,100%);max-height:92vh;overflow:auto;background:linear-gradient(180deg,#172334,#101925);border:1px solid rgba(201,255,61,.32);border-radius:18px;padding:18px;color:#edf4ff;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+    .pml-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+    .pml-title{font-size:19px;font-weight:900;color:var(--accent,#c9ff3d)}
+    .pml-subtitle{font-size:12px;color:#a8b8cb;margin-top:4px}
+    .pml-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .pml-team{min-width:0;background:rgba(255,255,255,.035);border:1px solid rgba(140,165,195,.22);border-radius:14px;padding:13px}
+    .pml-team-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+    .pml-team-name{font-size:15px;font-weight:900;overflow-wrap:anywhere}
+    .pml-formation{font-size:11px;color:#c9ff3d;border:1px solid rgba(201,255,61,.3);border-radius:7px;padding:4px 7px;white-space:nowrap}
+    .pml-line{margin-top:9px}
+    .pml-line-label{font-size:10px;font-weight:800;letter-spacing:.65px;color:#8ea4bd;margin-bottom:5px}
+    .pml-player{display:grid;grid-template-columns:35px minmax(0,1fr) auto;gap:7px;align-items:center;padding:7px 8px;margin-top:5px;border-radius:9px;background:rgba(3,10,18,.45);border:1px solid rgba(125,150,180,.14)}
+    .pml-slot{font-size:10px;font-weight:900;color:#c9ff3d;text-align:center}
+    .pml-player-name{font-size:12px;font-weight:700;overflow-wrap:anywhere}
+    .pml-player-meta{font-size:10px;color:#9eb0c5;margin-top:2px}
+    .pml-ovr{font-size:12px;font-weight:900;color:#ffd24a}
+    .pml-trait{display:inline-block;margin-left:5px;font-size:9px;font-weight:700;color:#ffd979}
+    .pml-bench{margin-top:12px;padding-top:10px;border-top:1px solid rgba(140,165,195,.2)}
+    .pml-bench-list{font-size:11px;line-height:1.7;color:#b8c8d9}
+    .pml-unavailable{color:#ffaaa2}
+    .pml-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+    .pml-fixture{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;margin-top:8px;border:1px solid rgba(140,165,195,.2);border-radius:10px;background:rgba(3,10,18,.38)}
+    .pml-fixture-name{font-size:13px;font-weight:800;overflow-wrap:anywhere}
+    @media(max-width:720px){.pml-panel{padding:13px;border-radius:15px}.pml-columns{grid-template-columns:1fr}.pml-title{font-size:17px}.pml-team{padding:11px}}
+  `;
+  document.head.appendChild(style);
+}
+
+function preMatchTeamPanelHtml(clubName, availablePool, lineup) {
+  const slots = Array.isArray(lineup?.slots) ? lineup.slots : [];
+  const starters = Array.isArray(lineup?.starters) ? lineup.starters : [];
+  const groups = [
+    { label: 'THỦ MÔN', test: role => role === 'GK' },
+    { label: 'HÀNG THỦ', test: role => /^(CB|LB|RB|LWB|RWB|LCB|RCB)$/.test(role) },
+    { label: 'TUYẾN GIỮA', test: role => /^(CDM|CM|CAM|LM|RM)$/.test(role) },
+    { label: 'HÀNG CÔNG', test: role => /^(ST|CF|SS|LW|RW)$/.test(role) }
+  ];
+  const entries = starters.map((player, index) => ({
+    player,
+    slot: slots[index] || String(player.position || '').split('/')[0].toUpperCase()
+  }));
+  const lines = groups.map(group => {
+    const members = entries.filter(entry => group.test(entry.slot));
+    if (!members.length) return '';
+    return `<div class="pml-line"><div class="pml-line-label">${group.label}</div>${members.map(entry => `
+      <div class="pml-player">
+        <span class="pml-slot">${escapeAttr(entry.slot)}</span>
+        <div><div class="pml-player-name">${escapeAttr(entry.player.name || 'Cầu thủ')}</div>
+          <div class="pml-player-meta">${escapeAttr(entry.player.position || entry.slot)}${entry.player.status ? ' · ' + escapeAttr(entry.player.status) : ''}${entry.player.trait ? '<span class="pml-trait">◆ ' + escapeAttr(entry.player.trait) + '</span>' : ''}</div></div>
+        <span class="pml-ovr">${Number(entry.player.ovr || 0)}</span>
+      </div>`).join('')}</div>`;
+  }).join('');
+  const bench = Array.isArray(lineup?.bench) ? lineup.bench : [];
+  const unavailable = Array.isArray(availablePool?.unavailable) ? availablePool.unavailable : [];
+  const benchHtml = bench.length
+    ? bench.map(player => `${escapeAttr(player.name)} (${escapeAttr(player.position || '?')}, OVR ${Number(player.ovr || 0)})`).join(' · ')
+    : 'Chưa có cầu thủ dự bị phù hợp.';
+  const unavailableHtml = unavailable.length
+    ? unavailable.map(player => {
+        const stats = getSeasonPlayerStats(player.id);
+        const reason = Number(stats.suspended || 0) > 0
+          ? 'Treo giò ' + Number(stats.suspended || 0) + ' trận'
+          : 'Chấn thương ' + Number(stats.injured || 0) + ' trận';
+        return `${escapeAttr(player.name)} (${reason})`;
+      }).join(' · ')
+    : 'Không có cầu thủ vắng mặt vì chấn thương/treo giò.';
+  const average = starters.length
+    ? (starters.reduce((sum, player) => sum + Number(player.ovr || 0), 0) / starters.length).toFixed(1)
+    : '—';
+  return `
+    <section class="pml-team">
+      <div class="pml-team-head"><span class="pml-team-name">${escapeAttr(clubName)}</span><span class="pml-formation">${escapeAttr(lineup?.formation || '4-3-3')}</span></div>
+      <div class="pml-player-meta">${starters.length}/11 đá chính · OVR trung bình ${average}</div>
+      ${lines || '<p class="pml-player-meta">Chưa đủ dữ liệu để dựng đội hình xuất phát.</p>'}
+      <div class="pml-bench"><div class="pml-line-label">DỰ BỊ (${bench.length})</div><div class="pml-bench-list">${benchHtml}</div>
+        <div class="pml-line-label" style="margin-top:9px">VẮNG MẶT (${unavailable.length})</div><div class="pml-bench-list pml-unavailable">${unavailableHtml}</div>
+      </div>
+    </section>`;
+}
+
+function openPreMatchLineup(homeClub, awayClub, competition = '', roundLabel = '') {
+  if (!homeClub || !awayClub) return;
+  try {
+    ensurePreMatchLineupStyles();
+    const homePool = getClubAvailablePool(homeClub);
+    const awayPool = getClubAvailablePool(awayClub);
+    const homeLineup = getClubMatchLineup(homeClub, homePool.available);
+    const awayLineup = getClubMatchLineup(awayClub, awayPool.available);
+    document.getElementById('preMatchLineupModal')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'preMatchLineupModal';
+    overlay.innerHTML = `
+      <div class="pml-panel" role="dialog" aria-modal="true" aria-label="Đội hình xuất phát trước trận">
+        <div class="pml-head"><div><div class="pml-title">ĐỘI HÌNH XUẤT PHÁT DỰ KIẾN</div>
+          <div class="pml-subtitle">${escapeAttr(competition)} · ${escapeAttr(roundLabel)} · Lấy theo đội hình và cầu thủ sẵn sàng hiện tại</div>
+        </div><button type="button" class="btn sm" data-pml-close>✕ Đóng</button></div>
+        <div class="pml-columns">
+          ${preMatchTeamPanelHtml(homeClub, homePool, homeLineup)}
+          ${preMatchTeamPanelHtml(awayClub, awayPool, awayLineup)}
+        </div>
+        <div class="pml-actions"><button type="button" class="btn primary" data-pml-close>Đóng</button></div>
+      </div>`;
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay || event.target.closest('[data-pml-close]')) overlay.remove();
+    });
+    document.body.appendChild(overlay);
+  } catch (error) {
+    alert('Không thể dựng đội hình trước trận: ' + (error?.message || 'lỗi không xác định'));
+  }
+}
+
+async function openLeagueRoundLineups() {
+  if (!SEASON) return;
+  const league = state.league;
+  const rows = SEASON.standings?.[league] || [];
+  if (rows.length < 2) return alert('Giải này chưa đủ đội để dựng lịch.');
+  if (!await beginSeasonMutation('league-lineup-preview', 'Đang chuẩn bị lịch đấu và đội hình dự kiến…')) return;
+  const hadSchedule = Object.prototype.hasOwnProperty.call(SEASON, 'sched');
+  const scheduleBefore = cloneFootmotValue(SEASON.sched);
+  try {
+    const before = JSON.stringify(SEASON.sched || {});
+    const sched = leagueSchedule(league, rows);
+    if (JSON.stringify(SEASON.sched || {}) !== before) await saveData({ strict: true });
+    const first = Math.min(...rows.map(row => Number(row.played || 0)));
+    const byName = new Map(rows.map(row => [row.club, row]));
+    let fixtureRound = null;
+    let fixtures = [];
+    for (let round = first; round < 38; round++) {
+      const candidates = roundPairs(sched.teams, round).filter(([home, away]) => {
+        const homeRow = byName.get(home), awayRow = byName.get(away);
+        return homeRow && awayRow &&
+          Number(homeRow.played || 0) <= round &&
+          Number(awayRow.played || 0) <= round;
+      });
+      if (candidates.length) {
+        fixtureRound = round + 1;
+        fixtures = candidates;
+        break;
+      }
+    }
+    if (!fixtures.length) {
+      alert('Không tìm thấy trận quốc nội chưa thi đấu ở lịch hiện tại.');
+      return;
+    }
+    ensurePreMatchLineupStyles();
+    document.getElementById('leagueFixtureModal')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'leagueFixtureModal';
+    overlay.innerHTML = `
+      <div class="pml-panel" role="dialog" aria-modal="true" aria-label="Lịch trận đấu sắp tới">
+        <div class="pml-head"><div><div class="pml-title">${escapeAttr(league)} · VÒNG ${fixtureRound}</div>
+          <div class="pml-subtitle">Chọn một trận để xem đủ 11 cầu thủ dự kiến đá chính của cả hai đội.</div></div>
+          <button type="button" class="btn sm" data-pml-close>✕ Đóng</button></div>
+        ${fixtures.map(([home, away]) => `
+          <div class="pml-fixture"><span class="pml-fixture-name">${escapeAttr(home)} — ${escapeAttr(away)}</span>
+            <button type="button" class="btn sm primary" onclick="document.getElementById('leagueFixtureModal')?.remove();openPreMatchLineup('${escapeJsStr(home)}','${escapeJsStr(away)}','${escapeJsStr(league)}','Vòng ${fixtureRound}')">👥 Đội hình</button>
+          </div>`).join('')}
+        <div class="pml-actions"><button type="button" class="btn" data-pml-close>Đóng</button></div>
+      </div>`;
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay || event.target.closest('[data-pml-close]')) overlay.remove();
+    });
+    document.body.appendChild(overlay);
+  } catch (error) {
+    if (hadSchedule) SEASON.sched = scheduleBefore;
+    else delete SEASON.sched;
+    let restoreError = null;
+    try { await saveData({ strict: true }); }
+    catch (saveError) { restoreError = saveError; }
+    alert('Không thể mở đội hình trước trận: ' + (error?.message || 'lỗi không xác định') +
+      (restoreError ? '\\nKhông xác nhận được việc lưu trạng thái khôi phục.' : ''));
+  } finally {
+    endSeasonMutation('league-lineup-preview');
+  }
+}
+
 function renderPhaseBar() {
   const bar = $('#phase-bar');
   if (!bar || !SEASON) return;
@@ -5889,6 +6073,7 @@ function renderPhaseBar() {
     <span class="phase-arrow">→</span>
     <div class="phase-step ${curPhase > 3 ? 'done' : curPhase === 3 ? 'active' : ''}" style="cursor:pointer" title="Xem lại giai đoạn 3" onclick="viewPhase(3)">GĐ3 · 38 trận</div>
     <div class="phase-actions">
+      <button class="btn sm" onclick="openLeagueRoundLineups()" ${done ? 'disabled style="opacity:.5;cursor:not-allowed"' : ''}>👥 Đội hình vòng tới</button>
       <button class="btn sm" onclick="resetStandingsZero()" title="Đưa các giải về 0 trận để chạy từ GĐ1">Reset về 0</button>
       <button class="btn primary sm" onclick="advancePhase()" ${done ? 'disabled style="opacity:.5;cursor:not-allowed"' : ''}>${btnLabel}</button>
     </div>`;
