@@ -767,7 +767,7 @@ test('active-player trait provenance is validated before AI World receives match
       },
       {
         minute: 54, team: 'home', type: 'goal',
-        player: striker.name, playerId: striker.id,
+        player: away.starters[0].name, playerId: away.starters[0].id,
         scorer: striker.name, scorerId: striker.id,
         traitName: 'Sát thủ vòng cấm',
         traitDesc: 'Trait không thuộc người ghi bàn'
