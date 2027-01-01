@@ -9512,7 +9512,7 @@ function buildScorersSummaryHtml(events, side) {
   const map = new Map();
   (events || []).forEach(e => {
     if (e.type !== 'goal' || e.team !== side) return;
-    const name = e.player || '';
+    const name = e.player || e.scorer || '';
     if (!name) return;
     if (!map.has(name)) map.set(name, []);
     map.get(name).push(`${fmtMin(e.minute)}'`);
@@ -9625,7 +9625,9 @@ function renderMatchDetailHtml(d) {
       : (e.type === 'goal' && e.assist)
         ? `<span class="md-sub2">KT: ${escapeAttr(e.assist)}</span>`
         : (e.note ? `<span class="md-sub2">${escapeAttr(e.note)}</span>` : '');
-    const actorName = e.type === 'substitution' ? (e.playerOn || e.player || '') : (e.player || '');
+    const actorName = e.type === 'substitution'
+      ? (e.playerOn || e.player || '')
+      : (e.player || e.scorer || '');
     const evHtml = `<div class="md-ev ${e.type}${isDef ? ' def-trait' : ''}"${traitClick}>${icon} ${escapeAttr(actorName)}${assistHtml}${traitMini}</div>`;
 
     parts.push(`
