@@ -9319,7 +9319,7 @@ function playLive(d, done) {
         const color = { goal: '#c8ff3c', red: '#ef4444', penmiss: '#f59e0b', var: '#4aa8ff', yellow: '#f5c542' }[e.type] || (e.set ? '#f59e0b' : 'rgba(150,170,200,.25)');
         const card = `<div style="border:${big ? 2 : 1}px solid ${color};border-radius:10px;padding:${big ? '8px 10px' : '4px 8px'};background:${big ? 'rgba(255,255,255,.07)' : 'transparent'};font-size:${big ? 15 : minor ? 12.5 : 13}px;line-height:1.45;text-align:${home ? 'right' : 'left'}">
           ${icon[e.type] || '•'} <b>${escapeAttr(e.player || '')}</b>${e.type === 'goal' && e.assist ? ` <small>KT: ${escapeAttr(e.assist)}</small>` : ''}
-          ${e.note || e.traitDesc ? `<div style="font-size:11.5px;color:#cbd6e4">${escapeAttr(e.note || e.traitDesc)}</div>` : ''}</div>`;
+          ${e.note || (getVerifiedMatchEventTrait(e) ? e.traitDesc : '') ? `<div style="font-size:11.5px;color:#cbd6e4">${escapeAttr(e.note || (getVerifiedMatchEventTrait(e) ? e.traitDesc : ''))}</div>` : ''}</div>`;
         q('feed').insertAdjacentHTML('afterbegin', `<div style="display:grid;grid-template-columns:1fr 46px 1fr;gap:6px;align-items:center;margin-bottom:5px">
           <div>${home ? card : ''}</div><b style="font-size:12px;color:#8fa2b8">${fmtMin(minute)}'</b><div>${home ? '' : card}</div></div>`);
         wait = Math.max(wait, big ? 2000 : minor ? 800 : 1200);
@@ -9486,6 +9486,17 @@ function switchMatchTab(btn, i) {
   btn.parentNode.parentNode.querySelectorAll('[data-tab]').forEach(el => el.style.display = el.dataset.tab === String(i) ? '' : 'none');
 }
 
+function getVerifiedMatchEventTrait(event) {
+  const traitName = event && typeof event.traitName === 'string' ? event.traitName : '';
+  if (!traitName || !Object.prototype.hasOwnProperty.call(TRAITS || {}, traitName)) return null;
+  const playerId = event.playerId ?? event.scorerId;
+  const player = findFootmotPlayerById(playerId);
+  if (!player || player.trait !== traitName) return null;
+  const actorName = String(event.player || event.scorer || '').trim();
+  if (actorName && actorName !== player.name) return null;
+  return traitName;
+}
+
 function renderMatchDetailHtml(d) {
   const tacticalEvents = (d.tacticalShifts || []).map(shift => ({
     minute: shift.minute,
@@ -9511,7 +9522,8 @@ function renderMatchDetailHtml(d) {
     }
 
     const isHome = e.team === 'home' || e.team === d.home;
-    const isDef = e.type === 'trait' && isDefenseTrait(e.traitName);
+    const verifiedTraitName = getVerifiedMatchEventTrait(e);
+    const isDef = e.type === 'trait' && verifiedTraitName && isDefenseTrait(verifiedTraitName);
     const icon = e.type === 'goal' ? '⚽'
       : e.type === 'yellow' ? '🟨'
       : e.type === 'red' ? '🟥'
@@ -9524,12 +9536,14 @@ function renderMatchDetailHtml(d) {
       : e.type === 'tactical' ? '🛡️'
       : (isDef ? '🛡️' : '💎');
 
-    const traitClick = e.traitDesc
-    ? ` onclick="showTraitInfo('${escapeJsStr(e.traitName || 'Trait')}','${escapeJsStr(e.traitDesc)}')" style="cursor:pointer"`
+    const traitClick = verifiedTraitName && e.traitDesc
+    ? ` onclick="showTraitInfo('${escapeJsStr(verifiedTraitName)}','${escapeJsStr(e.traitDesc)}')" style="cursor:pointer"`
     : '';
-    const svgHtml = getCleanTraitSvg(e.traitName, e.playerId ?? e.scorerId);
-    const traitMini = e.traitName
-      ? `<span class="md-trait-mini" title="${escapeAttr(e.traitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
+    const svgHtml = verifiedTraitName
+      ? getCleanTraitSvg(verifiedTraitName, e.playerId ?? e.scorerId)
+      : '';
+    const traitMini = verifiedTraitName
+      ? `<span class="md-trait-mini" title="${escapeAttr(verifiedTraitName)}"${traitClick}><span class="td-inner2">${svgHtml}</span></span>`
       : '';
     const assistHtml = e.type === 'substitution'
       ? `<span class="md-sub2">Vào thay: ${escapeAttr(e.playerOff || 'cầu thủ rời sân')} · ${escapeAttr(e.positionOff || '—')} → ${escapeAttr(e.positionOn || '—')} (${escapeAttr(e.roleChange || 'Điều chỉnh vai trò')})</span>`
