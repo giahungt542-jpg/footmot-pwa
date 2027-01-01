@@ -63,14 +63,21 @@
   }};
  }
  function isValidContract(contract,player){
+  const signed=seasonStart(contract?.signedSeasonId);
+  const expires=seasonStart(contract?.expiresSeasonId);
   return isRecord(contract)&&contract.version===VERSION&&
    String(contract.playerId)===String(player?.id)&&
    typeof contract.clubName==='string'&&
    Number.isFinite(Number(contract.annualWageM))&&Number(contract.annualWageM)>=0&&
    Number.isFinite(Number(contract.weeklyWageM))&&Number(contract.weeklyWageM)>=0&&
-   seasonStart(contract.signedSeasonId)!==null&&seasonStart(contract.expiresSeasonId)!==null&&
+   signed!==null&&expires!==null&&expires>=signed&&
    Number.isInteger(Number(contract.contractYears))&&Number(contract.contractYears)>=1&&
-   Number(contract.contractYears)<=5&&contract.status==='active';
+   Number(contract.contractYears)<=5&&['active','expired'].includes(contract.status);
+ }
+ function contractStatusForSeason(contract,seasonId){
+  const current=seasonStart(seasonId),expires=seasonStart(contract?.expiresSeasonId);
+  if(current===null||expires===null)return 'expired';
+  return current<=expires?'active':'expired';
  }
  function estimateAnnualRevenueM(club){
   const power=Math.max(45,Math.min(99,Number(club?.powerRating)||70));
@@ -144,7 +151,9 @@
    const current=player.contract;
    if(isValidContract(current,player)){
     return {...player,contract:{
-     ...current,clubName:String(player.club||current.clubName)
+     ...current,
+     clubName:String(player.club||current.clubName),
+     status:contractStatusForSeason(current,seasonId)
     }};
    }
    const created=createContract(player,seasonId);
@@ -155,6 +164,7 @@
    const finance=createClubFinance(club,seasonId,club.finance);
    const annualWageBillM=round(nextPlayers.reduce((sum,player)=>{
     if(!isRecord(player)||String(player.club||'')!==String(club.name||''))return sum;
+    if(player.contract?.status!=='active')return sum;
     return sum+positive(player.contract?.annualWageM);
    },0),3);
    finance.annualWageBillM=annualWageBillM;
@@ -223,7 +233,7 @@
   return {ok:true,finance:next,ledgerEntry};
  }
  const api={
-  VERSION,FFP_LIMIT,estimateAnnualWageM,createContract,isValidContract,
+  VERSION,FFP_LIMIT,estimateAnnualWageM,createContract,isValidContract,contractStatusForSeason,
   estimateAnnualRevenueM,createClubFinance,calculateFFP,initializeWorld,
   canRegisterTransfer,recordTransfer
  };
