@@ -375,6 +375,120 @@
     return sortMatchEvents(output);
   }
 
+  // Build chronological snapshots of the actual players on the pitch.
+  // A change logged at minute M applies from minute M+1, so another event
+  // in the same displayed minute is resolved against the pre-change lineup.
+  function buildMatchTimeline(options = {}) {
+    const duration = Math.max(1, Math.floor(Number(options.duration) || 90));
+    const phaseLength = Math.max(5, Math.floor(Number(options.phaseLength) || 15));
+    const sideConfigs = ['home', 'away'].map(sideKey => {
+      const source = options[sideKey] || {};
+      const starters = Array.isArray(source.starters) ? source.starters.filter(Boolean) : [];
+      const bench = Array.isArray(source.bench) ? source.bench.filter(Boolean) : [];
+      const players = new Map([...starters, ...bench]
+        .filter(player => player.id != null)
+        .map(player => [String(player.id), player]));
+      return {
+        sideKey,
+        eventKey: source.eventKey,
+        teamName: source.teamName,
+        active: [...starters],
+        players
+      };
+    });
+    const events = Array.isArray(options.events) ? options.events.filter(Boolean) : [];
+    const changeEvents = events.filter(event =>
+      event.type === 'substitution' || event.type === 'red' || event.type === 'injury'
+    );
+    const eventMinute = event => {
+      const minute = Number(event.minute);
+      return Number.isFinite(minute) ? Math.max(1, Math.floor(minute)) : 1;
+    };
+    const endMinute = Math.max(duration, ...events.map(eventMinute));
+    const boundaries = new Set([1, endMinute + 1]);
+    for (let minute = 1 + phaseLength; minute <= endMinute; minute += phaseLength) {
+      boundaries.add(minute);
+    }
+    changeEvents.forEach(event => {
+      const effectiveMinute = eventMinute(event) + 1;
+      if (effectiveMinute > 1 && effectiveMinute <= endMinute) boundaries.add(effectiveMinute);
+    });
+
+    const sameTeam = (event, side) =>
+      event.team === side.eventKey || event.team === side.sideKey || event.team === side.teamName;
+    const remove = (side, id) => {
+      if (id == null) return;
+      const index = side.active.findIndex(player => String(player.id) === String(id));
+      if (index >= 0) side.active.splice(index, 1);
+    };
+    const add = (side, id) => {
+      if (id == null) return;
+      const player = side.players.get(String(id));
+      if (player && !side.active.some(current => String(current.id) === String(id))) {
+        side.active.push(player);
+      }
+    };
+    const groupedChanges = new Map();
+    changeEvents.forEach(event => {
+      const minute = eventMinute(event);
+      if (!groupedChanges.has(minute)) groupedChanges.set(minute, []);
+      groupedChanges.get(minute).push(event);
+    });
+
+    const orderedBoundaries = [...boundaries].sort((a, b) => a - b);
+    const processedMinutes = new Set();
+    const applyChangesBefore = startMinute => {
+      const minutes = [...groupedChanges.keys()]
+        .filter(minute => minute < startMinute && !processedMinutes.has(minute))
+        .sort((a, b) => a - b);
+      minutes.forEach(minute => {
+        const changes = groupedChanges.get(minute);
+        ['home', 'away'].forEach(sideKey => {
+          const side = sideConfigs.find(item => item.sideKey === sideKey);
+          const sideChanges = changes.filter(event => sameTeam(event, side));
+          const sameMinuteSubOuts = new Set(sideChanges
+            .filter(event => event.type === 'substitution')
+            .map(event => String(event.playerOffId ?? '')));
+          // Dismissals and injuries are applied before substitutions. An
+          // injury that is immediately replaced is handled by the substitution
+          // itself, avoiding a false temporary man-down state.
+          sideChanges.filter(event => event.type === 'red' || event.type === 'injury')
+            .forEach(event => {
+              const id = event.playerId ?? event.scorerId;
+              if (event.type === 'injury' && sameMinuteSubOuts.has(String(id ?? ''))) return;
+              remove(side, id);
+            });
+          sideChanges.filter(event => event.type === 'substitution').forEach(event => {
+            remove(side, event.playerOffId);
+            add(side, event.playerOnId ?? event.playerId);
+          });
+        });
+        processedMinutes.add(minute);
+      });
+    };
+
+    const segments = [];
+    for (let index = 0; index < orderedBoundaries.length - 1; index++) {
+      const fromMinute = orderedBoundaries[index];
+      const toMinute = orderedBoundaries[index + 1] - 1;
+      if (toMinute < fromMinute) continue;
+      applyChangesBefore(fromMinute);
+      const home = sideConfigs.find(side => side.sideKey === 'home').active;
+      const away = sideConfigs.find(side => side.sideKey === 'away').active;
+      segments.push({
+        index: segments.length,
+        fromMinute,
+        toMinute,
+        duration: toMinute - fromMinute + 1,
+        homePlayers: [...home],
+        awayPlayers: [...away],
+        homePlayerIds: home.map(player => player.id),
+        awayPlayerIds: away.map(player => player.id)
+      });
+    }
+    return segments;
+  }
+
   function runSubstitutionEngine(options = {}) {
     const events = Array.isArray(options.events) ? options.events.map(event => ({ ...event })) : [];
     const sides = [options.home, options.away].filter(Boolean).map(side => ({
@@ -756,6 +870,7 @@
     positionGroup,
     positionFit,
     selectStartingXI,
+    buildMatchTimeline,
     runSubstitutionEngine,
     reconcileEventActors,
     sortMatchEvents
