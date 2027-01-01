@@ -4,6 +4,8 @@ const assert=require('node:assert/strict');
 const Manager=require('../ai/ai-manager-career.js');
 const fs=require('node:fs');
 const path=require('node:path');
+const vm=require('node:vm');
+const Fixtures=require('../ai/ai-manager-career-fixtures.js');
 
 function fixture(){
  return {
@@ -258,6 +260,38 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the manager live replay opens only after the round save succeeds');
 });
  
+
+test('Manager Career round controller applies a complete ten-match round and replays the saved manager match',async()=>{
+ const h=buildManagerRoundHarness();
+ await h.context.__runManagerCareerRound();
+ assert.equal(h.detailCalls,10,'all ten fixtures are simulated exactly once through the Match Engine');
+ assert.equal(h.season.matchHistory.length,10);
+ assert.ok(h.season.matchHistory.every(detail=>detail.fixtureId&&detail.id));
+ assert.equal(h.season.matchHistory.filter(detail=>detail.managerControlled).length,1);
+ assert.equal(h.season.standings['Premier League'].every(row=>row.played===1),true);
+ assert.equal(h.season.managerCareer.active.calendar.fixtures.filter(f=>f.status==='played').length,10);
+ assert.equal(Fixtures.validate(h.season.managerCareer.active.calendar).ok,true);
+ assert.equal(Fixtures.nextRound(h.season.managerCareer.active.calendar).round,2);
+ assert.equal(h.season.managerCareer.active.lastMatch.round,1);
+ assert.equal(h.liveReplayCalls,1);
+ assert.equal(h.liveReplay.managerControlled,true);
+ assert.ok(h.alerts.some(message=>message.includes('Vòng 1/38 đã hoàn tất')));
+ assert.equal(h.rollbackCalls,0);
+});
+
+test('Manager Career rolls the entire round and club H2H back when a match fails mid-round',async()=>{
+ const h=buildManagerRoundHarness({failOnMatch:4});
+ await h.context.__runManagerCareerRound();
+ assert.equal(h.detailCalls,4);
+ assert.equal(h.rollbackCalls,1);
+ assert.deepEqual(h.season,h.initialSeason,
+  'partial table/fixture/history mutations must not remain after a mid-round error');
+ assert.deepEqual(h.clubs,h.initialClubs,
+  'club H2H records must be restored together with the league save');
+ assert.equal(h.liveReplayCalls,0,
+  'a failed round must never show a replay for an uncommitted result');
+});
+
 test('malformed and future manager states fail closed',()=>{
  const bad=fixture();
  bad.managerCareer={version:1,active:{clubName:'North FC'},history:[]};
