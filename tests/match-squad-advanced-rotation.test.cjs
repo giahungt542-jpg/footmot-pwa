@@ -319,3 +319,35 @@ test('a sole starting CDM is protected from routine attacking substitutions', ()
     event.playerOffId === 'home-cdm'
   ), false, 'the only CDM should remain unless the team has a compelling structural reason');
 });
+
+
+test('remapped goal actors lose the original scorer trait and off-pitch trait highlights are removed', () => {
+  const home = makeSquad('home');
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 30, team: 'home', type: 'injury', player: 'home-cb1', playerId: 'home-cb1' },
+      {
+        minute: 68, team: 'home', type: 'goal',
+        player: 'home-cb1', playerId: 'home-cb1',
+        scorer: 'home-cb1', scorerId: 'home-cb1',
+        traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'home-cb1 dứt điểm trong vòng cấm'
+      },
+      {
+        minute: 69, team: 'home', type: 'trait',
+        player: 'home-cb1', playerId: 'home-cb1',
+        traitName: 'Sát thủ vòng cấm',
+        traitDesc: 'home-cb1 tạo dấu ấn'
+      }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  const goal = result.events.find(event => event.type === 'goal' && event.team === 'home');
+  assert.ok(goal);
+  assert.notEqual(goal.scorerId, 'home-cb1');
+  assert.equal(goal.traitName, null);
+  assert.equal(goal.traitDesc, null);
+  assert.equal(result.events.some(event => event.type === 'trait' && event.playerId === 'home-cb1'), false);
+});
