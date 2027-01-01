@@ -140,3 +140,19 @@ test('transfer validation rejects a deal that breaches the 70 percent FFP thresh
  const player=context.PLAYERS.find(p=>p.id==='prospect-1');
  assert.match(context.mkValidateDeal(player,'Big FC',5),/vượt ngưỡng FFP 70%/);
 });
+
+
+test('expired contracts can move as free agents without charging a transfer fee',()=>{
+ const context=financeMarketContext();
+ const player=context.PLAYERS.find(p=>p.id==='prospect-1');
+ player.contract.status='expired';
+ const sellerBefore=context.CLUBS.find(club=>club.name==='Small FC').finance.transferBudgetM;
+ const buyerBefore=context.CLUBS.find(club=>club.name==='Big FC').finance.transferBudgetM;
+ const deal=context.mkMove(player,'Big FC',0,'ai-approved');
+ const moved=context.PLAYERS.find(p=>p.id==='prospect-1');
+ assert.equal(deal.fee,0);
+ assert.equal(moved.club,'Big FC');
+ assert.equal(moved.contract.status,'active');
+ assert.equal(context.CLUBS.find(club=>club.name==='Small FC').finance.transferBudgetM,sellerBefore);
+ assert.equal(context.CLUBS.find(club=>club.name==='Big FC').finance.transferBudgetM,buyerBefore);
+});
