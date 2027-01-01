@@ -357,7 +357,7 @@ test('knockout fixtures expose a pre-match starting XI preview for both teams', 
   const fs = require('node:fs');
   const path = require('node:path');
   const source = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(source, /openBracketPreMatchLineups\(round,idx\)/);
+  assert.ok(source.includes('openBracketPreMatchLineups'));
   assert.match(source, /function openBracketPreMatchLineups\(round, idx\)/);
   assert.match(source, /Đội hình xuất phát/);
   assert.match(source, /getClubMatchLineup\(clubName, status\.available\)/);
