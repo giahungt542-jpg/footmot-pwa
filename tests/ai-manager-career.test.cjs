@@ -49,7 +49,10 @@ function buildManagerRoundHarness(options={}){
  const context={
   window:{FOOTMOTManagerCareerFixtures:Fixtures},
   SEASON:season,CLUBS:clubs,
-  managerCareerApi:()=>({read:current=>({ok:true,active:current.managerCareer.active})}),
+  managerCareerApi:()=>({
+   read:current=>({ok:true,active:current.managerCareer.active}),
+   authorize:(current,capability,clubName)=>({ok:true,allowed:capability==='direct-managed-club-matches'&&clubName===current.managerCareer.active.clubName})
+  }),
   beginSeasonMutation:async()=>true,
   endSeasonMutation:()=>{},
   alert:message=>alerts.push(String(message)),
@@ -360,6 +363,7 @@ test('Manager Career round controller applies a complete ten-match round and rep
  const h=buildManagerRoundHarness();
  await h.context.__runManagerCareerRound();
  assert.equal(h.detailCalls,10,'all ten fixtures are simulated exactly once through the Match Engine');
+ assert.equal(h.season.managerCareer.active.clubName,'Round Club 01');
  assert.equal(h.season.matchHistory.length,10);
  assert.ok(h.season.matchHistory.every(detail=>detail.fixtureId&&detail.id));
  assert.equal(h.season.matchHistory.filter(detail=>detail.managerControlled).length,1);
