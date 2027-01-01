@@ -41,6 +41,7 @@ function standingsResetHarness(season, clubs, saveData) {
     SEASON: season,
     CLUBS: clubs,
     blockedInSandbox: () => false,
+    managerCareerBlockAction: () => false,
     beginSeasonMutation: () => true,
     endSeasonMutation: () => true,
     askConfirm: async () => true,
