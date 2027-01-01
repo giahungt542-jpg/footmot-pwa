@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v15 adds historical and modern roster-depth data.
-const C='footmot-v15';
+// FOOTMOT PWA cache - v16 adds phase-aware substitution scoring.
+const C='footmot-v16';
 const SHELL=[
   './',
   'index.html',
@@ -21,6 +21,7 @@ const SHELL=[
   'ai/ai-match-integrity.js',
   'ai/ai-match-event-engine.js',
   'ai/ai-squad-match-engine.js',
+  'ai/ai-match-phase-engine.js',
   'ai/ai-roster-depth.js',
   'ai/ai-operations-tasks.js',
   'ai/ai-operations-ui.js'
