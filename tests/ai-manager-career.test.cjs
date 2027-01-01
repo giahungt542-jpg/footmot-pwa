@@ -426,6 +426,23 @@ test('Manager Career round controller applies a complete ten-match round and rep
  assert.equal(h.rollbackCalls,0);
 });
 
+
+test('Manager Career controls its knockout fixture with saved XI and substitution orders',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(html,/const isManagedFixture = Boolean\(managerActive[\s\S]*?\[node\.teamA,node\.teamB\]\.includes\(managerActive\.clubName\)\)/,
+  'only a knockout fixture containing the appointed club is treated as manager-controlled');
+ assert.match(html,/if \(old\)[\s\S]*?kết quả[\s\S]*?không thể mô phỏng lại/,
+  'a manager cannot silently reroll an already confirmed knockout result');
+ assert.match(html,/if \(!await showPreMatchLineup\(h,a,note\)\) return/,
+  'the manager must confirm the actual home/away XI before a knockout fixture starts');
+ assert.match(html,/opts\.managerClubName = managerActive\.clubName[\s\S]*?opts\.managerSubstitutionPlan = managerSubstitutionPlan/,
+  'the saved manager substitution plan is passed only into the managed knockout fixture');
+ assert.match(html,/plannedSubstitutions,/, 
+  'the knockout Match Engine forwards manager instructions to the shared substitution engine');
+ assert.match(html,/managerSubstitutionResults: managerSide[\s\S]*?plannedSubstitutionResults/,
+  'the managed knockout replay reports which planned substitutions were applied or skipped');
+});
+
 test('Manager Career cannot simulate any fixture without explicit matchday authorization',async()=>{
  const h=buildManagerRoundHarness({denyMatchPermission:true});
  await h.context.__runManagerCareerRound();
