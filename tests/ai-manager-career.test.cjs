@@ -23,6 +23,94 @@ const clubs=[
 ];
 const timestamp='2027-01-01T10:00:00.000Z';
 
+function buildManagerRoundHarness(options={}){
+ const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const begin=source.indexOf('async function managerCareerPlayRound(){');
+ const end=source.indexOf('async function initializeManagerCareerCalendar(){',begin);
+ assert.ok(begin>=0&&end>begin,'the round controller must be extractable for an integration test');
+ const teams=Array.from({length:20},(_,index)=>'Round Club '+String(index+1).padStart(2,'0'));
+ const league='Premier League';
+ const calendar=Fixtures.build('2037/38',league,teams);
+ assert.equal(calendar.ok,true);
+ const rows=teams.map(club=>({club,played:0,win:0,draw:0,loss:0,gf:0,ga:0,points:0}));
+ const initialClubs=teams.map(name=>({name,h2h:[]}));
+ const season={
+  seasonId:'2037/38',
+  standings:{[league]:rows},
+  sched:{[league]:{teams:teams.slice(),fill:[],swing:{}}},
+  managerCareer:{active:{
+   clubName:teams[0],leagueName:league,appointedSeasonId:'2037/38',calendar
+  }},
+  phaseByLeague:{},phaseSnap:{},matchHistory:[]
+ };
+ const initialSeason=structuredClone(season),clubs=structuredClone(initialClubs);
+ let detailCalls=0,rollbackCalls=0,liveReplay=null,liveReplayCalls=0;
+ const alerts=[];
+ const context={
+  window:{FOOTMOTManagerCareerFixtures:Fixtures},
+  SEASON:season,CLUBS:clubs,
+  managerCareerApi:()=>({read:current=>({ok:true,active:current.managerCareer.active})}),
+  beginSeasonMutation:async()=>true,
+  endSeasonMutation:()=>{},
+  alert:message=>alerts.push(String(message)),
+  showManagerRoundPreview:async()=>true,
+  cloneFootmotValue:value=>structuredClone(value),
+  teamStrength:()=>76,
+  roundPairs(input,round){
+   const size=input.length,m=size-1,r=round%m,rest=input.slice(1);
+   const order=[input[0],...rest.slice(r),...rest.slice(0,r)];
+   return Array.from({length:size/2},(_,index)=>{
+    let pair=[order[index],order[size-1-index]];
+    if(index===0&&r%2)pair.reverse();
+    return round>=m?pair.reverse():pair;
+   });
+  },
+  simulateMatchDetail(home,away,comp,phase,round){
+   detailCalls++;
+   if(options.failOnMatch===detailCalls)throw new Error('simulated match failure '+detailCalls);
+   return {
+    id:'manager-round-match-'+detailCalls,
+    home,away,competition:comp,phase,round,
+    scoreHome:detailCalls%3,scoreAway:(detailCalls+1)%2,
+    ratings:{},positions:{},events:[]
+   };
+  },
+  applyDetailToStandings(homeRow,awayRow,detail){
+   homeRow.played++;awayRow.played++;
+   homeRow.gf+=detail.scoreHome;homeRow.ga+=detail.scoreAway;
+   awayRow.gf+=detail.scoreAway;awayRow.ga+=detail.scoreHome;
+   if(detail.scoreHome>detail.scoreAway){homeRow.win++;homeRow.points+=3;awayRow.loss++;}
+   else if(detail.scoreHome<detail.scoreAway){awayRow.win++;awayRow.points+=3;homeRow.loss++;}
+   else{homeRow.draw++;awayRow.draw++;homeRow.points++;awayRow.points++;}
+  },
+  applyDetailToPlayerStats:()=>true,
+  recordH2H(detail){
+   context.CLUBS.find(club=>club.name===detail.home).h2h.push({opponent:detail.away});
+   context.CLUBS.find(club=>club.name===detail.away).h2h.push({opponent:detail.home});
+  },
+  autoRankCurrentLeague:leagueName=>assert.equal(leagueName,league),
+  persistMutationOrRollback:async()=>options.persistSuccess!==false,
+  rollbackMutationSnapshot:async(snapshot,restore)=>{
+   rollbackCalls++;restore(snapshot);return false;
+  },
+  renderSeason:()=>{},
+  renderManagerCareer:()=>{},
+  playLive:(detail,done)=>{liveReplay=detail;liveReplayCalls++;if(done)done();},
+  askConfirm:async()=>true
+ };
+ vm.runInNewContext(source.slice(begin,end)+
+  '\nthis.__runManagerCareerRound=managerCareerPlayRound;',context);
+ return {
+  context,initialSeason,initialClubs,alerts,
+  get season(){return context.SEASON;},
+  get clubs(){return context.CLUBS;},
+  get detailCalls(){return detailCalls;},
+  get rollbackCalls(){return rollbackCalls;},
+  get liveReplay(){return liveReplay;},
+  get liveReplayCalls(){return liveReplayCalls;}
+ };
+}
+
 test('empty profile reads without mutating the season',()=>{
  const season=fixture(),before=structuredClone(season),r=Manager.read(season);
  assert.equal(r.ok,true);
