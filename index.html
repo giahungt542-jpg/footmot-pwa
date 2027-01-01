@@ -2204,7 +2204,7 @@ function managerSubstitutionPreviewHtml(plan){
   const outgoing=PLAYERS.find(player=>String(player.id)===order.playerOffId);
   const incoming=PLAYERS.find(player=>String(player.id)===order.playerOnId);
   return '<div style="font-size:12px;padding:5px 0;border-bottom:1px solid var(--line)">'+
-   '<b>'+order.minute+'\'</b> · '+escapeAttr(outgoing?.name||'Cầu thủ không còn trong đội hình')+
+   '<b>'+order.minute+' phút</b> · '+escapeAttr(outgoing?.name||'Cầu thủ không còn trong đội hình')+
    ' → '+escapeAttr(incoming?.name||'Cầu thủ không còn trong danh sách dự bị')+
    ' <span style="color:var(--muted)">· '+escapeAttr(order.intent==='attack'?'Tăng tấn công':order.intent==='defend'?'Gia cố phòng ngự':'Làm mới')+'</span></div>';
  }).join('');
