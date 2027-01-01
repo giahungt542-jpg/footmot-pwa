@@ -971,7 +971,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
       <button class="tab" data-view="players">Cầu thủ</button>
       <button class="tab" data-view="clubs">Đội bóng</button>
       <button class="tab" data-view="season">Mùa giải</button>
-      <button class="tab" data-view="mgr">HLV</button>
+      <button class="tab" data-view="manager-career">HLV</button>
       <button class="tab" data-view="aiops">AI Operations</button>
     </div>
     <div class="hactions">
@@ -1091,7 +1091,7 @@ html body header{background-attachment:fixed!important;background-color:var(--bg
     <div class="section-title" style="margin-top:26px">Lịch sử trận đấu (Đội thật gặp nhau)</div>
     <div id="match-history-list"></div>
   </section>
-  <section class="wrap" id="view-mgr" style="display:none">
+  <section class="wrap" id="view-manager-career" style="display:none">
     <div class="hero"><h1>Chế độ <em>HLV</em></h1>
       <p>Nhận quyền quản lý chuyên môn của một CLB. Hồ sơ HLV được lưu cùng mùa giải; nhận chức chỉ mở trước khi giải quốc nội bắt đầu.</p>
     </div>
@@ -1950,7 +1950,7 @@ overlayStack = [];
   if (SEASON) document.querySelectorAll('.season-now').forEach(el => el.textContent = SEASON.seasonId);
   $('#view-clubs').style.display = v==='clubs' ? '' : 'none';
   $('#view-season').style.display = v==='season' ? '' : 'none';
-  const mgr = $('#view-mgr'); if (mgr) mgr.style.display = v==='mgr' ? '' : 'none';
+  const managerCareerView = $('#view-manager-career'); if (managerCareerView) managerCareerView.style.display = v==='manager-career' ? '' : 'none';
   const ao = $('#view-aiops'); if (ao) ao.style.display = v==='aiops' ? '' : 'none';
   if (v==='aiops' && window.FOOTMOTRenderOperations) window.FOOTMOTRenderOperations();
   render();
@@ -1967,7 +1967,7 @@ function render(){
   else if(state.view==='players') renderPlayers();
   else if(state.view==='clubs') renderClubs();
   else if(state.view==='season') renderSeason();
-  else if(state.view==='mgr') renderManagerCareer();
+  else if(state.view==='manager-career') renderManagerCareer();
 }
 
 
@@ -1999,7 +1999,7 @@ function openManagerCareer(){
   document.body.style.overflow='';
   currentOverlay={type:null,id:null,club:null};
  }
- switchView('mgr');
+ switchView('manager-career');
 }
 function renderManagerClubActions(name){
  const api=managerCareerApi();

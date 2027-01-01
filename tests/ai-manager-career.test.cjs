@@ -2,6 +2,8 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const Manager=require('../ai/ai-manager-career.js');
+const fs=require('node:fs');
+const path=require('node:path');
 
 function fixture(){
  return {
@@ -132,4 +134,23 @@ test('malformed and future manager states fail closed',()=>{
  const future=fixture();
  future.managerCareer={version:9,active:null,history:[]};
  assert.equal(Manager.read(future).error,'unsupported-version');
+});
+
+
+test('Manager Career and legacy squad manager use separate navigation and view IDs',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.equal((html.match(/data-view="manager-career"/g)||[]).length,1,
+  'the HLV career tab has one unique navigation key');
+ assert.equal((html.match(/id="view-manager-career"/g)||[]).length,1,
+  'the HLV career dashboard has one unique view element');
+ assert.match(html,/const managerCareerView = \$\('#view-manager-career'\)/,
+  'the main router targets the HLV career view');
+ assert.match(html,/state\.view==='manager-career'\) renderManagerCareer\(\)/,
+  'the HLV career view has its own render dispatch');
+ assert.match(html,/view\.id='view-mgr'/,
+  'the pre-existing squad builder keeps its legacy view ID');
+ assert.match(html,/tab\.dataset\.view='mgr'/,
+  'the pre-existing squad builder keeps its legacy navigation key');
+ assert.match(html,/window\.switchView=function\(v\).*view\.style\.display=v==='mgr'/s,
+  'the existing squad builder wrapper remains intact');
 });
