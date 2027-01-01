@@ -444,3 +444,36 @@ test('substitution-driven chance conversion respects the scorer seasonal goal ca
   assert.equal(converted, 0);
   assert.equal(events.find(event => event.type === 'chance').type, 'chance');
 });
+
+
+test('a strong attacking substitute can create a later chance during their own appearance', () => {
+  const outgoing = { id: 'starting-lb', name: 'Starting LB', position: 'LB', ovr: 70 };
+  const incoming = { id: 'attacking-sub', name: 'Attacking Sub', position: 'ST', ovr: 80 };
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOnId: incoming.id, playerOffId: outgoing.id,
+      positionOn: 'ST', positionOff: 'LB', tacticalIntent: 'attack'
+    },
+    {
+      minute: 70, team: 'home', type: 'substitution',
+      playerOnId: 'fresh-wing', playerOffId: incoming.id,
+      positionOn: 'LW', positionOff: 'ST', tacticalIntent: 'fresh'
+    }
+  ];
+  const converted = Engine.applySubstitutionImpact(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [outgoing, incoming, { id: 'fresh-wing', name: 'Fresh Wing', position: 'LW', ovr: 78 }],
+    awayPlayers: [],
+    generateAttackingChances: true,
+    maxMinute: 90,
+    random: () => 0
+  });
+  const generated = events.find(event => event.createdBySubstitution);
+  assert.ok(generated);
+  assert.equal(generated.playerId, incoming.id);
+  assert.ok(generated.minute > 60 && generated.minute < 70);
+  assert.equal(generated.type, 'goal');
+  assert.equal(converted, 1);
+});
