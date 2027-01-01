@@ -56,6 +56,7 @@ function marketContext(){
   uvOpen:()=>{},
   alert:()=>{},
   parseSeasonStartYear:()=>2036,
+  managerCareerFinanceApi:()=>null,
   Date
  };
  vm.runInNewContext(marketSource+'\nthis.mkGenerateProposals=mkGenerateProposals;this.mkValidateDeal=mkValidateDeal;',context);
