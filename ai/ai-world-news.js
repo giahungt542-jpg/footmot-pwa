@@ -12,6 +12,8 @@
    body:e.home+' '+e.scoreHome+'–'+e.scoreAway+' '+e.away+'. '+e.competition+(e.round?' · '+e.round:'')+'.'
   }),
   red_card:e=>({headline:'Thẻ đỏ trở thành điểm nhấn ở trận '+e.home+' – '+e.away,body:e.summary}),
+  brace:e=>({headline:(text(e.playerName)||'Cầu thủ')+' lập cú đúp',body:text(e.summary)+' Thành tích được ghi nhận trong dữ liệu trận đấu.'}),
+  multi_assist:e=>({headline:(text(e.playerName)||'Cầu thủ')+' tỏa sáng với nhiều pha kiến tạo',body:text(e.summary)+' Thống kê được trích từ sự kiện trận đấu đã lưu.'}),
   hat_trick:e=>{
    const scorer=typeof e.playerName==='string'&&e.playerName.trim()?e.playerName.trim():
     (typeof e.summary==='string'&&e.summary.includes(' ghi ')?e.summary.split(' ghi ')[0]:'Cầu thủ');
@@ -78,6 +80,11 @@
   if(e.type==='match_result') return !!text(e.home)&&!!text(e.away)&&score(e.scoreHome)&&score(e.scoreAway);
   if(e.type==='red_card'||e.type==='high_scoring') return !!text(e.home)&&!!text(e.away)&&!!text(e.summary);
   if(e.type==='hat_trick') return !!text(e.summary)||!!text(e.playerName);
+  if(e.type==='brace'||e.type==='multi_assist'){
+   const count=e.type==='brace'?e.goals:e.assists;
+   return validPlayerId(e.playerId)&&!!text(e.playerName)&&!!text(e.summary)&&!!text(e.matchId)&&!!text(e.competition)&&
+    Number.isSafeInteger(count)&&count>=2&&(e.type!=='brace'||count===2);
+  }
   if(e.type==='trait_spotlight'){
    const validPlayerId=e.playerId===null||
     (typeof e.playerId==='string'&&!!e.playerId.trim())||
