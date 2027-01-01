@@ -2394,6 +2394,24 @@ async function managerCareerPlayRound(){
   if(!Array.isArray(SEASON.matchHistory))SEASON.matchHistory=[];
   SEASON.matchHistory.push(...newHistory);
   autoRankCurrentLeague(league);
+  const careerApi=managerCareerApi();
+  let board=active.board;
+  if(!board){
+   const initialBoard=careerApi?.createBoardPlan(
+    SEASON.seasonId,club,league,teamStrength(club)
+   );
+   if(!initialBoard?.ok)throw new Error('Không thể khởi tạo mục tiêu ban lãnh đạo cho CLB này.');
+   board={...initialBoard.board,completedMatches:roundState.round-1};
+  }
+  const managerTableRow=(SEASON.standings?.[league]||[]).find(row=>row.club===club);
+  const boardUpdate=careerApi?.recordBoardMatch(board,{
+   home:managedResult.home,away:managedResult.away,
+   scoreHome:managedResult.scoreHome,scoreAway:managedResult.scoreAway,
+   round:roundState.round,rank:Number(managerTableRow?.rank||0),
+   playedAt:managedResult.playedAt
+  });
+  if(!boardUpdate?.ok)
+   throw new Error('Không thể cập nhật mục tiêu/độ tin tưởng ban lãnh đạo: '+(boardUpdate?.error||'dữ liệu không hợp lệ'));
   SEASON.phaseByLeague=SEASON.phaseByLeague||{};
   SEASON.phaseByLeague[league]=roundState.round>=38?4:roundState.round>=24?3:roundState.round>=7?2:1;
   if([7,24,38].includes(roundState.round)){
@@ -2403,7 +2421,7 @@ async function managerCareerPlayRound(){
   SEASON.managerCareer={
    ...SEASON.managerCareer,
    active:{
-    ...active,calendar:nextCalendar,
+    ...active,calendar:nextCalendar,board:boardUpdate.board,
     lastMatch:managedResult||active.lastMatch||null
    }
   };
