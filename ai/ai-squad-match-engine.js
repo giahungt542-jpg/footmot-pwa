@@ -116,6 +116,27 @@
     return base * intensity * fatigueFactor;
   }
 
+  function substitutionImportancePenalty(player) {
+    const status = String(player?.status || '').trim().toLowerCase();
+    const statusPenalty = status === 'siêu sao' ? 2.6
+      : status === 'trụ cột' ? 1.8
+        : status === 'lão tướng' ? -0.15 : 0;
+    const captainPenalty = player?.isCaptain === true || player?.captain === true ? 0.35 : 0;
+    return statusPenalty + captainPenalty;
+  }
+
+  function roleScarcityPenalty(player, active, bench) {
+    const role = primaryPosition(player);
+    if (!role) return 0;
+    const hasActiveCover = (Array.isArray(active) ? active : []).some(other =>
+      idKey(other) !== idKey(player) && positionFit(other, role) >= 1
+    );
+    const hasBenchCover = (Array.isArray(bench) ? bench : []).some(other =>
+      idKey(other) !== idKey(player) && positionFit(other, role) >= 1
+    );
+    return hasActiveCover || hasBenchCover ? 0 : 0.55;
+  }
+
   function isDevelopmentProspect(player, outgoing) {
     if (!player || !outgoing) return false;
     const age = Number(player.age);
@@ -206,6 +227,8 @@
     const outgoingScore = player => {
       const role = primaryPosition(player);
       const qualityPenalty = Number(player.ovr || 0) * 0.018;
+      const protectionPenalty = substitutionImportancePenalty(player) +
+        roleScarcityPenalty(player, outfield, context.bench);
       if (intent === 'attack') {
         const priority = ({
           LB: 4.7, RB: 4.7, LWB: 4.6, RWB: 4.6,
@@ -214,17 +237,17 @@
           LCB: difference <= -2 ? 1.3 : 0.3,
           RCB: difference <= -2 ? 1.3 : 0.3
         })[role] ?? 0.5;
-        return priority - qualityPenalty;
+        return priority - qualityPenalty - protectionPenalty;
       }
       if (intent === 'defend') {
         const priority = ({
           ST: 4.7, CF: 4.6, SS: 4.5, LW: 4.0, RW: 4.0,
           LM: 3.6, RM: 3.6, CAM: 3.45, CM: 2.1, CDM: 1.4
         })[role] ?? 0.5;
-        return priority - qualityPenalty;
+        return priority - qualityPenalty - protectionPenalty;
       }
       const wideRefresh = ['press', 'total'].includes(tactic) && isWideRole(player) ? 0.12 : 0;
-      return roleRunningLoad(player, tactic) + wideRefresh - qualityPenalty;
+      return roleRunningLoad(player, tactic) + wideRefresh - qualityPenalty - protectionPenalty;
     };
 
     return [...preferred].sort((a, b) =>
@@ -285,7 +308,10 @@
       }
 
       const actorId = event.playerId ?? event.scorerId;
-      if (actorId != null && !active.some(player => idKey(player) === String(actorId))) {
+      const actorIsActive = actorId != null &&
+        active.some(player => idKey(player) === String(actorId));
+      if (event.type === 'trait' && !actorIsActive) return;
+      if (actorId != null && !actorIsActive) {
         const oldPlayer = players.get(String(actorId));
         const oldGroup = positionGroup(oldPlayer);
         const replacement = [...active]
@@ -308,13 +334,23 @@
             event.scorer = replacement.name;
             event.scorerId = replacement.id;
           }
-          if (event.type === 'trait' && event.traitName && replacement.trait !== event.traitName) {
+          // A remapped actor did not perform the original player's trait action.
+          // Clear both fields even when the substitute happens to share that trait:
+          // traitDesc can contain the outgoing player's name and action text.
+          if (event.traitName || event.traitDesc) {
             event.traitName = null;
             event.traitDesc = null;
           }
         }
       }
 
+      if (actorIsActive && event.traitName) {
+        const actualActor = active.find(player => idKey(player) === String(actorId));
+        if (!actualActor || actualActor.trait !== event.traitName) {
+          event.traitName = null;
+          event.traitDesc = null;
+        }
+      }
       if (event.assistId != null && !active.some(player => idKey(player) === String(event.assistId))) {
         event.assistId = null;
         event.assist = null;
@@ -415,8 +451,10 @@
           playerId: incoming.id,
           playerOn: incoming.name,
           playerOnId: incoming.id,
+          playerOnPosition: primaryPosition(incoming),
           playerOff: outgoing.name,
           playerOffId: outgoing.id,
+          playerOffPosition: primaryPosition(outgoing),
           reason: youthOpportunity ? 'Trao cơ hội cho cầu thủ trẻ' : reason,
           note: incoming.name + ' vào thay ' + outgoing.name + ' · ' +
             (youthOpportunity ? 'Trao cơ hội cho cầu thủ trẻ' : reason),
@@ -525,7 +563,7 @@
         if (random() > 0.98) return;
         const enteredThisWindow = new Set();
         for (let index = 0; index < count && used < maxSubs && bench.length; index++) {
-          const context = { tactic: side.tactic, minute: item.minute, difference };
+          const context = { tactic: side.tactic, minute: item.minute, difference, bench };
           const candidates = active.filter(player => !enteredThisWindow.has(idKey(player)));
           const outgoing = chooseOutgoingPlayer(candidates, intent, context);
           const incoming = outgoing ? chooseBenchPlayer(bench, outgoing, intent, context) : null;
@@ -696,6 +734,7 @@
     positionGroup,
     positionFit,
     selectStartingXI,
+    chooseOutgoingPlayer,
     runSubstitutionEngine,
     reconcileEventActors,
     sortMatchEvents
