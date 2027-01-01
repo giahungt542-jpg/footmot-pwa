@@ -206,9 +206,15 @@
     const outgoingProtection = player => {
       const role = primaryPosition(player);
       const bench = Array.isArray(context.bench) ? context.bench : [];
-      const hasRoleCover = bench.some(candidate =>
-        candidate && candidate.id != null && positionFit(candidate, role) >= 0.72
-      );
+      const isRoleCover = candidate => {
+        if (!candidate || candidate.id == null) return false;
+        const roles = String(candidate.position || '').split('/')
+          .map(value => value.trim().toUpperCase());
+        // A CM can cover a generic midfield slot, but is not automatically
+        // counted as natural cover for a specialist holding-midfield role.
+        return roles.includes(role) || (role !== 'CDM' && positionFit(candidate, role) >= 0.72);
+      };
+      const hasRoleCover = bench.some(isRoleCover);
       let protection = 0;
       // A lone specialist CDM is the team's screen in front of the centre-backs.
       // Do not sacrifice that role for an attacking change when no suitable cover exists.
@@ -221,7 +227,7 @@
       if (ovr >= 90) protection += 0.45;
       else if (ovr >= 88) protection += 0.25;
       const bestCover = bench
-        .filter(candidate => candidate && positionFit(candidate, role) >= 0.72)
+        .filter(isRoleCover)
         .reduce((best, candidate) => Math.max(best, Number(candidate.ovr || 0)), -Infinity);
       if (Number.isFinite(bestCover) && ovr > bestCover + 2) {
         protection += Math.min(0.8, (ovr - bestCover - 2) * 0.08);
