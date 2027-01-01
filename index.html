@@ -1977,6 +1977,17 @@ function render(){
    MANAGER CAREER — APPOINTMENT UI
    ============================================================ */
 function managerCareerApi(){return window.FOOTMOTManagerCareer||null;}
+function managerCareerReadOnly(){
+ const api=managerCareerApi(),result=api?.read(SEASON);
+ return SEASON?.managerCareer!=null&&(!result?.ok||Boolean(result.active));
+}
+function managerCareerAllows(capability,clubName){
+ if(!managerCareerReadOnly())return true;
+ const api=managerCareerApi();
+ if(!api)return false;
+ const result=api.authorize(SEASON,capability,clubName);
+ return Boolean(result?.ok&&result.allowed);
+}
 function managerCareerBlockAction(capability,actionLabel,clubName){
  const api=managerCareerApi();
  if(!api){
@@ -2604,6 +2615,7 @@ function openAllRatingsModal(pid) {
 
 function renderAllRatingsModal(pid) {
   const p = findFootmotPlayerById(pid);
+  const canEditRatings=!managerCareerReadOnly();
   const s = getSeasonPlayerStats(pid);
   const title = document.getElementById('allRatingsTitle');
   const body = document.getElementById('allRatingsGrid');
@@ -2629,15 +2641,32 @@ function renderAllRatingsModal(pid) {
   body.innerHTML = summaryHtml + `<div class="rating-modal-grid">
     ${items.map(it => `<span class="rating-chip ${ratingColorClass(it.r)}">
       ${it.r.toFixed(2)}
-      <button type="button" title="Xóa trận này" onclick="removeMatchRating('${pid}',${it.idx})">×</button>
+      ${canEditRatings ? `<button type="button" title="Xóa trận này" onclick="removeMatchRating('${pid}',${it.idx})">×</button>` : ''}
     </span>`).join('')}
   </div>`;
 }
-function seasonPlayerBoxHtml(p) {
+function seasonPlayerBoxHtml(p, readOnly = managerCareerReadOnly()) {
   const s = getSeasonPlayerStats(p.id);
   const avg = calcRatingAvg(s.ratings);
   const seasonLabel = (SEASON && SEASON.seasonId) ? SEASON.seasonId : '2033/34';
   const recent = s.ratings.map((r, idx) => ({ r: Number(r), idx })).slice(-5).reverse();
+  const editControls = readOnly
+    ? '<p style="font-size:12px;color:var(--muted);margin:8px 0">Số liệu này được ghi nhận từ các trận đã đấu. HLV chỉ có quyền xem, không thể tự sửa thống kê.</p>'
+    : `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">
+      <div class="field"><label>Trận (mùa)</label><input type="number" min="0" value="${s.matches}" onchange="updateSeasonField('${p.id}','matches',this.value)"></div>
+      <div class="field"><label>Phút (mùa)</label><input type="number" min="0" value="${s.minutes}" onchange="updateSeasonField('${p.id}','minutes',this.value)"></div>
+      <div class="field"><label>Bàn (mùa)</label><input type="number" min="0" value="${s.goals}" onchange="updateSeasonField('${p.id}','goals',this.value)"></div>
+      <div class="field"><label>Kiến tạo (mùa)</label><input type="number" min="0" value="${s.assists}" onchange="updateSeasonField('${p.id}','assists',this.value)"></div>
+    </div>`;
+  const ratingActions = readOnly
+    ? (s.ratings.length
+      ? `<button type="button" class="btn sm" onclick="openAllRatingsModal('${p.id}')">Xem tất cả (${s.ratings.length})</button>`
+      : '<span style="font-size:12px;color:var(--muted)">Rating sẽ được cập nhật sau các trận đấu.</span>')
+    : `<div class="rating-add">
+      <input id="rating-new-input" type="number" step="0.01" min="1" max="10" placeholder="VD: 7.84" onkeydown="if(event.key==='Enter'){event.preventDefault();addMatchRating('${p.id}');}">
+      <button type="button" onclick="addMatchRating('${p.id}')">+ Thêm điểm</button>
+      ${s.ratings.length ? `<button type="button" class="btn sm" style="height:32px" onclick="openAllRatingsModal('${p.id}')">Xem tất cả (${s.ratings.length})</button>` : ''}
+    </div>`;
 
   return `
   <div class="season-stats-box">
@@ -2652,23 +2681,14 @@ function seasonPlayerBoxHtml(p) {
       <div><b>${s.assists}</b><span>Kiến tạo</span></div>
       <div><b class="rating-avg ${s.ratings.length ? ratingColorClass(avg) : ''}">${avg}</b><span>Rating TB</span></div>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px">
-      <div class="field"><label>Trận (mùa)</label><input type="number" min="0" value="${s.matches}" onchange="updateSeasonField('${p.id}','matches',this.value)"></div>
-      <div class="field"><label>Phút (mùa)</label><input type="number" min="0" value="${s.minutes}" onchange="updateSeasonField('${p.id}','minutes',this.value)"></div>
-      <div class="field"><label>Bàn (mùa)</label><input type="number" min="0" value="${s.goals}" onchange="updateSeasonField('${p.id}','goals',this.value)"></div>
-      <div class="field"><label>Kiến tạo (mùa)</label><input type="number" min="0" value="${s.assists}" onchange="updateSeasonField('${p.id}','assists',this.value)"></div>
-    </div>
+    ${editControls}
     <div style="font-size:11.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">5 trận gần nhất (${s.ratings.length} trận có rating)</div>
     <div class="rating-chips" style="margin-bottom:8px">
       ${recent.length
         ? recent.map(it => `<span class="rating-chip ${ratingColorClass(it.r)}">${it.r.toFixed(2)}</span>`).join('')
         : '<span style="color:var(--muted);font-size:12.5px">Chưa có điểm trận nào.</span>'}
     </div>
-    <div class="rating-add">
-      <input id="rating-new-input" type="number" step="0.01" min="1" max="10" placeholder="VD: 7.84" onkeydown="if(event.key==='Enter'){event.preventDefault();addMatchRating('${p.id}');}">
-      <button type="button" onclick="addMatchRating('${p.id}')">+ Thêm điểm</button>
-      ${s.ratings.length ? `<button type="button" class="btn sm" style="height:32px" onclick="openAllRatingsModal('${p.id}')">Xem tất cả (${s.ratings.length})</button>` : ''}
-    </div>
+    ${ratingActions}
   </div>`;
 }
 function playerSeasonHistoryHtml(p) {
@@ -2826,7 +2846,10 @@ if(!skipOverlayPush && ov?.classList.contains('show') && currentOverlay.id !== p
   const ga = Number(p.goals) + Number(p.assists);
   const perMatch = Number(p.matches) ? (ga / Number(p.matches)).toFixed(2) : '0.00';
 
-  $('#overlay-actions').innerHTML = `
+  const readOnlyManager=managerCareerReadOnly();
+  $('#overlay-actions').innerHTML = readOnlyManager
+    ? '<span style="font-size:12px;color:var(--muted)">Chế độ HLV · Hồ sơ cầu thủ chỉ xem</span>'
+    : `
     <button class="btn sm" onclick="openPlayerModal('${p.id}')">Sửa cầu thủ</button>
     <button class="btn sm danger" onclick="deletePlayer('${p.id}')">Xóa</button>`;
 
@@ -2851,7 +2874,7 @@ if(!skipOverlayPush && ov?.classList.contains('show') && currentOverlay.id !== p
       </div>
     </div>
 
-        ${seasonPlayerBoxHtml(p)}
+        ${seasonPlayerBoxHtml(p,readOnlyManager)}
 
         ${playerSeasonHistoryHtml(p)}
 
@@ -2898,6 +2921,8 @@ const ov = $('#overlay');
 if(!skipOverlayPush && ov?.classList.contains('show') && !(currentOverlay.type==='club' && currentOverlay.club===name)) overlayStack.push({...currentOverlay, scrollTop:ov.scrollTop||0});
   currentOverlay = {type:'club', club:name};
   const squad = PLAYERS.filter(p=>p.club===name).sort((a,b)=>Number(b.ovr)-Number(a.ovr));
+  const canManageLineup=managerCareerAllows('manage-lineup',name);
+  const canManageTactics=managerCareerAllows('manage-tactics',name);
   const dbValue = squad.reduce((s,p)=>s+Number(p.valueNum||0),0);
   const avgOvr = squad.length ? (squad.reduce((s,p)=>s+Number(p.ovr||0),0)/squad.length).toFixed(1) : '—';
   const avgAge = squad.length ? (squad.reduce((s,p)=>s+Number(p.age||0),0)/squad.length).toFixed(1) : '—';
@@ -2918,11 +2943,11 @@ if(!skipOverlayPush && ov?.classList.contains('show') && !(currentOverlay.type==
     const order = p => LR.indexOf(posList(p.position)[0]);
     const arr = squad.filter(p=>posGroup(p.position)===g.key).sort((a,b)=>(a.slot ?? order(a)*10)-(b.slot ?? order(b)*10) || b.ovr-a.ovr);
     return `
-      <div class="posgroup" ondragover="event.preventDefault()" ondrop="dropPlayer(event, '${g.key}')">
+      <div class="posgroup">
         <div class="posgroup-head">${g.label} <span>${arr.length}</span></div>
         <div class="clubsquad">
           ${arr.map(p=>`
-            <div class="squadrow" data-pid="${p.id}" draggable="true" ondragstart="event.dataTransfer.setData('text', '${p.id}')" ondragover="event.preventDefault()" ondrop="swapPlayers(event, '${p.id}')" title="Kéo lên thẻ khác để đổi chỗ, kéo sang hàng khác để đổi vị trí">
+            <div class="squadrow" data-pid="${p.id}" ${canManageLineup ? `draggable="true" ondragstart="event.dataTransfer.setData('text', '${p.id}')" ondragover="event.preventDefault()" ondrop="swapPlayers(event, '${p.id}')" title="Kéo để sắp xếp thứ tự đội hình"` : ''}>
              <div class="ovr ${ovrClass(Number(p.ovr))}">${p.ovr}${p.trait ? `<span class="ovr-trait">${traitDiamondHtml(p.trait, '', p)}</span>` : ''}</div>
               <div style="flex:1;min-width:0">
                 <div class="sn">${p.name}</div>
@@ -2978,9 +3003,7 @@ if(!skipOverlayPush && ov?.classList.contains('show') && !(currentOverlay.type==
 
     <div class="dsection">
       <h3>Chiến thuật</h3>
-      <select class="input" onchange="setTactic('${escapeJsStr(name)}', this)">
-        ${Object.entries(TACTICS).map(([k, t]) => `<option value="${k}" ${k === getTactic(name) ? 'selected' : ''}>${t.name}</option>`).join('')}
-      </select>
+      ${canManageTactics ? `<select class="input" onchange="setTactic('${escapeJsStr(name)}', this)">${Object.entries(TACTICS).map(([k, t]) => `<option value="${k}" ${k === getTactic(name) ? 'selected' : ''}>${t.name}</option>`).join('')}</select>` : '<p style="font-size:12px;color:var(--muted)">Chiến thuật ở chế độ chỉ xem trong sự nghiệp HLV.</p>'}
       <div class="lore-box" style="margin-top:8px">${tacticDesc(getTactic(name))}</div>
     </div>
 
@@ -3139,6 +3162,7 @@ const MIRROR = { LB: 'RB', RB: 'LB', LWB: 'RWB', RWB: 'LWB', LM: 'RM', RM: 'LM',
 // Bấm vị trí phụ để chuyển lên chính; nút ⇄ đảo trái phải
 function posChips(p) {
   const [main = '', ...rest] = posList(p.position);
+  if(managerCareerReadOnly())return `<b style="font-size:13px;color:var(--text)">${main}</b>${rest.map(x=>`<span style="font-size:10px;opacity:.75;margin-left:3px">${x}</span>`).join('')}`;
   const chip = (pos, label, style) => `<button type="button" onclick="event.stopPropagation();setMainPos('${p.id}','${pos}')" style="cursor:pointer;background:none;border:1px solid var(--line);border-radius:5px;padding:0 4px;margin-left:3px;color:inherit;${style}">${label}</button>`;
   return `<b style="font-size:13px;color:var(--text)">${main}</b>${MIRROR[main] ? chip(MIRROR[main], '⇄', 'font-size:11px') : ''}${rest.map(x => chip(x, x, 'font-size:10px;opacity:.75')).join('')}`;
 }
