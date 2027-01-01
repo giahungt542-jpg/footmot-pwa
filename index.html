@@ -2131,11 +2131,28 @@ function findFootmotPlayerById(id) {
   return found;
 }
 
+function footmotHasOwn(object, key) {
+  return !!object && Object.prototype.hasOwnProperty.call(object, String(key));
+}
+function footmotSetOwn(object, key, value) {
+  Object.defineProperty(object, String(key), {
+    configurable:true, enumerable:true, writable:true, value
+  });
+  return value;
+}
+function footmotGetOwnRecord(root, id) {
+  const key = footmotPlayerIdKey(id);
+  if (key === null || !root || typeof root !== 'object' || Array.isArray(root) ||
+      !footmotHasOwn(root, key)) return null;
+  const row = root[key];
+  return row && typeof row === 'object' && !Array.isArray(row) ? row : null;
+}
+
 function getSeasonPlayerStats(pid) {
-  if (!SEASON) return { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 };
-  if (!SEASON.playerSeasonStats) SEASON.playerSeasonStats = {};
-  const s = SEASON.playerSeasonStats[pid];
-  if (!s) return { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 };
+  const empty = { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 };
+  if (!SEASON || typeof SEASON !== 'object' || Array.isArray(SEASON)) return empty;
+  const s = footmotGetOwnRecord(SEASON.playerSeasonStats, pid);
+  if (!s) return empty;
   return {
     matches: Number(s.matches || 0),
     minutes: Number(s.minutes || 0),
@@ -2150,12 +2167,21 @@ function getSeasonPlayerStats(pid) {
 }
 
 function ensureSeasonPlayerStats(pid) {
-  if (!SEASON) return null;
-  if (!SEASON.playerSeasonStats) SEASON.playerSeasonStats = {};
-  if (!SEASON.playerSeasonStats[pid]) {
-    SEASON.playerSeasonStats[pid] = { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 };
+  if (!SEASON || typeof SEASON !== 'object' || Array.isArray(SEASON)) return null;
+  const key = footmotPlayerIdKey(pid);
+  if (key === null) return null;
+  if (SEASON.playerSeasonStats == null) SEASON.playerSeasonStats = Object.create(null);
+  const root = SEASON.playerSeasonStats;
+  if (!root || typeof root !== 'object' || Array.isArray(root)) {
+    throw new Error('Sổ thống kê cầu thủ theo mùa không hợp lệ; từ chối ghi dữ liệu.');
   }
-  const s = SEASON.playerSeasonStats[pid];
+  if (!footmotHasOwn(root, key)) {
+    footmotSetOwn(root, key, { matches:0, minutes:0, goals:0, assists:0, ratings:[], injured:0, suspended:0, yellowCards:0, redCards:0 });
+  }
+  const s = root[key];
+  if (!s || typeof s !== 'object' || Array.isArray(s)) {
+    throw new Error('Bản ghi thống kê cầu thủ theo mùa không hợp lệ: ' + key);
+  }
   if (!Array.isArray(s.ratings)) s.ratings = [];
   if (typeof s.injured !== 'number') s.injured = 0;
   if (typeof s.suspended !== 'number') s.suspended = 0;
@@ -8068,11 +8094,12 @@ function cloneFootmotValue(value) {
 }
 
 function cupDetailContribution(detail) {
-  const people = {};
+  const people = Object.create(null);
   const real = id => id !== null && id !== undefined && id !== '' && !String(id).startsWith('gen-');
   const row = pid => {
     if (!real(pid)) return null;
-    return people[pid] || (people[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
+    const key = String(pid);
+    return footmotHasOwn(people, key) ? people[key] : footmotSetOwn(people, key, { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
   };
   Object.entries(detail?.ratings || {}).forEach(([pid, rating]) => {
     const st = row(pid);
@@ -8100,14 +8127,25 @@ function cupDetailContribution(detail) {
 }
 
 function applyCupContribution(competition, contribution, sign) {
-  if (!SEASON.cupStats) SEASON.cupStats = {};
-  if (!SEASON.cupStats[competition]) SEASON.cupStats[competition] = {};
+  if (!SEASON || typeof SEASON !== 'object' || Array.isArray(SEASON)) {
+    throw new Error('Không có mùa giải hợp lệ để cập nhật thống kê cúp.');
+  }
+  if (SEASON.cupStats == null) SEASON.cupStats = Object.create(null);
+  if (typeof SEASON.cupStats !== 'object' || Array.isArray(SEASON.cupStats)) {
+    throw new Error('Sổ thống kê cúp không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
+  if (!footmotHasOwn(SEASON.cupStats, competition)) {
+    footmotSetOwn(SEASON.cupStats, competition, Object.create(null));
+  }
   const cs = SEASON.cupStats[competition];
+  if (!cs || typeof cs !== 'object' || Array.isArray(cs)) {
+    throw new Error('Sổ thống kê cúp của giải không hợp lệ; từ chối thay đổi dữ liệu.');
+  }
 
   // Validate the full reversal before mutating any player row.
   if (sign < 0) {
     for (const [pid, delta] of Object.entries(contribution || {})) {
-      const st = cs[pid];
+      const st = footmotGetOwnRecord(cs, pid);
       if (!st) throw new Error('Không tìm thấy thống kê cúp của cầu thủ ' + pid);
       const player = findFootmotPlayerById(pid);
       if (player && !inSandbox()) {
@@ -8132,7 +8170,7 @@ function applyCupContribution(competition, contribution, sign) {
   }
 
   for (const [pid, delta] of Object.entries(contribution || {})) {
-    const st = cs[pid] || (cs[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, minutes:0, ratings:[] });
+    const st = footmotHasOwn(cs, pid) ? cs[String(pid)] : footmotSetOwn(cs, pid, { matches:0, goals:0, assists:0, yellow:0, red:0, minutes:0, ratings:[] });
     ['matches','goals','assists','yellow','red','minutes'].forEach(field => {
       st[field] = Math.max(0, Number(st[field] || 0) + sign * Number(delta[field] || 0));
     });
