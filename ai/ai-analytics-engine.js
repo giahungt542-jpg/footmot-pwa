@@ -51,6 +51,7 @@
    if(per90!==null)findings.push({kind:'output',text:'Đóng góp bàn thắng mỗi 90 phút: '+per90+'.',evidence:{goals,assists,minutes,per90}});
    if(!ratings.length)findings.push({kind:'data_gap',text:'Chưa có chuỗi rating để đánh giá phong độ theo trận.',evidence:{ratingSampleSize:0}});
    else if(!trailingValid)findings.push({kind:'data_gap',text:'10 rating gần nhất có mẫu bị thiếu hoặc không hợp lệ; không kết luận xu hướng ngắn hạn.',evidence:{ratingSampleSize:ratings.length,trailingEntryCount:trailing.length}});
+   if(matches===null)findings.push({kind:'data_gap',text:'Chưa có số trận hợp lệ trong thống kê mùa; không thay bằng tổng số trận sự nghiệp.',evidence:{matches:null}});
    if(!minutes)findings.push({kind:'data_gap',text:'Thiếu số phút thi đấu hợp lệ; không tính đóng góp mỗi 90 phút.',evidence:{minutes}});
    return {...report,findings};
   }
