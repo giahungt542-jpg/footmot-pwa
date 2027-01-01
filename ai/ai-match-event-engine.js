@@ -562,6 +562,7 @@
       delete event.assistId;
       event.note = 'Cơ hội bị ngăn chặn sau khi đối thủ gia cố phòng ngự bằng thay người';
       event.preventedBySubstitution = true;
+      event.substitutionImpactEvaluated = true;
     });
 
     events.forEach(event => {
