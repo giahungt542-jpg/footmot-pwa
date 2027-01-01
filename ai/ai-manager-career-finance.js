@@ -79,14 +79,15 @@
   if(current===null||expires===null)return 'expired';
   return current<=expires?'active':'expired';
  }
- function estimateAnnualRevenueM(club){
-  const power=Math.max(45,Math.min(99,Number(club?.powerRating)||70));
+ function estimateAnnualRevenueM(club,rosterStrength=null){
+  const supplied=Number(rosterStrength??club?.powerRating);
+  const power=Math.max(45,Math.min(99,Number.isFinite(supplied)&&supplied>0?supplied:70));
   const value=Math.max(0.1,Number(club?.value)||1);
   const leagueFactor=LEAGUE_REVENUE_FACTOR[String(club?.domesticLeague||'')]||0.96;
   return round(Math.max(45,(42+power*1.8+value*30)*leagueFactor),1);
  }
- function createClubFinance(club,seasonId,existing=null){
-  const revenueM=estimateAnnualRevenueM(club);
+ function createClubFinance(club,seasonId,existing=null,rosterStrength=null){
+  const revenueM=estimateAnnualRevenueM(club,rosterStrength);
   const base={
    version:VERSION,seasonId:String(seasonId),currency:'EUR',
    annualRevenueM:revenueM,
@@ -101,13 +102,19 @@
   };
   if(!isRecord(existing))return base;
   const sameSeason=existing.seasonId===String(seasonId);
+  const seenLedgerIds=new Set();
   const ledger=Array.isArray(existing.transferLedger)
-   ? existing.transferLedger.filter(entry=>isRecord(entry)&&
-     Number.isFinite(Number(entry.annualAmortizationM))&&
-     Number.isFinite(Number(entry.annualAgentFeesM))&&
-     seasonStart(entry.signedSeasonId)!==null&&
-     Number.isInteger(Number(entry.contractYears))&&Number(entry.contractYears)>=1&&
-     Number(entry.contractYears)<=5)
+   ? existing.transferLedger.filter(entry=>{
+     const id=String(entry?.id||'').trim();
+     if(!id||seenLedgerIds.has(id)||!isRecord(entry)||
+        !Number.isFinite(Number(entry.annualAmortizationM))||Number(entry.annualAmortizationM)<0||
+        !Number.isFinite(Number(entry.annualAgentFeesM))||Number(entry.annualAgentFeesM)<0||
+        seasonStart(entry.signedSeasonId)===null||
+        !Number.isInteger(Number(entry.contractYears))||
+        Number(entry.contractYears)<1||Number(entry.contractYears)>5)return false;
+     seenLedgerIds.add(id);
+     return true;
+    })
    : [];
   const start=seasonStart(seasonId);
   const activeLedger=ledger.filter(entry=>{
@@ -117,6 +124,7 @@
   return {
    ...base,
    ...(sameSeason?{
+    annualRevenueM:positive(existing.annualRevenueM,base.annualRevenueM),
     wageBudgetM:positive(existing.wageBudgetM,base.wageBudgetM),
     transferBudgetM:positive(existing.transferBudgetM,base.transferBudgetM),
     cashM:positive(existing.cashM,base.cashM)
@@ -145,7 +153,6 @@
  function initializeWorld(players,clubs,seasonId){
   if(!Array.isArray(players)||!Array.isArray(clubs)||seasonStart(seasonId)===null)
    return {ok:false,error:'invalid-world-input'};
-  const clubNames=new Set(clubs.filter(isRecord).map(club=>String(club.name||'')));
   const nextPlayers=players.map(player=>{
    if(!isRecord(player))return player;
    const current=player.contract;
@@ -161,7 +168,13 @@
   });
   const nextClubs=clubs.map(club=>{
    if(!isRecord(club))return club;
-   const finance=createClubFinance(club,seasonId,club.finance);
+   const roster=nextPlayers.filter(player=>isRecord(player)&&String(player.club||'')===String(club.name||''));
+   const rosterRatings=roster.map(player=>Number(player.ovr)).filter(value=>Number.isFinite(value)&&value>0)
+    .sort((a,b)=>b-a).slice(0,18);
+   const rosterStrength=rosterRatings.length
+    ? rosterRatings.reduce((sum,value)=>sum+value,0)/rosterRatings.length
+    : null;
+   const finance=createClubFinance(club,seasonId,club.finance,rosterStrength);
    const annualWageBillM=round(nextPlayers.reduce((sum,player)=>{
     if(!isRecord(player)||String(player.club||'')!==String(club.name||''))return sum;
     if(player.contract?.status!=='active')return sum;
