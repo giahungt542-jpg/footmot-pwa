@@ -414,3 +414,13 @@ The current application frequently mutates shared objects in place before callin
 - The UI adds a Manager tab and a “Trở thành HLV” action on club profiles. The permission contract reserves lineup, tactics, substitutions and direction of the managed club's matches, while excluding edits to player profiles, OVR, traits, results, other clubs and global season data.
 - This is only the appointment/profile foundation. It does not yet simulate fixtures, alter league tables, create wages/contracts, award board trust or change the transfer market. Those systems will be added in separate validated stages.
 - Season rollover mutates the existing `SEASON` object and resets selected competition fields rather than replacing the whole object, so this profile is retained. Regression tests cover eligibility, one-job exclusivity, resignation history and least-privilege permissions.
+
+
+## Manager Career foundation — first implementation slice
+
+- `ai/ai-manager-career.js` stores a versioned manager profile under `SEASON.managerCareer`, including the active club, domestic league, appointment season/date, and a bounded history of previous jobs. The domain module is deterministic and does not mutate its input snapshot.
+- Appointment eligibility is checked against the selected club's unique record and its actual domestic-league standings. Every row in that league must have a valid `played` count of zero, and its `phaseByLeague` marker must be phase 1 (or absent, which defaults to phase 1). Progress in a different domestic league does not block an otherwise eligible appointment.
+- Appointment and resignation use the same durable persistence/rollback helper as season mutations. Both workflows are registered with the application-wide remote-apply mutation tracker.
+- The HLV tab and club-detail action expose the saved appointment profile. Ineligible clubs are visibly disabled; the current season is not reset to enable a late appointment.
+- This slice does **not** yet simulate the manager's 38 domestic fixtures, build a match-by-match season schedule, provide an in-match control UI, or enforce the full manager permission boundary across every player/club editor. Those are explicit follow-up stages. The current dashboard states these limits and appointment itself does not create match results.
+- Wages/contracts, board objectives/confidence, competitive transfer bidding, revenue accounting and FFP are not implemented by this slice. Do not infer or fabricate financial values until the all-club contract model is designed and migrated.
