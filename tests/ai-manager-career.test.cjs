@@ -197,6 +197,8 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'club controls are scoped to the appointed club capabilities');
  assert.match(html,/\$\{canManageTactics \?/,
   'opponent tactic configuration is read-only');
+ assert.match(html,/const managerTactic=getTactic\(active\.clubName\)[\s\S]*?Chiến thuật đội bóng[\s\S]*?setTactic\([^)]*active\.clubName[^)]*\)[\s\S]*?tacticDesc\(managerTactic\)/,
+  'the manager dashboard exposes the appointed club tactic directly and refreshes its description after changes');
  assert.match(html,/function posChips\(p\)[\s\S]*?if\(managerCareerReadOnly\(\)\)return/,
   'player profile positions cannot be edited from a manager player view');
  assert.ok(html.includes('<script src="ai/ai-manager-career-fixtures.js"></script>'),
