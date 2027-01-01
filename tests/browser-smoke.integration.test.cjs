@@ -106,6 +106,21 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(before.hasElectronBridge, false);
   assert.equal(before.hasNodeRequire, false);
   assert.equal(before.saved.players.length, before.players);
+  assert.equal(before.saved.season.rosterDepthVersion, 1,
+    'fresh browser data should commit the one-time squad-depth migration before the UI is ready');
+  const rosterAudit = await page.evaluate(() => ({
+    version: SEASON.rosterDepthVersion,
+    duplicateIds: PLAYERS.length - new Set(PLAYERS.map(player => String(player.id))).size,
+    clubs: CLUBS.map(club => ({
+      name: club.name,
+      registered: PLAYERS.filter(player => player.club === club.name).length,
+      target: window.FOOTMOTRosterDepth.TARGET_SIZE[club.name]
+    }))
+  }));
+  assert.equal(rosterAudit.version, 1);
+  assert.equal(rosterAudit.duplicateIds, 0, 'the migration must not introduce duplicate player IDs');
+  assert.ok(rosterAudit.clubs.every(club => club.registered >= club.target),
+    'every shipped club should have its configured real and AI depth roster');
 
   const createdName = 'Chromium UI Test Player';
   const countBefore = before.players;
@@ -217,7 +232,8 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       newsroom: Boolean(window.FOOTMOTNewsroom),
       assistantContext: Boolean(window.FOOTMOTAssistantContext),
       analytics: Boolean(window.FOOTMOTAnalytics),
-      scoutTactics: Boolean(window.FOOTMOTScoutTactics)
+      scoutTactics: Boolean(window.FOOTMOTScoutTactics),
+      rosterDepth: Boolean(window.FOOTMOTRosterDepth)
     },
     headings: [...document.querySelectorAll('#ao-content .ao-panel h2')].map(node => node.textContent),
     coreSnapshot: JSON.stringify({ players: PLAYERS, clubs: CLUBS, season: SEASON })
@@ -608,7 +624,8 @@ test('PWA manifest and service worker install the shell for offline use', {
     'footmot-sync.js',
     'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-form-analysis.js', 'ai/ai-world-intelligence.js', 'ai/ai-world-news.js', 'ai/ai-world-news-storage.js',
     'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
-    'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-squad-match-engine.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
+    'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-squad-match-engine.js',
+    'ai/ai-roster-depth.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
   ];
   for (const asset of shellAssets) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');
