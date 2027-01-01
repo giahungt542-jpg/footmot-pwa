@@ -178,6 +178,11 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   ,'a managed knockout fixture cannot be auto-simulated in place of the manager');
  assert.match(html,/function syncManagerCareerUiControls\(\)[\s\S]*?season-edit-standings[\s\S]*?season-advance-phase/
   ,'global administrative controls visibly reflect the manager permission state');
+ assert.match(html,/function resignManagerCareer\([^)]*\)[\s\S]*?renderManagerCareer\(\);\s*syncManagerCareerUiControls\(\);/,
+  'resignation restores global controls immediately without requiring a page reload');
+ assert.match(html,/if\(SEASON\?\.managerCareer!=null&&!result\?\.ok\)return managerButton;/,
+  'a corrupted Manager Career record does not expose club edit/delete affordances');
+
  assert.match(html,/if\(result\?\.ok&&result\.active\)return managerButton;/,
   'other club cards do not expose edit/delete actions during a manager appointment');
  assert.match(html,/function managerCareerReadOnly\(\)[\s\S]*?function managerCareerAllows\(/,
