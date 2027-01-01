@@ -464,6 +464,92 @@ test('Manager Career does not show the match replay or retain results when durab
   'the manager must not be shown a result that the save did not commit');
 });
 
+test('board objectives scale with club strength and validate rival selections',()=>{
+ const cases=[[90,2],[86,4],[82,6],[78,10],[74,14],[68,17]];
+ for(const [strength,targetRank] of cases){
+  const built=Manager.createBoardPlan('2037/38','North FC','Premier League',strength);
+  assert.equal(built.ok,true);
+  assert.equal(built.board.seasonObjective.targetRank,targetRank);
+  assert.equal(built.board.confidence,70);
+  assert.equal(Manager.validateBoardPlan(built.board).ok,true);
+ }
+ assert.equal(Manager.createBoardPlan('2037/38','North FC','Premier League',0).error,'invalid-board-input');
+ const board=Manager.createBoardPlan('2037/38','North FC','Premier League',85).board;
+ assert.equal(Manager.setPrestigeRival(board,'South FC',['North FC','South FC']).ok,true);
+ assert.equal(Manager.setPrestigeRival(board,'North FC',['North FC','South FC']).error,'invalid-prestige-rival');
+ assert.equal(Manager.setPrestigeRival(board,'Unknown FC',['North FC','South FC']).error,'invalid-prestige-rival');
+});
+
+test('board confidence tracks wins, five-match objectives, prestige results and final position',()=>{
+ let board=Manager.createBoardPlan('2037/38','North FC','Premier League',85).board;
+ board=Manager.setPrestigeRival(board,'South FC',['North FC','South FC','Roma Blue']).board;
+ const first=Manager.recordBoardMatch(board,{
+  home:'North FC',away:'South FC',scoreHome:2,scoreAway:1,
+  round:1,rank:3,playedAt:'2037-08-01T15:00:00.000Z'
+ });
+ assert.equal(first.ok,true);
+ assert.equal(first.delta,7,'win, target-rank progress and prestige win improve confidence');
+ board=first.board;
+ assert.equal(board.confidence,77);
+ assert.deepEqual(board.prestige,{rivalClub:'South FC',played:1,wins:1,draws:0,losses:0,lastResult:{round:1,outcome:'W',goalsFor:2,goalsAgainst:1}});
+ const results=[
+  ['D',0,0,4],['L',0,1,5],['W',2,0,3],['D',1,1,4]
+ ];
+ results.forEach(([outcome,homeGoals,awayGoals,rank],index)=>{
+  const updated=Manager.recordBoardMatch(board,{
+   home:'North FC',away:'Roma Blue',scoreHome:homeGoals,scoreAway:awayGoals,
+   round:index+2,rank,playedAt:'2037-08-'+String(index+2).padStart(2,'0')+'T15:00:00.000Z'
+  });
+  assert.equal(updated.ok,true);
+  board=updated.board;
+ });
+ assert.equal(board.shortTerm.windowsCompleted,1);
+ assert.equal(board.shortTerm.lastWindow.met,true,
+  'one win in the first five matches satisfies the short-term board target');
+ assert.equal(board.shortTerm.results.length,0);
+ assert.equal(board.completedMatches,5);
+ const duplicate=Manager.recordBoardMatch(board,{
+  home:'North FC',away:'Roma Blue',scoreHome:1,scoreAway:0,
+  round:5,rank:4,playedAt:'2037-08-06T15:00:00.000Z'
+ });
+ assert.equal(duplicate.error,'invalid-board-match',
+  'the same round cannot be recorded twice');
+});
+
+test('board warns of dismissal risk only after repeated failed five-match windows',()=>{
+ let board=Manager.createBoardPlan('2037/38','North FC','Premier League',70).board;
+ for(let round=1;round<=10;round++){
+  const updated=Manager.recordBoardMatch(board,{
+   home:'North FC',away:'South FC',scoreHome:0,scoreAway:1,
+   round,rank:20,
+   playedAt:'2037-08-'+String(round).padStart(2,'0')+'T15:00:00.000Z'
+  });
+  assert.equal(updated.ok,true);
+  board=updated.board;
+  if(round===5)assert.equal(board.dismissalEligible,false,
+   'one poor five-match window alone is not enough for dismissal risk');
+ }
+ assert.equal(board.shortTerm.failedWindows,2);
+ assert.equal(board.dismissalEligible,true);
+ assert.ok(board.confidence<=15);
+});
+
+test('board final objective is assessed at the end of the 38-match season',()=>{
+ let board=Manager.createBoardPlan('2037/38','North FC','Premier League',85).board;
+ for(let round=1;round<=38;round++){
+  const updated=Manager.recordBoardMatch(board,{
+   home:'North FC',away:'South FC',scoreHome:1,scoreAway:1,
+   round,rank:round===38?3:6,
+   playedAt:'2037-08-'+String(Math.min(28,round)).padStart(2,'0')+'T15:00:00.000Z'
+  });
+  assert.equal(updated.ok,true);
+  board=updated.board;
+ }
+ assert.equal(board.seasonObjective.status,'achieved');
+ assert.equal(board.seasonObjective.finalRank,3);
+ assert.equal(board.completedMatches,38);
+});
+
 test('malformed and future manager states fail closed',()=>{
  const bad=fixture();
  bad.managerCareer={version:1,active:{clubName:'North FC'},history:[]};
