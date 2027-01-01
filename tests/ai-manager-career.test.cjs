@@ -155,7 +155,7 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'the existing squad builder wrapper remains intact');
  assert.ok(html.includes("tab.textContent='Xếp đội hình'"),
   'the old squad builder has a distinct label');
- assert.ok(html.includes("const managedClub=careerState.active?.clubName||null"),
+ assert.ok(html.includes("const managedClub=careerState?.active?.clubName||null"),
   'an active career restricts the squad builder to the appointed club');
  assert.ok(html.includes("const clubs=(managedClub?CLUBS.filter(c=>c.name===managedClub):CLUBS)"),
   'the legacy squad builder only lists the appointed club when a career is active');
