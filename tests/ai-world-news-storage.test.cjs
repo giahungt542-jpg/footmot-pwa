@@ -199,5 +199,6 @@ test('Newsroom storage refuses invalid source snapshots without marking saved dr
 test('Newsroom UI passes a missing generator as invalid input rather than an empty event list',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const ui=fs.readFileSync(path.join(__dirname,'..','ai','ai-operations-ui.js'),'utf8');
-  assert.match(ui,/syncGenerated\(window\.FOOTMOTNewsroom\?window\.FOOTMOTNewsroom\.generate\(\[\.\.\.worldEvents,\.\.\.intelligenceInsights,\.\.\.formStorylines\]\):null\)/);
+  assert.match(ui,/const newsroomEvents=\[\.\.\.worldEvents,\.\.\.intelligenceInsights,\.\.\.formStorylines\]/);
+  assert.match(ui,/syncGenerated\(window\.FOOTMOTNewsroom\?window\.FOOTMOTNewsroom\.generate\(newsroomEvents\):null\)/);
 });
