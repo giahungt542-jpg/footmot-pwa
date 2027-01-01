@@ -334,7 +334,7 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     };
    });
    report.pageErrors=pageErrors;
-   reports.push({seed:seed.toString(16),...report});
+   reports.push({...report,seed:seed.toString(16)});
    await context.close();
   }
   if(reports.some(report=>report.pageErrors.length))throw new Error('Browser runtime errors: '+JSON.stringify(reports.map(r=>r.pageErrors)));
