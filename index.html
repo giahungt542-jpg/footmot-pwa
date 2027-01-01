@@ -5585,6 +5585,7 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     homeTactic: getTactic(homeClub),
     awayTactic: getTactic(awayClub),
     maxMinute: 90,
+    deferScoringToTimeline: true,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
     pickAssister: (pool, event, attackingSide) => pickScorerWeighted(
       pool, 'assist', attackingSide === 'home' ? tH.oppHasPress : tA.oppHasPress
@@ -8256,6 +8257,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     homeTactic: initialTactics.home,
     awayTactic: initialTactics.away,
     maxMinute: 90,
+    deferScoringToTimeline: true,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
     pickAssister: (pool, event, attackingSide) => pickPartner(
       pool, eventPlayerId(event), attackingSide === 'home' ? tH.oppHasPress : tA.oppHasPress
