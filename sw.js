@@ -1,4 +1,4 @@
-// FOOTMOT PWA cache - v11 refreshes the match and AI World modules.
+// FOOTMOT PWA cache - v12 adds AI World form analysis.
 const C='footmot-v12';
 const SHELL=[
   './',
