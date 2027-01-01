@@ -15,8 +15,30 @@
   const players=arr(snapshot.players).filter(p=>p&&typeof p==='object'&&!Array.isArray(p));
   const clubs=arr(snapshot.clubs).filter(c=>c&&typeof c==='object'&&!Array.isArray(c));
   const season=snapshot.season&&typeof snapshot.season==='object'&&!Array.isArray(snapshot.season)?snapshot.season:{};
-  const stats=season.playerSeasonStats&&typeof season.playerSeasonStats==='object'&&!Array.isArray(season.playerSeasonStats)?season.playerSeasonStats:{};
-  const matches=arr(season.matchHistory).filter(m=>m&&typeof m==='object'&&!Array.isArray(m));
+  const currentStats=season.playerSeasonStats&&typeof season.playerSeasonStats==='object'&&!Array.isArray(season.playerSeasonStats)?season.playerSeasonStats:{};
+  const currentMatches=arr(season.matchHistory).filter(m=>m&&typeof m==='object'&&!Array.isArray(m));
+  const hasEvidence=(stats,matches)=>matches.length>0||Object.values(stats).some(row=>
+   row&&typeof row==='object'&&!Array.isArray(row)&&(
+    (Array.isArray(row.ratings)&&row.ratings.length>0)||
+    (n(row.matches)??0)>0||(n(row.goals)??0)>0||(n(row.assists)??0)>0
+   )
+  );
+  // The transfer window opens immediately after season rollover, when live
+  // season stats have deliberately been reset. In that case use the latest
+  // completed archive as the evidence base; never blend it with older seasons.
+  let stats=currentStats,matches=currentMatches;
+  if(!hasEvidence(currentStats,currentMatches)&&Array.isArray(season.history)){
+   const latest=season.history.slice().reverse().find(archive=>{
+    if(!archive||typeof archive!=='object'||Array.isArray(archive))return false;
+    const archivedStats=archive.playerSeasonStats&&typeof archive.playerSeasonStats==='object'&&!Array.isArray(archive.playerSeasonStats)?archive.playerSeasonStats:{};
+    const archivedMatches=arr(archive.matchHistory).filter(match=>match&&typeof match==='object'&&!Array.isArray(match));
+    return hasEvidence(archivedStats,archivedMatches);
+   });
+   if(latest){
+    stats=latest.playerSeasonStats&&typeof latest.playerSeasonStats==='object'&&!Array.isArray(latest.playerSeasonStats)?latest.playerSeasonStats:{};
+    matches=arr(latest.matchHistory).filter(match=>match&&typeof match==='object'&&!Array.isArray(match));
+   }
+  }
   const idKey=id=>{
    if(typeof id==='string'&&id.trim())return id.trim();
    if(typeof id==='number'&&Number.isSafeInteger(id))return String(id);

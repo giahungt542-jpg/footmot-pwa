@@ -6122,6 +6122,10 @@ async function confirmCloseSeason() {
     clubs: cloneFootmotValue(CLUBS),
     season: cloneFootmotValue(SEASON)
   };
+  // These values are used by the success message after the inner rollback
+  // boundary, so they must live in the surrounding function scope.
+  let nextId = null;
+  let nextBrackets = null;
   try {
   updateMarketValues(oldId, c1Current);
   const leagues = Object.keys(SEASON.standings || {});
@@ -6219,14 +6223,14 @@ async function confirmCloseSeason() {
   }
 
   // 4. Tạo bracket mùa mới từ standings hiện tại (8 đội C1/GWC)
-  const nextBrackets = buildNextBracketsFromStandings();
+  nextBrackets = buildNextBracketsFromStandings();
 
   // 5. Lưu lịch sử mùa cũ
   if (!Array.isArray(SEASON.history)) SEASON.history = [];
   SEASON.history.push(archived);
 
   // 6. Reset sang mùa mới
-  const nextId = getNextSeasonId(oldId);
+  nextId = getNextSeasonId(oldId);
   SEASON.seasonId = nextId;
   SEASON.matchHistory = [];
   SEASON.appliedMatchStatIds = {};
