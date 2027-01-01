@@ -7996,7 +7996,7 @@ function cloneFootmotValue(value) {
 
 function cupDetailContribution(detail) {
   const people = {};
-  const real = id => id && !String(id).startsWith('gen-');
+  const real = id => id !== null && id !== undefined && id !== '' && !String(id).startsWith('gen-');
   const row = pid => {
     if (!real(pid)) return null;
     return people[pid] || (people[pid] = { matches:0, goals:0, assists:0, yellow:0, red:0, ratings:[] });
