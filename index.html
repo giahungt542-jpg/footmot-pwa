@@ -4357,11 +4357,19 @@ async function deletePlayer(id){
   const p = findFootmotPlayerById(id);
   if(!p) return;
   if(!await askConfirm(`Xóa cầu thủ ${p.name} (${p.club})?`)) return;
-  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
+  const rollbackSnapshot = {
+    players:cloneFootmotValue(PLAYERS),
+    clubs:cloneFootmotValue(CLUBS)
+  };
   PLAYERS = PLAYERS.filter(x=>x.id!==id);
+  const financeState=refreshManagerCareerFinanceWorld();
+  if(!financeState.ok){
+    PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;
+    return alert('Không thể cập nhật quỹ lương sau khi xóa cầu thủ. Dữ liệu trước thao tác đã được giữ nguyên.');
+  }
   if (!await persistMutationOrRollback(
-    { players: rollbackSnapshot },
-    snapshot => { PLAYERS = snapshot.players; },
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players;CLUBS=snapshot.clubs; },
     'Không thể xóa cầu thủ'
   )) return;
   closeOverlay();
