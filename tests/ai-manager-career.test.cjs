@@ -351,7 +351,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'saving a manager XI persists it with rollback protection in the career save');
  assert.match(html,/async function showManagerRoundPreview\([^)]*\)[\s\S]*?renderPreMatchLineupHtml\(home,away\)[\s\S]*?data-v="cancel"[\s\S]*?data-v="start"/,
   'the manager sees both starting lineups and can cancel before the round starts');
- assert.match(html,/function managerSubstitutionPlanHtml\(active\)[\s\S]*?id="mgr-sub-minute-"[\s\S]*?id="mgr-sub-out-"[\s\S]*?id="mgr-sub-in-"/,
+ assert.match(html,/function managerSubstitutionPlanHtml\(active\)[\s\S]*?id="mgr-sub-minute-'\+index\+'"[\s\S]*?id="mgr-sub-out-'\+index\+'"[\s\S]*?id="mgr-sub-in-'\+index\+'"/,
   'the manager can prepare substitution orders using current starters and bench players');
  assert.match(html,/async function saveManagerSubstitutionPlan\(\)[\s\S]*?authorize\(SEASON,'manage-substitutions'/,
   'saving substitution orders requires the appointed club substitution capability');
