@@ -15,6 +15,8 @@ function section(startMarker, endMarker) {
   return source.slice(start, end);
 }
 
+const identityHelpers = section('function footmotPlayerIdKey(id) {', '\nfunction getSeasonPlayerStats(pid)');
+
 test('league phase advancement requires durable confirmation and durable rollback', () => {
   const fn = section('async function advancePhase() {', '\nfunction renderPhaseBar');
   assert.match(fn, /await saveData\(\{\s*strict:\s*true\s*\}\)/);
@@ -304,6 +306,7 @@ test('C1 award corrections remove pre-existing and legacy-tracked honours', () =
       }
     };
     const harnessCode =
+      identityHelpers + '\n' +
       'function getC1Season() { return SEASON.c1Season; }\n' +
       'function addClubHonour(name, competition, year) {' +
       ' const club = CLUBS.find(item => item.name === name);' +
