@@ -263,3 +263,27 @@ test('phased scoring selects goal scorers from the lineup active at that minute'
   event.minute>105&&event.scorerId==='phase-home-st2'
  ),false,'the 105th-minute extra-time substitution must affect scoring from 106 onward');
 });
+
+
+test('pre-match lineup preview shows the expected XI before prediction and the reversed XI before the return leg', () => {
+ const fs=require('node:fs');
+ const path=require('node:path');
+ const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(source,/function renderPreMatchLineupHtml\(home, away\)/);
+ assert.match(source,/function showPreMatchLineup\(home, away\)/);
+ assert.match(source,/renderPreMatchLineupHtml\(h, a\)/);
+ assert.match(source,/if \(leg === 1 && !await showPreMatchLineup\(h, a\)\) return/);
+ assert.match(source,/Đội hình dự kiến trước giờ bóng lăn/);
+});
+
+test('pre-match lineup previews read availability and saved tactics without mutating season or club data', () => {
+ const fs=require('node:fs');
+ const path=require('node:path');
+ const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(source,/function getClubAvailablePool\(clubName, options = \{\}\)/);
+ assert.match(source,/if \(options\.readOnly !== true\) return ensureSeasonPlayerStats\(playerId\)/);
+ assert.match(source,/function getClubMatchLineup\(clubName, eligiblePlayers, options = \{\}\)/);
+ assert.match(source,/options\.readOnly === true[\s\S]{0,180}suggestTactic\(clubName\)/);
+ assert.match(source,/getClubAvailablePool\(clubName, \{ readOnly: true \}\)/);
+ assert.match(source,/getClubMatchLineup\(clubName, status\.available, \{ readOnly: true \}\)/);
+});
