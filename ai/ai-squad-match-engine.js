@@ -411,6 +411,14 @@
       const eventMinutes = events.map(event => Number(event?.minute)).filter(Number.isFinite);
       const matchEndMinute = Math.max(duration, ...eventMinutes);
       const appearanceIntervals = new Map();
+      const lineupTimeline = [{ minute: 0, type: 'kickoff', players: [...active] }];
+      const recordLineupChange = (minute, type) => {
+        lineupTimeline.push({
+          minute: Math.max(0, Number(minute) || 0),
+          type,
+          players: [...active]
+        });
+      };
       side.starters.forEach(player => {
         const key = idKey(player);
         if (key) appearanceIntervals.set(key, { enteredAt: 0, exitedAt: matchEndMinute });
@@ -483,6 +491,7 @@
         };
         substitutionEvents.push(event);
         substitutions.push(event);
+        recordLineupChange(substitutionMinute, 'substitution');
         return true;
       };
 
@@ -546,6 +555,7 @@
           if (event.type === 'red') {
             closeAppearance(outgoing, item.minute);
             active.splice(active.indexOf(outgoing), 1);
+            recordLineupChange(item.minute, 'red');
             return;
           }
           const incoming = chooseBenchPlayer(bench, outgoing, 'injury', {
@@ -556,6 +566,7 @@
           )) {
             closeAppearance(outgoing, item.minute);
             active.splice(active.indexOf(outgoing), 1);
+            recordLineupChange(item.minute, 'injury');
           }
           return;
         }
@@ -623,6 +634,16 @@
         participants: [...participantMap.values()],
         substitutions,
         minutes,
+        lineupTimeline: lineupTimeline.map(entry => ({
+          minute: entry.minute,
+          type: entry.type,
+          players: [...entry.players]
+        })),
+        appearanceIntervals: [...appearanceIntervals.entries()].map(([playerId, interval]) => ({
+          playerId,
+          enteredAt: interval.enteredAt,
+          exitedAt: interval.exitedAt
+        })),
         substitutionCount: used,
         substitutionWindows: windows,
         halftimeSubstitutionCount
@@ -632,6 +653,28 @@
     const withSubs = sortMatchEvents([...events, ...substitutionEvents]);
     const reconciled = reconcileEventActors(withSubs, sides);
     return { events: reconciled, sides: sideResults };
+  }
+
+  function getActivePlayersAtMinute(sideResult, minute, options = {}) {
+    const timeline = Array.isArray(sideResult?.lineupTimeline)
+      ? sideResult.lineupTimeline : [];
+    if (!timeline.length) {
+      return Array.isArray(sideResult?.activePlayers) ? [...sideResult.activePlayers] : [];
+    }
+    const target = Math.max(0, Number(minute) || 0);
+    const moment = options.moment === 'before' ? 'before' : 'after';
+    let selected = timeline[0];
+    for (const entry of timeline) {
+      const at = Number(entry?.minute) || 0;
+      if (at < target) {
+        selected = entry;
+        continue;
+      }
+      if (at > target) break;
+      if (moment === 'before') break;
+      selected = entry;
+    }
+    return Array.isArray(selected?.players) ? [...selected.players] : [];
   }
 
   const FIRST_NAMES = Object.freeze([
@@ -757,6 +800,7 @@
     positionFit,
     selectStartingXI,
     runSubstitutionEngine,
+    getActivePlayersAtMinute,
     reconcileEventActors,
     sortMatchEvents
   };
