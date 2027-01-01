@@ -590,7 +590,10 @@
             item.minute,
             outgoing,
             incoming,
-            intent === 'attack' ? 'Tăng cường tấn công'
+            intent === 'attack'
+              ? (primaryPosition(outgoing) === 'GK'
+                ? 'Điều chỉnh thủ môn trong tình thế cần mạo hiểm'
+                : 'Tăng cường tấn công')
               : intent === 'defend' ? 'Gia cố phòng ngự'
                 : 'Làm mới đội hình',
             intent,
