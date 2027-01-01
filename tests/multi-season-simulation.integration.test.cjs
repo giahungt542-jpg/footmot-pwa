@@ -71,6 +71,10 @@ async function acceptConfirmation(page, expectedText) {
       closeSeasonBusy,
       activeMutationOwner: activeSeasonMutation?.owner || null,
       mutationOverlay: Boolean(document.getElementById('seasonMutationLock')),
+      sandbox: inSandbox(),
+      sandboxReal: Boolean(SEASON?.sandboxReal),
+      lastMutationDrain: window.__lastMutationDrain || null,
+      testAlerts: window.__testAlerts || [],
       dialogs: [...document.querySelectorAll('[role="dialog"]')].map(node => node.innerText),
       pageTail: document.body.innerText.slice(-700)
     }));
@@ -252,7 +256,16 @@ test('seeded multi-season simulation exercises all five leagues, both cups, roll
         stateValue = (Math.imul(stateValue, 1664525) + 1013904223) >>> 0;
         return stateValue / 4294967296;
       };
-      window.alert = () => {};
+      window.__testAlerts = [];
+      window.alert = message => { window.__testAlerts.push(String(message)); };
+      const originalDrain = window.__footmotWaitForMutationWorkflows;
+      if (typeof originalDrain === 'function') {
+        window.__footmotWaitForMutationWorkflows = async ownCount => {
+          const result = await originalDrain(ownCount);
+          window.__lastMutationDrain = { ownCount, result, at: Date.now() };
+          return result;
+        };
+      }
       const playersBefore = PLAYERS.map(player => ({
         id: player.id, age: Number(player.age || 0),
         matches: Number(player.matches || 0),
@@ -286,6 +299,7 @@ test('seeded multi-season simulation exercises all five leagues, both cups, roll
       delete SEASON.koSeason;
       delete SEASON.c1Season;
       delete SEASON.offseasonDue;
+      delete SEASON.sandboxReal;
       for (const rows of Object.values(SEASON.standings)) {
         for (const row of rows) {
           row.played = row.win = row.draw = row.loss = row.gf = row.ga = 0;
