@@ -536,7 +536,8 @@
     // Defensive upgrades can also prevent a share of open-play goals
     // that occur later in the match. Set-piece outcomes remain untouched.
     events.forEach(event => {
-      if (!event || event.type !== 'goal' || event.set || event.substitutionDefenseEvaluated) return;
+      if (options.preventionEnabled === false ||
+          !event || event.type !== 'goal' || event.set || event.substitutionDefenseEvaluated) return;
       const attackingSide = sideOf(event.team);
       if (!attackingSide) return;
       const defendingSide = attackingSide === 'home' ? 'away' : 'home';
@@ -568,7 +569,8 @@
     });
 
     events.forEach(event => {
-      if (!event || event.type !== 'chance' || event.set ||
+      if (options.conversionEnabled === false ||
+          !event || event.type !== 'chance' || event.set ||
           event.substitutionImpactApplied || event.substitutionImpactEvaluated) return;
       const side = sideOf(event.team);
       if (!side) return;
