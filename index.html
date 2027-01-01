@@ -8215,7 +8215,8 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   if (window.FOOTMOTMatchPhaseEngine?.applySubstitutionImpact) {
     events = window.FOOTMOTMatchPhaseEngine.applySubstitutionImpact(events, {
       home: { sideKey: 'home', eventKey: 'home', teamName: homeClub, starters: homePlayers, bench: homeBench },
-      away: { sideKey: 'away', eventKey: 'away', teamName: awayClub, starters: awayPlayers, bench: awayBench }
+      away: { sideKey: 'away', eventKey: 'away', teamName: awayClub, starters: awayPlayers, bench: awayBench },
+      duration: aet ? 120 : 90
     });
   }
   const homeMatch = substitutionState?.sides?.home || {
