@@ -4292,7 +4292,10 @@ async function savePlayer(){
     if(!await askConfirm(`Bạn có chắc muốn tạo cầu thủ "${name}" với trait "${trait}"?\nHiệu ứng: ${info ? info.desc : ''}`)) return;
   }
 
-  const rollbackSnapshot = cloneFootmotValue(PLAYERS);
+  const rollbackSnapshot = {
+    players:cloneFootmotValue(PLAYERS),
+    clubs:cloneFootmotValue(CLUBS)
+  };
   if(id){
     const p = findFootmotPlayerById(id);
     if(p){
@@ -4303,9 +4306,14 @@ async function savePlayer(){
     PLAYERS.push({id:newId, name, club, position:pos, nationality:nat, flag, ovr, age, valueNum:val, valueLabel:vlabel, status, trait, matches, goals, assists, trophies, bio, transfers: readTransfers()});
   }
 
+  const financeState=refreshManagerCareerFinanceWorld();
+  if(!financeState.ok){
+    PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;
+    return alert('Không thể cập nhật hợp đồng/lương của cầu thủ. Dữ liệu trước thao tác đã được giữ nguyên.');
+  }
   if (!await persistMutationOrRollback(
-    { players: rollbackSnapshot },
-    snapshot => { PLAYERS = snapshot.players; },
+    rollbackSnapshot,
+    snapshot => { PLAYERS = snapshot.players;CLUBS=snapshot.clubs; },
     'Không thể lưu thay đổi cầu thủ'
   )) return;
   closeModal('playerModal');
@@ -4440,6 +4448,11 @@ async function saveClub(){
     }
   }
 
+   const financeState=refreshManagerCareerFinanceWorld();
+   if(!financeState.ok){
+    PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;SEASON=rollbackSnapshot.season;
+    return alert('Không thể cập nhật ngân sách CLB sau thay đổi. Dữ liệu trước thao tác đã được giữ nguyên.');
+   }
    if (SEASON) {
     if (!SEASON.teamPowerMods) SEASON.teamPowerMods = {};
     if (original && original !== name) delete SEASON.teamPowerMods[original];
