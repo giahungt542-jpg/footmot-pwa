@@ -178,6 +178,9 @@
   const feeM=positive(deal.feeM,-1),wageM=positive(deal.annualWageM,-1);
   const years=Number(deal.contractYears);
   const agentRate=deal.agentFeeRate===undefined?0.05:Number(deal.agentFeeRate);
+  const proposedId=String(deal.id||('transfer-'+stableHash(String(deal.playerId||'')+':'+String(deal.signedSeasonId||finance.seasonId)+':'+feeM)));
+  if(Array.isArray(finance.transferLedger)&&finance.transferLedger.some(entry=>String(entry?.id||'')===proposedId))
+   return {ok:false,error:'duplicate-transfer'};
   if(feeM<0||wageM<0||!Number.isInteger(years)||years<1||years>5||
      !Number.isFinite(agentRate)||agentRate<0||agentRate>0.20)
    return {ok:false,error:'invalid-deal'};
