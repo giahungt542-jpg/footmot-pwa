@@ -794,7 +794,7 @@
     title:'Độ khớp giữa danh mục CLB và bảng xếp hạng cần rà soát',
     summary:notes.join('; ')+
      '. CLB chưa có dòng BXH không mặc định bị xem là lỗi: có thể họ không tham dự giải ở mùa hiện tại. '+ 
-     syntheticLeagueFillerRows.length+' đội bổ sung AI của trong lịch mô phỏng/Manager Career được nhận diện riêng và không tính là CLB thiếu hồ sơ.',
+     syntheticLeagueFillerRows.length+' đội bổ sung AI theo lịch mô phỏng/Manager Career được nhận diện riêng và không tính là CLB thiếu hồ sơ.',
     evidence:{
      source:'clubs.domesticLeague/season.standings',
      clubsWithDomesticLeague:catalogueRows.length,
