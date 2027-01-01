@@ -89,3 +89,37 @@ test('phase-aware engine is wired into both league and knockout score finalizati
   assert.match(source, /goalsA = events\.filter\(event => event\.type === 'goal'/);
   assert.match(source, /scoreHome = events\.filter\(event => event\.type === 'goal'/);
 });
+
+
+test('extra-time fixtures preserve the 90-minute score state before adjusting extra-time events', () => {
+  const starter = player('et-starter', 'ST', 70);
+  const replacement = player('et-replacement', 'ST', 96);
+  const home = [
+    player('et-gk-h', 'GK', 80), player('et-cb1-h', 'CB', 80), player('et-cb2-h', 'CB', 80),
+    player('et-lb-h', 'LB', 80), player('et-rb-h', 'RB', 80), player('et-cdm-h', 'CDM', 80),
+    player('et-cm1-h', 'CM', 80), player('et-cm2-h', 'CM', 80), player('et-lw-h', 'LW', 80),
+    player('et-rw-h', 'RW', 80), starter
+  ];
+  const away = [
+    player('et-gk-a', 'GK', 80), player('et-cb1-a', 'CB', 80), player('et-cb2-a', 'CB', 80),
+    player('et-lb-a', 'LB', 80), player('et-rb-a', 'RB', 80), player('et-cdm-a', 'CDM', 80),
+    player('et-cm1-a', 'CM', 80), player('et-cm2-a', 'CM', 80), player('et-lw-a', 'LW', 80),
+    player('et-rw-a', 'RW', 80), player('et-st-a', 'ST', 80)
+  ];
+  const events = [
+    { minute: 60, team: 'home', type: 'substitution', playerOffId: starter.id, playerOnId: replacement.id },
+    { minute: 88, team: 'home', type: 'chance', player: replacement.name, playerId: replacement.id },
+    { minute: 110, team: 'home', type: 'goal', player: replacement.name, playerId: replacement.id, scorer: replacement.name, scorerId: replacement.id }
+  ];
+  const result = Phase.applySubstitutionImpact(events, {
+    home: side('home', home, [replacement]),
+    away: side('away', away),
+    duration: 120,
+    random: () => 0
+  });
+
+  assert.equal(result.find(event => event.minute === 88).type, 'chance',
+    'a tied regulation-time state must remain unchanged in a fixture that entered extra time');
+  assert.equal(result.find(event => event.minute === 110).type, 'goal',
+    'the phase engine can still process actual extra-time scoring events');
+});
