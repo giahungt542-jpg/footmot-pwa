@@ -30,7 +30,7 @@ function harness(players, playerSeasonStats) {
 }
 
 test('league match availability adds temporary emergency players without restoring unavailable roster members', () => {
-  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName) {');
+  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName, options = {}) {');
   const availabilityEnd = source.indexOf('\nfunction tickUnavailableForMatch', availabilityStart);
   assert.ok(availabilityStart >= 0 && availabilityEnd > availabilityStart,
     'match availability source markers must exist');
@@ -69,7 +69,7 @@ test('league match availability adds temporary emergency players without restori
 });
 
 test('league match availability stops when more than four emergency players would be needed', () => {
-  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName) {');
+  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName, options = {}) {');
   const availabilityEnd = source.indexOf('\nfunction tickUnavailableForMatch', availabilityStart);
   assert.ok(availabilityStart >= 0 && availabilityEnd > availabilityStart);
 
@@ -183,7 +183,7 @@ test('unavailable knockout squads return a clear prediction stop instead of an u
 });
 
 test('league and knockout squads use temporary emergency players instead of restoring unavailable players', () => {
-  const poolStart = source.indexOf('function getClubAvailablePool(clubName) {');
+  const poolStart = source.indexOf('function getClubAvailablePool(clubName, options = {}) {');
   const poolEnd = source.indexOf('\nfunction tickUnavailableForMatch', poolStart);
   const injuryStart = source.indexOf('function applyInjuryAndRedCards(pool, events, minutesMap = {}) {');
   const injuryEnd = source.indexOf('\nfunction cardWeight', injuryStart);
@@ -366,7 +366,7 @@ test('knockout red cards and injuries never persist against temporary generated 
 
 
 test('undersized club rosters keep generated fillers temporary and never tick their availability rows', () => {
-  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName) {');
+  const availabilityStart = source.indexOf('function getClubAvailablePool(clubName, options = {}) {');
   const availabilityEnd = source.indexOf('\nfunction applyInjuryAndRedCards', availabilityStart);
   assert.ok(availabilityStart >= 0 && availabilityEnd > availabilityStart,
     'availability and recovery source markers must exist');
