@@ -559,7 +559,7 @@ test('board warns of dismissal risk only after repeated failed five-match window
 
 test('the board can dismiss a manager only after three failed windows and confidence at five or lower',()=>{
  const season=fixture();
- const appointment=Manager.takeOffice(season,CLUBS,'North FC','2037-07-01T00:00:00.000Z');
+ const appointment=Manager.takeOffice(season,clubs,'North FC','2037-07-01T00:00:00.000Z');
  assert.equal(appointment.ok,true);
  season.managerCareer=appointment.career;
  let board=Manager.createBoardPlan('2037/38','North FC','Premier League',70).board;
@@ -582,7 +582,7 @@ test('the board can dismiss a manager only after three failed windows and confid
 });
 test('the board cannot dismiss a manager before the final dismissal threshold',()=>{
  const season=fixture();
- const appointment=Manager.takeOffice(season,CLUBS,'North FC','2037-07-01T00:00:00.000Z');
+ const appointment=Manager.takeOffice(season,clubs,'North FC','2037-07-01T00:00:00.000Z');
  assert.equal(appointment.ok,true);
  season.managerCareer=appointment.career;
  const board=Manager.createBoardPlan('2037/38','North FC','Premier League',70).board;
