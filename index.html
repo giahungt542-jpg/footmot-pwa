@@ -1593,16 +1593,26 @@ async function applyRosterDepthMigration(){
     // Reconcile the stored team offsets against the app's real formation-aware
     // XI selector. The module's standalone baseline is used by tests/fallbacks;
     // this live pass includes any saved formation and tactical role fit.
-    Object.entries(rosterDepth.TARGET_POWER||{}).forEach(([clubName,target])=>{
-      const club=CLUBS.find(item=>item.name===clubName);
-      if(!club)return;
-      const baseline=typeof computeBasePowerRating==='function'
-        ? Number(computeBasePowerRating(clubName))
-        : Number(rosterDepth.calculateBaseline(PLAYERS,clubName));
-      if(!Number.isFinite(baseline))throw new Error('Không tính được sức mạnh đội hình: '+clubName);
-      club.tprOffset=Math.round((Number(target)-baseline-
-        Number(SEASON?.teamPowerMods?.[clubName]||0)-Number(club.strengthMod||0))*10)/10;
-    });
+    const tacticState=CLUBS.map(club=>({
+      club,had:Object.prototype.hasOwnProperty.call(club,'tactic'),value:club.tactic
+    }));
+    try{
+      Object.entries(rosterDepth.TARGET_POWER||{}).forEach(([clubName,target])=>{
+        const club=CLUBS.find(item=>item.name===clubName);
+        if(!club)return;
+        const baseline=typeof computeBasePowerRating==='function'
+          ? Number(computeBasePowerRating(clubName))
+          : Number(rosterDepth.calculateBaseline(PLAYERS,clubName));
+        if(!Number.isFinite(baseline))throw new Error('Không tính được sức mạnh đội hình: '+clubName);
+        club.tprOffset=Math.round((Number(target)-baseline-
+          Number(SEASON?.teamPowerMods?.[clubName]||0)-Number(club.strengthMod||0))*10)/10;
+      });
+    }finally{
+      tacticState.forEach(item=>{
+        if(item.had)item.club.tactic=item.value;
+        else delete item.club.tactic;
+      });
+    }
     await saveData({strict:true});
     console.info('FOOTMOT roster-depth migration committed:',result);
     return result;
