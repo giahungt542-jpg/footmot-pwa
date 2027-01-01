@@ -114,13 +114,17 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
     clubs: CLUBS.map(club => ({
       name: club.name,
       registered: PLAYERS.filter(player => player.club === club.name).length,
-      target: window.FOOTMOTRosterDepth.TARGET_SIZE[club.name]
+      target: window.FOOTMOTRosterDepth.TARGET_SIZE[club.name],
+      teamPower: getTeamPowerRating(club.name),
+      targetPower: window.FOOTMOTRosterDepth.TARGET_POWER[club.name]
     }))
   }));
   assert.equal(rosterAudit.version, 1);
   assert.equal(rosterAudit.duplicateIds, 0, 'the migration must not introduce duplicate player IDs');
   assert.ok(rosterAudit.clubs.every(club => club.registered >= club.target),
     'every shipped club should have its configured real and AI depth roster');
+  assert.ok(rosterAudit.clubs.every(club => Math.abs(club.teamPower-club.targetPower)<=0.11),
+    'the committed team power offsets must match the formation-aware in-app XI selector');
 
   const createdName = 'Chromium UI Test Player';
   const countBefore = before.players;
