@@ -71,7 +71,8 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
     window.beginSeasonMutation=async()=>true;
     window.endSeasonMutation=()=>true;
     window.showDialog=async()=>true;
-    window.alert=()=>{};
+    const capturedAlerts=[];
+    window.alert=message=>capturedAlerts.push(String(message));
     window.askPrediction=async()=>null;
     window.playLive=()=>{};
     window.render=()=>{};
@@ -176,8 +177,23 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
 
      for(const league of leagueNames){
       state.league=league;
-      for(let phase=0;phase<3;phase++)await advancePhase();
       const rows=SEASON.standings[league]||[];
+      const phaseTargets=[7,24,38];
+      for(let phase=0;phase<3;phase++){
+       const alertStart=capturedAlerts.length;
+       await advancePhase();
+       const phaseAlerts=capturedAlerts.slice(alertStart);
+       const failure=phaseAlerts.find(message=>
+        /Mô phỏng giai đoạn bị hủy|Không thể bắt đầu mô phỏng|Không thể lưu mốc chuyển giai đoạn|Một thao tác chỉnh sửa khác chưa hoàn tất|Không thể xác nhận các thao tác chỉnh sửa/i.test(message));
+       const incomplete=rows.filter(row=>Number(row.played||0)<phaseTargets[phase]);
+       if(failure||incomplete.length){
+        const progress=rows.map(row=>row.club+':'+Number(row.played||0)).join(', ');
+        throw new Error(seasonId+' '+league+' phase '+(phase+1)+
+         ' did not reach '+phaseTargets[phase]+' matches per club. '+
+         (failure?'Application alert: '+failure+' ':'')+
+         'Progress: '+progress+'; phase state: '+String(SEASON.phaseByLeague?.[league]));
+       }
+      }
       if(!rows.length||rows.some(row=>Number(row.played||0)!==38))
        throw new Error(seasonId+' '+league+' failed to complete 38 matches per club.');
       if(Number(SEASON.phaseByLeague?.[league])!==4)
