@@ -10212,6 +10212,7 @@ function uvDevelopHtml(card, e) {
 }
 const uvCloseOriginal = confirmCloseSeason;
 confirmCloseSeason = async function () {
+  if (managerCareerBlockAction('change-global-season','chốt mùa, áp dụng thay đổi OVR và tạo mùa mới')) return;
   if (!SEASON) return;
   const snap = uvSnapshot();
   await uvCloseOriginal();
