@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v15 adds historical and modern roster-depth data.
-const C='footmot-v15';
+// FOOTMOT PWA cache - v16 adds active-lineup match phases and read-only pre-match previews.
+const C='footmot-v16';
 const SHELL=[
   './',
   'index.html',
