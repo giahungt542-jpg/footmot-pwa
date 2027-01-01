@@ -1,5 +1,5 @@
 // FOOTMOT PWA cache - v12 adds AI World form analysis.
-const C='footmot-v12';
+const C='footmot-v13';
 const SHELL=[
   './',
   'index.html',
