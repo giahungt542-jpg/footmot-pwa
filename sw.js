@@ -1,5 +1,5 @@
 // FOOTMOT PWA cache - v18 refreshes the Manager Career permission boundary.
-const C='footmot-v18';
+const C='footmot-v19';
 const SHELL=[
   './',
   'index.html',
