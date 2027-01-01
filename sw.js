@@ -1,4 +1,4 @@
-// FOOTMOT PWA cache - v18 refreshes the Manager Career permission boundary.
+// FOOTMOT PWA cache - v19 includes the Manager Career fixture calendar and lineup save.
 const C='footmot-v19';
 const SHELL=[
   './',
