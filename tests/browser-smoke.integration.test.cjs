@@ -106,6 +106,25 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.equal(before.hasElectronBridge, false);
   assert.equal(before.hasNodeRequire, false);
   assert.equal(before.saved.players.length, before.players);
+  assert.equal(before.saved.season.rosterDepthVersion, 2,
+    'fresh browser data should commit the one-time squad-depth migration before the UI is ready');
+  const rosterAudit = await page.evaluate(() => ({
+    version: SEASON.rosterDepthVersion,
+    duplicateIds: PLAYERS.length - new Set(PLAYERS.map(player => String(player.id))).size,
+    clubs: CLUBS.map(club => ({
+      name: club.name,
+      registered: PLAYERS.filter(player => player.club === club.name).length,
+      target: window.FOOTMOTRosterDepth.TARGET_SIZE[club.name],
+      teamPower: getTeamPowerRating(club.name),
+      targetPower: window.FOOTMOTRosterDepth.TARGET_POWER[club.name]
+    }))
+  }));
+  assert.equal(rosterAudit.version, 2);
+  assert.equal(rosterAudit.duplicateIds, 0, 'the migration must not introduce duplicate player IDs');
+  assert.ok(rosterAudit.clubs.every(club => club.registered >= club.target),
+    'every shipped club should have its configured real and AI depth roster');
+  assert.ok(rosterAudit.clubs.every(club => Math.abs(club.teamPower-club.targetPower)<=0.11),
+    'the committed team power offsets must match the formation-aware in-app XI selector');
 
   const createdName = 'Chromium UI Test Player';
   const countBefore = before.players;
@@ -217,7 +236,8 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
       newsroom: Boolean(window.FOOTMOTNewsroom),
       assistantContext: Boolean(window.FOOTMOTAssistantContext),
       analytics: Boolean(window.FOOTMOTAnalytics),
-      scoutTactics: Boolean(window.FOOTMOTScoutTactics)
+      scoutTactics: Boolean(window.FOOTMOTScoutTactics),
+      rosterDepth: Boolean(window.FOOTMOTRosterDepth)
     },
     headings: [...document.querySelectorAll('#ao-content .ao-panel h2')].map(node => node.textContent),
     coreSnapshot: JSON.stringify({ players: PLAYERS, clubs: CLUBS, season: SEASON })
@@ -327,13 +347,17 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
         index === 0 || Number(event.minute) - Number(cards[index - 1].minute) >= 2
       );
     });
-    const cardBalanceIssues = newMatches.map(match => {
-      const cards = primaryCards(match);
-      const homeCards = cards.filter(event => event.team === match.home || event.team === 'home').length;
-      const awayCards = cards.filter(event => event.team === match.away || event.team === 'away').length;
-      return { id: match.id, home: match.home, away: match.away, homeCards, awayCards,
-        cards: cards.map(event => ({ minute: event.minute, type: event.type, team: event.team })) };
-    }).filter(result => Math.abs(result.homeCards - result.awayCards) > 2);
+    const cardBalanceIssues = newMatches
+      // Ghost/placeholder opponents are simulated as standalone club events,
+      // so two-sided card balancing is asserted only for registered-club fixtures.
+      .filter(match => !/· Đội/.test(String(match.home || '') + String(match.away || '')))
+      .map(match => {
+       const cards = primaryCards(match);
+       const homeCards = cards.filter(event => event.team === match.home || event.team === 'home').length;
+       const awayCards = cards.filter(event => event.team === match.away || event.team === 'away').length;
+       return { id: match.id, home: match.home, away: match.away, homeCards, awayCards,
+         cards: cards.map(event => ({ minute: event.minute, type: event.type, team: event.team })) };
+      }).filter(result => Math.abs(result.homeCards - result.awayCards) > 2);
     const cardBalanceValid = cardBalanceIssues.length === 0;
     return {
       phase: SEASON.phaseByLeague[league],
@@ -583,7 +607,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     const manifestLink = document.querySelector('link[rel="manifest"]');
     const manifestResponse = await fetch(manifestLink.href);
     const manifest = await manifestResponse.json();
-    const cache = await caches.open('footmot-v14');
+    const cache = await caches.open('footmot-v15');
     const cachedPaths = (await cache.keys()).map(request => new URL(request.url).pathname);
     const workerResponse = await fetch('./sw.js');
     const workerText = await workerResponse.text();
@@ -591,7 +615,7 @@ test('PWA manifest and service worker install the shell for offline use', {
       manifestName: manifest.name,
       manifestStartUrl: manifest.start_url,
       themeColor: document.querySelector('meta[name="theme-color"]')?.content,
-      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v14'"),
+      registeredScriptServed: workerResponse.ok && workerText.includes("const C='footmot-v15'"),
       localScriptPaths: [...document.querySelectorAll('script[src]')]
         .map(script => new URL(script.src, location.href))
         .filter(scriptUrl => scriptUrl.origin === location.origin)
@@ -608,7 +632,8 @@ test('PWA manifest and service worker install the shell for offline use', {
     'footmot-sync.js',
     'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-form-analysis.js', 'ai/ai-world-intelligence.js', 'ai/ai-world-news.js', 'ai/ai-world-news-storage.js',
     'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
-    'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-squad-match-engine.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
+    'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-squad-match-engine.js',
+    'ai/ai-roster-depth.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
   ];
   for (const asset of shellAssets) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');

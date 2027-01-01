@@ -30,8 +30,12 @@ function createLoader({ raw = null, desktopEnabled = false, desktopData = null }
     DEFAULT_CLUBS: [{ name: 'default-club' }],
     DEFAULT_SEASON: { seasonId: 'default-season' },
     window: desktopEnabled ? {
-      footmot: { loadData: async () => desktopData }
-    } : { footmot: null },
+      footmot: { loadData: async () => desktopData },
+      FOOTMOTRosterDepth: { version: 1, TARGET_POWER: {}, apply: () => ({ changed: false }) }
+    } : {
+      footmot: null,
+      FOOTMOTRosterDepth: { version: 1, TARGET_POWER: {}, apply: () => ({ changed: false }) }
+    },
     localStorage: {
       getItem(key) {
         state.reads.push(key);
