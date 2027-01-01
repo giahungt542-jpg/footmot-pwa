@@ -51,7 +51,7 @@ function buildManagerRoundHarness(options={}){
   SEASON:season,CLUBS:clubs,
   managerCareerApi:()=>({
    read:current=>({ok:true,active:current.managerCareer.active}),
-   authorize:(current,capability,clubName)=>({ok:true,allowed:capability==='direct-managed-club-matches'&&clubName===current.managerCareer.active.clubName})
+   authorize:(current,capability,clubName)=>({ok:true,allowed:options.denyMatchPermission!==true&&capability==='direct-managed-club-matches'&&clubName===current.managerCareer.active.clubName})
   }),
   beginSeasonMutation:async()=>true,
   endSeasonMutation:()=>{},
@@ -376,6 +376,18 @@ test('Manager Career round controller applies a complete ten-match round and rep
  assert.equal(h.liveReplay.managerControlled,true);
  assert.ok(h.alerts.some(message=>message.includes('Vòng 1/38 đã hoàn tất')));
  assert.equal(h.rollbackCalls,0);
+});
+
+test('Manager Career cannot simulate any fixture without explicit matchday authorization',async()=>{
+ const h=buildManagerRoundHarness({denyMatchPermission:true});
+ await h.context.__runManagerCareerRound();
+ assert.equal(h.detailCalls,0);
+ assert.equal(h.rollbackCalls,0);
+ assert.deepEqual(h.season,h.initialSeason,
+  'missing matchday permission must leave the entire season unchanged');
+ assert.deepEqual(h.clubs,h.initialClubs);
+ assert.equal(h.liveReplayCalls,0);
+ assert.ok(h.alerts.some(message=>message.includes('không có quyền chỉ đạo')));
 });
 
 test('Manager Career rolls the entire round and club H2H back when a match fails mid-round',async()=>{
