@@ -30,7 +30,7 @@ This is groundwork, not the full autonomous system. The UI integration, server-s
 - World Intelligence compares each club's declared `domesticLeague` with the current season's standings tables.
 - It reports clubs that have league metadata but no row in the current table, table rows without a matching club record, league metadata mismatches, duplicate table entries, ambiguous duplicate club identities, and domestic leagues whose table is not loaded.
 - A registered club absent from a current table is an informational review item, not an automatic data error: a club may be inactive or not participating in that season. Unknown table rows, league mismatches, duplicates and ambiguous identities receive higher review priority.
-- Manager Career's deterministic placeholder teams (for example, `League One · Đội 1`) are recognized separately when that league has an active Manager Career appointment; they are not misreported as missing catalogue records.
+- Deterministic schedule fillers (for example, `League One · Đội 1`) are recognized separately when present in the saved league schedule or when generated for an active Manager Career appointment; they are not misreported as missing catalogue records.
 - The report keeps source rows and counts for review, uses stable evidence-derived IDs, and never edits clubs, standings, fixtures or player data. Competition coverage insights are analytical diagnostics, not Newsroom stories.
 
 ## AI World event and Task Center foundations
