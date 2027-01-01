@@ -547,7 +547,7 @@
         .filter(item => item.minute <= minute)
         .reduce((total, item) => total + item.defense, 0);
       const netImpact = ownAttack - opponentDefense;
-      const conversionChance = clamp(netImpact * 1.45, 0, 0.16);
+      const conversionChance = clamp(netImpact, 0, 0.10);
       event.substitutionImpactEvaluated = true;
       if (conversionChance <= 0) return;
       const randomValue = Number(
