@@ -2224,7 +2224,12 @@ async function managerCareerPlayRound(){
   const career=managerCareerApi()?.read(SEASON);
   if(!career?.ok||!career.active)return alert('Hồ sơ HLV không hợp lệ hoặc đã kết thúc.');
   const active=career.active,league=active.leagueName,club=active.clubName;
-  const matchPermission=managerCareerApi()?.authorize(SEASON,'direct-managed-club-matches',club);
+  const careerModule=managerCareerApi();
+  const substitutionPlanCheck=careerModule?.validateSubstitutionPlan(active.substitutionPlan);
+  if(!substitutionPlanCheck?.ok)
+   return alert('Kế hoạch thay người đã lưu không hợp lệ. Hãy kiểm tra và lưu lại trước khi chỉ đạo trận.');
+  const substitutionPlan=substitutionPlanCheck.plan;
+  const matchPermission=careerModule?.authorize(SEASON,'direct-managed-club-matches',club);
   if(!matchPermission?.ok||!matchPermission.allowed)
    return alert('Hồ sơ HLV không có quyền chỉ đạo trận đấu này. FOOTMOT chưa thay đổi dữ liệu.');
   const calendar=active.calendar;
@@ -2326,9 +2331,14 @@ async function managerCareerPlayRound(){
     addResult(rowH,scoreHome,scoreAway);
     addResult(rowA,scoreAway,scoreHome);
    }else{
+    const isManagerFixture=managerFixture?.id===fixture.id;
     detail=simulateMatchDetail(
      fixture.home,fixture.away,league,phase,
-     'Vòng '+roundState.round,strH,strA
+     'Vòng '+roundState.round,strH,strA,
+     isManagerFixture?{
+      managerClubName:club,
+      managerSubstitutionPlan:substitutionPlan
+     }:{}
     );
     detail.fixtureId=fixture.id;
     detail.managerControlled=fixture.id===managerFixture.id;
