@@ -120,7 +120,7 @@ function harness({ pc = false, write, storageWrite, editor = () => false } = {})
   const mutationNames = [
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'openSandbox',
-    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason', 'startManagerCareer', 'resignManagerCareer',
     'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
     'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setLeg', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole', 'autoRankAndSave',
     'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
@@ -404,7 +404,7 @@ test('sync startup tracks asynchronous and synchronous app mutation entry points
   const asyncNames = [
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'openSandbox',
-    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason', 'startManagerCareer', 'resignManagerCareer',
     'closeSandbox', 'simulateBracketMatch', 'saveBracketTeam', 'clearBracketTeam', 'pickBracketWinner', 'setTactic',
     'updateSeasonField', 'addMatchRating', 'removeMatchRating', 'setMainPos', 'dropPlayer', 'swapPlayers', 'setTraitRole',
     'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual', 'mkGenerateProposals',
@@ -506,7 +506,7 @@ test('production sync instrumentation matches the actual async and sync app func
 
   const asyncNames = [
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
-    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason', 'closeSandbox', 'openSandbox',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason', 'startManagerCareer', 'resignManagerCareer', 'closeSandbox', 'openSandbox',
     'simulateBracketMatch', 'uvPickBallon', 'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'mkGenerateProposals', 'saveBracketTeam',
     'clearBracketTeam', 'pickBracketWinner', 'setTactic', 'updateSeasonField', 'addMatchRating',
