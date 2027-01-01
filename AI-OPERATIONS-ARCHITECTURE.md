@@ -405,3 +405,12 @@ The current application frequently mutates shared objects in place before callin
 - Match scoring is rebuilt from a chronological active-XI timeline in 15-minute phases, split again at substitutions, injuries and dismissals. A change displayed at minute M applies from minute M+1; each phase uses the players actually on the pitch, their role/OVR profile, available traits, team tactics and numerical advantage. The old starting-XI open-play sample is replaced rather than stacked with a second substitution-scoring modifier. Set-piece goals are retained, while red-card low-block tactics continue to affect later phases without double-applying the legacy scoring conversion.
 - Pre-match lineup previews use read-only availability and tactic lookups. Opening a preview must not create or normalize season-stat rows, persist an inferred club tactic, or otherwise mutate the saved season. The PWA cache revision is advanced when the app shell receives this match-engine behavior.
 
+
+
+## Manager Career foundation (incremental rollout)
+
+- The first slice stores one active manager appointment and a capped history in `SEASON.managerCareer`. The profile travels with the existing `{ players, clubs, season }` save bundle and its backup/sync path.
+- `ai/ai-manager-career.js` is deterministic and side-effect-free. It validates exact club identity, current domestic-league membership and a zero-played league before accepting an appointment; it refuses a second simultaneous job and records resignation history.
+- The UI adds a Manager tab and a “Trở thành HLV” action on club profiles. The permission contract reserves lineup, tactics, substitutions and direction of the managed club's matches, while excluding edits to player profiles, OVR, traits, results, other clubs and global season data.
+- This is only the appointment/profile foundation. It does not yet simulate fixtures, alter league tables, create wages/contracts, award board trust or change the transfer market. Those systems will be added in separate validated stages.
+- Season rollover mutates the existing `SEASON` object and resets selected competition fields rather than replacing the whole object, so this profile is retained. Regression tests cover eligibility, one-job exclusivity, resignation history and least-privilege permissions.
