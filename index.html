@@ -8089,7 +8089,8 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     assist: assister && assister.id !== scorer.id ? assister.name : null,
     assistId: assister && assister.id !== scorer.id ? assister.id : null,
     traitName: traitDesc ? traitName : null,
-    traitDesc
+    traitDesc,
+    scoringSource: 'initial_open_play'
   });
 };
 
@@ -8272,26 +8273,6 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   const ag = opts.agg || [0, 0];
   const level = () => scoreHome + ag[0] === scoreAway + ag[1];
 
-  if (!opts.noET && level()) {
-    aet = true;
-    for (let i = 0; i < 30; i++) {
-      const factorFor = side =>
-        redTacticalState.effects[side].attackFactor *
-        redTacticalState.effects[side].chanceFactor *
-        redTacticalState.effects[side].goalFactor;
-      const homeChance = 0.0125 * factorFor('home');
-      const awayChance = 0.0125 * factorFor('away');
-      const roll = Math.random();
-      if (roll < homeChance) addGoal('home', homePlayers, tA.oppHasPress, true);
-      else if (roll < homeChance + awayChance) addGoal('away', awayPlayers, tH.oppHasPress, true);
-    }
-    spreadMinutes(events);
-    spaceGoals(events, 'home');
-    events = enforceRedCardDiscipline(events);
-    scoreHome = events.filter(e => e.type === 'goal' && e.team === 'home').length;
-    scoreAway = events.filter(e => e.type === 'goal' && e.team === 'away').length;
-  }
-
   const ratings = {};
   diversifyEvents(events, { home: homePlayers, away: awayPlayers });
 
@@ -8307,62 +8288,117 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
   });
 
   const aggregateScore = { home: Number(ag[0] || 0), away: Number(ag[1] || 0) };
-  const substitutionState = window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
-    events,
-    home: {
-      sideKey: 'home', eventKey: 'home', teamName: homeClub,
-      tactic: initialTactics.home, starters: homePlayers, bench: homeBench
-    },
-    away: {
-      sideKey: 'away', eventKey: 'away', teamName: awayClub,
-      tactic: initialTactics.away, starters: awayPlayers, bench: awayBench
-    },
-    duration: aet ? 120 : 90,
-    maxSubstitutions: aet ? 6 : 5,
-    maxWindows: aet ? 4 : 3,
-    scoreContext: aggregateScore
-  });
-  if (substitutionState) {
-    events = substitutionState.events;
-    FOOTMOTMatchEventEngine.applySubstitutionImpact(events, {
-      homeTeam: 'home',
-      awayTeam: 'away',
-      homePlayers: [...homePlayers, ...homeBench],
-      awayPlayers: [...awayPlayers, ...awayBench],
-      generateAttackingChances: true,
-      maxMinute: aet ? 120 : 90,
-      canScore: (playerId, player, goalEvent, side) => {
-        const scorer = player || findFootmotPlayerById(playerId);
-        if (scorer) {
-          const goalsAlreadyInSeason = seasonGoals(scorer);
-          const goalsAlreadyInMatch = events.filter(event =>
-            event.type === 'goal' &&
-            String(event.scorerId ?? event.playerId ?? '') === String(playerId)
-          ).length;
-          if (goalsAlreadyInSeason + goalsAlreadyInMatch >= GOAL_CAP) return false;
-        }
-        // Until the full extra-time timeline is staged, don't let a
-        // substitution-only score change create an aggregate draw in a match
-        // that was not already going to extra time.
-        if (!aet && !opts.noET) {
-          const homeGoals = events.filter(event => event.type === 'goal' && event.team === 'home').length;
-          const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away').length;
-          const nextHome = homeGoals + (goalEvent.team === 'home' ? 1 : 0) + Number(ag[0] || 0);
-          const nextAway = awayGoals + (goalEvent.team === 'away' ? 1 : 0) + Number(ag[1] || 0);
-          if (nextHome === nextAway) return false;
-        }
-        return true;
+  const runKnockoutSubstitutions = (matchEvents, duration, maxSubs, maxWindows, continuation = false) =>
+    window.FOOTMOTSquadMatchEngine?.runSubstitutionEngine({
+      events: matchEvents,
+      home: {
+        sideKey: 'home', eventKey: 'home', teamName: homeClub,
+        tactic: initialTactics.home, starters: homePlayers, bench: homeBench
       },
-      canPrevent: goalEvent => {
-        if (aet || opts.noET) return true;
-        const homeGoals = events.filter(event => event.type === 'goal' && event.team === 'home').length;
-        const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away').length;
-        const nextHome = homeGoals - (goalEvent.team === 'home' ? 1 : 0) + Number(ag[0] || 0);
-        const nextAway = awayGoals - (goalEvent.team === 'away' ? 1 : 0) + Number(ag[1] || 0);
-        return nextHome !== nextAway;
-      }
+      away: {
+        sideKey: 'away', eventKey: 'away', teamName: awayClub,
+        tactic: initialTactics.away, starters: awayPlayers, bench: awayBench
+      },
+      duration,
+      maxSubstitutions: maxSubs,
+      maxWindows,
+      scoreContext: aggregateScore,
+      ...(continuation ? { fromMinute: 91, preserveExistingSubstitutions: true } : {})
     });
+
+  // First simulate regulation-time substitutions and score with the actual
+  // players active in each interval. Then refresh the plan once using that
+  // score so later substitution intent responds to the revised match state.
+  let substitutionState = runKnockoutSubstitutions(events, 90, 5, 3);
+  let phaseTimelineCount = 0;
+  if (substitutionState) {
+    const provisional90 = createPhasedOpenPlayGoals({
+      events: substitutionState.events,
+      homeClub,
+      awayClub,
+      eventHome: 'home',
+      eventAway: 'away',
+      homePlayers,
+      awayPlayers,
+      homeBench,
+      awayBench,
+      duration: 90,
+      initialHomePower: baseH,
+      initialAwayPower: baseA,
+      tacticHome: initialTactics.home,
+      tacticAway: initialTactics.away,
+      homeAdvantage: false,
+      isKnockout: true,
+      includeTraitMetadata: true
+    });
+    const eventsForSecondPlan = provisional90.events.filter(event => event.type !== 'substitution');
+    const refreshedPlan90 = runKnockoutSubstitutions(eventsForSecondPlan, 90, 5, 3);
+    if (refreshedPlan90) {
+      const final90 = createPhasedOpenPlayGoals({
+        events: refreshedPlan90.events,
+        homeClub,
+        awayClub,
+        eventHome: 'home',
+        eventAway: 'away',
+        homePlayers,
+        awayPlayers,
+        homeBench,
+        awayBench,
+        duration: 90,
+        initialHomePower: baseH,
+        initialAwayPower: baseA,
+        tacticHome: initialTactics.home,
+        tacticAway: initialTactics.away,
+        homeAdvantage: false,
+        isKnockout: true,
+        includeTraitMetadata: true
+      });
+      substitutionState = { ...refreshedPlan90, events: final90.events };
+      phaseTimelineCount = final90.phaseCount;
+    } else {
+      substitutionState = { ...substitutionState, events: provisional90.events };
+      phaseTimelineCount = provisional90.phaseCount;
+    }
+    events = substitutionState.events;
+    scoreHome = events.filter(event => event.type === 'goal' && event.team === 'home').length;
+    scoreAway = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+
+    // Extra time is decided only after the phased 90-minute score is final.
+    // The 105' window continues the existing substitutions rather than
+    // rebuilding the first three waves, and its goals use the same live XI.
+    if (!opts.noET && level()) {
+      aet = true;
+      const extraTimePlan = runKnockoutSubstitutions(events, 120, 6, 4, true);
+      if (extraTimePlan) {
+        const extraTimePhases = createPhasedOpenPlayGoals({
+          events: extraTimePlan.events,
+          homeClub,
+          awayClub,
+          eventHome: 'home',
+          eventAway: 'away',
+          homePlayers,
+          awayPlayers,
+          homeBench,
+          awayBench,
+          duration: 120,
+          fromMinute: 91,
+          initialHomePower: baseH,
+          initialAwayPower: baseA,
+          tacticHome: initialTactics.home,
+          tacticAway: initialTactics.away,
+          homeAdvantage: false,
+          isKnockout: true,
+          includeTraitMetadata: true
+        });
+        substitutionState = { ...extraTimePlan, events: extraTimePhases.events };
+        events = substitutionState.events;
+        phaseTimelineCount = extraTimePhases.phaseCount;
+      }
+      scoreHome = events.filter(event => event.type === 'goal' && event.team === 'home').length;
+      scoreAway = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+    }
   }
+
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
     activePlayers: homePlayers,
@@ -8411,6 +8447,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     tacticalShifts,
     positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
     scoreHome, scoreAway, aet, pens, kicks, winner, stoppage, agg: opts.agg || null,
+    scoringTimeline: { model: 'active-lineup-phases-v1', phases: phaseTimelineCount },
     events, ratings, minutes,
     homePlayers: homeParticipants.map(p => p.id), awayPlayers: awayParticipants.map(p => p.id)
   };
