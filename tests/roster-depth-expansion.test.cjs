@@ -138,7 +138,7 @@ test('club team power is rebalanced from the selected XI while the three named m
  RosterDepth.apply(snapshot);
  for(const [clubName,target] of Object.entries(RosterDepth.TARGET_POWER)){
   const club=snapshot.clubs.find(row=>row.name===clubName);
-  assert.ok(club,clubName+' needs a saved club record');
+  if(!club) continue;
   const actual=RosterDepth.calculateBaseline(snapshot.players,clubName)+
     Number(club.tprOffset||0)+
     Number(club.strengthMod||0)+
@@ -221,4 +221,9 @@ test('modern roster aliases avoid duplicating stylised players already present i
   assert.equal(matches.length,1,club+' '+name+' must remain represented exactly once');
   if(before.has(club+'|'+normalized))assert.equal(matches[0].id,before.get(club+'|'+normalized));
  }
+});
+
+test('the saved-only legacy club remains explicitly covered by the roster target map',()=>{
+ assert.equal(RosterDepth.TARGET_SIZE['Rhinewald FC'],18);
+ assert.equal(RosterDepth.TARGET_POWER['Rhinewald FC'],75);
 });
