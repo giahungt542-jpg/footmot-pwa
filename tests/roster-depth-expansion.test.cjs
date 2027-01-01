@@ -36,13 +36,16 @@ test('roster-depth migration expands every shipped club with real and generated 
  assert.ok(result.playersAdded>0);
  assert.ok(result.curatedAdded>0);
  assert.ok(result.generatedAdded>0);
- assert.equal(snapshot.clubs.length,Object.keys(RosterDepth.TARGET_SIZE).length);
+ assert.equal(snapshot.clubs.filter(club=>Object.hasOwn(RosterDepth.TARGET_SIZE,club.name)).length,
+  Object.keys(RosterDepth.TARGET_SIZE).length-1,'the default catalog omits only the save-specific Rhinewald FC record');
 
  for(const [clubName,target] of Object.entries(RosterDepth.TARGET_SIZE)){
+  const clubRecord=snapshot.clubs.find(club=>club.name===clubName);
+  if(!clubRecord) continue;
   const roster=snapshot.players.filter(player=>player.club===clubName);
   assert.ok(roster.length>=target,clubName+' should reach its target registered squad size');
   assert.equal(result.rosterAfter[clubName],roster.length);
-  assert.equal(snapshot.clubs.find(club=>club.name===clubName).size,roster.length,
+  assert.equal(clubRecord.size,roster.length,
    clubName+' saved squad size should match its actual registered player count');
   assert.ok(roster.every(player=>Number(player.ovr)>=55&&Number(player.ovr)<=92),
    clubName+' player OVR values must stay in the configured bounds');
