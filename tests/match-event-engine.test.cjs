@@ -637,3 +637,32 @@ test('substitution impact honors a knockout tie guard for both scoring and preve
   });
   assert.equal(defenseEvents.find(event => event.type === 'goal').type, 'goal');
 });
+
+
+test('red-card effects defer score changes when the active-lineup timeline owns scoring', () => {
+  const events = [
+    { minute: 30, team: 'home', type: 'red', playerId: 'home-cb' },
+    { minute: 58, team: 'home', type: 'goal', playerId: 'home-st', scorerId: 'home-st', scorer: 'Home ST' },
+    { minute: 72, team: 'away', type: 'chance', playerId: 'away-st', player: 'Away ST' }
+  ];
+  const before = JSON.stringify(events);
+  const result = Engine.applyRedCardTacticalEffects(events, {
+    homeTeam: 'home',
+    awayTeam: 'away',
+    homePlayers: [{ id: 'home-cb', position: 'CB' }, { id: 'home-st', position: 'ST' }],
+    awayPlayers: [{ id: 'away-st', position: 'ST' }],
+    homeTactic: 'press',
+    awayTactic: 'balanced',
+    maxMinute: 90,
+    deferScoringToTimeline: true,
+    random: () => 0,
+    pickScorer: pool => pool[0],
+    pickAssister: pool => pool[0]
+  });
+  assert.equal(result.redAt.home, 30);
+  assert.equal(result.tacticalShifts.length, 1);
+  assert.equal(result.tacticalShifts[0].to, 'counter');
+  assert.equal(result.addedEvents, 0);
+  assert.equal(JSON.stringify(events), before,
+    'red-card scoring and chance effects must not be applied twice when phases calculate the score');
+});
