@@ -5365,7 +5365,19 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     maxSubstitutions: 5,
     maxWindows: 3
   });
-  if (substitutionState) events = substitutionState.events;
+  if (substitutionState) {
+    events = substitutionState.events;
+    FOOTMOTMatchEventEngine.applySubstitutionImpact(events, {
+      homeTeam: homeClub,
+      awayTeam: awayClub,
+      homePlayers: [...homePlayers, ...homeBench],
+      awayPlayers: [...awayPlayers, ...awayBench]
+    });
+    // Substitution-driven chance conversions are part of the official score
+    // and must be reflected in ratings, tables and player statistics.
+    goalsA = events.filter(event => event.type === 'goal' && event.team === homeClub).length;
+    goalsB = events.filter(event => event.type === 'goal' && event.team === awayClub).length;
+  }
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
     minutes: Object.fromEntries(homePlayers.map(player => [player.id, 90]))
@@ -8019,7 +8031,15 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
     maxWindows: aet ? 4 : 3,
     scoreContext: aggregateScore
   });
-  if (substitutionState) events = substitutionState.events;
+  if (substitutionState) {
+    events = substitutionState.events;
+    FOOTMOTMatchEventEngine.applySubstitutionImpact(events, {
+      homeTeam: 'home',
+      awayTeam: 'away',
+      homePlayers: [...homePlayers, ...homeBench],
+      awayPlayers: [...awayPlayers, ...awayBench]
+    });
+  }
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
     activePlayers: homePlayers,
