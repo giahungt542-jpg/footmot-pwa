@@ -4583,13 +4583,20 @@ function computeMatchPowerRating(clubName, eligiblePlayers) {
 
 // Keep caller-supplied form/swing adjustments while replacing only the
 // registered-squad baseline with the currently eligible match roster.
-function matchPowerWithExistingAdjustments(clubName, eligiblePlayers, suppliedStrength) {
-  const eligiblePower = computeMatchPowerRating(clubName, eligiblePlayers);
-  if (suppliedStrength === undefined) return eligiblePower;
-  const supplied = Number(suppliedStrength);
-  const registeredBaseline = teamStrength(clubName);
-  if (!Number.isFinite(supplied) || !Number.isFinite(registeredBaseline)) return eligiblePower;
-  return eligiblePower + (supplied - registeredBaseline);
+
+
+// Match-only strength for a specific chronological XI snapshot. Unlike the
+// pre-match selector, this never reselects a preferred XI and therefore scores
+// exactly the players who are on the pitch at that minute.
+function currentActiveLineupStrength(players) {
+  const squad = Array.isArray(players) ? players.filter(Boolean) : [];
+  if (!squad.length) return 0;
+  const average = squad.reduce((total, player) => total + Number(player.ovr || 60), 0) / squad.length;
+  const starBonus = Math.min(2.5, starsFromPlayers(squad).reduce(
+    (total, player) => total + 1.5 * starTier(player.ovr), 0
+  ));
+  const missingPlayersPenalty = Math.max(0, 11 - squad.length) * 1.35;
+  return Math.round((average + starBonus - missingPlayersPenalty) * 10) / 10;
 }
 // Đòn bẩy trong trận: sao tấn công tăng bàn mình, sao thủ giảm bàn đối phương (cùng 1 bể 1-2 người)
 function starFactor(club, opp, clubPlayers = null, opponentPlayers = null) {
@@ -5367,25 +5374,44 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
   });
   if (substitutionState) {
     events = substitutionState.events;
+    // Keep the role-aware substitute-created chance, then replay every
+    // contribution against the exact active XI at that event minute.
     FOOTMOTMatchEventEngine.applySubstitutionImpact(events, {
       homeTeam: homeClub,
       awayTeam: awayClub,
       homePlayers: [...homePlayers, ...homeBench],
       awayPlayers: [...awayPlayers, ...awayBench],
       generateAttackingChances: true,
+      conversionEnabled: false,
+      preventionEnabled: false,
+      maxMinute: 90
+    });
+    const timelineResult = FOOTMOTMatchEventEngine.applyChronologicalMatchImpact(events, {
+      home: substitutionState.sides.home,
+      away: substitutionState.sides.away,
+      homeTeam: homeClub,
+      awayTeam: awayClub,
       maxMinute: 90,
-      canScore: playerId => {
-        const player = findFootmotPlayerById(playerId);
-        if (!player) return true;
-        const goalsAlreadyInMatch = events.filter(event =>
+      getTeamStrength: players => currentActiveLineupStrength(players),
+      chooseGoalScorer: (pool, event, side) => pool.length
+        ? pickSpread(() => pickScorerWeighted(
+            pool, 'goal',
+            side === 'home' ? tH.oppHasPress : tA.oppHasPress,
+            side === 'home' ? tH.oppHasTackle : tA.oppHasTackle
+          ), events)
+        : null,
+      canScore: (playerId, player, goalEvent, side, allEvents) => {
+        const scorer = player || findFootmotPlayerById(playerId);
+        if (!scorer) return true;
+        const goalsAlreadyInMatch = allEvents.filter(event =>
           event.type === 'goal' &&
           String(event.scorerId ?? event.playerId ?? '') === String(playerId)
         ).length;
-        return seasonGoals(player) + goalsAlreadyInMatch < GOAL_CAP;
+        return seasonGoals(scorer) + goalsAlreadyInMatch < GOAL_CAP;
       }
     });
-    // Substitution-driven chance conversions are part of the official score
-    // and must be reflected in ratings, tables and player statistics.
+    events = timelineResult.events;
+    // Reconciled and newly generated events now determine the official score.
     goalsA = events.filter(event => event.type === 'goal' && event.team === homeClub).length;
     goalsB = events.filter(event => event.type === 'goal' && event.team === awayClub).length;
   }
@@ -8050,38 +8076,51 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
       homePlayers: [...homePlayers, ...homeBench],
       awayPlayers: [...awayPlayers, ...awayBench],
       generateAttackingChances: true,
+      conversionEnabled: false,
+      preventionEnabled: false,
+      maxMinute: aet ? 120 : 90
+    });
+    const timelineResult = FOOTMOTMatchEventEngine.applyChronologicalMatchImpact(events, {
+      home: substitutionState.sides.home,
+      away: substitutionState.sides.away,
+      homeTeam: 'home',
+      awayTeam: 'away',
       maxMinute: aet ? 120 : 90,
-      canScore: (playerId, player, goalEvent, side) => {
+      getTeamStrength: players => currentActiveLineupStrength(players),
+      chooseGoalScorer: pool => pool.length
+        ? pickSpread(() => pickScorerWeighted(pool, 'goal'), events)
+        : null,
+      canScore: (playerId, player, goalEvent, side, allEvents) => {
         const scorer = player || findFootmotPlayerById(playerId);
         if (scorer) {
           const goalsAlreadyInSeason = seasonGoals(scorer);
-          const goalsAlreadyInMatch = events.filter(event =>
+          const goalsAlreadyInMatch = allEvents.filter(event =>
             event.type === 'goal' &&
             String(event.scorerId ?? event.playerId ?? '') === String(playerId)
           ).length;
           if (goalsAlreadyInSeason + goalsAlreadyInMatch >= GOAL_CAP) return false;
         }
-        // Until the full extra-time timeline is staged, don't let a
-        // substitution-only score change create an aggregate draw in a match
-        // that was not already going to extra time.
+        // Preserve the existing tie guard until substitution-driven extra-time
+        // is handled by a full extra-time phase replay.
         if (!aet && !opts.noET) {
-          const homeGoals = events.filter(event => event.type === 'goal' && event.team === 'home').length;
-          const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+          const homeGoals = allEvents.filter(event => event.type === 'goal' && event.team === 'home').length;
+          const awayGoals = allEvents.filter(event => event.type === 'goal' && event.team === 'away').length;
           const nextHome = homeGoals + (goalEvent.team === 'home' ? 1 : 0) + Number(ag[0] || 0);
           const nextAway = awayGoals + (goalEvent.team === 'away' ? 1 : 0) + Number(ag[1] || 0);
           if (nextHome === nextAway) return false;
         }
         return true;
       },
-      canPrevent: goalEvent => {
+      canPrevent: (goalEvent, attackingSide, allEvents) => {
         if (aet || opts.noET) return true;
-        const homeGoals = events.filter(event => event.type === 'goal' && event.team === 'home').length;
-        const awayGoals = events.filter(event => event.type === 'goal' && event.team === 'away').length;
+        const homeGoals = allEvents.filter(event => event.type === 'goal' && event.team === 'home').length;
+        const awayGoals = allEvents.filter(event => event.type === 'goal' && event.team === 'away').length;
         const nextHome = homeGoals - (goalEvent.team === 'home' ? 1 : 0) + Number(ag[0] || 0);
         const nextAway = awayGoals - (goalEvent.team === 'away' ? 1 : 0) + Number(ag[1] || 0);
         return nextHome !== nextAway;
       }
     });
+    events = timelineResult.events;
   }
   const homeMatch = substitutionState?.sides?.home || {
     participants: homePlayers,
