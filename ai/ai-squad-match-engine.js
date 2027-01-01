@@ -565,8 +565,8 @@
             // same minute. Also reject stale/duplicate substitutions.
             if (sameMinuteRedOuts.has(outgoingId) || !outgoingActive || !incoming ||
                 side.active.some(player => idKey(player) === idKey(incoming))) return;
-            remove(outgoingId);
-            add(incomingId);
+            remove(side, outgoingId);
+            add(side, incomingId);
           });
         });
         processedMinutes.add(minute);
