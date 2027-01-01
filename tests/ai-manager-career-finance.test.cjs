@@ -199,9 +199,9 @@ test('FFP calculation fails closed when club revenue is missing or invalid',()=>
 
 test('the app migrates all existing players and clubs and exposes their contract/finance summaries',()=>{
  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
- assert.match(source,/initializeWorld\(PLAYERS,CLUBS,SEASON\?\.seasonId\)/,
+ assert.match(source,/api\.initializeWorld\(PLAYERS,CLUBS,SEASON\.seasonId\)/,
   'legacy saves receive global contracts and club finance during migration');
- assert.match(source,/SEASON\.financeBudgetModelV1[\s\S]*?SEASON\.financeBudgetSeasonId=SEASON\.seasonId/,
+ assert.match(source,/syncManagerCareerFinanceBudgetSeason[\s\S]*?SEASON\.financeBudgetModelV1[\s\S]*?SEASON\.financeBudgetSeasonId=SEASON\.seasonId/,
   'legacy transfer budgets are seeded once per season without resetting completed deals');
  assert.match(source,/window\.fmYouth=async function\(\)[\s\S]*?mkManagerCareerBlocksWorldMarket/,
   'youth creation is blocked while the user is appointed as a manager');
