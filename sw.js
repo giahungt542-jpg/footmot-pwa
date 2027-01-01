@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v16 adds active-lineup match phases and read-only pre-match previews.
-const C='footmot-v17';
+// FOOTMOT PWA cache - v18 refreshes the Manager Career permission boundary.
+const C='footmot-v18';
 const SHELL=[
   './',
   'index.html',
