@@ -422,8 +422,12 @@
         event.traitDesc = null;
       }
       if (event.type === 'goal' && actor) {
+        // Keep the display, player and scorer identifiers anchored to the
+        // same active profile. Older events may carry only one of the IDs.
         event.player = actor.name;
+        event.playerId = actor.id;
         event.scorer = actor.name;
+        event.scorerId = actor.id;
       }
 
       if (event.assistId != null && !active.some(player => idKey(player) === String(event.assistId))) {
