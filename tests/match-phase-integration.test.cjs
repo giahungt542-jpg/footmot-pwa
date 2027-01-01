@@ -103,3 +103,80 @@ test('extra-time aggregate tie allows a fourth substitution wave without exceedi
  assert.ok(row.substitutionWindows.includes(105));
  assert.equal(row.substitutionCount,row.substitutions.length);
 });
+
+
+test('phased scoring selects goal scorers from the lineup active at that minute',()=>{
+ const fs=require('node:fs');
+ const vm=require('node:vm');
+ const source=fs.readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+ const begin=source.indexOf('function expectedScoreLambdas(tprA, tprB, opts = {}) {');
+ const end=source.indexOf('\n/* ============================================================\n   INJURY / SUSPENSION / AVAILABLE POOL',begin);
+ assert.ok(begin>=0&&end>begin,'phase-scoring helpers must be present in the app');
+ const home=buildSide('phase-home');
+ const away=buildSide('phase-away');
+ const incoming={id:'phase-home-super-sub',name:'Phase Home Super Sub',position:'ST',ovr:75,trait:''};
+ home.bench.push(incoming);
+ const deterministicMath=Object.create(Math);
+ deterministicMath.random=()=>0.8;
+ const context={
+  window:{FOOTMOTSquadMatchEngine:Squad},
+  Math:deterministicMath,
+  SEASON:{playerSeasonStats:{}},
+  CLUBS:[],
+  GOAL_CAP:35,
+  TRAITS:{},
+  expectedWinRateFromTPR:()=>0.5,
+  tacticFactor:()=>1,
+  starFactor:()=>1,
+  starsFromPlayers:()=>[],
+  starTier:()=>0,
+  getTeamTraitProfile:()=>({totals:{},oppHasPress:false}),
+  seasonGoals:()=>0,
+  pickScorerWeighted:(pool,role)=>pool.find(player=>player.position==='ST')||pool[0],
+  FOOTMOTMatchEventEngine:{
+   chooseGoalScorer:(pool,events,team,pick)=>pick(pool)
+  },
+  buildTraitAction:()=>null
+ };
+ vm.runInNewContext(source.slice(begin,end)+'\nthis.createPhasedOpenPlayGoals=createPhasedOpenPlayGoals;',context);
+ const events=[{
+  minute:30,team:'home',type:'substitution',
+  playerOff:'phase-home-st',playerOffId:'phase-home-st',
+  playerOn:incoming.name,playerOnId:incoming.id,
+  positionOff:'ST',positionOn:'ST',tacticalIntent:'attack'
+ }];
+ const result=context.createPhasedOpenPlayGoals({
+  events,
+  homeClub:'Home FC',
+  awayClub:'Away FC',
+  eventHome:'home',
+  eventAway:'away',
+  homePlayers:home.starters,
+  awayPlayers:away.starters,
+  homeBench:home.bench,
+  awayBench:away.bench,
+  duration:90,
+  initialHomePower:75,
+  initialAwayPower:75,
+  tacticHome:'balanced',
+  tacticAway:'balanced'
+ });
+ const homeGoals=result.events.filter(event=>event.type==='goal'&&event.team==='home');
+ assert.ok(homeGoals.some(event=>event.minute<=30&&event.scorerId==='phase-home-st'));
+ assert.ok(homeGoals.some(event=>event.minute>30&&event.scorerId===incoming.id));
+ assert.equal(homeGoals.some(event=>event.minute>30&&event.scorerId==='phase-home-st'),false,
+  'a substituted striker must not score after leaving the pitch');
+ const segments=Squad.buildMatchTimeline({
+  events:result.events,
+  home:side('home',home),
+  away:side('away',away),
+  duration:90,
+  phaseLength:15
+ });
+ for(const goal of homeGoals){
+  const segment=segments.find(item=>goal.minute>=item.fromMinute&&goal.minute<=item.toMinute);
+  assert.ok(segment);
+  assert.ok(segment.homePlayerIds.includes(goal.scorerId),
+   'every goal actor must belong to the actual active lineup at that minute');
+ }
+});
