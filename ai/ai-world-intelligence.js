@@ -719,10 +719,10 @@
     } else if (matches.length === 0) {
      const prefix = league + ' · Đội ';
      const suffix = clubName.startsWith(prefix) ? clubName.slice(prefix.length) : '';
-     const isManagerFiller = Boolean(activeManagerLeague === league && /^\\d+$/.test(suffix));
+     const isManagerFiller = Boolean(activeManagerLeague === league && /^\d+$/.test(suffix));
      if (isManagerFiller) managerSyntheticRows.push({league,club:clubName});
      else standingsRowsWithoutClubRecord.push({league,club:clubName});
-    } else if (matches[0].league !== league) {
+    } else if (matches[0].league.toLowerCase() !== league.toLowerCase()) {
      standingsLeagueMismatches.push({league,club:clubName,catalogueLeague:matches[0].league});
     }
    }
