@@ -146,6 +146,7 @@ test('expired contracts can move as free agents without charging a transfer fee'
  const context=financeMarketContext();
  const player=context.PLAYERS.find(p=>p.id==='prospect-1');
  player.contract.status='expired';
+ assert.match(context.mkValidateDeal(player,'Big FC',5),/không được thu phí chuyển nhượng/);
  const sellerBefore=context.CLUBS.find(club=>club.name==='Small FC').finance.transferBudgetM;
  const buyerBefore=context.CLUBS.find(club=>club.name==='Big FC').finance.transferBudgetM;
  const deal=context.mkMove(player,'Big FC',0,'ai-approved');
