@@ -496,3 +496,56 @@ test('substitution events preserve both players positions and explain tactical r
   assert.equal(substitution.roleFit, 0.22);
   assert.equal(substitution.roleChange, 'Đổi vai trò');
 });
+
+
+test('substitution timeline exposes the correct active XI immediately before and after an injury change', () => {
+  const home = {
+    starters: [
+      player('timeline-gk', 'GK', 82),
+      player('timeline-cb', 'CB', 78)
+    ],
+    bench: [player('timeline-cb-reserve', 'CB', 77)]
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 30, team: 'home', type: 'injury', player: 'timeline-cb', playerId: 'timeline-cb' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.5
+  });
+  const timeline = result.sides.home.lineupTimeline;
+  assert.ok(timeline.some(entry => entry.minute === 0 && entry.type === 'kickoff'));
+  assert.ok(timeline.some(entry => entry.minute === 30 && entry.type === 'substitution'));
+  const before = Squad.getActivePlayersAtMinute(result.sides.home, 30, { moment: 'before' });
+  const after = Squad.getActivePlayersAtMinute(result.sides.home, 30, { moment: 'after' });
+  assert.ok(before.some(player => player.id === 'timeline-cb'));
+  assert.ok(!before.some(player => player.id === 'timeline-cb-reserve'));
+  assert.ok(after.some(player => player.id === 'timeline-cb-reserve'));
+  assert.ok(!after.some(player => player.id === 'timeline-cb'));
+  assert.deepEqual(
+    result.sides.home.appearanceIntervals.find(row => row.playerId === 'timeline-cb'),
+    { playerId: 'timeline-cb', enteredAt: 0, exitedAt: 30 }
+  );
+});
+
+test('red-card timeline records a permanent reduction in the active XI', () => {
+  const home = {
+    starters: [player('red-timeline-gk', 'GK', 82), player('red-timeline-cb', 'CB', 78)],
+    bench: [player('red-timeline-cover', 'CB', 77)]
+  };
+  const result = Squad.runSubstitutionEngine({
+    events: [
+      { minute: 35, team: 'home', type: 'red', player: 'red-timeline-cb', playerId: 'red-timeline-cb' }
+    ],
+    home: side('home', home),
+    away: side('away', makeSquad('away')),
+    random: () => 0.9
+  });
+  const before = Squad.getActivePlayersAtMinute(result.sides.home, 35, { moment: 'before' });
+  const after = Squad.getActivePlayersAtMinute(result.sides.home, 35, { moment: 'after' });
+  assert.ok(before.some(player => player.id === 'red-timeline-cb'));
+  assert.ok(!after.some(player => player.id === 'red-timeline-cb'));
+  assert.equal(after.length, 1);
+  assert.equal(result.sides.home.minutes['red-timeline-cb'], 35);
+});
