@@ -786,4 +786,7 @@ test('active-player trait provenance is validated before AI World receives match
   assert.equal(goal.traitName, null);
   assert.equal(goal.traitDesc, null);
   assert.equal(goal.scorerId, striker.id);
+  assert.equal(goal.playerId, striker.id,
+    'playerId and scorerId must resolve to the same active goal scorer');
+  assert.equal(goal.player, striker.name);
 });
