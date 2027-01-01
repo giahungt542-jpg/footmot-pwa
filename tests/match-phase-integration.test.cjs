@@ -179,4 +179,29 @@ test('phased scoring selects goal scorers from the lineup active at that minute'
   assert.ok(segment.homePlayerIds.includes(goal.scorerId),
    'every goal actor must belong to the actual active lineup at that minute');
  }
+
+ const preservedGoals=Array.from({length:7},(_,index)=>({
+  minute:5+index*10,team:'home',type:'goal',
+  player:'Preserved scorer',playerId:'phase-home-st',
+  scorer:'Preserved scorer',scorerId:'phase-home-st',
+  scoringSource:'red_card_drama'
+ }));
+ const capped=context.createPhasedOpenPlayGoals({
+  events:preservedGoals,
+  homeClub:'Home FC',
+  awayClub:'Away FC',
+  eventHome:'home',
+  eventAway:'away',
+  homePlayers:home.starters,
+  awayPlayers:away.starters,
+  homeBench:home.bench,
+  awayBench:away.bench,
+  duration:90,
+  initialHomePower:75,
+  initialAwayPower:75,
+  tacticHome:'balanced',
+  tacticAway:'balanced'
+ });
+ assert.equal(capped.goalsHome,7,
+  'preserved set-piece/red-card goals must count toward the overall team score ceiling');
 });
