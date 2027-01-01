@@ -139,8 +139,8 @@ test('seeded multi-season career simulation exercises real league, cup, transfer
      const details=nodes.flatMap(node=>Array.isArray(node.legs)?node.legs:node.detail?[node.detail]:[]);
      if(details.length!==13||matchCount!==13)throw new Error(competition+' expected 13 saved matches, received '+details.length+'.');
      for(const match of details){
-      const homeGoals=(match.events||[]).filter(event=>event.type==='goal'&&event.team===match.home).length;
-      const awayGoals=(match.events||[]).filter(event=>event.type==='goal'&&event.team===match.away).length;
+      const homeGoals=(match.events||[]).filter(event=>event.type==='goal'&&event.team==='home').length;
+      const awayGoals=(match.events||[]).filter(event=>event.type==='goal'&&event.team==='away').length;
       if(homeGoals!==match.scoreHome||awayGoals!==match.scoreAway)
        throw new Error(competition+' cup score does not reconcile with its goal events.');
      }
