@@ -5372,6 +5372,8 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
       awayTeam: awayClub,
       homePlayers: [...homePlayers, ...homeBench],
       awayPlayers: [...awayPlayers, ...awayBench],
+      generateAttackingChances: true,
+      maxMinute: 90,
       canScore: playerId => {
         const player = findFootmotPlayerById(playerId);
         if (!player) return true;
@@ -8046,7 +8048,18 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
       homeTeam: 'home',
       awayTeam: 'away',
       homePlayers: [...homePlayers, ...homeBench],
-      awayPlayers: [...awayPlayers, ...awayBench]
+      awayPlayers: [...awayPlayers, ...awayBench],
+      generateAttackingChances: true,
+      maxMinute: aet ? 120 : 90,
+      canScore: playerId => {
+        const player = findFootmotPlayerById(playerId);
+        if (!player) return true;
+        const goalsAlreadyInMatch = events.filter(event =>
+          event.type === 'goal' &&
+          String(event.scorerId ?? event.playerId ?? '') === String(playerId)
+        ).length;
+        return seasonGoals(player) + goalsAlreadyInMatch < GOAL_CAP;
+      }
     });
   }
   const homeMatch = substitutionState?.sides?.home || {
