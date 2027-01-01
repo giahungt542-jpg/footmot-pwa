@@ -2154,6 +2154,14 @@ function managerCareerCalendarHtml(active){
  const next=api.nextFixture(calendar,active.clubName);
  if(!next.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Không xác định được lịch của CLB đang dẫn dắt.</p></div>';
  const played=fixtures.filter(f=>f.status==='played').length;
+ const roundState=api.nextRound(calendar);
+ if(!roundState.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Không xác định được vòng đấu hiện tại.</p></div>';
+ const roundAction=roundState.round===null
+  ? '<div style="margin-top:10px;color:var(--success);font-weight:750">Đã hoàn tất đủ 38 vòng.</div>'
+  : '<div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:10px">'+
+    '<div style="font-weight:800">Vòng đang chờ: '+roundState.round+'/38</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin:4px 0 8px">'+roundState.fixtures.length+' trận còn lại trong vòng này; trận của CLB bạn và các trận AI sẽ được xử lý cùng vòng.</div>'+
+    '<button class="btn sm primary" onclick="managerCareerPlayRound()">Chỉ đạo Vòng '+roundState.round+'</button></div>';
  const nextHtml=next.fixture
   ? '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">'+
     '<div style="font-size:11px;font-weight:800;color:var(--accent);letter-spacing:.4px">TRẬN TIẾP THEO · VÒNG '+next.fixture.round+'</div>'+
@@ -2184,11 +2192,174 @@ function managerCareerCalendarHtml(active){
   '<div><h3>Lịch VĐQG · 38 vòng</h3><p style="font-size:12px;color:var(--muted);margin-top:4px">Lịch đã lưu ổn định · '+checked.fixtureCount+' trận toàn giải</p></div>'+
   '<b style="font-size:14px">'+played+'/38 trận</b></div>'+
   '<div style="height:7px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:10px"><div style="height:100%;width:'+Math.round(played/38*100)+'%;background:var(--accent)"></div></div>'+
-  nextHtml+
+  nextHtml+roundAction+
   '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:750;padding:6px 0">Xem toàn bộ 38 vòng của CLB</summary>'+
   '<div style="margin-top:8px">'+rows+'</div></details>'+
-  '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">Lịch được đồng bộ theo đúng phép xoay vòng của Match Engine. Điều khiển và mô phỏng trận từng vòng sẽ được nối ở bước tiếp theo; hiện tại lịch chưa tự ghi kết quả.</p></div>';
+  '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">Mỗi lần chỉ đạo vòng, trận của CLB bạn dùng đội hình/chiến thuật đã lưu; các trận còn lại do AI xử lý và đồng bộ vào BXH, thống kê, chấn thương và lịch sử. Thay người/đổi chiến thuật thủ công giữa trận và các giải knock-out sẽ được nối ở giai đoạn kế tiếp.</p></div>';
 }
+async function managerCareerPlayRound(){
+ const fixtureApi=window.FOOTMOTManagerCareerFixtures;
+ if(!fixtureApi)return alert('Không tải được mô-đun lịch thi đấu HLV.');
+ if(!await beginSeasonMutation('manager-round','Đang xử lý vòng đấu Manager Career…'))return;
+ let rollbackSnapshot=null;
+ const restore=snapshot=>{
+  SEASON=snapshot.season;
+  CLUBS=snapshot.clubs;
+ };
+ try{
+  const career=managerCareerApi()?.read(SEASON);
+  if(!career?.ok||!career.active)return alert('Hồ sơ HLV không hợp lệ hoặc đã kết thúc.');
+  const active=career.active,league=active.leagueName,club=active.clubName;
+  const calendar=active.calendar;
+  if(!calendar||calendar.seasonId!==SEASON?.seasonId||calendar.leagueName!==league||
+     !fixtureApi.validate(calendar).ok)
+   return alert('Lịch thi đấu không hợp lệ hoặc không thuộc mùa giải hiện tại. FOOTMOT chưa thay đổi dữ liệu.');
+  const roundState=fixtureApi.nextRound(calendar);
+  if(!roundState.ok)return alert('Không thể xác định vòng tiếp theo: '+roundState.error);
+  if(roundState.round===null)return alert('Bạn đã hoàn tất toàn bộ 38 vòng VĐQG.');
+  if(!roundState.fixtures.length)return alert('Không còn trận nào đang chờ trong vòng này.');
+  const managerFixture=roundState.fixtures.find(f=>f.home===club||f.away===club)||null;
+  const managerOpponent=managerFixture
+   ? (managerFixture.home===club?managerFixture.away:managerFixture.home)
+   : null;
+  const opponentLabel=managerOpponent&&managerOpponent.startsWith(league+' · Đội ')
+   ? 'Đội bổ sung AI '+managerOpponent.slice((league+' · Đội ').length)
+   : managerOpponent;
+  const managerMatchLine=managerFixture
+   ? 'Trận của bạn: '+(managerFixture.home===club?'Sân nhà':'Sân khách')+
+     ' · '+(managerFixture.home===club?club+' vs '+opponentLabel:opponentLabel+' vs '+club)+'.'
+   : 'Trận của CLB bạn đã được ghi nhận; vòng này còn các trận AI cần hoàn tất.';
+  const aiCount=Math.max(0,roundState.fixtures.length-(managerFixture?1:0));
+  const confirmText='Bắt đầu xử lý Vòng '+roundState.round+'/38. '+managerMatchLine+
+   ' '+aiCount+' trận còn lại sẽ do AI mô phỏng. Trận của bạn dùng đội hình và chiến thuật đã lưu; Match Engine tự xử lý sự kiện và thay người. Điều khiển thay người/đổi chiến thuật trực tiếp giữa trận chưa có ở giai đoạn này. Tiếp tục?';
+  if(!await askConfirm(confirmText))return;
+  const rows=SEASON.standings?.[league];
+  const schedule=SEASON.sched?.[league];
+  if(!Array.isArray(rows)||!rows.length||!schedule||
+     !Array.isArray(schedule.teams)||!Array.isArray(schedule.fill)||
+     schedule.teams.length!==fixtureApi.teamCount||
+     schedule.teams.some((name,index)=>name!==calendar.teams[index]))
+   return alert('Dữ liệu lịch giải và bảng xếp hạng không còn khớp. FOOTMOT giữ nguyên save để tránh mô phỏng sai đối thủ.');
+  const named=name=>rows.find(row=>row.club===name)||null;
+  const filler=name=>schedule.fill.find(row=>row.club===name)||null;
+  const missing=roundState.fixtures.filter(f=>{
+   return !(named(f.home)||filler(f.home))||!(named(f.away)||filler(f.away));
+  });
+  if(missing.length)return alert('Thiếu dữ liệu đội cho '+missing.length+' trận trong vòng '+roundState.round+'. Chưa có trận nào được mô phỏng.');
+  rollbackSnapshot={
+   season:cloneFootmotValue(SEASON),
+   clubs:cloneFootmotValue(CLUBS)
+  };
+  const phase=roundState.round<=7?1:roundState.round<=24?2:3;
+  if(!schedule.managerPhaseForm||typeof schedule.managerPhaseForm!=='object')
+   schedule.managerPhaseForm={};
+  let phaseForm=schedule.managerPhaseForm[phase];
+  if(!phaseForm||typeof phaseForm!=='object'){
+   phaseForm={};
+   rows.forEach(row=>{
+    const roll=Math.random(),baseOvr=teamStrength(row.club);
+    let form=roll<0.02?-(1.5+Math.random()*2):
+     roll<0.06?1.8+Math.random()*3:(Math.random()*2)-1;
+    if(roll<0.02&&baseOvr>=85)form=Math.max(form,-2.5);
+    else if(roll>=0.02&&roll<0.06&&baseOvr>=85)form*=0.75;
+    const floor=Math.max(68,baseOvr-6);
+    const ceiling=Math.min(96,Math.max(86,baseOvr+3.5));
+    phaseForm[row.club]=Math.max(floor,Math.min(ceiling,baseOvr+form))-baseOvr;
+   });
+   schedule.managerPhaseForm[phase]=phaseForm;
+  }
+  const gauss=()=>Math.random()+Math.random()+Math.random()-1.5;
+  const swing=(name,round)=>{
+   const all=schedule.swing||(schedule.swing={});
+   const values=all[name]||(all[name]=[gauss()*4,...Array.from({length:5},()=>gauss()*4)]);
+   return Number(values[0]||0)+Number(values[1+Math.min(4,Math.floor((round-1)/8))]||0);
+  };
+  let nextCalendar=calendar;
+  const newHistory=[];
+  const playedAt=new Date().toISOString();
+  let managedResult=null;
+  for(const fixture of roundState.fixtures){
+   const homeRow=named(fixture.home),awayRow=named(fixture.away);
+   const rowH=homeRow||filler(fixture.home),rowA=awayRow||filler(fixture.away);
+   const strH=(homeRow?teamStrength(fixture.home)+(phaseForm[fixture.home]||0):Number(rowH.str||72))+swing(fixture.home,roundState.round);
+   const strA=(awayRow?teamStrength(fixture.away)+(phaseForm[fixture.away]||0):Number(rowA.str||72))+swing(fixture.away,roundState.round);
+   let scoreHome=0,scoreAway=0,detail=null;
+   if(!homeRow&&!awayRow){
+    const score=simulateScore(strH,strA,{homeAdvantage:true});
+    scoreHome=score.goalsA;scoreAway=score.goalsB;
+    addResult(rowH,scoreHome,scoreAway);
+    addResult(rowA,scoreAway,scoreHome);
+   }else{
+    detail=simulateMatchDetail(
+     fixture.home,fixture.away,league,phase,
+     'Vòng '+roundState.round,strH,strA
+    );
+    scoreHome=detail.scoreHome;scoreAway=detail.scoreAway;
+    applyDetailToStandings(rowH,rowA,detail);
+    applyDetailToPlayerStats(detail);
+    if(homeRow&&awayRow)recordH2H(detail);
+    for(const key of ['ratings','positions']){
+     for(const id in detail[key]||[]){
+      if(String(id).startsWith('gen-'))delete detail[key][id];
+     }
+    }
+    newHistory.push(detail);
+   }
+   const completed=fixtureApi.complete(
+    nextCalendar,fixture.id,scoreHome,scoreAway,playedAt
+   );
+   if(!completed.ok)throw new Error('Không thể ghi kết quả '+fixture.id+': '+completed.error);
+   nextCalendar=completed.calendar;
+   if(fixture.home===club||fixture.away===club){
+    managedResult={
+     fixtureId:fixture.id,round:roundState.round,
+     home:fixture.home,away:fixture.away,
+     scoreHome,scoreAway,playedAt,matchId:detail?.id||null
+    };
+   }
+  }
+  if(managerFixture&&!managedResult)throw new Error('Không tìm thấy kết quả trận của CLB đang quản lý.');
+  if(!Array.isArray(SEASON.matchHistory))SEASON.matchHistory=[];
+  SEASON.matchHistory.push(...newHistory);
+  autoRankCurrentLeague(league);
+  SEASON.phaseByLeague=SEASON.phaseByLeague||{};
+  SEASON.phaseByLeague[league]=roundState.round>=38?4:roundState.round>=24?3:roundState.round>=7?2:1;
+  if([7,24,38].includes(roundState.round)){
+   SEASON.phaseSnap=SEASON.phaseSnap||{};
+   SEASON.phaseSnap[league+'|'+phase]=cloneFootmotValue(SEASON.standings[league]);
+  }
+  SEASON.managerCareer={
+   ...SEASON.managerCareer,
+   active:{
+    ...active,calendar:nextCalendar,
+    lastMatch:managedResult||active.lastMatch||null
+   }
+  };
+  if(!await persistMutationOrRollback(
+   rollbackSnapshot,restore,
+   'Không thể lưu kết quả Vòng '+roundState.round
+  ))return;
+  rollbackSnapshot=null;
+  renderSeason();
+  renderManagerCareer();
+  const resultText=managedResult
+   ? managedResult.home+' '+managedResult.scoreHome+' - '+managedResult.scoreAway+' '+managedResult.away
+   : 'trận CLB đã được ghi nhận trước đó';
+  alert('Đã hoàn tất Vòng '+roundState.round+'/38. '+resultText+
+   '. '+roundState.fixtures.length+' trận được xử lý; bảng xếp hạng, lịch, thống kê, chấn thương và lịch sử đã cập nhật.');
+ }catch(error){
+  if(rollbackSnapshot){
+   await rollbackMutationSnapshot(
+    rollbackSnapshot,restore,'Vòng đấu HLV bị hủy; dữ liệu đã được hoàn tác',error
+   );
+  }else{
+   alert('Không thể xử lý vòng đấu: '+(error?.message||'Lỗi không xác định.'));
+  }
+ }finally{
+  endSeasonMutation('manager-round');
+ }
+}
+
 async function initializeManagerCareerCalendar(){
  if(!await beginSeasonMutation('manager-calendar','Đang khởi tạo lịch thi đấu HLV…'))return;
  try{
@@ -6360,9 +6531,9 @@ function applyRealStats(detail) {
     }
   });
 }
-function autoRankCurrentLeague(){
+function autoRankCurrentLeague(leagueOverride = null){
   if(!SEASON || !SEASON.standings) return;
-  const league = state.league;
+  const league = typeof leagueOverride === 'string' && leagueOverride ? leagueOverride : state.league;
   const rows = SEASON.standings[league];
   if(!rows || !rows.length) return;
 
