@@ -789,3 +789,38 @@ test('chronological impact keeps set-piece goals untouched and honours the seaso
   assert.equal(result.events.find(event => event.set === 'pen').type, 'goal');
   assert.equal(result.events.find(event => event.type === 'chance').type, 'chance');
 });
+
+
+test('chronological replay can lower a later goal when the team replaces its main attacker with a weaker role', () => {
+  const keeper = { id: 'attack-drop-gk', name: 'Keeper', position: 'GK', ovr: 80 };
+  const starter = { id: 'attack-drop-st', name: 'Main Striker', position: 'ST', ovr: 94 };
+  const defender = { id: 'attack-drop-cb', name: 'Defensive Substitute', position: 'CB', ovr: 62 };
+  const awayKeeper = { id: 'attack-drop-away-gk', name: 'Away Keeper', position: 'GK', ovr: 80 };
+  const awayStriker = { id: 'attack-drop-away-st', name: 'Away Striker', position: 'ST', ovr: 80 };
+  const home = timelineSide([keeper, starter], [defender], [
+    { minute: 60, type: 'substitution', playerOffId: starter.id, playerOnId: defender.id }
+  ]);
+  const away = timelineSide([awayKeeper, awayStriker], []);
+  const events = [
+    {
+      minute: 60, team: 'home', type: 'substitution',
+      playerOnId: defender.id, playerOffId: starter.id,
+      positionOn: 'CB', positionOff: 'ST', tacticalIntent: 'defend'
+    },
+    {
+      minute: 76, team: 'home', type: 'goal',
+      player: defender.name, playerId: defender.id,
+      scorer: defender.name, scorerId: defender.id
+    }
+  ];
+  const result = Engine.applyChronologicalMatchImpact(events, {
+    home, away, homeTeam: 'home', awayTeam: 'away',
+    getAttackStrength: players => players.reduce((sum, player) => sum + player.ovr, 0) / players.length,
+    getDefensiveStrength: players => players.reduce((sum, player) => sum + player.ovr, 0) / players.length,
+    random: () => 0
+  });
+  const suppressed = result.events.find(event => event.type === 'chance');
+  assert.ok(suppressed);
+  assert.equal(suppressed.preventedBySubstitution, true);
+  assert.match(suppressed.note, /khả năng dứt điểm giảm/i);
+});
