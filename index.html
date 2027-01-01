@@ -4774,6 +4774,232 @@ function pickScorerWeighted(players, role = 'goal', oppHasPress = false, oppHasT
   return players[players.length - 1];
 }
 
+
+function expectedScoreLambdas(tprA, tprB, opts = {}) {
+  const { isKnockout = false, homeAdvantage = false } = opts;
+  const odds = tpr => {
+    const winRate = expectedWinRateFromTPR(tpr || 75);
+    return Math.log(winRate / (1 - winRate));
+  };
+  const difference = odds(tprA) - odds(tprB) + (homeAdvantage ? 0.2 : 0);
+  const baseLambda = isKnockout ? 1.25 : 1.35;
+  const defence = opponent => 1 - Math.max(0, Math.min(8, (opponent || 75) - 80)) * 0.035;
+  const clampGoals = value => Math.max(0.25, Math.min(3.4, value));
+  const lambdaA = clampGoals(baseLambda * Math.exp(0.37 * difference) * defence(tprB));
+  const lambdaB = clampGoals(baseLambda * Math.exp(-0.37 * difference) * defence(tprA));
+  return {
+    lambdaA: lambdaA * tacticFactor(opts.tacticA, opts.tacticB) *
+      starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB),
+    lambdaB: lambdaB * tacticFactor(opts.tacticB, opts.tacticA) *
+      starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA)
+  };
+}
+
+// Exact Poisson sampler for short match phases. Unlike the legacy full-match
+// sampler, it must permit rates below 0.1 or splitting a match into many
+// intervals would artificially inflate the total expected score.
+function samplePoissonPhase(lambda) {
+  const rate = Math.max(0, Number(lambda) || 0);
+  if (rate === 0) return 0;
+  const threshold = Math.exp(-rate);
+  let product = 1, count = 0;
+  do {
+    count++;
+    product *= Math.random();
+  } while (product > threshold);
+  return Math.min(count - 1, 7);
+}
+
+function matchPowerFromActivePlayers(clubName, activePlayers, strengthAdjustment = 0) {
+  const players = Array.isArray(activePlayers) ? activePlayers.filter(Boolean) : [];
+  if (players.length < 7) return null;
+  const average = players.reduce((sum, player) => sum + Number(player.ovr || 75), 0) / players.length;
+  const starBonus = Math.min(2.5, starsFromPlayers(players).reduce(
+    (sum, player) => sum + 1.5 * starTier(player.ovr), 0
+  ));
+  const club = CLUBS.find(row => row.name === clubName);
+  let power = Math.round((average + starBonus) * 10) / 10 + Number(club?.tprOffset || 0);
+  if (club && typeof club.strengthMod === 'number') power += club.strengthMod;
+  if (SEASON?.teamPowerMods && typeof SEASON.teamPowerMods[clubName] === 'number') {
+    power += SEASON.teamPowerMods[clubName];
+  }
+  return Math.round(Math.max(60, Math.min(90, power + strengthAdjustment)) * 10) / 10;
+}
+
+function createPhasedOpenPlayGoals(options = {}) {
+  const originalEvents = Array.isArray(options.events) ? options.events : [];
+  const homeClub = options.homeClub;
+  const awayClub = options.awayClub;
+  const eventHome = options.eventHome ?? homeClub;
+  const eventAway = options.eventAway ?? awayClub;
+  const duration = Math.max(1, Number(options.duration) || 90);
+  const isKnockout = Boolean(options.isKnockout);
+  const timeline = window.FOOTMOTSquadMatchEngine?.buildMatchTimeline({
+    events: originalEvents,
+    home: {
+      sideKey: 'home', eventKey: eventHome, teamName: homeClub,
+      starters: options.homePlayers || [], bench: options.homeBench || []
+    },
+    away: {
+      sideKey: 'away', eventKey: eventAway, teamName: awayClub,
+      starters: options.awayPlayers || [], bench: options.awayBench || []
+    },
+    duration,
+    phaseLength: 15
+  }) || [];
+
+  // Keep set-piece goals and goals created by red-card drama. Only the old
+  // starting-XI open-play sample is replaced by interval-specific scoring.
+  const events = originalEvents.filter(event => {
+    if (!['initial_open_play', 'phased_open_play'].includes(event.scoringSource)) return true;
+    if (event.set) {
+      delete event.scoringSource;
+      return true;
+    }
+    return false;
+  });
+  const initialHomePower = Number(options.initialHomePower) || 75;
+  const initialAwayPower = Number(options.initialAwayPower) || 75;
+  const homeAdjustment = initialHomePower -
+    (matchPowerFromActivePlayers(homeClub, options.homePlayers || []) || initialHomePower);
+  const awayAdjustment = initialAwayPower -
+    (matchPowerFromActivePlayers(awayClub, options.awayPlayers || []) || initialAwayPower);
+  const goalTally = { home: Object.create(null), away: Object.create(null) };
+  const totalGoals = { home: 0, away: 0 };
+  const teamFor = side => side === 'home' ? eventHome : eventAway;
+  const redBefore = (side, minute) => events.some(event =>
+    event.type === 'red' && event.team === teamFor(side) && Number(event.minute) < minute
+  );
+  const tacticFor = (side, minute) => {
+    const configured = side === 'home' ? options.tacticHome : options.tacticAway;
+    if (redBefore(side, minute)) return 'counter';
+    return configured || 'balanced';
+  };
+  const applyTraitPower = (basePower, ownProfile, opponentProfile) => {
+    const own = ownProfile.totals || {};
+    const opponent = opponentProfile.totals || {};
+    if (isKnockout) {
+      const delta = Math.max(-4, Math.min(4,
+        (Number(own.goal || 0) * 0.25) +
+        (Number(own.win || 0) * 0.45) +
+        (Number(own.press || 0) * 0.10) -
+        (Number(opponent.prevent || 0) * 0.25)
+      ));
+      return basePower + delta;
+    }
+    const cap = Math.min(98, Math.max(90, basePower + 4));
+    return Math.max(60, Math.min(cap,
+      basePower + (Number(own.goal || 0) * 0.2) +
+      (Number(own.win || 0) * 0.35) +
+      (Number(own.press || 0) * 0.08) -
+      (Number(opponent.prevent || 0) * 0.25)
+    ));
+  };
+  const pickGoalActor = (side, pool) => {
+    const team = teamFor(side);
+    const eligible = pool.filter(player => {
+      const already = Number(seasonGoals(player) || 0) + (goalTally[side][player.id] || 0);
+      return already < GOAL_CAP;
+    });
+    if (!eligible.length) return null;
+    return FOOTMOTMatchEventEngine.chooseGoalScorer(
+      eligible,
+      events,
+      team,
+      candidates => pickScorerWeighted(candidates, 'goal', false, false)
+    );
+  };
+
+  timeline.forEach(segment => {
+    const homePool = segment.homePlayers;
+    const awayPool = segment.awayPlayers;
+    if (homePool.length < 7 || awayPool.length < 7) return;
+    const homeBase = matchPowerFromActivePlayers(homeClub, homePool, homeAdjustment);
+    const awayBase = matchPowerFromActivePlayers(awayClub, awayPool, awayAdjustment);
+    if (!Number.isFinite(homeBase) || !Number.isFinite(awayBase)) return;
+    const homeProfile = getTeamTraitProfile(homeClub, awayClub, homePool, awayPool);
+    const awayProfile = getTeamTraitProfile(awayClub, homeClub, awayPool, homePool);
+    const effectiveHome = applyTraitPower(homeBase, homeProfile, awayProfile);
+    const effectiveAway = applyTraitPower(awayBase, awayProfile, homeProfile);
+    const homeMissing = Math.max(0, 11 - homePool.length);
+    const awayMissing = Math.max(0, 11 - awayPool.length);
+    const homeNumericalFactor = Math.max(0.62, 1 - homeMissing * 0.07);
+    const awayNumericalFactor = Math.max(0.62, 1 - awayMissing * 0.07);
+    const homeTactic = tacticFor('home', segment.fromMinute);
+    const awayTactic = tacticFor('away', segment.fromMinute);
+    const rates = expectedScoreLambdas(effectiveHome, effectiveAway, {
+      isKnockout,
+      homeAdvantage: Boolean(options.homeAdvantage),
+      clubA: homeClub,
+      clubB: awayClub,
+      tacticA: homeTactic,
+      tacticB: awayTactic,
+      playersA: homePool,
+      playersB: awayPool
+    });
+    const phaseShare = segment.duration / 90;
+    const homeGoals = Math.max(0, Math.min(7 - totalGoals.home,
+      samplePoissonPhase(rates.lambdaA * phaseShare * homeNumericalFactor * (1 + awayMissing * 0.04))));
+    const awayGoals = Math.max(0, Math.min(7 - totalGoals.away,
+      samplePoissonPhase(rates.lambdaB * phaseShare * awayNumericalFactor * (1 + homeMissing * 0.04))));
+
+    const emitGoals = (side, count, pool, opponentProfile) => {
+      for (let index = 0; index < count; index++) {
+        const scorer = pickGoalActor(side, pool);
+        if (!scorer) break;
+        const team = teamFor(side);
+        const minute = segment.fromMinute + Math.floor(Math.random() * segment.duration);
+        const assistPool = pool.filter(player => String(player.id) !== String(scorer.id));
+        const assister = Math.random() < 0.7 && assistPool.length
+          ? pickScorerWeighted(assistPool, 'assist', Boolean(opponentProfile.oppHasPress))
+          : null;
+        const event = {
+          minute,
+          team,
+          type: 'goal',
+          player: scorer.name,
+          playerId: scorer.id,
+          scorer: scorer.name,
+          scorerId: scorer.id,
+          assist: assister ? assister.name : null,
+          assistId: assister ? assister.id : null,
+          scoringSource: 'phased_open_play',
+          phaseFromMinute: segment.fromMinute,
+          phaseToMinute: segment.toMinute
+        };
+        if (options.includeTraitMetadata) {
+          const candidateTrait = scorer.trait && TRAITS[scorer.trait] ? scorer.trait : null;
+          const traitName = candidateTrait === 'Nhạc trưởng' ? null : candidateTrait;
+          let traitDesc = null;
+          if (traitName) {
+            const action = buildTraitAction(traitName, scorer.name, assister ? assister.name : '', minute, {
+              forceGoal: true,
+              forceAct: 'ghi bàn'
+            });
+            if (action?.isGoal) traitDesc = action.desc;
+          }
+          event.traitName = traitDesc ? traitName : null;
+          event.traitDesc = traitDesc;
+        }
+        events.push(event);
+        goalTally[side][scorer.id] = (goalTally[side][scorer.id] || 0) + 1;
+        totalGoals[side]++;
+      }
+    };
+    emitGoals('home', homeGoals, homePool, awayProfile);
+    emitGoals('away', awayGoals, awayPool, homeProfile);
+  });
+
+  events.sort((a, b) => Number(a.minute || 0) - Number(b.minute || 0));
+  return {
+    events,
+    timeline,
+    goalsHome: events.filter(event => event.type === 'goal' && event.team === eventHome).length,
+    goalsAway: events.filter(event => event.type === 'goal' && event.team === eventAway).length,
+    phaseCount: timeline.length
+  };
+}
+
 /* ============================================================
    INJURY / SUSPENSION / AVAILABLE POOL
    ============================================================ */
