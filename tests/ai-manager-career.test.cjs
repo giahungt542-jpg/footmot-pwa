@@ -351,7 +351,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'a round cannot commit without the appointed club match detail');
  assert.match(html,/SEASON\.matchHistory\.push\(\.\.\.newHistory\)[\s\S]*?autoRankCurrentLeague\(league\)[\s\S]*?persistMutationOrRollback\(/,
   'league history, ranking and all round results are persisted atomically');
- assert.match(html,/persistMutationOrRollback\([\s\S]*?if\(managedDetail\)\{\s*playLive\(managedDetail/,
+ assert.match(html,/persistMutationOrRollback\([\s\S]*?if\(managedDetail&&typeof playLive==='function'\)\s*\{[\s\S]*?playLive\(managedDetail/,
   'the manager live replay opens only after the round save succeeds');
 });
  
