@@ -609,6 +609,16 @@
     return converted;
   }
 
+  function sortTimelineEvents(events) {
+    return (Array.isArray(events) ? events : [])
+      .map((event, index) => ({ event, index }))
+      .sort((a, b) =>
+        (Number(a.event?.minute) || 0) - (Number(b.event?.minute) || 0) ||
+        a.index - b.index
+      )
+      .map(entry => entry.event);
+  }
+
   function activePlayersAt(sideResult, minute, moment = 'after') {
     const timeline = Array.isArray(sideResult?.lineupTimeline) ? sideResult.lineupTimeline : [];
     if (!timeline.length) {
@@ -659,7 +669,7 @@
     const output = [];
     let droppedOffPitch = 0;
     let reassignedActors = 0;
-    const ordered = sortMatchEvents(Array.isArray(events) ? events : []);
+    const ordered = sortTimelineEvents(events);
 
     ordered.forEach(event => {
       if (!event || typeof event !== 'object') return;
@@ -739,7 +749,7 @@
     });
 
     return {
-      events: sortMatchEvents(output),
+      events: sortTimelineEvents(output),
       droppedOffPitch,
       reassignedActors
     };
@@ -906,7 +916,7 @@
     });
 
     return {
-      events: sortMatchEvents(output),
+      events: sortTimelineEvents(output),
       converted,
       prevented,
       generatedChances,
