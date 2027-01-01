@@ -199,6 +199,19 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'opponent tactic configuration is read-only');
  assert.match(html,/function posChips\(p\)[\s\S]*?if\(managerCareerReadOnly\(\)\)return/,
   'player profile positions cannot be edited from a manager player view');
+ assert.ok(html.includes('<script src="ai/ai-manager-career-fixtures.js"></script>'),
+  'the dedicated deterministic fixture module is loaded by the app');
+ assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(SEASON\.seasonId,decision\.career\.active\.leagueName,schedule\.teams\)[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistMutationOrRollback/,
+  'appointment creates and persists the complete calendar atomically with the career profile');
+ assert.match(html,/function managerCareerCalendarHtml\(active\)[\s\S]*?calendar\.seasonId!==SEASON\?\.seasonId\|\|calendar\.leagueName!==league[\s\S]*?api\.validate\(calendar\)[\s\S]*?api\.nextFixture\(calendar,active\.clubName\)/,
+  'the dashboard validates the correct season, league, full calendar and next fixture');
+ assert.match(html,/async function initializeManagerCareerCalendar\(\)[\s\S]*?rows\.some\(row=>Number\(row\.played\|\|0\)>0\)[\s\S]*?persistMutationOrRollback/,
+  'legacy career calendars can only be added without replacing existing league results');
+ assert.ok(html.includes('Đội bổ sung (AI '),
+  'synthetic teams used by the current 20-team scheduler are explicitly disclosed in the calendar');
+ const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
+ assert.ok(sw.includes("'ai/ai-manager-career-fixtures.js'"),
+  'the dedicated calendar module is part of the PWA offline shell');
 });
  
 test('malformed and future manager states fail closed',()=>{
