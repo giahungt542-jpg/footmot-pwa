@@ -165,6 +165,8 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   /function applyChangeSeason\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('change-global-season'/,
   /function confirmCloseSeason\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('change-global-season'/
  ];
+ assert.match(html,/confirmCloseSeason\\s*=\\s*async function\\s*\\(\\)\\s*\\{\\s*if\\s*\\(managerCareerBlockAction\\('change-global-season'/,
+  'the season-summary wrapper cannot apply OVR development before the manager permission check');
  entryGuards.forEach((re,index)=>assert.match(html,re,'protected editor entry point '+(index+1)));
  assert.match(html,/function setTactic\([^)]*\)\s*\{\s*if\(managerCareerBlockAction\('manage-tactics'/
   ,'tactics remain available only through the manager capability check');
