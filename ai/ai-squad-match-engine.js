@@ -707,6 +707,18 @@
       };
 
       const continuationFrom = Math.max(1, Number(options.fromMinute) || 1);
+      const rawPlannedOrders = Array.isArray(options.plannedSubstitutions?.[side.sideKey])
+        ? options.plannedSubstitutions[side.sideKey] : [];
+      const plannedOrders = rawPlannedOrders.map((order, index) => ({
+        ...order,
+        _index: index,
+        minute: Number(order?.minute),
+        playerOffId: String(order?.playerOffId ?? ''),
+        playerOnId: String(order?.playerOnId ?? ''),
+        intent: ['attack','defend','fresh'].includes(order?.intent) ? order.intent : 'fresh'
+      })).sort((a,b)=>a.minute-b.minute||a._index-b._index);
+      const hasManagerPlan = plannedOrders.length > 0;
+      const plannedSubstitutionResults = [];
       const replayedEvents = new Set();
       if (options.preserveExistingSubstitutions === true) {
         const fixedEvents = events
@@ -844,6 +856,43 @@
           return;
         }
 
+        const ordersAtMinute = plannedOrders.filter(order => order.minute === item.minute);
+        if (hasManagerPlan) {
+          if (ordersAtMinute.length) {
+            ordersAtMinute.forEach(order => {
+              if (![46,57,73,83,105].includes(order.minute) ||
+                  !order.playerOffId || !order.playerOnId ||
+                  order.playerOffId === order.playerOnId) {
+                plannedSubstitutionResults.push({ ...order, status:'skipped', reason:'invalid-order' });
+                return;
+              }
+              const outgoing = active.find(player => idKey(player) === order.playerOffId);
+              const incoming = bench.find(player => idKey(player) === order.playerOnId);
+              if (!outgoing || !incoming) {
+                plannedSubstitutionResults.push({
+                  ...order,status:'skipped',
+                  reason:!outgoing?'player-not-on-pitch':'player-not-on-bench'
+                });
+                return;
+              }
+              const applied = addSubstitution(
+                item.minute,outgoing,incoming,'Theo kế hoạch HLV',order.intent,item.phase
+              );
+              plannedSubstitutionResults.push({
+                ...order,status:applied?'applied':'skipped',
+                reason:applied?null:'substitution-limit-or-window'
+              });
+              if (applied) {
+                const event=substitutions[substitutions.length-1];
+                event.managerPlanned=true;
+                event.note=incoming.name+' vào thay '+outgoing.name+' · Theo chỉ đạo của HLV';
+              }
+            });
+          }
+          // A manager plan replaces automatic tactical waves for this side.
+          // Injury/review/red-card exits above remain automatic safety handling.
+          return;
+        }
         if (!bench.length || used >= maxSubs || !active.length) return;
         const difference = scoreDifference(
           events, side, sides.find(other => other !== side), item.minute, scoreContext
@@ -909,7 +958,8 @@
         minutes,
         substitutionCount: used,
         substitutionWindows: windows,
-        halftimeSubstitutionCount
+        halftimeSubstitutionCount,
+        plannedSubstitutionResults
       };
     });
 
