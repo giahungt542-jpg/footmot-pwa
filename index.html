@@ -3141,8 +3141,8 @@ function posChips(p) {
 }
 
 async function dropPlayer(ev, group) {
-  if(const dragged=findFootmotPlayerById(ev?.dataTransfer?.getData('text'));
-  if(managerCareerBlockAction('edit-player-profile','thay đổi vị trí cầu thủ',dragged?.club))return;)return;
+  const dragged=findFootmotPlayerById(ev?.dataTransfer?.getData('text'));
+  if(managerCareerBlockAction('edit-player-profile','thay đổi vị trí cầu thủ',dragged?.club))return;
   ev.preventDefault();
   const p = findFootmotPlayerById(ev.dataTransfer.getData('text'));
   if (!p || posGroup(p.position) === group) return;
@@ -3162,8 +3162,8 @@ async function dropPlayer(ev, group) {
 
 // Thả lên thẻ cùng hàng thì đổi chỗ trái/phải cho nhau
 async function swapPlayers(ev, targetId) {
-  if(const dragged=findFootmotPlayerById(ev?.dataTransfer?.getData('text'));
-  if(managerCareerBlockAction('manage-lineup','sắp xếp cầu thủ ngoài CLB được quản lý',dragged?.club))return;)return;
+  const dragged=findFootmotPlayerById(ev?.dataTransfer?.getData('text'));
+  if(managerCareerBlockAction('manage-lineup','sắp xếp cầu thủ ngoài CLB được quản lý',dragged?.club))return;
   const a = findFootmotPlayerById(ev.dataTransfer.getData('text')), b = findFootmotPlayerById(targetId);
   if (!a || !b || a === b || a.club !== b.club || posGroup(a.position) !== posGroup(b.position)) return; // khác hàng: để hàng xử lý
   ev.preventDefault();
