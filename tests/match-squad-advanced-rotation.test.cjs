@@ -769,6 +769,7 @@ test('active-player trait provenance is validated before AI World receives match
         minute: 54, team: 'home', type: 'goal',
         player: away.starters[0].name, playerId: away.starters[0].id,
         scorer: striker.name, scorerId: striker.id,
+        assist: striker.name, assistId: striker.id,
         traitName: 'Sát thủ vòng cấm',
         traitDesc: 'Trait không thuộc người ghi bàn'
       }
@@ -789,4 +790,7 @@ test('active-player trait provenance is validated before AI World receives match
   assert.equal(goal.playerId, striker.id,
     'playerId and scorerId must resolve to the same active goal scorer');
   assert.equal(goal.player, striker.name);
+  assert.equal(goal.assistId, null,
+    'a remapped scorer must never remain their own assister');
+  assert.equal(goal.assist, null);
 });
