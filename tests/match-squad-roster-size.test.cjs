@@ -53,3 +53,69 @@ test('automatic squad expansion is not invoked during load or match preparation'
  assert.doesNotMatch(source,/ensureAllClubSquadDepth|ensureClubSquadDepth/,
   'squad depth must come from registered players and confirmed transfers, not silent NPC generation');
 });
+
+
+test('registered clubs with 0, 1 or 10 saved profiles get match-only fillers up to eleven',()=>{
+ for(const count of [0,1,10]){
+  const PLAYERS=Array.from({length:count},(_,i)=>({
+   id:'short-'+count+'-'+i,name:'Registered '+i,club:'Short FC',
+   position:i===0?'GK':i%2?'CB':'ST',ovr:75
+  }));
+  const before=JSON.stringify(PLAYERS);
+  const stats=Object.create(null);
+  const context={
+   PLAYERS,CLUBS:[{name:'Short FC'}],
+   ensureSeasonPlayerStats:id=>{
+    const key=String(id);
+    if(!Object.prototype.hasOwnProperty.call(stats,key))stats[key]={injured:0,suspended:0};
+    return stats[key];
+   }
+  };
+  vm.runInNewContext(availableSource+'\\nthis.getClubAvailablePool=getClubAvailablePool;',context);
+  const result=context.getClubAvailablePool('Short FC');
+  assert.equal(result.available.length,11,'saved roster size '+count+' should play with eleven match participants');
+  assert.equal(result.unavailable.length,0);
+  assert.equal(new Set(result.available.map(p=>String(p.id))).size,11,'temporary IDs must be unique');
+  assert.equal(result.available.filter(p=>/^GK/i.test(p.position||'')).length,1,'the temporary XI must have one goalkeeper');
+  assert.equal(result.available.filter(p=>String(p.id).startsWith('gen-')).length,11-count);
+  assert.equal(JSON.stringify(PLAYERS),before,'match fillers must never be written to the saved roster');
+  assert.equal(Object.keys(stats).length,count,'generated profiles must never get season-stat rows');
+  assert.ok(PLAYERS.every(p=>!String(p.id).startsWith('gen-')));
+ }
+});
+
+test('registered undersized clubs still stop when injuries would require more than four extra players beyond their saved roster gap',()=>{
+ const PLAYERS=Array.from({length:10},(_,i)=>({
+  id:'injury-'+i,name:'Player '+i,club:'Short FC',position:i===0?'GK':'CB',ovr:75
+ }));
+ const context={
+  PLAYERS,CLUBS:[{name:'Short FC'}],
+  ensureSeasonPlayerStats:id=>({injured:String(id)!=='injury-9'?1:0,suspended:0})
+ };
+ vm.runInNewContext(availableSource+'\\nthis.getClubAvailablePool=getClubAvailablePool;',context);
+ assert.throws(()=>context.getClubAvailablePool('Short FC'),/quá ít cầu thủ sẵn sàng/);
+});
+
+test('all active clubs in the shipped save can field eleven match players without persisting emergency fillers',()=>{
+ const data=JSON.parse(fs.readFileSync(path.join(__dirname,'..','footmot-data.json'),'utf8'));
+ const activeClubs=new Set(Object.values(data.season.standings||{}).flat().map(row=>row.club));
+ const stats=Object.assign(Object.create(null),data.season.playerSeasonStats||{});
+ const PLAYERS=data.players;
+ const context={
+  PLAYERS,CLUBS:data.clubs,
+  ensureSeasonPlayerStats:id=>{
+   const key=String(id);
+   if(!Object.prototype.hasOwnProperty.call(stats,key))stats[key]={injured:0,suspended:0};
+   return stats[key];
+  }
+ };
+ vm.runInNewContext(availableSource+'\\nthis.getClubAvailablePool=getClubAvailablePool;',context);
+ for(const club of activeClubs){
+  const result=context.getClubAvailablePool(club);
+  assert.ok(result.available.length>=11,club+' must have eleven available match participants');
+  assert.ok(result.available.some(p=>/^GK/i.test(p.position||'')),club+' must have a goalkeeper');
+  assert.equal(new Set(result.available.map(p=>String(p.id))).size,result.available.length,club+' must not contain duplicate IDs');
+ }
+ assert.equal(PLAYERS.some(p=>String(p.id).startsWith('gen-')),false,'save data must not acquire temporary IDs');
+ assert.equal(Object.keys(stats).some(id=>id.startsWith('gen-')),false,'temporary IDs must not acquire season-stat records');
+});
