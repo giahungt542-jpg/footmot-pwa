@@ -2202,7 +2202,9 @@ function renderManagerHistory(history){
   '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>'+
   escapeAttr(item.clubName||'CLB không xác định')+'</b><div style="color:var(--muted);font-size:12px;margin-top:3px">'+
   'Mùa '+escapeAttr(item.appointedSeasonId||'—')+' · Rời nhiệm sở: '+
-  escapeAttr(item.leftSeasonId||'—')+' · '+Number(item.seasonsManaged||1)+' mùa</div></div>'
+  escapeAttr(item.leftSeasonId||'—')+' · '+Number(item.seasonsManaged||1)+' mùa'+
+  (item.departureReason==='board-dismissal'?' · <b style="color:var(--danger)">Bị sa thải bởi ban lãnh đạo</b>':
+   item.departureReason==='resignation'?' · Tự từ chức':'')+'</div></div>'
  ).join('');
  return '<div class="dsection"><h3>Lịch sử cầm quân</h3>'+rows+'</div>';
 }
