@@ -408,6 +408,9 @@ The current application frequently mutates shared objects in place before callin
 
 
 ## Manager Career foundation (incremental rollout)
+- The next Manager Career slice introduces a pure deterministic 38-round fixture-calendar module for a 20-team domestic league. It generates 380 fixtures with stable season/league/round/home/away IDs, exactly 10 matches per round, every club appearing once per round, and a home/away reversal for every pair across the two legs. Validation rejects duplicate fixture IDs, repeated teams in a round, malformed team lists and unbalanced pairings.
+- The fixture module is deliberately precached and independently tested but is not yet connected to live season state or match simulation. The integration step must reconcile the existing league schedule/filler teams, preserve prior results, and enforce one-time fixture transitions before the calendar is exposed in the HLV UI.
+
 
 - The first slice stores one active manager appointment and a capped history in `SEASON.managerCareer`. The profile travels with the existing `{ players, clubs, season }` save bundle and its backup/sync path.
 - `ai/ai-manager-career.js` is deterministic and side-effect-free. It validates exact club identity, current domestic-league membership and a zero-played league before accepting an appointment; it refuses a second simultaneous job and records resignation history.
