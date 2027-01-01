@@ -4863,6 +4863,13 @@ function migrateData() {
         }
         SEASON.financeBudgetModelV1=true;
       }
+      if(SEASON?.budgets&&typeof SEASON.budgets==='object'){
+        CLUBS.forEach(club=>{
+          const budget=Number(SEASON.budgets[club.name]);
+          if(club.finance&&Number.isFinite(budget)&&budget>=0)
+            club.finance.transferBudgetM=budget;
+        });
+      }
     }else console.warn('FOOTMOT global contract/finance migration skipped:',financeState.error);
   }
 }
