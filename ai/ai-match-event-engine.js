@@ -533,6 +533,37 @@
         });
     }
 
+    // Defensive upgrades can also prevent a share of open-play goals
+    // that occur later in the match. Set-piece outcomes remain untouched.
+    events.forEach(event => {
+      if (!event || event.type !== 'goal' || event.set || event.substitutionDefenseEvaluated) return;
+      const attackingSide = sideOf(event.team);
+      if (!attackingSide) return;
+      const defendingSide = attackingSide === 'home' ? 'away' : 'home';
+      const minute = Number(event.minute) || 0;
+      const defensiveBoost = impacts[defendingSide]
+        .filter(item => item.minute <= minute)
+        .reduce((total, item) => total + item.defense, 0);
+      const preventionChance = clamp(defensiveBoost * 0.60, 0, 0.08);
+      if (preventionChance <= 0) return;
+      event.substitutionDefenseEvaluated = true;
+      const randomValue = Number(
+        typeof options.random === 'function' ? options.random() : Math.random()
+      );
+      if (!Number.isFinite(randomValue) || randomValue >= preventionChance) return;
+      const scorerId = event.scorerId ?? event.playerId;
+      const scorerName = event.scorer || event.player || '';
+      event.type = 'chance';
+      event.player = scorerName;
+      if (scorerId != null) event.playerId = scorerId;
+      delete event.scorer;
+      delete event.scorerId;
+      delete event.assist;
+      delete event.assistId;
+      event.note = 'Cơ hội bị ngăn chặn sau khi đối thủ gia cố phòng ngự bằng thay người';
+      event.preventedBySubstitution = true;
+    });
+
     events.forEach(event => {
       if (!event || event.type !== 'chance' || event.set ||
           event.substitutionImpactApplied || event.substitutionImpactEvaluated) return;
