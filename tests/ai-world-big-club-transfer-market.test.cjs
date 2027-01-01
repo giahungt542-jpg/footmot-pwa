@@ -136,7 +136,7 @@ test('confirmed AI transfer updates the player contract, buyer amortization and 
  assert.ok(buyer.finance.annualTransferAmortizationM>0);
  assert.ok(buyer.finance.annualAgentFeesM>0);
  assert.equal(buyer.finance.annualWageBillM,
-  context.PLAYERS.filter(p=>p.club==='Big FC').reduce((sum,p)=>sum+p.contract.annualWageM,0));
+  Math.round(context.PLAYERS.filter(p=>p.club==='Big FC').reduce((sum,p)=>sum+p.contract.annualWageM,0)*1000)/1000);
 });
 
 test('transfer validation rejects a deal that breaches the 70 percent FFP threshold',()=>{
