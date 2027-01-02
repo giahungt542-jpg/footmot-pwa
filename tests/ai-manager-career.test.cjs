@@ -67,8 +67,10 @@ function buildManagerRoundHarness(options={}){
    return {first,second,final:total};
   },
   managerCareerRoundPhase(round,roundCount){
-   const marks=this.managerCareerRoundMilestones(roundCount);
-   return Number(round)<=marks.first?1:Number(round)<=marks.second?2:3;
+   const total=Number(roundCount);
+   const first=total===1?1:Math.min(total-1,Math.max(1,Math.round(total*7/38)));
+   const second=total===1?1:Math.min(total,Math.max(first+1,Math.round(total*24/38)));
+   return Number(round)<=first?1:Number(round)<=second?2:3;
   },
   SEASON:season,CLUBS:clubRoster,PLAYERS:playerState,
   managerCareerApi:()=>({
@@ -371,7 +373,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'a failed tactic save restores the visible selector to the committed club tactic');
  assert.ok(html.includes('<script src="ai/ai-manager-career-fixtures.js"></script>'),
   'the dedicated deterministic fixture module is loaded by the app');
- assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(careerSeason\.seasonId,leagueName,schedule\.teams\)[\s\S]*?schedule\.scheduleTeamCount[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistManagerCareerBundle\(backupBundle\)/,
+ assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(careerSeason\.seasonId,leagueName,schedule\.teams\)[\s\S]*?calendar\.teamCount[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistManagerCareerBundle\(backupBundle\)/,
   'appointment creates and persists the complete calendar atomically with the career profile');
  assert.match(html,/function managerCareerCalendarHtml\(active\)[\s\S]*?calendar\.seasonId!==SEASON\?\.seasonId\|\|calendar\.leagueName!==league[\s\S]*?api\.validate\(calendar\)[\s\S]*?api\.nextFixture\(calendar,active\.clubName\)/,
   'the dashboard validates the correct season, league, full calendar and next fixture');
