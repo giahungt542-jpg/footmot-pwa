@@ -8,6 +8,13 @@
  const clean=x=>typeof x==='string'?x.trim():'';
  const empty=()=>({version:VERSION,active:null,history:[],offers:[]});
  const validDate=x=>Boolean(clean(x)&&Number.isFinite(Date.parse(x)));
+ function appointmentId(seasonId,clubName,appointedAt,sequence=0){
+  const source=[clean(seasonId),clean(clubName),clean(appointedAt),String(Number(sequence)||0)].join('|');
+  let hash=2166136261;
+  for(let index=0;index<source.length;index++)
+   hash=Math.imul(hash^source.charCodeAt(index),16777619);
+  return 'mca-'+(hash>>>0).toString(36);
+ }
  function read(season){
   if(!isRecord(season)||!clean(season.seasonId))return {ok:false,error:'invalid-season'};
   const raw=season.managerCareer;
@@ -38,7 +45,12 @@
   if(raw.world!=null&&(!isRecord(raw.world)||raw.world.version!==1||
      !['backup-created','initialized'].includes(raw.world.status)))
    return {ok:false,error:'invalid-career-state'};
-  const career={version:VERSION,active:raw.active?{...raw.active}:null,
+  const active=raw.active?{...raw.active}:null;
+  if(active&&!clean(active.appointmentId))
+   active.appointmentId=appointmentId(active.appointedSeasonId,active.clubName,active.appointedAt,raw.history.length);
+  if(active&&(typeof active.appointmentId!=='string'||active.appointmentId.length>128))
+   return {ok:false,error:'invalid-career-state'};
+  const career={version:VERSION,active,
    history:raw.history.map(x=>({...x})),offers,
    ...(raw.world?{world:raw.world}:{})};
   return {ok:true,career,active:career.active,history:career.history,offers:career.offers};
@@ -204,6 +216,7 @@
   const active={
    clubName:target.clubName,leagueName:target.leagueName,
    appointedSeasonId:target.seasonId,appointedAt:at,
+   appointmentId:appointmentId(target.seasonId,target.clubName,at,history.length),
    status:'active',startRound:target.completedRounds+1,
    startMatchesPlayed:target.clubMatchesPlayed
   };
@@ -286,8 +299,9 @@
    version:VERSION,
    active:{
     clubName:check.clubName,leagueName:check.leagueName,
-    appointedSeasonId:check.seasonId,appointedAt,status:'active',
-    startRound:1,startMatchesPlayed:0
+    appointedSeasonId:check.seasonId,appointedAt,
+    appointmentId:appointmentId(check.seasonId,check.clubName,appointedAt,current.history.length),
+    status:'active',startRound:1,startMatchesPlayed:0
    },
    history:current.history.map(x=>({...x})),offers:current.offers.map(x=>({...x})),
    ...(current.career.world?{world:current.career.world}:{})
@@ -524,7 +538,7 @@
   };
  }
  const api=Object.freeze({
-  version:VERSION,read,eligibility,switchEligibility,switchClub,issueOffers,declineOffer,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
+  version:VERSION,appointmentId,read,eligibility,switchEligibility,switchClub,issueOffers,declineOffer,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
   createBoardPlan,validateBoardPlan,setPrestigeRival,recordBoardMatch,dismiss,
   allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
  });
