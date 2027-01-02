@@ -918,7 +918,8 @@ test('Manager Career supports real league sizes and rejects mismatched real-club
  const shortTeams=Array.from({length:7},(_,index)=>'Short Club '+(index+1));
  const shortClubs=shortTeams.map(name=>({name,domesticLeague:'Short League'}));
  const shortSeason={seasonId:'2037/38',
-  standings:{'Short League':shortTeams.map(club=>({club,played:0}))}};
+  standings:{'Short League':shortTeams.map(club=>({club,played:0}))},
+  sched:{'Short League':{season:'2036/37',teams:['old season'],fill:[{club:'old filler',played:38,str:72}]}}};
  const short=Manager.switchEligibility(shortSeason,shortClubs,shortTeams[0],{allowUninitializedSchedule:true});
  assert.equal(short.ok,true);
  assert.equal(short.teamCount,7);
