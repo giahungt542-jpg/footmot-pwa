@@ -204,7 +204,6 @@
    const position=text(player.position).toUpperCase();
    const playerOvr=number(player.ovr,0);
    if(playerOvr<70&&number(player.valueNum)<10)continue;
-   if(player.contract?.status==='expired'&&number(player.valueNum)>0)continue;
    for(const buyer of buyers){
     if(offers.length>=Math.max(0,Math.min(5,number(input.limit,5))))break;
     if(buyer.roster.length>=24||buyer.roster.filter(item=>text(item.position).toUpperCase()===position).length>=5)continue;
