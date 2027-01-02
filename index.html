@@ -1573,6 +1573,8 @@ let SEASON = null;
 const state = { view:'home', q:'', club:'all', pos:'all', status:'all', sort:'ovr', clubSort:'value', league:'Premier League', bracket:'Champions League' };
 
 const LS_BUNDLE = 'footmot_v5_bundle';
+const LS_CAREER_BUNDLE = 'footmot_v5_career_bundle';
+window.FOOTMOTCareerScopeActive = false;
 function isFootmotBundleShapeValid(data) {
   return Boolean(
     data && typeof data === 'object' && !Array.isArray(data) &&
@@ -1582,6 +1584,56 @@ function isFootmotBundleShapeValid(data) {
     Array.from(data.clubs).every(club => club && typeof club === 'object' && !Array.isArray(club)) &&
     (data.season == null || (typeof data.season === 'object' && !Array.isArray(data.season)))
   );
+}
+function isFootmotCareerBundleValid(data) {
+  if(!isFootmotBundleShapeValid(data)||!data.season||typeof data.season!=='object')return false;
+  const world=data.season.managerCareer?.world;
+  return Boolean(world&&typeof world==='object'&&world.version===1&&
+   ['backup-created','initialized'].includes(world.status)&&
+   typeof world.careerId==='string'&&world.careerId.trim()&&
+   typeof world.seasonId==='string'&&world.seasonId.trim());
+}
+async function loadManagerCareerBundle(){
+  if(window.footmot&&typeof window.footmot.loadCareerData==='function'){
+    const bundle=await window.footmot.loadCareerData();
+    if(bundle!=null&&!isFootmotCareerBundleValid(bundle))
+      throw new Error('Career World bundle trên máy tính không hợp lệ.');
+    return bundle;
+  }
+  const raw=localStorage.getItem(LS_CAREER_BUNDLE);
+  if(raw==null)return null;
+  let bundle;
+  try{bundle=JSON.parse(raw);}
+  catch(error){throw new Error('Không thể đọc Career World bundle: '+(error?.message||error));}
+  if(!isFootmotCareerBundleValid(bundle))
+    throw new Error('Career World bundle trong bộ nhớ trình duyệt không hợp lệ.');
+  return bundle;
+}
+async function persistManagerCareerBundle(bundle){
+  if(!isFootmotCareerBundleValid(bundle))
+    throw new Error('Career World bundle không hợp lệ; dữ liệu chưa được lưu.');
+  if(window.footmot&&typeof window.footmot.saveCareerData==='function'){
+    const result=await window.footmot.saveCareerData(bundle);
+    if(!result||result.ok!==true)
+      throw new Error('Không thể lưu Career World riêng: '+(result?.error||'không có xác nhận thành công'));
+    return {ok:true,storage:'desktop'};
+  }
+  try{
+    localStorage.setItem(LS_CAREER_BUNDLE,JSON.stringify(bundle));
+    return {ok:true,storage:'browser'};
+  }catch(error){
+    throw new Error('Không thể lưu Career World riêng: '+(error?.message||error));
+  }
+}
+async function deleteManagerCareerBundle(){
+  if(window.footmot&&typeof window.footmot.deleteCareerData==='function'){
+    const result=await window.footmot.deleteCareerData();
+    if(!result||result.ok!==true)
+      throw new Error('Không thể xóa Career World riêng: '+(result?.error||'không có xác nhận thành công'));
+  }
+  try{localStorage.removeItem?.(LS_CAREER_BUNDLE);}
+  catch(error){throw new Error('Không thể dọn bản Career World trong bộ nhớ trình duyệt: '+(error?.message||error));}
+  return {ok:true};
 }
 
 async function applyRosterDepthMigration(){
@@ -1643,23 +1695,32 @@ async function applyRosterDepthMigration(){
 }
 
 async function reconcileManagerCareerWorldOnLoad(){
-  const world=SEASON?.managerCareer?.world;
-  if(world==null)return {ok:true,skipped:true};
+  // The ordinary FOOTMOT bundle is loaded and migrated first. Career World
+  // is a separate durable scope and is overlaid only when its own file exists.
+  const bundle=await loadManagerCareerBundle();
+  if(!bundle){window.FOOTMOTCareerScopeActive=false;return {ok:true,skipped:true};}
+  const world=bundle.season?.managerCareer?.world;
   const api=window.FOOTMOTManagerCareerWorld;
-  if(!api)return {ok:false,error:'career-world-module-unavailable'};
+  if(!api)throw new Error('Không tải được mô-đun xác thực Career World.');
   const check=api.validate(world);
-  if(!check.ok)throw new Error('Career World backup không hợp lệ: '+check.error);
+  if(!check.ok)throw new Error('Career World riêng không hợp lệ: '+check.error);
   if(world.status==='backup-created'){
-    const restored=api.restore(world);
-    if(!restored.ok)throw new Error('Không thể khôi phục save trước migration: '+restored.error);
-    PLAYERS=restored.players;CLUBS=restored.clubs;SEASON=restored.season;
-    await saveData({strict:true});
+    // The base bundle was never changed. An interrupted appointment is
+    // recovered by discarding only its isolated working copy.
+    await deleteManagerCareerBundle();
+    window.FOOTMOTCareerScopeActive=false;
     return {ok:true,recovered:true};
   }
+  if(world.status!=='initialized')
+    throw new Error('Career World có trạng thái không được hỗ trợ.');
+  PLAYERS=bundle.players;CLUBS=bundle.clubs;SEASON=bundle.season;
+  window.FOOTMOTCareerScopeActive=true;
   const active=api.matchesCurrent(world,PLAYERS,CLUBS,SEASON);
-  if(!active.ok||!active.matches)
-    throw new Error('Career World hiện tại không khớp bản lưu đã xác nhận. FOOTMOT dừng nạp để bảo vệ cả hai bản dữ liệu.');
-  return {ok:true,recovered:false};
+  if(!active.ok||!active.matches){
+    window.FOOTMOTCareerScopeActive=false;
+    throw new Error('Career World riêng không khớp bản lưu đã xác nhận. FOOTMOT dừng nạp để bảo vệ save gốc.');
+  }
+  return {ok:true,recovered:false,isolated:true};
 }
 function captureManagerCareerWorldForSave(){
   const world=SEASON?.managerCareer?.world;
@@ -1689,10 +1750,10 @@ async function loadData(){
             summary: c.summary || (def ? def.summary : '')
           };
         });
-        await reconcileManagerCareerWorldOnLoad();
         migrateData();
         await applyRosterDepthMigration();
         if (!d.season) await saveData({ strict:true });
+        await reconcileManagerCareerWorldOnLoad();
         return;
       }
     }
@@ -1722,28 +1783,31 @@ async function loadData(){
     PLAYERS = d.players;
     CLUBS   = d.clubs;
     SEASON  = d.season || JSON.parse(JSON.stringify(DEFAULT_SEASON));
-    await reconcileManagerCareerWorldOnLoad();
     migrateData();
     await applyRosterDepthMigration();
+    await reconcileManagerCareerWorldOnLoad();
     return;
   }
 
   PLAYERS = JSON.parse(JSON.stringify(DEFAULT_PLAYERS));
   CLUBS   = JSON.parse(JSON.stringify(DEFAULT_CLUBS));
   SEASON  = JSON.parse(JSON.stringify(DEFAULT_SEASON));
-  await reconcileManagerCareerWorldOnLoad();
   migrateData();
   await applyRosterDepthMigration();
   await saveData({ strict:true });
+  await reconcileManagerCareerWorldOnLoad();
 }
 
 async function saveData(options = {}){
   const strict = options?.strict === true;
-  const careerWorldState=captureManagerCareerWorldForSave();
-  if(!careerWorldState.ok)throw new Error('Không thể đồng bộ Career World vào save: '+careerWorldState.error);
   const payload = { players: PLAYERS, clubs: CLUBS, season: SEASON };
   if (!isFootmotBundleShapeValid(payload)) {
     throw new Error('Không thể lưu bundle: danh sách cầu thủ hoặc CLB chứa bản ghi không hợp lệ.');
+  }
+  if(window.FOOTMOTCareerScopeActive===true){
+    const careerWorldState=captureManagerCareerWorldForSave();
+    if(!careerWorldState.ok)throw new Error('Không thể đồng bộ Career World vào save riêng: '+careerWorldState.error);
+    return persistManagerCareerBundle(payload);
   }
   const hasDesktopStore = Boolean(window.footmot && typeof window.footmot.saveData === 'function');
   let localError = null;
@@ -1755,8 +1819,6 @@ async function saveData(options = {}){
   }
 
   if (hasDesktopStore) {
-    // Electron's userData bundle is authoritative. A full/blocked browser
-    // cache must not prevent the actual desktop save from being attempted.
     try {
       const result = await window.footmot.saveData(payload);
       if (!result || result.ok !== true) {
@@ -1766,12 +1828,9 @@ async function saveData(options = {}){
       if (strict) throw error;
       console.error('saveData IPC:', error);
     }
-    // In desktop mode a confirmed userData write is the durable commit.
     if (strict) return;
     return;
   }
-
-  // In browser mode localStorage is the only durable source of truth.
   if (strict && localError) {
     throw new Error('Không thể lưu dữ liệu vào bộ nhớ trình duyệt: ' + (localError?.message || localError));
   }
