@@ -4632,7 +4632,7 @@ async function managerCareerCloseSeason(){
      const value=statsApi?.playerStats(SEASON.managerCareerStats,playerId,loanClub);
      return value?.ok?value.stats:{matches:0,goals:0,assists:0,averageRating:0};
     }
-   });
+   },Number(state.active.calendar?.roundCount||state.active.calendar?.fixturesPerClub||38));
   if(!youthRollover.ok)throw new Error('Không thể hoàn tất phát triển/hoàn trả cầu thủ trẻ: '+youthRollover.error);
   transition.players=youthRollover.players;
   transition.season.managerCareerYouth=youthRollover.state;
