@@ -54,6 +54,7 @@ function buildManagerRoundHarness(options={}){
  const alerts=[];
  const context={
   window:{FOOTMOTManagerCareerFixtures:Fixtures},
+  MANAGER_CAREER_ENGINE_SLOTS:20,MANAGER_CAREER_ENGINE_MATCHES:38,
   SEASON:season,CLUBS:clubs,
   managerCareerApi:()=>({
    read:current=>({ok:true,active:current.managerCareer.active}),
@@ -361,13 +362,13 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'a failed tactic save restores the visible selector to the committed club tactic');
  assert.ok(html.includes('<script src="ai/ai-manager-career-fixtures.js"></script>'),
   'the dedicated deterministic fixture module is loaded by the app');
- assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(rollbackSnapshot\.season\.seasonId,leagueName,schedule\.teams\)[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistMutationOrRollback/,
+ assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(careerSeason\.seasonId,leagueName,schedule\.teams\)[\s\S]*?schedule\.scheduleTeamCount[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistManagerCareerBundle\(backupBundle\)/,
   'appointment creates and persists the complete calendar atomically with the career profile');
  assert.match(html,/function managerCareerCalendarHtml\(active\)[\s\S]*?calendar\.seasonId!==SEASON\?\.seasonId\|\|calendar\.leagueName!==league[\s\S]*?api\.validate\(calendar\)[\s\S]*?api\.nextFixture\(calendar,active\.clubName\)/,
   'the dashboard validates the correct season, league, full calendar and next fixture');
  assert.match(html,/async function initializeManagerCareerCalendar\(\)[\s\S]*?rows\.some\(row=>Number\(row\.played\|\|0\)>0\)[\s\S]*?persistMutationOrRollback/,
   'legacy career calendars can only be added without replacing existing league results');
- assert.match(html,/Lịch VĐQG · CLB thật[\s\S]*?Không tạo đội ảo/,
+ assert.match(html,/Lịch VĐQG · Match Engine[\s\S]*?20 suất mô phỏng[\s\S]*?Career World/,
   'Manager Career uses real clubs only and never displays generated filler teams');
  const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
  assert.ok(sw.includes("'ai/ai-manager-career-fixtures.js'"),
