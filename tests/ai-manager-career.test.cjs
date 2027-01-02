@@ -862,14 +862,17 @@ test('same-league offers preserve the existing active calendar and mid-season sw
 });
 
 
-test('Manager Career rejects job changes into incomplete or mismatched real-club leagues',()=>{
+test('Manager Career supports real league sizes and rejects mismatched real-club standings',()=>{
  const shortTeams=Array.from({length:7},(_,index)=>'Short Club '+(index+1));
  const shortClubs=shortTeams.map(name=>({name,domesticLeague:'Short League'}));
  const shortSeason={seasonId:'2037/38',
   standings:{'Short League':shortTeams.map(club=>({club,played:0}))}};
  const short=Manager.switchEligibility(shortSeason,shortClubs,shortTeams[0],{allowUninitializedSchedule:true});
- assert.equal(short.ok,false);
- assert.equal(short.error,'requires-20-real-clubs');
+ assert.equal(short.ok,true);
+ assert.equal(short.teamCount,7);
+ assert.equal(short.roundCount,14);
+ assert.equal(short.fixturesPerClub,12);
+ assert.equal(short.needsSchedule,true);
 
  const realTeams=Array.from({length:20},(_,index)=>'Real Club '+(index+1));
  const realClubs=realTeams.map(name=>({name,domesticLeague:'Real League'}));
