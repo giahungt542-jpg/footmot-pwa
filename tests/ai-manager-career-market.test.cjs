@@ -516,7 +516,7 @@ function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={})
   assert.ok(a>=0&&b>a,'handler block should be extractable: '+start);
   return html.slice(a,b);
  };
- const readStore=extract('function managerCareerMarketRead(active){','function managerCareerMarketTargets(active){');
+ const readStore=extract('function managerCareerMarketScope(active){','function managerCareerMarketTargets(active){');
  const snapshots=extract('function managerCareerMarketSnapshot(){','async function managerCareerGenerateIncomingBids(){');
  const transfer=extract('function managerCareerApplyTransfer(input){','function managerCareerMarketSnapshot(){');
  const handler=extract('async function managerCareerAcceptIncomingOffer(offerId){','async function managerCareerSendTransferBid(playerId){');
