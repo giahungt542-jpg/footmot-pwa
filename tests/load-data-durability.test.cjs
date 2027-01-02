@@ -52,6 +52,18 @@ function createLoader({ raw = null, desktopEnabled = false, desktopData = null }
     alert: message => state.alerts.push(message),
     console: { error() {} }
   };
+  context.setFootmotDataContext=scope=>{
+    if(scope?.kind==='career'){
+      context.window.FOOTMOTDataContext={kind:'career',careerId:scope.careerId,
+        baselineHash:scope.baselineHash,seasonId:scope.seasonId};
+      context.window.FOOTMOTCareerScopeActive=true;
+      return {ok:true,kind:'career'};
+    }
+    context.window.FOOTMOTDataContext={kind:'ordinary'};
+    context.window.FOOTMOTCareerScopeActive=false;
+    return {ok:true,kind:'ordinary'};
+  };
+  if(!context.window.FOOTMOTDataContext)context.window.FOOTMOTDataContext={kind:'ordinary'};
   const loadData = vm.runInNewContext(loaderSource + '\nloadData', context);
   return { loadData, context, state };
 }
