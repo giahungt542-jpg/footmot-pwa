@@ -49,9 +49,9 @@ test('appointment order is confirmation, isolated durable backup, then one-time 
  assert.ok(confirm>=0&&backup>confirm,'migration cannot start before the user confirms');
  assert.ok(durableBackup>backup,'Career backup must be stored separately before migration');
  assert.ok(migration>durableBackup,'finance initialization must run after the durable isolated backup');
- assert.match(block,/calendar\\.teamCount!==20/);
- assert.match(block,/calendar\\.roundCount!==38/);
- assert.match(block,/calendar\\.fixtures\\.length!==380/);
+ assert.match(block,/calendar\.teamCount!==20/);
+ assert.match(block,/calendar\.roundCount!==38/);
+ assert.match(block,/calendar\.fixtures\.length!==380/);
  assert.match(block,/FOOTMOTCareerScopeActive=true/);
 });
 
@@ -82,7 +82,7 @@ test('an interrupted backup-only migration discards only the Career store and ke
   window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false},
   loadManagerCareerBundle:async()=>careerBundle,
   deleteManagerCareerBundle:async()=>{deleted++;}};
- vm.runInNewContext(block+'\\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
+ vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
  const result=await context.reconcile();
  assert.equal(result.recovered,true);
  assert.equal(deleted,1);
@@ -113,7 +113,7 @@ test('a valid initialized Career World resumes from its own bundle without repla
  const context={SEASON:base.season,PLAYERS:base.players,CLUBS:base.clubs,
   window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false},
   loadManagerCareerBundle:async()=>bundle};
- vm.runInNewContext(block+'\\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
+ vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
  const result=await context.reconcile();
  assert.equal(result.ok,true);
  assert.equal(result.isolated,true);
