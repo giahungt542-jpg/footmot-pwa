@@ -340,7 +340,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'a failed tactic save restores the visible selector to the committed club tactic');
  assert.ok(html.includes('<script src="ai/ai-manager-career-fixtures.js"></script>'),
   'the dedicated deterministic fixture module is loaded by the app');
- assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(SEASON\.seasonId,decision\.career\.active\.leagueName,schedule\.teams\)[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistMutationOrRollback/,
+ assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(rollbackSnapshot\.season\.seasonId,leagueName,schedule\.teams\)[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistMutationOrRollback/,
   'appointment creates and persists the complete calendar atomically with the career profile');
  assert.match(html,/function managerCareerCalendarHtml\(active\)[\s\S]*?calendar\.seasonId!==SEASON\?\.seasonId\|\|calendar\.leagueName!==league[\s\S]*?api\.validate\(calendar\)[\s\S]*?api\.nextFixture\(calendar,active\.clubName\)/,
   'the dashboard validates the correct season, league, full calendar and next fixture');
@@ -628,7 +628,7 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'the HLV career dashboard has one unique view element');
  assert.match(html,/const managerCareerView = \$\('#view-manager-career'\)/,
   'the main router targets the HLV career view');
- assert.match(html,/state\.view==='manager-career'\) renderManagerCareer\(\)/,
+ assert.match(html,/else if\(state\.view==='manager-career'\)\{\s*renderManagerCareer\(\);/,
   'the HLV career view has its own render dispatch');
  assert.match(html,/view\.id='view-mgr'/,
   'the pre-existing squad builder keeps its legacy view ID');
@@ -836,7 +836,7 @@ test('odd-team progress is inferred with one real-club bye each round',()=>{
 });
 
 test('same-league offers preserve the existing active calendar and mid-season switch history',()=>{
- const teams=Array.from({length:5},(_,index)=>'Real Club '+(index+1));
+ const teams=Array.from({length:20},(_,index)=>'Real Club '+(index+1));
  const built=Fixtures.build('2037/38','League Odd',teams);
  const current=Fixtures.markPriorRounds(built,3);
  const progress=Fixtures.expectedPlayedCounts(built,3);
@@ -862,7 +862,26 @@ test('same-league offers preserve the existing active calendar and mid-season sw
 });
 
 
-test('Manager Career offer acceptance creates a real-only odd-team schedule and rolls back safely',async()=>{
+test('Manager Career rejects job changes into incomplete or mismatched real-club leagues',()=>{
+ const shortTeams=Array.from({length:7},(_,index)=>'Short Club '+(index+1));
+ const shortClubs=shortTeams.map(name=>({name,domesticLeague:'Short League'}));
+ const shortSeason={seasonId:'2037/38',
+  standings:{'Short League':shortTeams.map(club=>({club,played:0}))}};
+ const short=Manager.switchEligibility(shortSeason,shortClubs,shortTeams[0],{allowUninitializedSchedule:true});
+ assert.equal(short.ok,false);
+ assert.equal(short.error,'requires-20-real-clubs');
+
+ const realTeams=Array.from({length:20},(_,index)=>'Real Club '+(index+1));
+ const realClubs=realTeams.map(name=>({name,domesticLeague:'Real League'}));
+ const mismatched=realTeams.map(club=>({club,played:0}));
+ mismatched[19]={club:'Synthetic FC',played:0};
+ const badSeason={seasonId:'2037/38',standings:{'Real League':mismatched}};
+ const mismatch=Manager.switchEligibility(badSeason,realClubs,realTeams[0],{allowUninitializedSchedule:true});
+ assert.equal(mismatch.ok,false);
+ assert.equal(mismatch.error,'real-club-list-mismatch');
+});
+
+test('Manager Career offer acceptance creates a complete 20-club schedule and rolls back safely',async()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  const helperStart=html.indexOf('function managerCareerRealLeagueSchedule(league,rows){');
  const helperEnd=html.indexOf('function managerCareerErrorMessage(code){',helperStart);
@@ -870,8 +889,8 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
  const offersEnd=html.indexOf('function renderManagerCareer(){',offersStart);
  assert.ok(helperStart>=0&&helperEnd>helperStart);
  assert.ok(offersStart>=0&&offersEnd>offersStart);
- const alpha=Array.from({length:8},(_,index)=>'Alpha '+(index+1));
- const beta=Array.from({length:7},(_,index)=>'Beta '+(index+1));
+ const alpha=Array.from({length:20},(_,index)=>'Alpha '+(index+1));
+ const beta=Array.from({length:20},(_,index)=>'Beta '+(index+1));
  const clubs=[
   ...alpha.map(name=>({name,domesticLeague:'League One'})),
   ...beta.map(name=>({name,domesticLeague:'League Two'}))
@@ -922,13 +941,13 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
  }
  const success=await runCase();
  assert.equal(success.season.managerCareer.active.clubName,beta[0]);
- assert.equal(success.season.managerCareer.active.calendar.teamCount,7);
- assert.equal(success.season.managerCareer.active.calendar.roundCount,14);
- assert.equal(success.season.managerCareer.active.calendar.fixtureCount,42);
- assert.equal(success.season.managerCareer.active.calendar.fixtures.length,42);
+ assert.equal(success.season.managerCareer.active.calendar.teamCount,20);
+ assert.equal(success.season.managerCareer.active.calendar.roundCount,38);
+ assert.equal(success.season.managerCareer.active.calendar.fixtureCount,380);
+ assert.equal(success.season.managerCareer.active.calendar.fixtures.length,380);
  assert.equal(success.season.managerCareer.active.calendar.fixtures.every(row=>
   beta.includes(row.home)&&beta.includes(row.away)),true);
- assert.equal(success.season.managerCareerSchedules['League Two'].teams.length,7);
+ assert.equal(success.season.managerCareerSchedules['League Two'].teams.length,20);
  assert.equal(success.season.managerCareerSchedules['League Two'].fill.length,0,
   'the copied Manager Career schedule has no synthetic filler teams');
  assert.deepEqual(success.season.sched['League Two'].teams,beta,
