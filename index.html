@@ -3088,6 +3088,10 @@ function managerCareerApplyTransfer(input){
  const career=managerCareerApi()?.read(SEASON);
  if(!financeApi||!marketApi)return {ok:false,error:'finance-module-unavailable'};
  if(!career?.ok||!career.active)return {ok:false,error:'not-employed'};
+ if(window.FOOTMOTCareerScopeActive!==true||
+    !String(SEASON?.managerCareer?.world?.careerId||'').trim()||
+    !String(career.active.appointmentId||'').trim())
+  return {ok:false,error:'career-scope-required'};
  if(!marketApi.isWindowOpen(SEASON))return {ok:false,error:'transfer-window-closed'};
  const owner=career.active.clubName;
  const from=String(input?.fromClub||''),to=String(input?.toClub||'');
