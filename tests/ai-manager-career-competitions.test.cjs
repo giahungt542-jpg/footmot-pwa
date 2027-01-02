@@ -28,6 +28,11 @@ test('Career League selection always keeps the selected real club and fills 19 p
  assert.equal(new Set(result.teams).size,20);
  assert.deepEqual(result.teams.slice(0,3),['Real Club 36','Real Club 35','Real Club 34']);
  assert.equal(result.excludedCount,16);
+ assert.equal(result.teams.includes('Real Club 36'),true);
+ const keepRhinewald=Competitions.selectCareerLeagueTeams([...clubs,{name:'Rhinewald FC',powerRating:1}],
+  'Real Club 36',(name,club)=>club.powerRating);
+ assert.equal(keepRhinewald.ok,true);
+ assert.equal(keepRhinewald.teams.includes('Rhinewald FC'),true);
 });
 
 test('Career League refuses an unknown or ambiguous selected club',()=>{
