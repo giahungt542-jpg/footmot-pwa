@@ -1575,7 +1575,22 @@ const state = { view:'home', q:'', club:'all', pos:'all', status:'all', sort:'ov
 const LS_BUNDLE = 'footmot_v5_bundle';
 const LS_CAREER_BUNDLE = 'footmot_v5_career_bundle';
 window.FOOTMOTCareerScopeActive = false;
+window.FOOTMOTDataContext = Object.freeze({kind:'ordinary'});
 window.FOOTMOTDataReady = false;
+function setFootmotDataContext(scope){
+  if(scope?.kind==='career'&&typeof scope.careerId==='string'&&scope.careerId.trim()&&
+     typeof scope.baselineHash==='string'&&scope.baselineHash.trim()){
+    window.FOOTMOTDataContext=Object.freeze({
+      kind:'career',careerId:scope.careerId,baselineHash:scope.baselineHash,
+      seasonId:String(scope.seasonId||'')
+    });
+    window.FOOTMOTCareerScopeActive=true;
+    return {ok:true,kind:'career'};
+  }
+  window.FOOTMOTDataContext=Object.freeze({kind:'ordinary'});
+  window.FOOTMOTCareerScopeActive=false;
+  return {ok:true,kind:'ordinary'};
+}
 function isFootmotBundleShapeValid(data) {
   return Boolean(
     data && typeof data === 'object' && !Array.isArray(data) &&
@@ -1631,10 +1646,15 @@ async function deleteManagerCareerBundle(){
     const result=await window.footmot.deleteCareerData();
     if(!result||result.ok!==true)
       throw new Error('Không thể xóa Career World riêng: '+(result?.error||'không có xác nhận thành công'));
+    // Electron's dedicated career file is authoritative; a stale browser mirror
+    // must not turn a committed desktop deletion into a reported failure.
+    try{localStorage.removeItem?.(LS_CAREER_BUNDLE);}
+    catch(error){console.warn('Career browser mirror cleanup failed after desktop deletion:',error);}
+    return {ok:true,storage:'desktop'};
   }
-  try{localStorage.removeItem?.(LS_CAREER_BUNDLE);}
+  try{localStorage.removeItem(LS_CAREER_BUNDLE);}
   catch(error){throw new Error('Không thể dọn bản Career World trong bộ nhớ trình duyệt: '+(error?.message||error));}
-  return {ok:true};
+  return {ok:true,storage:'browser'};
 }
 
 async function applyRosterDepthMigration(){
@@ -1696,36 +1716,51 @@ async function applyRosterDepthMigration(){
 }
 
 async function reconcileManagerCareerWorldOnLoad(){
-  // The ordinary FOOTMOT bundle is loaded and migrated first. Career World
-  // is a separate durable scope and is overlaid only when its own file exists.
+  // Start from the ordinary durable bundle. Validate a separate Career bundle
+  // against its own copy before switching the active in-memory data context.
+  setFootmotDataContext({kind:'ordinary'});
+  const ordinary={players:PLAYERS,clubs:CLUBS,season:SEASON};
   const bundle=await loadManagerCareerBundle();
-  if(!bundle){window.FOOTMOTCareerScopeActive=false;return {ok:true,skipped:true};}
+  if(!bundle)return {ok:true,skipped:true};
   const world=bundle.season?.managerCareer?.world;
   const api=window.FOOTMOTManagerCareerWorld;
   if(!api)throw new Error('Không tải được mô-đun xác thực Career World.');
   const check=api.validate(world);
   if(!check.ok)throw new Error('Career World riêng không hợp lệ: '+check.error);
   if(world.status==='backup-created'){
-    // The base bundle was never changed. An interrupted appointment is
-    // recovered by discarding only its isolated working copy.
+    // An interrupted appointment never becomes an active context. The ordinary
+    // bundle remains authoritative; only the recovery marker is discarded.
     await deleteManagerCareerBundle();
-    window.FOOTMOTCareerScopeActive=false;
     return {ok:true,recovered:true};
   }
   if(world.status!=='initialized')
     throw new Error('Career World có trạng thái không được hỗ trợ.');
-  PLAYERS=bundle.players;CLUBS=bundle.clubs;SEASON=bundle.season;
-  window.FOOTMOTCareerScopeActive=true;
-  const active=api.matchesCurrent(world,PLAYERS,CLUBS,SEASON);
+  const active=api.matchesCurrent(world,bundle.players,bundle.clubs,bundle.season);
   if(!active.ok||!active.matches){
-    window.FOOTMOTCareerScopeActive=false;
-    throw new Error('Career World riêng không khớp bản lưu đã xác nhận. FOOTMOT dừng nạp để bảo vệ save gốc.');
+    // Fail closed before assigning any Career references to the live globals.
+    PLAYERS=ordinary.players;CLUBS=ordinary.clubs;SEASON=ordinary.season;
+    setFootmotDataContext({kind:'ordinary'});
+    throw new Error('Career World riêng không khớp bản lưu đã xác nhận. FOOTMOT giữ nguyên save thường và dừng nạp Career.');
   }
-  return {ok:true,recovered:false,isolated:true};
+  PLAYERS=bundle.players;CLUBS=bundle.clubs;SEASON=bundle.season;
+  const scoped=setFootmotDataContext({
+    kind:'career',careerId:world.careerId,baselineHash:world.baselineHash,seasonId:world.seasonId
+  });
+  if(!scoped.ok){
+    PLAYERS=ordinary.players;CLUBS=ordinary.clubs;SEASON=ordinary.season;
+    setFootmotDataContext({kind:'ordinary'});
+    throw new Error('Không thể kích hoạt Career data context hợp lệ.');
+  }
+  return {ok:true,recovered:false,isolated:true,careerId:world.careerId};
 }
 function captureManagerCareerWorldForSave(){
   const world=SEASON?.managerCareer?.world;
   if(!world||world.status!=='initialized')return {ok:true,skipped:true};
+  const scope=window.FOOTMOTDataContext;
+  if(window.FOOTMOTCareerScopeActive!==true||scope?.kind!=='career'||
+     scope.careerId!==world.careerId||scope.baselineHash!==world.baselineHash||
+     scope.seasonId!==world.seasonId)
+    return {ok:false,error:'career-data-context-mismatch'};
   const api=window.FOOTMOTManagerCareerWorld;
   if(!api)return {ok:false,error:'career-world-module-unavailable'};
   const captured=api.captureCurrent(world,PLAYERS,CLUBS,SEASON);
@@ -1808,7 +1843,10 @@ async function saveData(options = {}){
   if (!isFootmotBundleShapeValid(payload)) {
     throw new Error('Không thể lưu bundle: danh sách cầu thủ hoặc CLB chứa bản ghi không hợp lệ.');
   }
-  if(window.FOOTMOTCareerScopeActive===true){
+  const dataScope=window.FOOTMOTDataContext;
+  if(window.FOOTMOTCareerScopeActive===true||dataScope?.kind==='career'){
+    if(window.FOOTMOTCareerScopeActive!==true||dataScope?.kind!=='career')
+      throw new Error('Career data context không nhất quán; từ chối ghi đè save thường.');
     const careerWorldState=captureManagerCareerWorldForSave();
     if(!careerWorldState.ok)throw new Error('Không thể đồng bộ Career World vào save riêng: '+careerWorldState.error);
     return persistManagerCareerBundle(payload);
