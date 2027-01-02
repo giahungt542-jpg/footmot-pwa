@@ -64,7 +64,7 @@ test('Career saves and deletion use only the separate Career World store',()=>{
  assert.ok(html.includes('window.footmot.saveCareerData(bundle)'));
  const deletion=sourceBetween(html,'async function deleteManagerCareer(){','async function switchManagerCareerClub(){');
  assert.ok(deletion.includes('deleteManagerCareerBundle()'));
- assert.doesNotMatch(deletion,/persistMutationOrRollback|saveData\\(/,
+ assert.doesNotMatch(deletion,/persistMutationOrRollback|saveData\(/,
   'deleting Career must not write to the ordinary save');
 });
 test('an interrupted backup-only migration discards only the Career store and keeps the base save',async()=>{
@@ -124,20 +124,31 @@ test('a valid initialized Career World resumes from its own bundle without repla
   'the ordinary base snapshot remains a separate object and is not mutated');
 });
 
-test('the checked-in catalogue does not silently qualify partial leagues as 20-club competitions',()=>{
- const counts=new Map();
- for(const club of data.clubs||[]){
-  const league=String(club.domesticLeague||'').trim();
-  if(league)counts.set(league,(counts.get(league)||0)+1);
- }
- assert.ok(counts.size>0);
- for(const [league,count] of counts){
-  const rows=data.season?.standings?.[league]||[];
+test('checked-in league standings use their real participants without adding catalogue-only clubs',()=>{
+ const leagues=Object.entries(data.season?.standings||{});
+ assert.ok(leagues.length>0);
+ for(const [league,rows] of leagues){
+  const registered=(data.clubs||[]).filter(club=>
+   String(club.domesticLeague||'').trim()===league
+  );
+  const teams=rows.map(row=>String(row?.club||'').trim());
+  assert.ok(teams.length>=2,league+' must contain at least two actual participants');
+  assert.ok(teams.every(team=>registered.filter(club=>String(club.name||'').trim()===team).length===1),
+   league+' standings participants must resolve to exactly one real catalogue club');
   const state=runLeagueHelpers(data.clubs,data.season);
   const ready=state.readiness(league,rows);
-  assert.equal(ready.ok,false,league+' currently has '+count+' catalogue clubs');
-  assert.equal(ready.error,'requires-20-real-clubs');
-  assert.equal(state.schedule(league,rows).error,'requires-20-real-clubs');
+  assert.equal(ready.ok,true,league+' must use the active standings roster');
+  assert.equal(ready.teamCount,teams.length);
+  const scheduled=state.schedule(league,rows);
+  assert.equal(scheduled.ok,true,league+' should create a dedicated real-club calendar');
+  assert.deepEqual(scheduled.teams,teams,
+   'catalogue-only clubs must not be injected into the active competition');
+  const calendar=Fixtures.build(data.season.seasonId,league,scheduled.teams);
+  const expectedRounds=teams.length%2===0?(teams.length-1)*2:teams.length*2;
+  assert.equal(calendar.teamCount,teams.length);
+  assert.equal(calendar.roundCount,expectedRounds);
+  assert.equal(calendar.fixtures.length,teams.length*(teams.length-1));
+  assert.ok(calendar.fixtures.every(fixture=>teams.includes(fixture.home)&&teams.includes(fixture.away)));
  }
 });
 
