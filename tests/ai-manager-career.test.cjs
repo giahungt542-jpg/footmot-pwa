@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const Fixtures=require('../ai/ai-manager-career-fixtures.js');
+globalThis.FOOTMOTManagerCareerFixtures=Fixtures;
 
 function fixture(){
  return {
@@ -667,28 +668,36 @@ test('Manager Career and legacy squad manager use separate navigation and view I
  assert.ok(html.includes("Thị trường chuyển nhượng riêng của HLV sẽ được mở ở giai đoạn tiếp theo."),
   'the squad builder explains that manager-specific transfers are a later stage');
 
- assert.match(html,/function managerCareerSwitchTargets\(active,api=managerCareerApi\(\)\)/,
-  'the switch chooser only lists clubs with a verified current league schedule');
- assert.match(html,/function managerCareerSwitchPanelHtml\(active,api\)/,
-  'the active Manager Career dashboard provides a club-switch panel');
- assert.match(html,/async function switchManagerCareerClub\(\)[\s\S]*?api\.switchClub\(SEASON,CLUBS,target\.clubName/,
-  'club changes go through the domain transition and save transaction');
- assert.match(html,/fixtureApi\.markPriorRounds\(built,verifiedTarget\.completedRounds\)/,
-  'a new club resumes at the current round without fabricating historical scorelines');
+ assert.match(html,/function managerCareerRealLeagueSchedule\(league,rows\)/,
+  'Manager Career creates a calendar from the real standings clubs only');
+ assert.match(html,/schedule=\{season:SEASON\.seasonId,teams:teams\.slice\(\),fill:\[\]\}/,
+  'Manager Career schedules never create synthetic club rows');
+ assert.match(html,/function managerCareerOfferCandidates\(reason,active=null,historyRecord=null\)/,
+  'career invitations are generated from club strength and the manager history');
+ assert.match(html,/function managerCareerOffersPanelHtml\(offers,active\)/,
+  'the manager dashboard shows invitations instead of an unrestricted club picker');
+ assert.match(html,/async function acceptManagerCareerOffer\(offerId\)[\s\S]*?api\.switchClub\(SEASON,CLUBS,offer\.id/,
+  'changing clubs requires accepting a specific invitation');
+ assert.match(html,/async function declineManagerCareerOffer\(offerId\)/,
+  'the manager can decline an invitation');
+ assert.match(html,/issueOffers\([^;]*'dismissal'\)/,
+  'dismissal can trigger invitations from lower-strength clubs');
+ assert.match(html,/issueOffers\([^;]*'poaching'\)/,
+  'a strong career can attract approaches from stronger clubs');
+ assert.match(html,/roundState\.byeTeams\.includes\(club\)/,
+  'odd-sized leagues support bye rounds without fictitious teams');
+ assert.match(html,/expectedPlayedCounts\(calendar,roundState\.round-1\)/,
+  'played match counts are validated per club, accounting for byes');
+ assert.match(html,/showManagerByePreview\(/,
+  'a manager can continue a round in which their club has a bye');
+ assert.match(html,/calendar\.roundCount/,
+  'manager career labels use the calendar dynamic round count');
  assert.match(html,/f\.status==='historical'\?'Trước khi nhận chức'/,
-  'pre-appointment rounds are visibly distinguished from manager-controlled results');
+  'pre-appointment rounds are distinguished from manager-controlled results');
  assert.match(html,/const managedMatches=Number\(item\.matchesManaged\)[\s\S]*?trận được chỉ đạo/,
-  'career history shows how many matches the manager actually directed at the previous club');
- assert.match(html,/departureReason==='club-change'/,
-  'manager history explains when a previous job ended because of a club change');
- assert.match(html,/api\.switchEligibility\(SEASON,CLUBS,club\.name,\{allowUninitializedSchedule:true\}\)/,
-  'a missing target schedule is considered only for a not-yet-started destination league');
- assert.match(html,/await askConfirm\([\s\S]*?rollbackSnapshot=cloneFootmotValue\(SEASON\)[\s\S]*?if\(target\.needsSchedule\)[\s\S]*?leagueSchedule\(target\.leagueName,targetRows\)/,
-  'a new destination schedule is created only after explicit confirmation and inside a rollback snapshot');
- assert.match(html,/if\(committed\)[\s\S]*?Đã lưu quyết định chuyển CLB nhưng không thể làm mới giao diện/,
-  'a post-save rendering error is reported as a UI refresh issue, not as a failed club switch');
- assert.match(html,/committed=true;[\s\S]*?if\(rollbackSnapshot&&!committed\)SEASON=rollbackSnapshot/,
-  'a post-commit rendering failure cannot revert only the in-memory career state');
+  'career history shows how many matches the manager actually directed');
+ assert.match(html,/takeOffice\(season,clubs,clubName,timestamp\)[\s\S]*?current\.history\.length\)return \{ok:false,error:'offer-required'\}/,
+  'a manager with a previous appointment cannot freely choose another club');
  const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
   .filter(match=>!/\bsrc\s*=/.test(match[1]));
  assert.ok(scripts.length>=8,'the app should have its expected inline scripts');
@@ -699,127 +708,151 @@ test('Manager Career and legacy squad manager use separate navigation and view I
 });
 
 
-test('manager can switch clubs mid-season and preserves the previous appointment history',()=>{
- const season=fixture();
- const teams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
- season.standings['Premier League']=teams.map(club=>({club,played:7,points:10,gf:8,ga:6}));
- season.sched={'Premier League':{season:'2037/38',teams,fill:[]}};
- const extendedClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
- const first=Manager.takeOffice({...season,standings:{'Premier League':teams.map(club=>({club,played:0}))}},
-  extendedClubs,'Team 01',timestamp);
- assert.equal(first.ok,true);
- const state={...season,managerCareer:{...first.career,active:{
-  ...first.career.active,startRound:1,
-  board:Manager.createBoardPlan('2037/38','Team 01','Premier League',80).board
- }}};
- state.managerCareer.active.board.completedMatches=7;
- const switched=Manager.switchClub(state,extendedClubs,'Team 02','2027-01-02T10:00:00.000Z');
- assert.equal(switched.ok,true);
- assert.equal(switched.completedRounds,7);
- assert.equal(switched.career.active.clubName,'Team 02');
- assert.equal(switched.career.active.startRound,8);
- assert.equal(switched.career.history.length,1);
- assert.equal(switched.career.history[0].clubName,'Team 01');
- assert.equal(switched.career.history[0].departureReason,'club-change');
- assert.equal(switched.career.history[0].newClubName,'Team 02');
- assert.equal(switched.career.history[0].matchesManaged,7);
- assert.equal(state.managerCareer.active.clubName,'Team 01','switch decisions must not mutate the source save');
-});
-
-test('mid-season club switching fails closed when the target league is not at a coherent round boundary',()=>{
- const season=fixture();
- const teams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
- season.standings['Premier League']=teams.map((club,index)=>({club,played:index===0?7:6}));
- const extendedClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
- season.managerCareer=Manager.takeOffice({...season,standings:{'Premier League':teams.map(club=>({club,played:0}))}},
-  extendedClubs,'Team 01',timestamp).career;
- assert.equal(Manager.switchEligibility(season,extendedClubs,'Team 02').error,'inconsistent-league-progress');
- assert.equal(Manager.switchClub(season,extendedClubs,'Team 02','2027-01-02T10:00:00.000Z').error,'inconsistent-league-progress');
-});
-
-
-test('mid-season club switching requires a matching saved 20-team schedule for both current and target leagues',()=>{
- const season=fixture();
- const teams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
- const extendedClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
- season.standings['Premier League']=teams.map(club=>({club,played:7}));
- season.sched={'Premier League':{season:'2037/38',teams,fill:[]}};
- assert.equal(Manager.switchEligibility(season,extendedClubs,'Team 02').ok,true);
- const noSchedule={...season};delete noSchedule.sched;
- assert.equal(Manager.switchEligibility(noSchedule,extendedClubs,'Team 02').error,'inconsistent-league-schedule');
- const wrongSchedule={...season,sched:{'Premier League':{season:'2036/37',teams,fill:[]}}};
- assert.equal(Manager.switchEligibility(wrongSchedule,extendedClubs,'Team 02').error,'inconsistent-league-schedule');
- const duplicateSchedule={...season,sched:{'Premier League':{season:'2037/38',teams:[...teams.slice(1),'Team 02'],fill:[]}}};
- assert.equal(Manager.switchEligibility(duplicateSchedule,extendedClubs,'Team 02').error,'inconsistent-league-schedule');
-});
-
-test('club switch rejects a stale manager board counter instead of recording a false managed-match total',()=>{
- const season=fixture();
- const teams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
- season.standings['Premier League']=teams.map(club=>({club,played:7}));
- season.sched={'Premier League':{season:'2037/38',teams,fill:[]}};
- const extendedClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
- const first=Manager.takeOffice({...season,standings:{'Premier League':teams.map(club=>({club,played:0}))}},
-  extendedClubs,'Team 01',timestamp);
- const board=Manager.createBoardPlan('2037/38','Team 01','Premier League',80).board;
- board.completedMatches=6;
- season.managerCareer={...first.career,active:{...first.career.active,startRound:1,board}};
- assert.equal(Manager.switchClub(season,extendedClubs,'Team 02','2027-01-02T10:00:00.000Z').error,'manager-progress-mismatch');
-});
-
-
-test('an untouched destination league may request a new schedule, but mid-season missing schedules are rejected',()=>{
- const teams=Array.from({length:20},(_,index)=>'Fresh Team '+String(index+1).padStart(2,'0'));
- const fresh={seasonId:'2037/38',standings:{'Premier League':teams.map(club=>({club,played:0}))}};
- const clubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
- const allowed=Manager.switchEligibility(fresh,clubs,teams[0],{allowUninitializedSchedule:true});
- assert.equal(allowed.ok,true);
- assert.equal(allowed.needsSchedule,true);
- assert.equal(allowed.completedRounds,0);
- assert.equal(Manager.switchEligibility(fresh,clubs,teams[0]).error,'inconsistent-league-schedule',
-  'callers must opt in explicitly before creating a missing schedule');
- const inProgress={...fresh,standings:{'Premier League':teams.map(club=>({club,played:4}))}};
- assert.equal(Manager.switchEligibility(inProgress,clubs,teams[0],{allowUninitializedSchedule:true}).error,
-  'inconsistent-league-schedule',
-  'a schedule must never be regenerated after the league has started');
-});
-
-
-
-test('switching between domestic leagues preserves each league own round progress',()=>{
+test('manager cannot switch clubs without an offer and an accepted offer archives the old job',()=>{
  const seasonId='2037/38';
- const sourceTeams=Array.from({length:20},(_,index)=>'Source '+String(index+1).padStart(2,'0'));
+ const sourceTeams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
  const targetTeams=Array.from({length:20},(_,index)=>'Target '+String(index+1).padStart(2,'0'));
- const sourceRows=sourceTeams.map(club=>({club,played:7,points:12,gf:10,ga:8}));
+ const sourceRows=sourceTeams.map(club=>({club,played:7,points:10,gf:8,ga:6}));
  const targetRows=targetTeams.map(club=>({club,played:12,points:18,gf:16,ga:12}));
- const sourceSchedule={season:seasonId,teams:sourceTeams.slice(),fill:[]};
- const targetSchedule={season:seasonId,teams:targetTeams.slice(),fill:[]};
  const allClubs=[
   ...sourceTeams.map(name=>({name,domesticLeague:'League One'})),
   ...targetTeams.map(name=>({name,domesticLeague:'League Two'}))
  ];
- const season={
-  seasonId,
-  standings:{'League One':sourceRows,'League Two':targetRows},
-  sched:{'League One':sourceSchedule,'League Two':targetSchedule}
- };
- const freshSource={...season,standings:{'League One':sourceRows.map(row=>({...row,played:0}))}};
- const appointed=Manager.takeOffice(freshSource,allClubs,sourceTeams[0],timestamp);
- assert.equal(appointed.ok,true);
- const board=Manager.createBoardPlan(seasonId,sourceTeams[0],'League One',84).board;
- board.completedMatches=7;
- season.managerCareer={...appointed.career,active:{
-  ...appointed.career.active,startRound:1,board
- }};
- const switched=Manager.switchClub(season,allClubs,targetTeams[2],'2027-01-02T10:00:00.000Z');
+ const season={seasonId,standings:{'League One':sourceRows,'League Two':targetRows},
+  sched:{
+   'League One':{season:seasonId,teams:sourceTeams.slice(),fill:[]},
+   'League Two':{season:seasonId,teams:targetTeams.slice(),fill:[]}
+  }};
+ const fresh={...season,standings:{'League One':sourceRows.map(row=>({...row,played:0}))}};
+ const appointment=Manager.takeOffice(fresh,allClubs,sourceTeams[0],timestamp);
+ assert.equal(appointment.ok,true);
+ const board=Manager.createBoardPlan(seasonId,sourceTeams[0],'League One',80,20).board;
+ board.completedMatches=7;board.matchesManaged=7;
+ season.managerCareer={...appointment.career,active:{...appointment.career.active,
+  startRound:1,board,calendar:Fixtures.build(seasonId,'League One',sourceTeams)}};
+ assert.equal(Manager.switchClub(season,allClubs,targetTeams[2],'2027-01-02T10:00:00.000Z').error,'offer-required',
+  'a club name alone is not authority to change jobs');
+ const issued=Manager.issueOffers(season,allClubs,[{
+  clubName:targetTeams[2],leagueName:'League Two',teamStrength:84
+ }],'2027-01-02T00:00:00.000Z','poaching');
+ assert.equal(issued.ok,true);assert.equal(issued.created,1);
+ const invited={...season,managerCareer:issued.career};
+ const offer=issued.career.offers[0];
+ const switched=Manager.switchClub(invited,allClubs,offer.id,'2027-01-02T10:00:00.000Z');
  assert.equal(switched.ok,true);
  assert.equal(switched.completedRounds,12);
- assert.equal(switched.career.active.leagueName,'League Two');
+ assert.equal(switched.career.active.clubName,targetTeams[2]);
  assert.equal(switched.career.active.startRound,13);
+ assert.equal(switched.career.active.startMatchesPlayed,12);
+ assert.equal(switched.career.history.length,1);
  assert.equal(switched.career.history[0].clubName,sourceTeams[0]);
- assert.equal(switched.career.history[0].matchesManaged,7,
-  'managed matches come from the old club league, not the destination league');
- assert.equal(season.managerCareer.active.clubName,sourceTeams[0]);
+ assert.equal(switched.career.history[0].departureReason,'club-change');
+ assert.equal(switched.career.history[0].newClubName,targetTeams[2]);
+ assert.equal(switched.career.history[0].matchesManaged,7);
+ assert.equal(invited.managerCareer.active.clubName,sourceTeams[0],
+  'offer acceptance must not mutate the source save');
+ assert.equal(Manager.takeOffice({...invited,managerCareer:switched.career},allClubs,sourceTeams[1],
+  '2027-01-02T10:00:00.000Z').error,'already-employed');
+});
+
+test('manager job offers expire and cannot be accepted after the expiry time',()=>{
+ const season=fixture();
+ const appointment=Manager.takeOffice(season,clubs,'North FC',timestamp);
+ const sourceTeams=['North FC','South FC'];
+ season.standings['Premier League']=sourceTeams.map(club=>({club,played:0}));
+ season.sched={'Premier League':{season:season.seasonId,teams:sourceTeams,fill:[]}};
+ season.managerCareer={...appointment.career,active:{
+  ...appointment.career.active,calendar:Fixtures.build(season.seasonId,'Premier League',sourceTeams),
+  board:Manager.createBoardPlan(season.seasonId,'North FC','Premier League',80,2).board
+ }};
+ const issued=Manager.issueOffers(season,clubs.filter(club=>club.domesticLeague==='Premier League'),[
+  {clubName:'South FC',leagueName:'Premier League',teamStrength:82}
+ ],timestamp,'poaching');
+ assert.equal(issued.ok,true);
+ const invited={...season,managerCareer:issued.career};
+ const expiry=issued.career.offers[0].expiresAt;
+ assert.equal(Manager.switchClub(invited,clubs,issued.career.offers[0].id,expiry).error,'offer-expired');
+});
+
+test('dismissal invites are available only after a board dismissal and target weaker real clubs',()=>{
+ const teams=['Elite FC','Mid FC','Small FC','Tiny FC'];
+ const allClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
+ const season={seasonId:'2037/38',standings:{'Premier League':teams.map(club=>({club,played:0}))},
+  sched:{'Premier League':{season:'2037/38',teams,fill:[]}}};
+ const appointed=Manager.takeOffice(season,allClubs,'Elite FC',timestamp);
+ const board=Manager.createBoardPlan('2037/38','Elite FC','Premier League',90,4).board;
+ const career={...appointed.career,active:{...appointed.career.active,board,
+  calendar:Fixtures.build('2037/38','Premier League',teams)}};
+ const before={...season,managerCareer:career};
+ assert.equal(Manager.issueOffers(before,allClubs,[
+  {clubName:'Small FC',leagueName:'Premier League',teamStrength:70}
+ ],'2027-01-02T00:00:00.000Z','dismissal').error,'not-dismissed');
+ const dismissed=Manager.dismiss(before,'2027-01-02T00:00:00.000Z',{
+  ...board,confidence:0,shortTerm:{...board.shortTerm,failedWindows:3}
+ });
+ assert.equal(dismissed.ok,true);
+ const unemployed={...before,managerCareer:dismissed.career};
+ const offers=Manager.issueOffers(unemployed,allClubs,[
+  {clubName:'Small FC',leagueName:'Premier League',teamStrength:70},
+  {clubName:'Tiny FC',leagueName:'Premier League',teamStrength:65}
+ ],'2027-01-02T00:00:00.000Z','dismissal');
+ assert.equal(offers.ok,true);
+ assert.equal(offers.created,2);
+ assert.deepEqual(offers.career.offers.map(offer=>offer.clubName),['Small FC','Tiny FC']);
+ assert.equal(Manager.takeOffice({...unemployed,managerCareer:offers.career},allClubs,'Small FC',
+  '2027-01-02T00:00:00.000Z').error,'offer-required');
+});
+
+test('odd-team progress is inferred with one real-club bye each round',()=>{
+ const teams=Array.from({length:7},(_,index)=>'Odd Club '+(index+1));
+ const built=Fixtures.build('2037/38','League Odd',teams);
+ assert.equal(built.ok,true);
+ assert.equal(built.teamCount,7);
+ assert.equal(built.roundCount,14);
+ assert.equal(built.matchesPerRound,3);
+ assert.equal(built.fixtureCount,42);
+ assert.equal(built.fixturesPerClub,12);
+ assert.ok(built.fixtures.every(row=>teams.includes(row.home)&&teams.includes(row.away)));
+ for(let round=1;round<=built.roundCount;round++){
+  const fixtures=built.fixtures.filter(row=>row.round===round);
+  assert.equal(fixtures.length,3);
+  const participants=new Set(fixtures.flatMap(row=>[row.home,row.away]));
+  assert.equal(participants.size,6);
+ }
+ for(let completed=0;completed<=built.roundCount;completed++){
+  const expected=Fixtures.expectedPlayedCounts(built,completed);
+  const rows=teams.map(club=>({club,played:expected.counts[club]}));
+  const inferred=Fixtures.inferCompletedRounds(built,rows);
+  assert.equal(inferred.ok,true);
+  assert.equal(inferred.completedRounds,completed);
+ }
+ assert.equal(Fixtures.validate(built).ok,true);
+});
+
+test('same-league offers preserve the existing active calendar and mid-season switch history',()=>{
+ const teams=Array.from({length:5},(_,index)=>'Real Club '+(index+1));
+ const built=Fixtures.build('2037/38','League Odd',teams);
+ const current=Fixtures.markPriorRounds(built,3);
+ const progress=Fixtures.expectedPlayedCounts(built,3);
+ const rows=teams.map(club=>({club,played:progress.counts[club]}));
+ const allClubs=teams.map(name=>({name,domesticLeague:'League Odd'}));
+ const season={seasonId:'2037/38',standings:{'League Odd':rows},
+  sched:{'League Odd':{season:'2037/38',teams,fill:[]}}};
+ const appointment=Manager.takeOffice({...season,standings:{'League Odd':teams.map(club=>({club,played:0}))}},
+  allClubs,teams[0],timestamp);
+ const board=Manager.createBoardPlan('2037/38',teams[0],'League Odd',80,teams.length).board;
+ board.completedMatches=progress.counts[teams[0]];board.matchesManaged=1;
+ season.managerCareer={...appointment.career,active:{...appointment.career.active,
+  board,calendar:current.calendar}};
+ const issued=Manager.issueOffers(season,allClubs,[{
+  clubName:teams[1],leagueName:'League Odd',teamStrength:84
+ }],'2027-01-02T00:00:00.000Z','poaching');
+ assert.equal(issued.ok,true);
+ const switched=Manager.switchClub({...season,managerCareer:issued.career},allClubs,
+  issued.career.offers[0].id,'2027-01-02T01:00:00.000Z');
+ assert.equal(switched.ok,true);
+ assert.equal(switched.completedRounds,3);
+ assert.equal(switched.career.active.startRound,4);
 });
 
 
