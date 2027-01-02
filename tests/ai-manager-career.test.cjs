@@ -883,14 +883,15 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
   ...alpha.map(name=>({name,domesticLeague:'League One'})),
   ...beta.map(name=>({name,domesticLeague:'League Two'}))
  ];
- async function runCase({confirm=true,persistSuccess=true}={}){
+ async function runCase({confirm=true,persistSuccess=true,withWorldSchedule=true}={}){
   const season={
    seasonId:'2037/38',
    standings:{
     'League One':alpha.map(club=>({club,played:0,points:0,gf:0,ga:0})),
     'League Two':beta.map(club=>({club,played:0,points:0,gf:0,ga:0}))
    },
-   managerCareerSchedules:{'League One':{season:'2037/38',teams:alpha.slice(),fill:[]}}
+   managerCareerSchedules:{'League One':{season:'2037/38',teams:alpha.slice(),fill:[]}},
+   sched:withWorldSchedule?{'League Two':{season:'2037/38',teams:beta.slice(),fill:[]}}:{}
   };
   const appointment=Manager.takeOffice(season,clubs,alpha[0],'2000-01-01T00:00:00.000Z');
   assert.equal(appointment.ok,true);
@@ -936,6 +937,8 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
   beta.includes(row.home)&&beta.includes(row.away)),true);
  assert.equal(success.season.managerCareerSchedules['League Two'].teams.length,7);
  assert.deepEqual(success.season.managerCareerSchedules['League Two'].fill,[]);
+ assert.deepEqual(success.season.sched['League Two'].teams,beta,
+  'copying a genuine real-team AI World schedule must not mutate the shared schedule');
  assert.equal(success.season.managerCareer.active.calendar.fixtures.filter(row=>row.status==='historical').length,0);
  assert.equal(success.season.managerCareer.history.length,1);
 
@@ -943,10 +946,17 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
  assert.equal(failed.season.managerCareer.active.clubName,alpha[0],
   'a failed save restores the original manager appointment');
  assert.equal(failed.season.managerCareerSchedules['League Two'],undefined,
-  'a failed save removes the newly generated real-club schedule');
+  'a failed save removes the newly copied Manager Career schedule');
+ assert.deepEqual(failed.season.sched['League Two'].teams,beta,
+  'a failed save leaves the global AI World schedule untouched');
 
  const cancelled=await runCase({confirm:false});
  assert.equal(cancelled.season.managerCareer.active.clubName,alpha[0]);
  assert.equal(cancelled.season.managerCareerSchedules['League Two'],undefined,
   'canceling the invitation acceptance must not create or persist the destination schedule');
+
+ const noWorldSchedule=await runCase({withWorldSchedule:false});
+ assert.equal(noWorldSchedule.season.managerCareer.active.clubName,beta[0]);
+ assert.deepEqual(noWorldSchedule.season.managerCareerSchedules['League Two'].teams,beta,
+  'an untouched league without a shared calendar gets a real-only Manager Career schedule');
 });
