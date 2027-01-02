@@ -18,7 +18,8 @@ function sourceBetween(source,startText,endText){
 function runLeagueHelpers(clubs,season){
  const block=sourceBetween(html,'function managerCareerRealLeagueReadiness(league,rows){',
   'function managerCareerErrorMessage(code){');
- const context={CLUBS:clubs,SEASON:season,cloneFootmotValue:value=>structuredClone(value)};
+ const context={CLUBS:clubs,SEASON:season,cloneFootmotValue:value=>structuredClone(value),
+  MANAGER_CAREER_ENGINE_SLOTS:20,MANAGER_CAREER_ENGINE_MATCHES:38};
  vm.runInNewContext(block+
   '\nthis.readiness=managerCareerRealLeagueReadiness;this.schedule=managerCareerRealLeagueSchedule;',context);
  return context;
