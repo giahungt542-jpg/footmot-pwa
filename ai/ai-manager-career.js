@@ -180,7 +180,7 @@
    status:'active',startRound:target.completedRounds+1,
    startMatchesPlayed:target.clubMatchesPlayed
   };
-  const offers=current.offers.filter(item=>item.id!==offer.id);
+  const offers=[]; // accepting one appointment ends the previous invitation round.
   return {ok:true,previousActive:previousActive?{...previousActive}:null,
    completedRounds:target.completedRounds,clubMatchesPlayed:target.clubMatchesPlayed,
    remainingMatches:target.remainingMatches,teamCount:target.teamCount,
