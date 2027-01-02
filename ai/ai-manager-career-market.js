@@ -173,15 +173,19 @@
   const targetCount=Math.ceil(eligible.length*share);
   const compatible=eligible.filter(player=>text(player.trait)&&traitsForPlayer(player).includes(text(player.trait)));
   const already=eligible.filter(player=>text(player.trait)).length;
-  const needed=Math.max(0,targetCount-compatible.length);
-  // Reassign an existing but position-incompatible trait instead of silently
-  // preserving a trait that does not fit any of the player's listed positions.
-  const candidates=eligible.filter(player=>traitsForPlayer(player).length&&
-   !compatible.some(item=>String(item.id)===String(player.id)));
-  candidates.sort((a,b)=>stableHash(String(a.id)+'|'+seasonId)-stableHash(String(b.id)+'|'+seasonId)||
+  // Existing traits that fit none of the player's listed positions are always
+  // corrected. Only the remaining quota is filled with previously untraited players.
+  const incompatible=eligible.filter(player=>text(player.trait)&&
+   traitsForPlayer(player).length&&!traitsForPlayer(player).includes(text(player.trait)));
+  const untraited=eligible.filter(player=>!text(player.trait)&&traitsForPlayer(player).length);
+  incompatible.sort((a,b)=>stableHash(String(a.id)+'|'+seasonId)-stableHash(String(b.id)+'|'+seasonId)||
    String(a.id).localeCompare(String(b.id)));
+  untraited.sort((a,b)=>stableHash(String(a.id)+'|'+seasonId)-stableHash(String(b.id)+'|'+seasonId)||
+   String(a.id).localeCompare(String(b.id)));
+  const needed=Math.max(0,targetCount-compatible.length-incompatible.length);
+  const candidates=[...incompatible,...untraited.slice(0,needed)];
   const assign=new Map();
-  candidates.slice(0,needed).forEach(player=>{
+  candidates.forEach(player=>{
    const pool=traitsForPlayer(player);
    const trait=pool[stableHash(String(player.id)+'|'+seasonId+'|trait')%pool.length];
    assign.set(String(player.id),trait);
