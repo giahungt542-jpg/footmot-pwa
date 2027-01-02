@@ -2884,7 +2884,23 @@ async function managerCareerPlayRound(){
    return alert('Lịch thi đấu không hợp lệ hoặc không thuộc mùa giải hiện tại. FOOTMOT chưa thay đổi dữ liệu.');
   const roundState=fixtureApi.nextRound(calendar);
   if(!roundState.ok)return alert('Không thể xác định vòng tiếp theo: '+roundState.error);
-  if(roundState.round===null)return alert('Bạn đã hoàn tất toàn bộ '+calendar.roundCount+' vòng VĐQG.');
+  if(roundState.round===null)return alert('Bạn đã hoàn tất toàn bộ '+calendar.roundCount+' vòng VĐQG. Hãy xử lý các trận C1 còn lại trước khi chốt mùa.');
+  const competitionsApi=window.FOOTMOTManagerCareerCompetitions;
+  let nextCompetitions=active.competitions?cloneFootmotValue(active.competitions):null;
+  let cupFixtures=[],managedCupFixture=null,managedCupDetail=null;
+  if(nextCompetitions){
+   const cupAudit=competitionsApi?.validateCompetitions(nextCompetitions,SEASON.seasonId);
+   if(!cupAudit?.ok)
+    return alert('Lịch C1/Global Club WC không hợp lệ; vòng đấu bị dừng để bảo vệ dữ liệu ('+(cupAudit?.error||'module-missing')+').');
+   const weekFixtures=competitionsApi.fixturesForWeek(nextCompetitions,roundState.round);
+   if(!weekFixtures?.ok)
+    return alert('Không thể xác định lịch cúp song song: '+(weekFixtures?.error||'lỗi không xác định'));
+   cupFixtures=weekFixtures.fixtures;
+   const managed=cupFixtures.filter(fixture=>[fixture.home,fixture.away].includes(club));
+   if(managed.length>1)
+    return alert('Lịch C1/GWC xếp hơn một trận cho CLB bạn trong cùng tuần. FOOTMOT đã dừng mà chưa mô phỏng.');
+   managedCupFixture=managed[0]||null;
+  }
   const roundFixtures=[...roundState.fixtures].sort((x,y)=>x.matchIndex-y.matchIndex);
   const rows=SEASON.standings?.[league],schedule=SEASON.managerCareerSchedules?.[league];
   if(!Array.isArray(rows)||rows.length<2||rows.length>MANAGER_CAREER_MAX_TEAMS||
@@ -2927,6 +2943,11 @@ async function managerCareerPlayRound(){
    : await showManagerRoundPreview(managerFixture.home,managerFixture.away,
       roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
   if(!confirmed)return;
+  if(managedCupFixture){
+   const cupNote='Bạn cũng có trận '+managerCareerCupRoundName(managedCupFixture)+
+    ' trong tuần này. Đội hình và kế hoạch thay người đã lưu sẽ được áp dụng cho trận cúp.';
+   if(!await showPreMatchLineup(managedCupFixture.home,managedCupFixture.away,cupNote,substitutionPlan))return;
+  }
   rollbackSnapshot={players:cloneFootmotValue(PLAYERS),season:cloneFootmotValue(SEASON),clubs:cloneFootmotValue(CLUBS)};
   const phase=managerCareerRoundPhase(roundState.round,calendar.roundCount);
   if(!schedule.managerPhaseForm||typeof schedule.managerPhaseForm!=='object')schedule.managerPhaseForm={};
@@ -2994,6 +3015,19 @@ async function managerCareerPlayRound(){
      scoreHome,scoreAway,playedAt,matchId:detail.id||null};
    }
   }
+  if(nextCompetitions&&cupFixtures.length){
+   for(const fixture of cupFixtures){
+    const cupResult=managerCareerSimulateCupFixture(
+     nextCompetitions,fixture,active,substitutionPlan,playedAt
+    );
+    if(cupResult.managed)managedCupDetail=cupResult.detail;
+   }
+   const advanced=managerCareerAdvanceCupState(nextCompetitions);
+   if(!advanced.ok)throw new Error('Không thể chuyển giai đoạn C1/GWC: '+advanced.error);
+   nextCompetitions=advanced.competitions;
+   const cupCheck=competitionsApi.validateCompetitions(nextCompetitions,SEASON.seasonId);
+   if(!cupCheck.ok)throw new Error('Lịch cúp sau mô phỏng không còn hợp lệ: '+cupCheck.error);
+  }
   if(!Array.isArray(SEASON.matchHistory))SEASON.matchHistory=[];
   SEASON.matchHistory.push(...newHistory);
   SEASON.managerCareerSchedules=SEASON.managerCareerSchedules||{};
@@ -3035,6 +3069,7 @@ async function managerCareerPlayRound(){
   let dismissalReady=false,careerAfterMatch={
    ...SEASON.managerCareer,
    active:{...active,calendar:nextCalendar,board:boardUpdate?.board||board,
+    ...(nextCompetitions?{competitions:nextCompetitions}:{}),
     lastMatch:managedResult||active.lastMatch||null}
   };
   if(boardUpdate){
@@ -3077,10 +3112,15 @@ async function managerCareerPlayRound(){
    item.home===club&&!['played','historical'].includes(item.status)||
    item.away===club&&!['played','historical'].includes(item.status)
   );
+  const cupResultText=managedCupFixture&&managedCupDetail
+   ? '\\n'+managedCupFixture.competition+': '+managedCupFixture.home+' '+managedCupDetail.scoreHome+
+     ' - '+managedCupDetail.scoreAway+' '+managedCupFixture.away+'.'
+   : cupFixtures.length?'\\nĐã mô phỏng '+cupFixtures.length+' trận C1/Global Club WC trong tuần này.':'';
   alert('Đã hoàn tất Vòng '+roundState.round+'/'+calendar.roundCount+
-   ': '+resultText+'.'+changed+dismissalText+
+   ': '+resultText+'.'+cupResultText+changed+dismissalText+
    (nextLabel?'\nVòng tiếp theo: '+nextLabel.round+'.':'\nBạn đã hoàn tất lịch mùa giải.'));
-  if(managedDetail)playLive(managedDetail,()=>{});
+  if(managedDetail)playLive(managedDetail,()=>{if(managedCupDetail)playLive(managedCupDetail,()=>{});});
+  else if(managedCupDetail)playLive(managedCupDetail,()=>{});
  }catch(error){
   if(rollbackSnapshot){
    await rollbackMutationSnapshot(
