@@ -216,9 +216,18 @@
      typeof fixtures.nextFixture!=='function'||typeof fixtures.markPriorRounds!=='function')
    return {ok:false,error:'fixture-module-unavailable'};
   const activeCalendar=active?.careerLeagueName===competition?active.calendar:null;
-  let calendar=activeCalendar&&fixtures.validate(activeCalendar).ok
-   ? {...activeCalendar,realTeams:teams.slice()}
-   : fixtures.build(clean(season.seasonId),competition,teams);
+  let calendar;
+  if(activeCalendar){
+   const validActiveCalendar=fixtures.validate(activeCalendar);
+   if(!validActiveCalendar.ok||activeCalendar.seasonId!==clean(season.seasonId)||
+      activeCalendar.leagueName!==competition||!Array.isArray(activeCalendar.teams)||
+      activeCalendar.teams.length!==20||
+      activeCalendar.teams.some((team,index)=>team!==teams[index]))
+    return {ok:false,error:'inconsistent-league-schedule'};
+   calendar={...activeCalendar,teams:activeCalendar.teams.slice(),realTeams:teams.slice()};
+  }else{
+   calendar=fixtures.build(clean(season.seasonId),competition,teams);
+  }
   if(!calendar||!fixtures.validate(calendar).ok)
    return {ok:false,error:'inconsistent-league-schedule'};
   calendar.realTeams=teams.slice();

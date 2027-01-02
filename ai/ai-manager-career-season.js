@@ -112,6 +112,15 @@
   const {league,club,calendar,rows,board,nextSeasonId:newId}=check;
   const domesticLeague=clean(active.leagueName);
   const careerTeams=Array.isArray(active.careerTeams)?active.careerTeams:calendar.teams;
+  if(active.careerLeagueName){
+   const clubCounts=new Map();
+   (Array.isArray(clubs)?clubs:[]).forEach(item=>{
+    const name=clean(item?.name);if(name)clubCounts.set(name,(clubCounts.get(name)||0)+1);
+   });
+   const invalidTeams=careerTeams.filter(name=>clubCounts.get(name)!==1||
+    players.filter(player=>clean(player?.club)===name).length<11);
+   if(invalidTeams.length)return {ok:false,error:'career-league-roster-mismatch',teams:invalidTeams};
+  }
   const agedPlayers=players.map(player=>({...player,age:Number(player.age||0)+1}));
   const finance=financeApi.rolloverWorld(agedPlayers,clubs,newId);
   if(!finance?.ok)return {ok:false,error:'career-finance-rollover-failed',detail:finance?.error};
