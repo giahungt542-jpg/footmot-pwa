@@ -2827,47 +2827,122 @@ async function saveManagerPrestigeRival(){
  }catch(error){alert('Không thể lưu đối thủ danh dự: '+(error?.message||'Lỗi không xác định.'));}
  finally{endSeasonMutation('manager-board');}
 }
-function managerCareerSwitchTargets(active,api=managerCareerApi()){
- const fixtures=window.FOOTMOTManagerCareerFixtures;
- if(!active||!api||!fixtures||!Array.isArray(CLUBS))return [];
- const sourceCheck=api.switchEligibility(SEASON,CLUBS,active.clubName);
- if(!sourceCheck?.ok)return [];
- return CLUBS.filter(club=>club&&club.name&&club.name!==active.clubName).flatMap(club=>{
-  const check=api.switchEligibility(SEASON,CLUBS,club.name,{allowUninitializedSchedule:true});
-  if(!check?.ok)return [];
-  const rows=SEASON?.standings?.[check.leagueName];
-  if(!Array.isArray(rows))return [];
-  if(check.needsSchedule)return [{clubName:club.name,leagueName:check.leagueName,
-   completedRounds:0,needsSchedule:true}];
-  const schedule=SEASON?.sched?.[check.leagueName];
-  if(!schedule||schedule.season!==SEASON?.seasonId||
-     !Array.isArray(schedule.teams)||schedule.teams.length!==fixtures.teamCount||
-     !Array.isArray(schedule.fill))return [];
-  const allRows=[...rows,...schedule.fill];
-  const names=allRows.map(row=>row?.club);
-  if(allRows.length!==fixtures.teamCount||new Set(names).size!==fixtures.teamCount||
-     names.some(name=>typeof name!=='string'||!name.trim())||
-     schedule.teams.some(name=>!names.includes(name))||
-     names.some(name=>!schedule.teams.includes(name))||
-     allRows.some(row=>!Number.isSafeInteger(Number(row.played||0))||
-      Number(row.played||0)!==check.completedRounds))return [];
-  return [{clubName:club.name,leagueName:check.leagueName,completedRounds:check.completedRounds}];
- });
+function managerCareerOfferCandidates(reason,active=null,historyRecord=null){
+ const kind=String(reason||'').trim();
+ if(!['poaching','dismissal'].includes(kind)||!Array.isArray(CLUBS))return [];
+ const sourceClub=active?.clubName||historyRecord?.clubName||'';
+ const sourceStrength=Number(active?.board?.assessedStrength??historyRecord?.clubStrength??teamStrength(sourceClub));
+ if(!sourceClub||!Number.isFinite(sourceStrength)||sourceStrength<1||sourceStrength>100)return [];
+ const candidates=CLUBS.filter(club=>club&&club.name&&club.name!==sourceClub)
+  .map(club=>({
+   clubName:club.name,leagueName:String(club.domesticLeague||'').trim(),
+   teamStrength:Number(teamStrength(club.name))
+  }))
+  .filter(item=>item.leagueName&&Number.isFinite(item.teamStrength)&&
+   (kind==='dismissal'?item.teamStrength<sourceStrength:item.teamStrength>=sourceStrength+2))
+  .sort((a,b)=>kind==='dismissal'
+   ? b.teamStrength-a.teamStrength
+   : a.teamStrength-b.teamStrength);
+ return candidates.slice(0,kind==='dismissal'?3:2);
 }
-function managerCareerSwitchPanelHtml(active,api){
- const targets=managerCareerSwitchTargets(active,api);
- const options=targets.map(target=>'<option value="'+escapeAttr(target.clubName)+'">'+
-  escapeAttr(target.clubName)+' · '+escapeAttr(target.leagueName)+' · '+(target.needsSchedule?'cần tạo lịch':target.completedRounds+'/38 vòng đã qua')+'</option>').join('');
- return '<div class="dsection"><h3>Đổi CLB đang dẫn dắt</h3>'+
-  '<p style="color:var(--muted);font-size:12px;line-height:1.6;margin-top:7px">Bạn có thể chuyển sang CLB khác bất cứ lúc nào, kể cả giữa mùa. Các vòng trước ngày nhận nhiệm vụ được lưu riêng là “trước khi nhận chức”; FOOTMOT không tự tạo tỷ số hoặc ghi đè kết quả cũ.</p>'+
-  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+
-  '<select id="mgr-switch-club" class="input" style="flex:1;min-width:220px" '+(targets.length?'':'disabled')+'><option value="">'+
-  (targets.length?'Chọn CLB muốn chuyển đến':'Chưa có CLB có lịch hợp lệ để chuyển đến')+'</option>'+options+'</select>'+
-  '<button class="btn primary" '+(targets.length?'':'disabled')+' onclick="switchManagerCareerClub()">Đổi CLB ngay</button></div>'+
-  '<p style="font-size:11px;color:var(--muted);margin-top:8px">'+
-  (targets.length?'Lịch sử nhiệm kỳ cũ được giữ lại; đội mới tiếp tục từ vòng kế tiếp của giải.':'Chỉ chọn CLB có BXH hợp lệ; lịch đã có phải khớp đủ 20 đội. Nếu giải chưa có lịch và chưa đá vòng nào, FOOTMOT sẽ tạo lịch sau khi bạn xác nhận.')+
-  '</p></div>';
+function managerCareerOffersPanelHtml(offers,active){
+ const now=Date.now();
+ const pending=(Array.isArray(offers)?offers:[])
+  .filter(offer=>offer&&offer.status==='pending'&&Date.parse(offer.expiresAt)>now)
+  .sort((a,b)=>Date.parse(a.expiresAt)-Date.parse(b.expiresAt));
+ if(!pending.length){
+  return '<div class="dsection"><h3>Lời mời dẫn dắt</h3><p style="color:var(--muted);font-size:12px;margin-top:8px">'+
+   (active?'Chưa có CLB nào gửi lời mời phù hợp. Bạn tiếp tục dẫn dắt CLB hiện tại; không thể tự chọn đội khác.':
+    'Bạn chưa có lời mời mới. Sau khi bị sa thải, các CLB có sức mạnh thấp hơn có thể gửi đề nghị; bạn chỉ có thể quay lại khi nhận lời mời.')+
+   '</p></div>';
+ }
+ const rows=pending.map(offer=>{
+  const reason=offer.reason==='dismissal'?'Lời mời sau khi bị sa thải':'Được CLB lớn chú ý sau thành tích tốt';
+  const expiry=new Date(offer.expiresAt).toLocaleDateString();
+  return '<div style="padding:10px 0;border-bottom:1px solid var(--line)">'+
+   '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">'+
+   '<b>'+escapeAttr(offer.clubName)+'</b><span style="font-size:11px;color:var(--muted)">Sức mạnh '+Number(offer.teamStrength).toFixed(1)+'</span></div>'+
+   '<div style="font-size:12px;color:var(--muted);margin-top:4px">'+escapeAttr(offer.leagueName)+' · '+reason+' · Hạn trả lời: '+expiry+'</div>'+
+   '<div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap">'+
+   '<button class="btn sm primary" onclick="acceptManagerCareerOffer(\''+escapeJsStr(offer.id)+'\')">Nhận lời</button>'+
+   '<button class="btn sm" onclick="declineManagerCareerOffer(\''+escapeJsStr(offer.id)+'\')">Từ chối</button></div></div>';
+ }).join('');
+ return '<div class="dsection"><h3>Lời mời dẫn dắt · '+pending.length+'</h3>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:6px">Bạn chỉ có thể chuyển việc bằng cách nhận một lời mời còn hạn. Mỗi lời mời đều có thời hạn trả lời.</p>'+
+  rows+'</div>';
 }
+async function declineManagerCareerOffer(offerId){
+ if(!await beginSeasonMutation('manager-career','Đang cập nhật phản hồi lời mời…'))return;
+ try{
+  const api=managerCareerApi(),decision=api?.declineOffer(SEASON,offerId);
+  if(!decision?.ok)return alert(managerCareerErrorMessage(decision?.error));
+  const snapshot=cloneFootmotValue(SEASON);
+  SEASON.managerCareer=decision.career;
+  if(!await persistMutationOrRollback({season:snapshot},saved=>{SEASON=saved.season;},
+   'Không thể lưu quyết định từ chối lời mời'))return;
+  renderManagerCareer();
+ }catch(error){alert('Không thể từ chối lời mời: '+(error?.message||'Lỗi không xác định.'));}
+ finally{endSeasonMutation('manager-career');}
+}
+async function acceptManagerCareerOffer(offerId){
+ if(!await beginSeasonMutation('manager-career','Đang xác nhận lời mời HLV…'))return;
+ let snapshot=null,committed=false;
+ try{
+  const api=managerCareerApi(),fixtures=window.FOOTMOTManagerCareerFixtures;
+  const state=api?.read(SEASON);
+  if(!state?.ok||!fixtures)return alert('Không thể đọc hồ sơ HLV hoặc lịch thi đấu.');
+  const offer=state.offers.find(item=>item.id===String(offerId)&&item.status==='pending');
+  if(!offer)return alert('Lời mời không còn tồn tại hoặc đã được xử lý.');
+  if(Date.parse(offer.expiresAt)<=Date.now())return alert(managerCareerErrorMessage('offer-expired'));
+  if(!await askConfirm('Nhận lời mời dẫn dắt '+offer.clubName+' ('+offer.leagueName+')?'+
+   (state.active?' Bạn sẽ rời '+state.active.clubName+' và hồ sơ nhiệm kỳ cũ sẽ được lưu.':' Bạn sẽ trở lại nghề HLV sau thời gian thất nghiệp.')+
+   ' Mọi kết quả và bảng xếp hạng đã lưu sẽ được giữ nguyên.'))return;
+  snapshot=cloneFootmotValue(SEASON);
+  const rows=SEASON?.standings?.[offer.leagueName]||[];
+  const builtSchedule=managerCareerRealLeagueSchedule(offer.leagueName,rows);
+  if(!builtSchedule.ok)return alert(managerCareerErrorMessage(builtSchedule.error));
+  let resumedCalendar=null;
+  if(state.active?.leagueName===offer.leagueName&&
+     state.active.calendar&&fixtures.validate(state.active.calendar).ok){
+   resumedCalendar=state.active.calendar;
+  }else{
+   const built=fixtures.build(SEASON.seasonId,offer.leagueName,builtSchedule.teams);
+   if(!built.ok){SEASON=snapshot;return alert('Không thể tạo lịch CLB thật cho lời mời: '+built.error);}
+   const progress=fixtures.inferCompletedRounds(built,rows);
+   if(!progress.ok){SEASON=snapshot;return alert('Tiến độ giải đích không khớp lịch CLB thật. Không có dữ liệu nào bị ghi đè.');}
+   const resumed=fixtures.markPriorRounds(built,progress.completedRounds);
+   if(!resumed.ok){SEASON=snapshot;return alert('Không thể nối lịch giải đích: '+resumed.error);}
+   resumedCalendar=resumed.calendar;
+  }
+  const targetCheck=api.switchEligibility(SEASON,CLUBS,offer.clubName);
+  if(!targetCheck.ok){SEASON=snapshot;return alert(managerCareerErrorMessage(targetCheck.error));}
+  const nextTarget=fixtures.nextFixture(resumedCalendar,offer.clubName);
+  if(!nextTarget.ok||!nextTarget.fixture){SEASON=snapshot;return alert('CLB này không còn trận quốc nội nào để dẫn dắt trong mùa hiện tại.');}
+  const decision=api.switchClub(SEASON,CLUBS,offer.id,new Date().toISOString());
+  if(!decision.ok){SEASON=snapshot;return alert(managerCareerErrorMessage(decision.error));}
+  const boardPlan=api.createBoardPlan(SEASON.seasonId,offer.clubName,offer.leagueName,
+   teamStrength(offer.clubName),targetCheck.teamCount);
+  if(!boardPlan?.ok){SEASON=snapshot;return alert('Không thể tạo mục tiêu ban lãnh đạo cho CLB mới.');}
+  const board={...boardPlan.board,
+   completedMatches:targetCheck.clubMatchesPlayed,
+   matchesManaged:0};
+  const nextCareer={...decision.career,active:{
+   ...decision.career.active,calendar:resumedCalendar,board,
+   substitutionPlan:{version:1,orders:[]}
+  }};
+  SEASON.managerCareer=nextCareer;
+  if(!await persistMutationOrRollback({season:snapshot},saved=>{SEASON=saved.season;},
+   'Không thể lưu việc nhận lời mời HLV'))return;
+  committed=true;
+  renderManagerCareer();syncManagerCareerUiControls();
+  alert('Bạn đã nhận lời mời và trở thành HLV '+offer.clubName+'.');
+ }catch(error){
+  if(snapshot&&!committed)SEASON=snapshot;
+  if(committed)alert('Lời mời đã được lưu nhưng giao diện không làm mới được. Hãy tải lại ứng dụng. '+(error?.message||''));
+  else alert('Không thể nhận lời mời: '+(error?.message||'Lỗi không xác định.'));
+ }finally{endSeasonMutation('manager-career');}
+}
+
 function renderManagerCareer(){
  const host=$('#mgr-content');if(!host)return;
  const api=managerCareerApi();
