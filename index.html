@@ -4917,7 +4917,10 @@ async function startManagerCareer(name){
   // Migration runs on a detached copy only after the durable backup exists.
   const initialized=worldApi.initialize(backup.world,financeApi,new Date().toISOString());
   if(!initialized.ok)throw new Error('Migration Career World thất bại: '+initialized.error);
-  PLAYERS=initialized.players;
+  const initialEliteTraits=managerCareerMarketApi()?.assignEliteTraits(initialized.players,careerSeason.seasonId);
+  if(!initialEliteTraits?.ok)throw new Error('Không thể tạo phân bổ trait phù hợp cho nhóm OVR 86+: '+(initialEliteTraits?.error||'module-missing'));
+  PLAYERS=initialEliteTraits.players;
+  initialized.players=PLAYERS;
   CLUBS=initialized.clubs;
   SEASON=cloneFootmotValue(careerSeason);
   SEASON.budgets=initialized.budgets;
