@@ -2909,7 +2909,7 @@ function renderManagerCareer(){
   '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chiến thuật áp dụng cho các trận tiếp theo; sơ đồ và 11 cầu thủ xuất phát được lưu trong trình xếp đội hình.</p></div>'+
   managerSubstitutionPlanHtml(active)+
   managerCareerSwitchPanelHtml(active,api)+
-  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
   '<button class="btn primary" onclick="switchView(\'mgr\')">Xếp đội hình & chiến thuật</button>'+
   (club?'<button class="btn" onclick="openClub(\''+escapeJsStr(active.clubName)+'\')">Xem hồ sơ CLB</button>':'')+
   '<button class="btn danger" onclick="resignManagerCareer()">Từ chức</button></div></div>'+
