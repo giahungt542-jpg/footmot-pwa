@@ -203,7 +203,7 @@
   league.realTeams=careerTeams.slice();
   const c1=buildC1(seasonId,c1Teams),gwc=buildGWC(seasonId,gwcTeams);
   if(!c1.ok)return c1;if(!gwc.ok)return gwc;
-  const calendar={version:VERSION,seasonId,frequency:'annual',
+  const calendar={version:VERSION,seasonId,frequency:'annual',realClubNames:allCatalog.slice(),
    careerLeague:{name:'Manager Career League',teams:careerTeams.slice(),calendar:league,
     matchdayCount:38,fixtureCount:380,slot:'league-weekend'},
    championsLeague:c1,globalClubWC:gwc,
@@ -230,10 +230,13 @@
      !isRecord(calendar.championsLeague)||!isRecord(calendar.globalClubWC)||
      !isRecord(calendar.schedule))return {ok:false,error:'invalid-competition-calendar'};
   const league=calendar.careerLeague.calendar;
+  const catalog=namesOf(calendar.realClubNames,CAREER_LEAGUE_SIZE,128);
   const c1=calendar.championsLeague,gwc=calendar.globalClubWC;
   const leagueTeams=namesOf(calendar.careerLeague.teams,CAREER_LEAGUE_SIZE,CAREER_LEAGUE_SIZE);
   const c1Teams=namesOf(c1.teams,C1_SIZE,C1_SIZE),gwcTeams=namesOf(gwc.teams,GWC_SIZE,GWC_SIZE);
-  if(!leagueTeams||!c1Teams||!gwcTeams||league.seasonId!==calendar.seasonId||
+  if(!catalog||!leagueTeams||!c1Teams||!gwcTeams||
+     [...leagueTeams,...c1Teams,...gwcTeams].some(name=>!catalog.includes(name))||
+     league.seasonId!==calendar.seasonId||
      league.leagueName!=='Manager Career League'||league.teamCount!==CAREER_LEAGUE_SIZE||
      league.roundCount!==38||league.fixtureCount!==380||league.fixtures.length!==380||
      !Array.isArray(league.realTeams)||league.realTeams.length!==CAREER_LEAGUE_SIZE||
@@ -382,16 +385,11 @@
   const fixtures=[];
   for(let index=0;index<8;index++){
    const left=groupNames()[index],right=groupNames()[(index+1)%8];
-   const first=result.groups[left].table[0].club;
-   const second=result.groups[right].table[1].club;
-   const third=result.groups[right].table[0].club;
-   const fourth=result.groups[left].table[1].club;
-   fixtures.push({id:fixtureId('gwc-r16',seasonId,index+1,first,fourth),
+   const winner=result.groups[left].table[0].club;
+   const runnerUp=result.groups[right].table[1].club;
+   fixtures.push({id:fixtureId('gwc-r16',seasonId,index+1,winner,runnerUp),
     competition:'Global Club WC',seasonId,phase:'round-of-16',tie:index+1,
-    week:24,slot:'gwc-midweek',home:first,away:fourth,status:'scheduled',result:null});
-   fixtures.push({id:fixtureId('gwc-r16',seasonId,index+9,third,second),
-    competition:'Global Club WC',seasonId,phase:'round-of-16',tie:index+9,
-    week:24,slot:'gwc-midweek',home:third,away:second,status:'scheduled',result:null});
+    week:24,slot:'gwc-midweek',home:winner,away:runnerUp,status:'scheduled',result:null});
   }
   return {ok:true,fixtures,qualified:fixtures.flatMap(fixture=>[fixture.home,fixture.away])};
  }
