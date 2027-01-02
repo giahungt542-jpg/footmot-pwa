@@ -196,7 +196,7 @@
        board.leagueName!==source.leagueName||
        board.seasonId!==clean(season.seasonId)||
        Number(board.completedMatches)!==source.clubMatchesPlayed||
-       Number(board.teamCount??20)!==source.teamCount)
+       Number(board.teamCount??20)!==source.scheduleTeamCount)
      return {ok:false,error:'manager-progress-mismatch'};
    }
    history.push({
