@@ -2899,31 +2899,56 @@ function managerCareerMarketStrengths(){
  }
  return strengths;
 }
+function managerCareerMarketScope(active){
+ const careerId=String(SEASON?.managerCareer?.world?.careerId||'').trim();
+ const appointment=String(active?.appointmentId||'').trim();
+ if(!careerId||!appointment||!SEASON?.seasonId||!active?.clubName)
+  return {ok:false,error:'invalid-market-owner'};
+ return {ok:true,careerId,appointmentId:appointment,
+  seasonId:String(SEASON.seasonId),clubName:String(active.clubName)};
+}
+function managerCareerMarketScopeMatches(raw,scope){
+ return Boolean(raw&&scope&&raw.careerId===scope.careerId&&
+  raw.appointmentId===scope.appointmentId&&raw.seasonId===scope.seasonId&&
+  raw.clubName===scope.clubName);
+}
+function managerCareerMarketArchive(raw){
+ const api=managerCareerMarketApi();
+ // Pre-scope market records cannot be safely attached to a new appointment.
+ if(!raw||!raw.careerId||!raw.appointmentId)return {ok:true,skipped:true};
+ const archived=api.readState(raw,raw.seasonId,raw.clubName,raw.careerId,raw.appointmentId);
+ if(!archived.ok)return archived;
+ const history=Array.isArray(SEASON.managerCareerMarketHistory)
+  ? SEASON.managerCareerMarketHistory.slice():[];
+ history.push(archived.state);
+ SEASON.managerCareerMarketHistory=history.slice(-12);
+ return {ok:true};
+}
 function managerCareerMarketRead(active){
  const api=managerCareerMarketApi();
  if(!api||!active)return {ok:false,error:'market-module-unavailable'};
+ const scope=managerCareerMarketScope(active);
+ if(!scope.ok)return scope;
  const raw=SEASON?.managerCareerMarket;
- if(raw&&(raw.seasonId!==SEASON?.seasonId||raw.clubName!==active.clubName)){
-  const archived=api.readState(raw,raw.seasonId,raw.clubName);
+ if(raw&&!managerCareerMarketScopeMatches(raw,scope)){
+  const archived=managerCareerMarketArchive(raw);
   if(!archived.ok)return archived;
-  return api.createState(SEASON.seasonId,active.clubName);
+  return api.createState(scope.seasonId,scope.clubName,scope.careerId,scope.appointmentId);
  }
- return api.readState(raw,SEASON?.seasonId,active.clubName);
+ return api.readState(raw,scope.seasonId,scope.clubName,scope.careerId,scope.appointmentId);
 }
 function managerCareerMarketStore(active,state){
  const api=managerCareerMarketApi();
  if(!api||!active||!state)return {ok:false,error:'market-module-unavailable'};
- const verified=api.readState(state,SEASON?.seasonId,active.clubName);
+ const scope=managerCareerMarketScope(active);
+ if(!scope.ok)return scope;
+ const verified=api.readState(state,scope.seasonId,scope.clubName,scope.careerId,scope.appointmentId);
  if(!verified.ok)return verified;
  state=verified.state;
  const raw=SEASON?.managerCareerMarket;
- if(raw&&(raw.seasonId!==SEASON?.seasonId||raw.clubName!==active.clubName)){
-  const archived=api.readState(raw,raw.seasonId,raw.clubName);
+ if(raw&&!managerCareerMarketScopeMatches(raw,scope)){
+  const archived=managerCareerMarketArchive(raw);
   if(!archived.ok)return archived;
-  const history=Array.isArray(SEASON.managerCareerMarketHistory)
-   ? SEASON.managerCareerMarketHistory.slice():[];
-  history.push(archived.state);
-  SEASON.managerCareerMarketHistory=history.slice(-12);
  }
  SEASON.managerCareerMarket=state;
  return {ok:true};
