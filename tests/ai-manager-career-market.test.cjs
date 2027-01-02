@@ -321,7 +321,10 @@ test('transaction enforces seller and buyer roster bounds and checks the managed
  });
  assert.equal(result.error,'seller-squad-limit');
  h.context.PLAYERS.push({...h.players.find(player=>player.id==='manager-fc-8')});
- h.context.PLAYERS=h.context.PLAYERS.filter(player=>player.club!=='Buyer FC'||player.id!=='buyer-fc-8');
+ for(let i=0;i<15;i++)h.context.PLAYERS.push({
+  id:'buyer-extra-'+i,name:'Buyer Extra '+i,club:'Buyer FC',
+  ovr:65,valueNum:1,status:'Dự bị',age:25,position:'CM'
+ });
  result=h.context.__applyTransfer({
   playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',feeM:1,dealId:'max-buyer'
  });
