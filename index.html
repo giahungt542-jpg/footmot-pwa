@@ -2175,11 +2175,11 @@ function managerCareerErrorMessage(code){
   'duplicate-club':'Tên CLB bị trùng trong dữ liệu, không thể xác định đội bóng an toàn.',
   'missing-league':'CLB chưa được gắn với một giải VĐQG.',
   'club-not-in-league':'CLB chưa có vị trí trong bảng xếp hạng giải quốc nội hiện tại.',
-  'league-already-started':'Giải quốc nội đã bắt đầu. Để chỉ đạo đủ 38 vòng từ đầu, bạn chỉ có thể nhận chức trước vòng 1 mùa mới.',
+  'league-already-started':'Giải quốc nội đã bắt đầu. Để bắt đầu sự nghiệp từ đầu mùa, bạn chỉ có thể nhận chức trước vòng 1.',
   'not-employed':'Hiện tại bạn chưa nhận chức HLV.',
   'same-club':'Bạn đang là HLV của CLB này rồi.',
   'inconsistent-league-progress':'Giải đấu chưa hoàn tất cùng một vòng cho tất cả CLB. Không thể chuyển CLB an toàn vào thời điểm này.',
-  'inconsistent-league-schedule':'Lịch giải không khớp với bảng xếp hạng hoặc danh sách 20 đội. FOOTMOT không thay đổi dữ liệu.',
+  'inconsistent-league-schedule':'Lịch giải không khớp với bảng xếp hạng hoặc danh sách CLB thật. FOOTMOT không thay đổi dữ liệu.',
   'manager-progress-mismatch':'Tiến độ nhiệm kỳ HLV không khớp với số vòng đã lưu. FOOTMOT dừng chuyển CLB để bảo vệ lịch sử.',
   'offer-required':'Bạn chỉ được chuyển CLB khi có lời mời chính thức từ CLB khác.',
   'offer-expired':'Lời mời làm HLV đã hết hạn. Bạn không thể nhận lời mời này nữa.',
@@ -2790,7 +2790,8 @@ async function initializeManagerCareerBoard(){
    return alert(check.ok?'Mục tiêu ban lãnh đạo đã được thiết lập.':'Mục tiêu hiện tại không hợp lệ; FOOTMOT không tự ghi đè.');
   }
   const built=api.createBoardPlan(SEASON.seasonId,career.active.clubName,
-   career.active.leagueName,teamStrength(career.active.clubName));
+   career.active.leagueName,teamStrength(career.active.clubName),
+   Number(career.active.calendar?.teamCount||20));
   if(!built?.ok)return alert('Không thể xác lập mục tiêu từ sức mạnh đội hình hiện tại.');
   const currentRow=(SEASON.standings?.[career.active.leagueName]||[])
    .find(row=>row.club===career.active.clubName);
