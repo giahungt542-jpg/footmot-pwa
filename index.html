@@ -2758,10 +2758,11 @@ async function managerCareerPlayRound(){
    (nextLabel?'\nVòng tiếp theo: '+nextLabel.round+'.':'\nBạn đã hoàn tất lịch mùa giải.'));
  }catch(error){
   if(rollbackSnapshot){
-   const persisted=await persistMutationOrRollback(rollbackSnapshot,restore,
-    'Không thể khôi phục Career World sau lỗi mô phỏng');
-   if(persisted)renderManagerCareer();
-   alert('Mô phỏng Vòng HLV bị hủy. '+(error?.message||'Lỗi không xác định.'));
+   await rollbackMutationSnapshot(
+    rollbackSnapshot,restore,
+    'Mô phỏng Vòng HLV bị hủy',error
+   );
+   renderManagerCareer();
   }else alert('Không thể bắt đầu mô phỏng: '+(error?.message||'Lỗi không xác định.'));
  }finally{
   endSeasonMutation('manager-round');
