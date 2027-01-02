@@ -667,6 +667,18 @@ test('Manager Career and legacy squad manager use separate navigation and view I
  assert.ok(html.includes("Thị trường chuyển nhượng riêng của HLV sẽ được mở ở giai đoạn tiếp theo."),
   'the squad builder explains that manager-specific transfers are a later stage');
 
+ assert.match(html,/function managerCareerSwitchTargets\(active,api=managerCareerApi\(\)\)/,
+  'the switch chooser only lists clubs with a verified current league schedule');
+ assert.match(html,/function managerCareerSwitchPanelHtml\(active,api\)/,
+  'the active Manager Career dashboard provides a club-switch panel');
+ assert.match(html,/async function switchManagerCareerClub\(\)[\s\S]*?api\.switchClub\(SEASON,CLUBS,target\.clubName/,
+  'club changes go through the domain transition and save transaction');
+ assert.match(html,/fixtureApi\.markPriorRounds\(built,target\.completedRounds\)/,
+  'a new club resumes at the current round without fabricating historical scorelines');
+ assert.match(html,/f\.status==='historical'\?'Trước khi nhận chức'/,
+  'pre-appointment rounds are visibly distinguished from manager-controlled results');
+ assert.match(html,/departureReason==='club-change'/,
+  'manager history explains when a previous job ended because of a club change');
  const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
   .filter(match=>!/\bsrc\s*=/.test(match[1]));
  assert.ok(scripts.length>=8,'the app should have its expected inline scripts');
