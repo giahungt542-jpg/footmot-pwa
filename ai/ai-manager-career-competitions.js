@@ -163,7 +163,7 @@
     home:side.home,away:side.away,status:'scheduled',result:null};
   });
   return {ok:true,teams:teams.slice(),matchdays:C1_MATCHES_PER_TEAM,
-   fixturesPerTeam:C1_MATCHES_PER_TEAM,fixtures,phase:'league',
+   fixturesPerTeam:C1_MATCHES_PER_TEAM,fixtures,leagueFixtures:fixtures,phase:'league',completedStages:[],
    directQualification:8,playoffPlaces:16,eliminatedPlaces:12};
  }
  function groupNames(){return 'ABCDEFGH'.split('');}
@@ -191,7 +191,7 @@
    });
   });
   return {ok:true,teams:teams.slice(),frequency:'annual',groupCount:8,
-   teamsPerGroup:4,groups,fixtures,phase:'groups',knockoutPlaces:16};
+   teamsPerGroup:4,groups,fixtures,groupFixtures:fixtures,phase:'groups',completedStages:[],knockoutPlaces:16};
  }
  function build(input,fixturesApi){
   const seasonId=clean(input?.seasonId);
@@ -255,14 +255,20 @@
    const result=fixturesApi.validate(league);
    if(!result.ok)return {ok:false,error:'invalid-career-league-calendar',detail:result.error};
   }
-  if(c1.phase!=='league'||c1.fixturesPerTeam!==8||c1.matchdays!==8||
-     !Array.isArray(c1.fixtures)||c1.fixtures.length!==144||
-     gwc.phase!=='groups'||gwc.frequency!=='annual'||gwc.groupCount!==8||
-     gwc.teamsPerGroup!==4||!Array.isArray(gwc.fixtures)||gwc.fixtures.length!==48||
+  const c1GroupFixtures=Array.isArray(c1.leagueFixtures)?c1.leagueFixtures:c1.fixtures;
+  const gwcGroupFixtures=Array.isArray(gwc.groupFixtures)?gwc.groupFixtures:gwc.fixtures;
+  if(!['league','playoff','round-of-16','quarter-finals','semi-finals','final','complete'].includes(c1.phase)||
+     c1.fixturesPerTeam!==8||c1.matchdays!==8||
+     !Array.isArray(c1GroupFixtures)||c1GroupFixtures.length!==144||
+     !['groups','round-of-16','quarter-finals','semi-finals','final','complete'].includes(gwc.phase)||
+     gwc.frequency!=='annual'||gwc.groupCount!==8||gwc.teamsPerGroup!==4||
+     !Array.isArray(gwcGroupFixtures)||gwcGroupFixtures.length!==48||
+     !Array.isArray(c1.fixtures)||!Array.isArray(gwc.fixtures)||
+     !Array.isArray(c1.completedStages)||!Array.isArray(gwc.completedStages)||
      !isRecord(gwc.groups))return {ok:false,error:'invalid-cup-calendar'};
   const ids=new Set(),c1Counts=new Map(c1Teams.map(name=>[name,{played:0,home:0,away:0,opponents:new Set()}]));
   const c1Rounds=new Map();
-  for(const fixture of c1.fixtures){
+  for(const fixture of c1GroupFixtures){
    if(!validateFixture(fixture,calendar.seasonId,'Champions League',c1Teams)||
       fixture.phase!=='league'||fixture.round<1||fixture.round>8||
       fixture.week!==C1_WEEKS[fixture.round-1]||fixture.slot!=='c1-midweek'||ids.has(fixture.id))
@@ -292,7 +298,7 @@
    const members=gwc.groups[group];
    if(!Array.isArray(members)||members.length!==4||members.some(name=>!gwcTeams.includes(name))||
       new Set(members).size!==4)return {ok:false,error:'invalid-gwc-groups'};
-   const groupFixtures=gwc.fixtures.filter(fixture=>fixture.group===group);
+   const groupFixtures=(gwc.groupFixtures||gwc.fixtures).filter(fixture=>fixture.group===group);
    if(groupFixtures.length!==6)return {ok:false,error:'invalid-gwc-group-fixtures'};
    const rounds=new Map();
    for(const fixture of groupFixtures){
@@ -327,16 +333,19 @@
    globalClubWCFixtures:48,calendarWeeks:38,
    careerLeagueTeams:20,championsLeagueTeams:36,globalClubWCTeams:32};
  }
- function completeFixture(fixtures,id,homeGoals,awayGoals,playedAt){
+ function completeFixture(fixtures,id,homeGoals,awayGoals,playedAt,metadata={}){
   if(!Array.isArray(fixtures)||!clean(id))return {ok:false,error:'invalid-fixture-input'};
   const index=fixtures.findIndex(fixture=>fixture?.id===id);
   if(index<0)return {ok:false,error:'fixture-not-found'};
   const fixture=fixtures[index];
   if(fixture.status!=='scheduled')return {ok:false,error:'fixture-already-played'};
-  if(!validScore(homeGoals)||!validScore(awayGoals)||!validDate(playedAt))
+  if(!validScore(homeGoals)||!validScore(awayGoals)||!validDate(playedAt)||!isRecord(metadata))
    return {ok:false,error:'invalid-result'};
-  const next=fixtures.map((item,i)=>i===index?{...item,status:'played',
-   result:{homeGoals,awayGoals,playedAt:clean(playedAt)}}:{...item});
+  const winner=clean(metadata.winner);
+  if(winner&&winner!==fixture.home&&winner!==fixture.away)return {ok:false,error:'invalid-result-winner'};
+  const result={homeGoals,awayGoals,playedAt:clean(playedAt)};
+  if(winner)result.winner=winner;
+  const next=fixtures.map((item,i)=>i===index?{...item,status:'played',result}:{...item});
   return {ok:true,fixtures:next,fixture:next[index]};
  }
  function standings(fixtures,teams,group){
@@ -362,7 +371,7 @@
  }
  function c1LeagueStandings(c1){
   if(!isRecord(c1))return {ok:false,error:'invalid-c1'};
-  return standings(c1.fixtures,c1.teams);
+  return standings(c1.leagueFixtures||c1.fixtures,c1.teams);
  }
  function resolveC1LeaguePhase(c1){
   const result=c1LeagueStandings(c1);
