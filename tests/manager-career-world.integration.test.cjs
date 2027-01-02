@@ -56,7 +56,11 @@ test('appointment order is confirmation, isolated durable backup, then one-time 
  assert.match(block,/calendar\.fixtures\.length!==calendar\.fixtureCount/);
  assert.match(block,/schedule\.fill\.length!==0/);
  assert.match(block,/calendar\.fixturesPerClub/);
- assert.match(block,/FOOTMOTCareerScopeActive=true/);
+ assert.match(block,/recoveryBundle=backupBundle/);
+ assert.match(block,/careerCommitted=true/);
+ assert.match(block,/setFootmotDataContext\(\{kind:'career',careerId:captured\.world\.careerId/);
+ assert.match(block,/if\(careerCommitted\)[\s\S]*?setFootmotDataContext\(\{kind:'career'/,
+  'a post-commit UI error cannot roll back a durable Career World');
 });
 
 test('Career saves and deletion use only the separate Career World store',()=>{
@@ -71,6 +75,121 @@ test('Career saves and deletion use only the separate Career World store',()=>{
  assert.doesNotMatch(deletion,/persistMutationOrRollback|saveData\(/,
   'deleting Career must not write to the ordinary save');
 });
+function buildAppointmentHarness(options={}){
+ const managerApi=require('../ai/ai-manager-career.js');
+ const Finance=require('../ai/ai-manager-career-finance.js');
+ const names=['North FC','South FC'];
+ const players=names.map((club,index)=>({
+  id:'career-player-'+index,name:'Career Player '+index,club,
+  position:'ST',ovr:72,valueNum:2,age:25,status:'Dự bị'
+ }));
+ const clubs=names.map(name=>({
+  name,domesticLeague:'Premier League',powerRating:72,value:20
+ }));
+ const season={
+  seasonId:'2037/38',
+  standings:{'Premier League':names.map(club=>({
+   club,played:0,win:0,draw:0,loss:0,gf:0,ga:0,points:0
+  }))},
+  sched:{'Premier League':{season:'2037/38',teams:names.slice(),fill:[]}},
+  phaseByLeague:{'Premier League':1}
+ };
+ const ordinary={players:structuredClone(players),clubs:structuredClone(clubs),season:structuredClone(season)};
+ let careerStore=null,writes=0,deletes=0,ordinaryWrites=0;
+ const alerts=[];
+ const context={
+  PLAYERS:players,CLUBS:clubs,SEASON:season,
+  window:{FOOTMOTCareerScopeActive:false,FOOTMOTDataContext:{kind:'ordinary'},
+   FOOTMOTManagerCareerFixtures:Fixtures},
+  managerCareerApi:()=>managerApi,
+  managerCareerWorldApi:()=>World,
+  managerCareerFinanceApi:()=>Finance,
+  managerCareerRealLeagueSchedule(league,rows,targetSeason){
+   const teams=rows.map(row=>String(row.club));
+   const schedule={season:targetSeason.seasonId,teams:teams.slice(),realTeams:teams.slice(),fill:[]};
+   targetSeason.managerCareerSchedules={
+    ...(targetSeason.managerCareerSchedules||{}),[league]:schedule
+   };
+   return {ok:true,schedule,teams:teams.slice(),realTeams:teams.slice(),fill:[],
+    realTeamCount:teams.length,scheduleTeamCount:teams.length};
+  },
+  managerCareerErrorMessage:code=>String(code),
+  teamStrength:()=>72,
+  blockedInSandbox:()=>false,
+  beginSeasonMutation:async()=>true,endSeasonMutation:()=>{},
+  askConfirm:async()=>true,alert:message=>alerts.push(String(message)),
+  cloneFootmotValue:value=>JSON.parse(JSON.stringify(value)),
+  persistManagerCareerBundle:async bundle=>{
+   writes++;
+   if(options.failWrite===writes)throw new Error('injected Career store write failure '+writes);
+   careerStore=structuredClone(bundle);
+   return {ok:true};
+  },
+  deleteManagerCareerBundle:async()=>{
+   deletes++;
+   if(options.failDelete)throw new Error('injected Career store delete failure');
+   careerStore=null;
+   return {ok:true};
+  },
+  openManagerCareer:()=>{}
+ };
+ context.setFootmotDataContext=scope=>{
+  if(scope?.kind==='career'){
+   context.window.FOOTMOTDataContext={
+    kind:'career',careerId:scope.careerId,
+    baselineHash:scope.baselineHash,seasonId:scope.seasonId
+   };
+   context.window.FOOTMOTCareerScopeActive=true;
+  }else{
+   context.window.FOOTMOTDataContext={kind:'ordinary'};
+   context.window.FOOTMOTCareerScopeActive=false;
+  }
+ };
+ const block=sourceBetween(html,'async function startManagerCareer(name){',
+  'function renderManagerCareerDeleteControl(){');
+ vm.runInNewContext(block+'\nthis.__startCareer=startManagerCareer;',context);
+ return {
+  context,ordinary,alerts,
+  get careerStore(){return careerStore;},
+  get writes(){return writes;},
+  get deletes(){return deletes;},
+  get ordinaryWrites(){return ordinaryWrites;},
+  start(){return context.__startCareer('North FC');}
+ };
+}
+
+test('a successful appointment commits only the separate Career World context',async()=>{
+ const h=buildAppointmentHarness();
+ await h.start();
+ assert.equal(h.context.window.FOOTMOTCareerScopeActive,true);
+ assert.equal(h.context.window.FOOTMOTDataContext.kind,'career');
+ assert.equal(h.context.SEASON.managerCareer.world.status,'initialized');
+ assert.equal(h.careerStore.season.managerCareer.world.status,'initialized');
+ assert.equal(h.writes,2,'backup is durably stored before the initialized Career World');
+ assert.equal(h.deletes,0);
+ assert.equal(h.ordinaryWrites,0);
+ assert.deepEqual(h.ordinary.players.map(player=>player.id),['career-player-0','career-player-1']);
+ assert.deepEqual(h.ordinary.clubs.map(club=>club.name),['North FC','South FC']);
+ assert.equal(h.ordinary.season.managerCareer,undefined,
+  'the original ordinary season snapshot is not given a Career profile');
+ assert.ok(h.context.PLAYERS.every(player=>player.contract),
+  'contracts are migrated only onto the Career working copy');
+});
+
+test('failure after Career backup persists a recovery marker before failed cleanup',async()=>{
+ const h=buildAppointmentHarness({failWrite:2,failDelete:true});
+ const original=structuredClone(h.ordinary);
+ await h.start();
+ assert.equal(h.context.window.FOOTMOTCareerScopeActive,false);
+ assert.equal(h.context.window.FOOTMOTDataContext.kind,'ordinary');
+ assert.deepEqual(h.ordinary,original);
+ assert.equal(h.ordinaryWrites,0);
+ assert.equal(h.careerStore.season.managerCareer.world.status,'backup-created',
+  'failed cleanup leaves a recovery marker, never an incomplete initialized Career');
+ assert.equal(h.writes,3,'the backup-created marker is rewritten after the failed final write');
+ assert.equal(h.deletes,1);
+});
+
 test('an interrupted backup-only migration discards only the Career store and keeps the base save',async()=>{
  const source={players:[{id:'p1',club:'Alpha FC'}],
   clubs:[{name:'Alpha FC',domesticLeague:'League A'}],
