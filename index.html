@@ -2233,11 +2233,23 @@ function managerCareerBlocksWorldMarket(action){
   }
   return false;
 }
-const MANAGER_CAREER_ENGINE_SLOTS=20;
-const MANAGER_CAREER_ENGINE_MATCHES=38;
+const MANAGER_CAREER_MAX_TEAMS=64;
+function managerCareerRoundMilestones(roundCount){
+ const total=Number(roundCount);
+ if(!Number.isSafeInteger(total)||total<1)return null;
+ if(total===1)return {first:1,second:1,final:1};
+ const first=Math.min(total-1,Math.max(1,Math.round(total*7/38)));
+ const second=Math.min(total,Math.max(first+1,Math.round(total*24/38)));
+ return {first,second,final:total};
+}
+function managerCareerRoundPhase(round,roundCount){
+ const marks=managerCareerRoundMilestones(roundCount);
+ if(!marks||!Number.isSafeInteger(Number(round)))return 1;
+ return Number(round)<=marks.first?1:Number(round)<=marks.second?2:3;
+}
 function managerCareerRealLeagueReadiness(league,rows){
  const name=String(league||'').trim();
- if(!name||!Array.isArray(rows)||rows.length<2||rows.length>MANAGER_CAREER_ENGINE_SLOTS)
+ if(!name||!Array.isArray(rows)||rows.length<2||rows.length>MANAGER_CAREER_MAX_TEAMS)
   return {ok:false,error:'real-club-list-invalid'};
  const teams=rows.map(row=>String(row?.club||'').trim());
  if(teams.some(team=>!team)||new Set(teams).size!==teams.length)
@@ -2252,7 +2264,7 @@ function managerCareerRealLeagueReadiness(league,rows){
   return {ok:false,error:'real-club-list-mismatch'};
  return {
   ok:true,teams,realTeams:teams.slice(),realTeamCount:teams.length,
-  teamCount:teams.length,scheduleTeamCount:MANAGER_CAREER_ENGINE_SLOTS
+  teamCount:teams.length,scheduleTeamCount:teams.length
  };
 }
 function managerCareerRealLeagueSchedule(league,rows,targetSeason=SEASON){
@@ -2262,7 +2274,6 @@ function managerCareerRealLeagueSchedule(league,rows,targetSeason=SEASON){
  if(!targetSeason||!String(targetSeason.seasonId||'').trim())
   return {ok:false,error:'invalid-season'};
  const realTeams=readiness.teams;
- const expectedFillCount=MANAGER_CAREER_ENGINE_SLOTS-realTeams.length;
  const schedules=targetSeason.managerCareerSchedules||(targetSeason.managerCareerSchedules={});
  const managerSchedule=schedules[name];
  const worldSchedule=targetSeason.sched?.[name];
@@ -2270,59 +2281,46 @@ function managerCareerRealLeagueSchedule(league,rows,targetSeason=SEASON){
  const sourceTeams=Array.isArray(source?.teams)
   ? source.teams.map(team=>String(team||'').trim()):[];
  const sourceFill=Array.isArray(source?.fill)?source.fill:[];
- const sourceFillNames=sourceFill.map(row=>String(row?.club||'').trim());
  const validSource=Boolean(source&&source.season===targetSeason.seasonId&&
-  sourceTeams.length===MANAGER_CAREER_ENGINE_SLOTS&&
-  new Set(sourceTeams).size===MANAGER_CAREER_ENGINE_SLOTS&&
-  sourceFill.length===expectedFillCount&&
-  sourceFillNames.every(Boolean)&&new Set(sourceFillNames).size===sourceFillNames.length&&
+  sourceTeams.length===realTeams.length&&
+  new Set(sourceTeams).size===realTeams.length&&
+  sourceFill.length===0&&
   realTeams.every(team=>sourceTeams.includes(team))&&
-  sourceFillNames.every(team=>sourceTeams.includes(team)&&!realTeams.includes(team))&&
-  sourceTeams.every(team=>realTeams.includes(team)||sourceFillNames.includes(team))&&
+  sourceTeams.every(team=>realTeams.includes(team))&&
   (!Array.isArray(source.realTeams)||(
    source.realTeams.length===realTeams.length&&
    source.realTeams.every(team=>realTeams.includes(team))
-  ))&&sourceFill.every(row=>
-   Number.isSafeInteger(Number(row.played||0))&&Number(row.played||0)>=0&&
-   Number(row.played||0)<=MANAGER_CAREER_ENGINE_MATCHES&&Number.isFinite(Number(row.str))
-  ));
+  )));
  let schedule;
  if(validSource){
   schedule=cloneFootmotValue(source);
+  schedule.teams=sourceTeams.slice();
+  schedule.fill=[];
   schedule.realTeams=realTeams.slice();
  }else{
   const allUnplayed=rows.every(row=>Number(row?.played||0)===0);
-  const legacyFill=Array.isArray(source?.fill)?source.fill:[];
-  const safeToReplaceLegacy=source&&(
-   source.season!==targetSeason.seasonId||
-   (allUnplayed&&legacyFill.every(row=>Number(row?.played||0)===0))
-  );
+  const safeToReplaceLegacy=!source||source.season!==targetSeason.seasonId||
+   (allUnplayed&&sourceFill.every(row=>row&&
+    Number.isSafeInteger(Number(row.played??0))&&Number(row.played??0)===0));
   if(!allUnplayed||(source&&!safeToReplaceLegacy))
    return {ok:false,error:'cannot-replace-started-real-league-schedule'};
-  const fill=[];
-  for(let index=1;realTeams.length+fill.length<MANAGER_CAREER_ENGINE_SLOTS;index++){
-   fill.push({
-    club:name+' · Đội '+index,played:0,win:0,draw:0,loss:0,
-    gf:0,ga:0,form:[],
-    str:Math.round((66+Math.random()*11)*10)/10
-   });
-  }
-  const teams=[...realTeams,...fill.map(row=>row.club)].sort(()=>Math.random()-.5);
-  schedule={
-   season:targetSeason.seasonId,teams,fill,realTeams:realTeams.slice()
-  };
+  schedule={season:targetSeason.seasonId,teams:realTeams.slice(),fill:[],
+   realTeams:realTeams.slice()};
  }
- // This is a Career World copy, never the ordinary save. Expose the same
- // schedule under the existing Match Engine path so ranking and simulation
- // helpers use the identical 20-slot / 38-round model.
+ // The Career calendar is private. Read a compatible ordinary schedule when
+ // possible, but never write back to SEASON.sched or mutate the shared schedule.
  schedules[name]=schedule;
- targetSeason.sched=targetSeason.sched||{};
- targetSeason.sched[name]=schedule;
+ const fixturesApi=window.FOOTMOTManagerCareerFixtures;
+ if(!fixturesApi||typeof fixturesApi.build!=='function')
+  return {ok:false,error:'fixture-module-unavailable'};
+ const calendar=fixturesApi.build(targetSeason.seasonId,name,schedule.teams);
+ if(!calendar.ok)return {ok:false,error:'inconsistent-league-schedule',detail:calendar.error};
  return {
-  ok:true,schedule,teams:schedule.teams.slice(),fill:schedule.fill,
+  ok:true,schedule,teams:schedule.teams.slice(),fill:[],
   realTeams:realTeams.slice(),realTeamCount:realTeams.length,
-  teamCount:schedule.teams.length,created:!validSource,
-  copiedFromExisting:validSource
+  teamCount:calendar.teamCount,scheduleTeamCount:calendar.teamCount,
+  roundCount:calendar.roundCount,fixturesPerClub:calendar.fixturesPerClub,
+  fixtureCount:calendar.fixtureCount,created:!validSource,copiedFromExisting:validSource
  };
 }
 function managerCareerErrorMessage(code){
@@ -2421,29 +2419,40 @@ function managerCareerCalendarHtml(active){
  const api=window.FOOTMOTManagerCareerFixtures,league=active?.leagueName||'';
  if(!api)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--muted)">Không tải được mô-đun lịch thi đấu.</p></div>';
  const calendar=active?.calendar,rows=SEASON?.standings?.[league]||[];
- const schedule=SEASON?.managerCareerSchedules?.[league]||SEASON?.sched?.[league];
+ const schedule=SEASON?.managerCareerSchedules?.[league];
  if(!calendar){
   const ready=managerCareerRealLeagueReadiness(league,rows);
-  const previewTeams=ready.ok
-   ? [...ready.teams,...Array.from({length:MANAGER_CAREER_ENGINE_SLOTS-ready.teams.length},(_,i)=>league+' · Đội '+(i+1))]
-   : [];
-  const preview=ready.ok?api.build(SEASON.seasonId,league,previewTeams):null;
+  const preview=ready.ok?api.build(SEASON.seasonId,league,ready.teams):null;
+  const summary=preview?.ok
+   ? rows.length+' CLB thật · '+preview.roundCount+' vòng · '+preview.fixtureCount+' trận toàn giải.'
+   : 'Danh sách CLB thật chưa hợp lệ hoặc không đủ điều kiện lập lịch.';
+  const canInitialize=Boolean(preview?.ok&&rows.every(row=>Number(row.played||0)===0));
   return '<div class="dsection"><h3>Lịch VĐQG · Match Engine</h3>'+
-   '<p style="color:var(--muted);margin-top:8px">'+rows.length+' CLB thật · 20 suất thi đấu ('+(MANAGER_CAREER_ENGINE_SLOTS-rows.length)+' suất mô phỏng nội bộ) · 38 vòng · 380 trận toàn giải. Các suất thiếu được mô phỏng nội bộ, không được thêm vào danh mục CLB hay đội hình cầu thủ.</p>'+
-   (rows.length>=2&&rows.every(row=>Number(row.played||0)===0)&&preview?.ok
-    ? '<button class="btn sm primary" style="margin-top:10px" onclick="initializeManagerCareerCalendar()">Khởi tạo lịch 38 vòng</button>'
-    : '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chỉ có thể khởi tạo lịch trước khi giải bắt đầu và khi danh sách CLB thật hợp lệ.</p>')+
+   '<p style="color:var(--muted);margin-top:8px">'+summary+
+   ' Chỉ các CLB có thật trong giải được tham gia; giải có số CLB lẻ sẽ có lượt nghỉ theo lịch.</p>'+
+   (canInitialize
+    ? '<button class="btn sm primary" style="margin-top:10px" onclick="initializeManagerCareerCalendar()">Khởi tạo lịch '+preview.roundCount+' vòng</button>'
+    : '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chỉ có thể khởi tạo lịch mới trước khi giải bắt đầu và khi danh sách CLB thật hợp lệ.</p>')+
    '</div>';
  }
  if(calendar.seasonId!==SEASON?.seasonId||calendar.leagueName!==league)
   return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch đang thuộc mùa giải hoặc giải đấu khác. FOOTMOT đã khóa lịch.</p></div>';
  const checked=api.validate(calendar);
  if(!checked.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch HLV không hợp lệ ('+escapeAttr(checked.error)+'). Trận đấu bị khóa.</p></div>';
- const realTeams=Array.isArray(calendar.realTeams)?calendar.realTeams:rows.map(row=>row.club);
- if(realTeams.length!==rows.length||realTeams.some(name=>!rows.some(row=>row.club===name)))
-  return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Danh sách CLB thật không khớp lịch. Trận đấu bị khóa để bảo vệ save.</p></div>';
- const fillNames=new Set((schedule?.fill||[]).map(row=>row.club));
- const displayClub=name=>fillNames.has(name)?'Đối thủ mô phỏng':name;
+ const realTeams=Array.isArray(calendar.realTeams)?calendar.realTeams:calendar.teams;
+ const rowNames=rows.map(row=>String(row?.club||'').trim());
+ if(!schedule||schedule.season!==SEASON.seasonId||
+    !Array.isArray(schedule.teams)||schedule.teams.length!==calendar.teamCount||
+    !Array.isArray(schedule.fill)||schedule.fill.length!==0||
+    !Array.isArray(schedule.realTeams)||schedule.realTeams.length!==rows.length||
+    !Array.isArray(realTeams)||realTeams.length!==rows.length||
+    new Set(rowNames).size!==rowNames.length||
+    rowNames.some(name=>!schedule.teams.includes(name)||!realTeams.includes(name))||
+    schedule.teams.some(name=>!rowNames.includes(name))||
+    realTeams.some(name=>!rowNames.includes(name))||
+    schedule.teams.some((name,index)=>name!==calendar.teams[index]))
+  return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch không khớp hoàn toàn với danh sách CLB thật. Trận đấu bị khóa để bảo vệ save.</p></div>';
+ const displayClub=name=>name;
  const fixtures=calendar.fixtures.filter(f=>f.home===active.clubName||f.away===active.clubName)
   .sort((a,b)=>a.round-b.round);
  const next=api.nextFixture(calendar,active.clubName),roundState=api.nextRound(calendar);
@@ -2451,12 +2460,17 @@ function managerCareerCalendarHtml(active){
  const total=calendar.fixturesPerClub,roundTotal=calendar.roundCount;
  const played=Number(active.board?.matchesManaged??(active.board?.history?.length||0));
  const matchProgress=Math.min(total,played);
+ const isByeRound=roundState.round!==null&&
+  !roundState.fixtures.some(f=>f.home===active.clubName||f.away===active.clubName);
  const roundAction=roundState.round===null
   ? '<div style="margin-top:10px;color:var(--success);font-weight:750">Đã hoàn tất '+roundTotal+' vòng.</div>'
   : '<div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:10px">'+
-    '<div style="font-weight:800">Vòng đang chờ: '+roundState.round+'/'+roundTotal+'</div>'+
-    '<div style="font-size:12px;color:var(--muted);margin:4px 0 8px">'+roundState.fixtures.length+' trận trong vòng này · '+(roundState.fixtures.length*2)+' suất tham gia.</div>'+
-    '<button class="btn sm primary" onclick="managerCareerPlayRound()">Chỉ đạo Vòng '+roundState.round+'</button></div>';
+    '<div style="font-weight:800">Vòng đang chờ: '+roundState.round+'/'+roundTotal+
+    (isByeRound?' · CLB của bạn nghỉ lượt':'')+'</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin:4px 0 8px">'+
+    roundState.fixtures.length+' trận giữa các CLB thật trong vòng này.</div>'+
+    '<button class="btn sm primary" onclick="managerCareerPlayRound()">'+
+    (isByeRound?'Xác nhận lượt nghỉ Vòng ':'Chỉ đạo Vòng ')+roundState.round+'</button></div>';
  const nextHtml=next.fixture
   ? '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">'+
     '<div style="font-size:11px;font-weight:800;color:var(--accent);letter-spacing:.4px">TRẬN TIẾP THEO · VÒNG '+next.fixture.round+'</div>'+
@@ -2475,20 +2489,20 @@ function managerCareerCalendarHtml(active){
  }).join('');
  return '<div class="dsection"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">'+
   '<div><h3>Lịch VĐQG · Match Engine</h3><p style="font-size:12px;color:var(--muted);margin-top:4px">'+
-  realTeams.length+' CLB thật + '+(MANAGER_CAREER_ENGINE_SLOTS-realTeams.length)+' suất mô phỏng · '+roundTotal+' vòng · '+checked.fixtureCount+' trận toàn giải</p></div>'+
+  realTeams.length+' CLB thật · '+roundTotal+' vòng · '+checked.fixtureCount+' trận toàn giải</p></div>'+
   '<b style="font-size:14px">'+matchProgress+'/'+total+' trận HLV chỉ đạo</b></div>'+
   '<div style="height:7px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:10px"><div style="height:100%;width:'+Math.round(matchProgress/Math.max(1,total)*100)+'%;background:var(--accent)"></div></div>'+
   nextHtml+roundAction+
   '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:750;padding:6px 0">Xem lịch '+total+' trận của CLB</summary>'+
   '<div style="margin-top:8px">'+resultRows+'</div></details>'+
-  '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">Lịch và các mốc 7/24/38 vòng dùng cùng Match Engine. Suất mô phỏng chỉ tồn tại trong Career World và không được thêm thành CLB/cầu thủ có thật.</p></div>';
+  '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">Mọi trận đấu đều sử dụng danh sách CLB thật và Match Engine. Các lượt nghỉ của giải lẻ được xử lý riêng, không tính thành trận đã chỉ đạo.</p></div>';
 }
 async function showManagerRoundPreview(home,away,round,roundCount,otherMatchCount,substitutionPlan){
  const result=await popCard(
   '<b style="font-size:18px">⚽ Vòng '+round+'/'+roundCount+' · Trận của bạn</b>'+
   renderPreMatchLineupHtml(home,away)+
   '<div style="margin-top:12px;padding:10px;border:1px solid rgba(150,170,200,.18);border-radius:10px;text-align:left">'+
-  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận còn lại sẽ được mô phỏng cùng vòng: cặp có CLB thật dùng Match Engine, cặp giữa hai suất mô phỏng dùng mô phỏng nội bộ. Đội của bạn dùng đội hình và chiến thuật đã lưu.</p>'+
+  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận còn lại giữa CLB thật sẽ được mô phỏng bằng Match Engine trong cùng vòng. Đội của bạn dùng đội hình và chiến thuật đã lưu.</p>'+
   '<p style="font-size:12px;color:var(--muted);margin-top:6px">Các lệnh thay người đã lưu sẽ được áp dụng đúng phút; thay người do chấn thương/thẻ đỏ vẫn do Match Engine xử lý.</p></div>'+
   managerSubstitutionPreviewHtml(substitutionPlan)+
   '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px">'+
@@ -2501,7 +2515,7 @@ async function showManagerRoundPreview(home,away,round,roundCount,otherMatchCoun
 async function showManagerByePreview(club,round,roundCount,matchCount){
  const result=await popCard(
   '<b style="font-size:18px">🗓️ Vòng '+round+'/'+roundCount+' · '+escapeAttr(club)+' nghỉ lượt</b>'+
-  '<p style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.6">Giải có số CLB lẻ nên đội của bạn không có trận ở vòng này. '+matchCount+' trận còn lại giữa các CLB thật sẽ được AI mô phỏng; lượt nghỉ không tính vào số trận đã chỉ đạo.</p>'+
+  '<p style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.6">Giải có số CLB lẻ nên đội của bạn không có trận ở vòng này. '+matchCount+' trận còn lại giữa các CLB thật sẽ được Match Engine mô phỏng; lượt nghỉ không tính vào số trận đã chỉ đạo.</p>'+
   '<div style="display:flex;gap:8px;justify-content:center;margin-top:14px">'+
   '<button class="btn" data-v="cancel">Quay lại</button>'+
   '<button class="btn primary" data-v="start">Tiếp tục vòng nghỉ</button></div>',
@@ -7461,7 +7475,9 @@ function autoRankCurrentLeague(leagueOverride = null){
   if(!rows || !rows.length) return;
 
   const real = new Set(rows.map(r => r.club));
-  const fill = SEASON.sched?.[league]?.fill || [];
+  const fill = window.FOOTMOTCareerScopeActive===true
+    ? (SEASON.managerCareerSchedules?.[league]?.fill || [])
+    : (SEASON.sched?.[league]?.fill || []);
   const pts = r => Number(r.win || 0) * 3 + Number(r.draw || 0);
   const gd = r => Number(r.gf || 0) - Number(r.ga || 0);
   const table = [...rows, ...fill].sort((a, b) => pts(b) - pts(a) || gd(b) - gd(a) || Number(b.gf || 0) - Number(a.gf || 0));
