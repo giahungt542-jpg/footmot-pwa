@@ -210,6 +210,54 @@
    }
   };
  }
+ function rolloverWorld(players,clubs,seasonId){
+  if(!Array.isArray(players)||!Array.isArray(clubs)||seasonStart(seasonId)===null||
+     players.some(player=>!isRecord(player)||player.id===null||player.id===undefined||
+      String(player.id)==='')||
+     clubs.some(club=>!isRecord(club)||!clean(club.name))||
+     new Set(clubs.map(club=>clean(club.name))).size!==clubs.length)
+   return {ok:false,error:'invalid-world-input'};
+  const currentByClub=new Map(clubs.map(club=>[clean(club.name),club]));
+  const initialized=initializeWorld(players,clubs,seasonId);
+  if(!initialized.ok)return initialized;
+  const nextClubs=initialized.clubs.map(club=>{
+   const previous=currentByClub.get(clean(club.name));
+   const oldFinance=previous?.finance;
+   const finance={...club.finance};
+   if(isRecord(oldFinance)){
+    // Carry last season's remaining cash and unspent transfer allowance forward.
+    // New-season revenue is reduced by the new wage bill and active amortization.
+    const cash=round(Math.max(0,
+     positive(oldFinance.cashM)+positive(finance.annualRevenueM)-
+     positive(finance.annualWageBillM)-positive(finance.annualTransferAmortizationM)-
+     positive(finance.annualAgentFeesM)),3);
+    finance.cashM=cash;
+    finance.transferBudgetM=round(Math.min(cash,
+     positive(finance.transferBudgetM)+positive(oldFinance.transferBudgetM)),3);
+   }
+   finance.ffp=calculateFFP(finance);
+   return {...club,finance};
+  });
+  const budgets={};
+  nextClubs.forEach(club=>{
+   const budget=Number(club.finance?.transferBudgetM);
+   if(!Number.isFinite(budget)||budget<0)throw new Error('invalid-rollover-budget');
+   budgets[club.name]=budget;
+  });
+  const nextPlayers=initialized.players;
+  return {
+   ok:true,players:nextPlayers,clubs:nextClubs,budgets,
+   summary:{
+    seasonId:String(seasonId),
+    players:nextPlayers.length,
+    contractedPlayers:nextPlayers.filter(player=>isValidContract(player.contract,player)).length,
+    clubs:nextClubs.length,
+    clubsWithFinance:nextClubs.filter(club=>isRecord(club.finance)&&club.finance.seasonId===String(seasonId)).length,
+    expiredContracts:nextPlayers.filter(player=>player.contract?.status==='expired').length,
+    activeContracts:nextPlayers.filter(player=>player.contract?.status==='active').length
+   }
+  };
+ }
  function canRegisterTransfer(finance,deal){
   if(!isRecord(finance)||!isRecord(deal))return {ok:false,error:'invalid-deal'};
   const feeM=positive(deal.feeM,-1),wageM=positive(deal.annualWageM,-1);
@@ -286,7 +334,7 @@
  }
  const api={
   VERSION,FFP_LIMIT,estimateAnnualWageM,createContract,isValidContract,contractStatusForSeason,
-  estimateAnnualRevenueM,createClubFinance,calculateFFP,initializeWorld,
+  estimateAnnualRevenueM,createClubFinance,calculateFFP,initializeWorld,rolloverWorld,
   canRegisterTransfer,recordTransfer,recordTransferSale
  };
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
