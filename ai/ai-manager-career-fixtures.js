@@ -1,81 +1,100 @@
-/* FOOTMOT Manager Career — deterministic 38-round domestic fixture calendar. */
+/* FOOTMOT Manager Career — deterministic double round-robin for real clubs only. */
 (function(root){
  'use strict';
  const VERSION=1;
- const TEAM_COUNT=20;
- const ROUNDS=38;
- const FIXTURE_COUNT=TEAM_COUNT*ROUNDS/2;
- const HALF_ROUNDS=TEAM_COUNT-1;
  const clean=value=>typeof value==='string'?value.trim():'';
  const isRecord=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
  const validScore=value=>Number.isSafeInteger(value)&&value>=0&&value<=99;
  const validDate=value=>Boolean(clean(value)&&Number.isFinite(Date.parse(value)));
+ function dimensions(teamCount){
+  if(!Number.isSafeInteger(teamCount)||teamCount<2||teamCount>64)return null;
+  const paddedCount=teamCount%2===0?teamCount:teamCount+1;
+  const roundsPerLeg=paddedCount-1;
+  return {
+   teamCount,roundsPerLeg,roundCount:roundsPerLeg*2,
+   matchesPerRound:Math.floor(teamCount/2),
+   fixturesPerClub:(teamCount-1)*2,
+   fixtureCount:teamCount*(teamCount-1)
+  };
+ }
  function fixtureId(seasonId,leagueName,round,home,away){
   return ['mc',encodeURIComponent(seasonId),encodeURIComponent(leagueName),'r'+String(round).padStart(2,'0'),encodeURIComponent(home),encodeURIComponent(away)].join(':');
+ }
+ function roundPairs(teams,roundIndex){
+  const d=dimensions(teams.length);
+  if(!d||!Number.isSafeInteger(roundIndex)||roundIndex<0||roundIndex>=d.roundCount)return [];
+  const ring=teams.length%2===0?teams.slice():[...teams,null];
+  const size=ring.length,m=size-1,leg=Math.floor(roundIndex/m),r=roundIndex%m;
+  const rest=ring.slice(1);
+  const order=[ring[0],...rest.slice(r),...rest.slice(0,r)];
+  const pairs=[];
+  for(let index=0;index<size/2;index++){
+   let pair=[order[index],order[size-1-index]];
+   if(pair.includes(null))continue;
+   if(index===0&&r%2)pair.reverse();
+   if(leg===1)pair.reverse();
+   pairs.push(pair);
+  }
+  return pairs;
  }
  function build(seasonId,leagueName,teams){
   const season=clean(seasonId),league=clean(leagueName);
   if(!season||!league||!Array.isArray(teams))return {ok:false,error:'invalid-input'};
-  const names=teams.map(clean);
-  if(names.length!==TEAM_COUNT||names.some(name=>!name)||new Set(names).size!==TEAM_COUNT)
-   return {ok:false,error:'requires-20-unique-teams'};
-  // Keep the supplied league order as the stable seed. No randomness and no
-  // mutation: rebuilding the same season input always produces identical IDs.
-  // Match the exact legacy roundPairs() rotation used by advancePhase().
-  // A separate but merely "valid" round robin would show the wrong opponent
-  // in the Manager Career calendar when the existing engine simulates a round.
+  const names=teams.map(clean),d=dimensions(names.length);
+  if(!d||names.some(name=>!name)||new Set(names).size!==names.length)
+   return {ok:false,error:'requires-2-or-more-unique-real-teams'};
+  // The participant list contains real catalogue clubs only. Odd-sized leagues
+  // receive a bye in the round rotation; no synthetic club or standings row is made.
   const fixtures=[];
-  for(let round=0;round<ROUNDS;round++){
-   const size=names.length,m=size-1,r=round%m,rest=names.slice(1);
-   const order=[names[0],...rest.slice(r),...rest.slice(0,r)];
-   const pairs=Array.from({length:size/2},(_,index)=>{
-    let pair=[order[index],order[size-1-index]];
-    if(index===0&&r%2)pair.reverse();
-    return round>=m?pair.reverse():pair;
-   });
-   const leg=round<HALF_ROUNDS?1:2;
+  for(let roundIndex=0;roundIndex<d.roundCount;roundIndex++){
+   const leg=roundIndex<d.roundsPerLeg?1:2;
+   const pairs=roundPairs(names,roundIndex);
    pairs.forEach((pair,index)=>{
-    const home=pair[0],away=pair[1];
-    const roundNumber=round+1;
+    const home=pair[0],away=pair[1],round=roundIndex+1;
     fixtures.push({
-     id:fixtureId(season,league,roundNumber,home,away),
-     seasonId:season,leagueName:league,round:roundNumber,
-     leg,matchIndex:index+1,home,away,status:'scheduled',result:null
+     id:fixtureId(season,league,round,home,away),
+     seasonId:season,leagueName:league,round,leg,matchIndex:index+1,
+     home,away,status:'scheduled',result:null
     });
    });
   }
   const calendar={
    version:VERSION,seasonId:season,leagueName:league,
-   teamCount:TEAM_COUNT,roundCount:ROUNDS,teams:names.slice(),fixtures
+   teamCount:d.teamCount,roundCount:d.roundCount,
+   roundsPerLeg:d.roundsPerLeg,matchesPerRound:d.matchesPerRound,
+   fixturesPerClub:d.fixturesPerClub,teams:names.slice(),fixtures
   };
   const check=validate(calendar);
   return check.ok?{ok:true,...calendar}:{ok:false,error:check.error};
  }
  function validate(calendar){
   if(!isRecord(calendar)||calendar.version!==VERSION||!clean(calendar.seasonId)||
-     !clean(calendar.leagueName)||calendar.teamCount!==TEAM_COUNT||
-     calendar.roundCount!==ROUNDS||!Array.isArray(calendar.teams)||
-     calendar.teams.length!==TEAM_COUNT||calendar.teams.some(name=>!clean(name))||
-     new Set(calendar.teams.map(clean)).size!==TEAM_COUNT||
-     !Array.isArray(calendar.fixtures)||calendar.fixtures.length!==FIXTURE_COUNT)
+     !clean(calendar.leagueName)||!Array.isArray(calendar.teams)||
+     calendar.teams.some(name=>!clean(name))||
+     new Set(calendar.teams.map(clean)).size!==calendar.teams.length)
+   return {ok:false,error:'invalid-calendar'};
+  const d=dimensions(calendar.teams.length);
+  if(!d||calendar.teamCount!==d.teamCount||calendar.roundCount!==d.roundCount||
+     (calendar.roundsPerLeg!=null&&calendar.roundsPerLeg!==d.roundsPerLeg)||
+     (calendar.matchesPerRound!=null&&calendar.matchesPerRound!==d.matchesPerRound)||
+     (calendar.fixturesPerClub!=null&&calendar.fixturesPerClub!==d.fixturesPerClub)||
+     !Array.isArray(calendar.fixtures)||calendar.fixtures.length!==d.fixtureCount)
    return {ok:false,error:'invalid-calendar'};
   const teams=new Set(calendar.teams.map(clean));
   const ids=new Set(),roundCounts=new Map(),roundTeams=new Map(),roundIndexes=new Map();
-  const meetings=new Map();
+  const meetings=new Map(),clubFixtures=new Map([...teams].map(name=>[name,[]]));
   for(const fixture of calendar.fixtures){
    if(!isRecord(fixture)||!clean(fixture.id)||ids.has(fixture.id)||
       fixture.seasonId!==calendar.seasonId||fixture.leagueName!==calendar.leagueName||
-      !Number.isInteger(fixture.round)||fixture.round<1||fixture.round>ROUNDS||
-      fixture.leg!==(fixture.round<=HALF_ROUNDS?1:2)||
-      !Number.isInteger(fixture.matchIndex)||fixture.matchIndex<1||fixture.matchIndex>TEAM_COUNT/2||
+      !Number.isInteger(fixture.round)||fixture.round<1||fixture.round>d.roundCount||
+      fixture.leg!==(fixture.round<=d.roundsPerLeg?1:2)||
+      !Number.isInteger(fixture.matchIndex)||fixture.matchIndex<1||fixture.matchIndex>d.matchesPerRound||
       !teams.has(clean(fixture.home))||!teams.has(clean(fixture.away))||
       fixture.home===fixture.away||
       fixture.id!==fixtureId(calendar.seasonId,calendar.leagueName,fixture.round,fixture.home,fixture.away)||
       !['scheduled','played','historical'].includes(fixture.status))
     return {ok:false,error:'invalid-fixture'};
-   if(fixture.status==='scheduled'&&fixture.result!==null)
-    return {ok:false,error:'invalid-fixture-result'};
-   if(fixture.status==='historical'&&fixture.result!==null)
+   if((fixture.status==='scheduled'||fixture.status==='historical')&&fixture.result!==null)
     return {ok:false,error:'invalid-fixture-result'};
    if(fixture.status==='played'&&(!isRecord(fixture.result)||
       !validScore(fixture.result.homeGoals)||!validScore(fixture.result.awayGoals)||
@@ -95,28 +114,25 @@
    const pair=[fixture.home,fixture.away].sort().join('\u0000');
    if(!meetings.has(pair))meetings.set(pair,[]);
    meetings.get(pair).push(fixture);
+   clubFixtures.get(fixture.home).push(fixture);
+   clubFixtures.get(fixture.away).push(fixture);
   }
-  if([...Array(ROUNDS)].some((_,index)=>{
-      const round=index+1;
-      return roundCounts.get(round)!==TEAM_COUNT/2||
-       roundTeams.get(round)?.size!==TEAM_COUNT||
-       roundIndexes.get(round)?.size!==TEAM_COUNT/2;
-     })||
-     meetings.size!==TEAM_COUNT*(TEAM_COUNT-1)/2)
+  for(let round=1;round<=d.roundCount;round++){
+   const participants=d.teamCount%2===0?d.teamCount:d.teamCount-1;
+   if(roundCounts.get(round)!==d.matchesPerRound||
+      roundTeams.get(round)?.size!==participants||
+      roundIndexes.get(round)?.size!==d.matchesPerRound)
+    return {ok:false,error:'invalid-fixture-balance'};
+  }
+  if(meetings.size!==d.teamCount*(d.teamCount-1)/2)
    return {ok:false,error:'invalid-fixture-balance'};
   for(const list of meetings.values()){
    if(list.length!==2||list[0].home!==list[1].away||list[0].away!==list[1].home||
       list[0].round===list[1].round)
     return {ok:false,error:'invalid-home-away-balance'};
   }
-  // A club cannot have a later-round result while an earlier fixture remains
-  // unplayed. This prevents skipped rounds even if a caller edits save data.
-  const clubFixtures=new Map([...teams].map(name=>[name,[]]));
-  for(const fixture of calendar.fixtures){
-   clubFixtures.get(fixture.home).push(fixture);
-   clubFixtures.get(fixture.away).push(fixture);
-  }
   for(const fixtures of clubFixtures.values()){
+   if(fixtures.length!==d.fixturesPerClub)return {ok:false,error:'invalid-club-fixture-count'};
    fixtures.sort((a,b)=>a.round-b.round);
    let hasPendingEarlier=false;
    for(const fixture of fixtures){
@@ -124,21 +140,59 @@
     else if(hasPendingEarlier)return {ok:false,error:'fixture-out-of-order'};
    }
   }
-  // The whole league moves round by round. A later round cannot start while
-  // even an unrelated fixture from an earlier round remains scheduled.
-  const pendingRounds=calendar.fixtures
-   .filter(fixture=>fixture.status==='scheduled').map(fixture=>fixture.round);
+  const pendingRounds=calendar.fixtures.filter(fixture=>fixture.status==='scheduled')
+   .map(fixture=>fixture.round);
   const earliestPendingRound=pendingRounds.length?Math.min(...pendingRounds):null;
   if(earliestPendingRound!==null&&calendar.fixtures.some(fixture=>
     fixture.status!=='scheduled'&&fixture.round>earliestPendingRound))
    return {ok:false,error:'fixture-out-of-order'};
-  return {ok:true,fixtureCount:FIXTURE_COUNT};
+  return {ok:true,fixtureCount:d.fixtureCount,teamCount:d.teamCount,
+   roundCount:d.roundCount,matchesPerRound:d.matchesPerRound,fixturesPerClub:d.fixturesPerClub};
+ }
+ function expectedPlayedCounts(calendar,completedRounds){
+  const check=validate(calendar);
+  if(!check.ok)return {ok:false,error:check.error};
+  const completed=Number(completedRounds);
+  if(!Number.isSafeInteger(completed)||completed<0||completed>calendar.roundCount)
+   return {ok:false,error:'invalid-completed-rounds'};
+  const counts=Object.fromEntries(calendar.teams.map(name=>[name,0]));
+  for(const fixture of calendar.fixtures){
+   if(fixture.round<=completed){counts[fixture.home]++;counts[fixture.away]++;}
+  }
+  return {ok:true,counts,completedRounds:completed};
+ }
+ function inferCompletedRounds(calendar,rows){
+  const check=validate(calendar);
+  if(!check.ok)return {ok:false,error:check.error};
+  if(!Array.isArray(rows)||rows.length!==calendar.teamCount)
+   return {ok:false,error:'inconsistent-league-progress'};
+  const byName=new Map();
+  for(const row of rows){
+   if(!isRecord(row)||!clean(row.club)||byName.has(clean(row.club)))
+    return {ok:false,error:'inconsistent-league-progress'};
+   const played=row.played==null?0:Number(row.played);
+   if(!Number.isSafeInteger(played)||played<0||played>calendar.fixturesPerClub)
+    return {ok:false,error:'inconsistent-league-progress'};
+   byName.set(clean(row.club),played);
+  }
+  if(calendar.teams.some(name=>!byName.has(name))||[...byName.keys()].some(name=>!calendar.teams.includes(name)))
+   return {ok:false,error:'inconsistent-league-progress'};
+  const matches=[];
+  for(let round=0;round<=calendar.roundCount;round++){
+   const expected=expectedPlayedCounts(calendar,round);
+   if(expected.ok&&calendar.teams.every(name=>byName.get(name)===expected.counts[name]))
+    matches.push(round);
+  }
+  if(matches.length!==1)return {ok:false,error:'inconsistent-league-progress'};
+  return {ok:true,completedRounds:matches[0],
+   playedByClub:Object.fromEntries(byName),teamCount:calendar.teamCount,
+   roundCount:calendar.roundCount,fixturesPerClub:calendar.fixturesPerClub};
  }
  function markPriorRounds(calendar,completedRounds){
   const check=validate(calendar);
   if(!check.ok)return {ok:false,error:check.error};
   const completed=Number(completedRounds);
-  if(!Number.isSafeInteger(completed)||completed<0||completed>ROUNDS)
+  if(!Number.isSafeInteger(completed)||completed<0||completed>calendar.roundCount)
    return {ok:false,error:'invalid-completed-rounds'};
   if(calendar.fixtures.some(fixture=>fixture.status!=='scheduled'))
    return {ok:false,error:'calendar-already-progressed'};
@@ -157,12 +211,16 @@
   const check=validate(calendar);
   if(!check.ok)return {ok:false,error:check.error};
   const pending=calendar.fixtures.filter(fixture=>fixture.status==='scheduled');
-  if(!pending.length)return {ok:true,round:null,fixtures:[],remaining:0,total:TEAM_COUNT/2};
+  if(!pending.length)return {ok:true,round:null,fixtures:[],remaining:0,total:dMatches(calendar)};
   const round=Math.min(...pending.map(fixture=>fixture.round));
   const fixtures=pending.filter(fixture=>fixture.round===round)
    .sort((a,b)=>a.matchIndex-b.matchIndex);
-  return {ok:true,round,fixtures,remaining:fixtures.length,total:TEAM_COUNT/2};
+  const involved=new Set(fixtures.flatMap(fixture=>[fixture.home,fixture.away]));
+  const byeTeams=calendar.teams.filter(name=>!involved.has(name));
+  return {ok:true,round,fixtures,remaining:fixtures.length,total:dMatches(calendar),
+   totalRounds:calendar.roundCount,byeTeams};
  }
+ function dMatches(calendar){return Math.floor(calendar.teamCount/2);}
  function nextFixture(calendar,clubName){
   const check=validate(calendar);
   if(!check.ok)return {ok:false,error:check.error};
@@ -201,8 +259,8 @@
   return validated.ok?{ok:true,calendar:next,fixture:completedFixture}:{ok:false,error:validated.error};
  }
  const api=Object.freeze({
-  version:VERSION,teamCount:TEAM_COUNT,roundCount:ROUNDS,
-  build,validate,fixtureId,nextFixture,nextRound,markPriorRounds,complete
+  version:VERSION,build,validate,fixtureId,roundPairs,expectedPlayedCounts,
+  inferCompletedRounds,nextFixture,nextRound,markPriorRounds,complete
  });
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.FOOTMOTManagerCareerFixtures=api;
