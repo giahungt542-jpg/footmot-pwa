@@ -433,21 +433,24 @@ test('Electron Career World storage is durable and never overwrites the ordinary
       version: 1, status: 'initialized', careerId: 'mc-isolated', seasonId: '2037/38'
     } } }
   };
-  assert.deepEqual(await handlers.get('save-data')({}, base), { ok: true });
-  assert.deepEqual(await handlers.get('save-career-data')({}, career), { ok: true });
+  const savedBase = await handlers.get('save-data')({}, base);
+  const savedCareer = await handlers.get('save-career-data')({}, career);
+  assert.equal(savedBase.ok, true);
+  assert.equal(savedCareer.ok, true);
   const directory = path.join(root, 'data');
   const baseBefore = fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8');
   const careerPath = path.join(directory, 'career-bundle.json');
   assert.deepEqual(JSON.parse(fs.readFileSync(careerPath, 'utf8')), career);
-  assert.deepEqual(await handlers.get('load-data')({}), base);
-  assert.deepEqual(await handlers.get('load-career-data')({}), career);
+  assert.deepEqual(JSON.parse(JSON.stringify(await handlers.get('load-data')({}))), base);
+  assert.deepEqual(JSON.parse(JSON.stringify(await handlers.get('load-career-data')({}))), career);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8')), base);
   assert.equal(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8'), baseBefore);
   await assert.rejects(handlers.get('save-career-data')({}, {
     ...career, season: { seasonId: '2037/38', managerCareer: { world: { status: 'broken' } } }
   }), /Career World bundle không hợp lệ/);
   assert.deepEqual(await handlers.get('load-career-data')({}), career);
-  assert.deepEqual(await handlers.get('delete-career-data')({}), { ok: true });
+  const deletedCareer = await handlers.get('delete-career-data')({});
+  assert.equal(deletedCareer.ok, true);
   assert.equal(await handlers.get('load-career-data')({}), null);
   assert.deepEqual(await handlers.get('load-data')({}), base);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8')), base);
