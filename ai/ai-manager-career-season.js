@@ -63,13 +63,16 @@
   if(!pending.ok||pending.round!==null)
    return {ok:false,error:'career-league-not-complete'};
   const board=active.board,boardCheck=manager.validateBoardPlan(board);
+  const startMatchesPlayed=Number(active.startMatchesPlayed??0);
   if(!boardCheck.ok||board.seasonId!==season.seasonId||
      board.clubName!==club||board.leagueName!==league||
      Number(board.teamCount)!==calendar.teamCount||
      Number(board.totalMatches)!==calendar.fixturesPerClub||
+     !Number.isSafeInteger(startMatchesPlayed)||startMatchesPlayed<0||
+     startMatchesPlayed>calendar.fixturesPerClub||
      Number(board.completedMatches)!==calendar.fixturesPerClub||
-     Number(board.matchesManaged)!==calendar.fixturesPerClub||
-     !Array.isArray(board.history)||board.history.length!==calendar.fixturesPerClub)
+     Number(board.matchesManaged)!==calendar.fixturesPerClub-startMatchesPlayed||
+     !Array.isArray(board.history)||board.history.length!==Number(board.matchesManaged))
    return {ok:false,error:'career-board-progress-invalid'};
   const otherLeagues=Object.entries(season.standings||{}).filter(([name])=>name!==league);
   const unfinished=otherLeagues.filter(([name,leagueRows])=>
