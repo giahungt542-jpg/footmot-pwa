@@ -3171,84 +3171,92 @@ function startManagerCareerFromSelect(){
  return startManagerCareer(name);
 }
 async function startManagerCareer(name){
+ if(window.FOOTMOTCareerScopeActive===true)
+  return alert('Career World đang hoạt động. Hãy xóa hoặc kết thúc sự nghiệp hiện tại trước.');
  if(!await beginSeasonMutation('manager-career','Đang xác nhận hồ sơ nhận chức HLV…'))return;
+ let rollbackSnapshot=null,careerStored=false;
  const restoreSnapshot=snapshot=>{
+  if(!snapshot)return;
   PLAYERS=snapshot.players;CLUBS=snapshot.clubs;SEASON=snapshot.season;
  };
  try{
   const api=managerCareerApi(),worldApi=managerCareerWorldApi(),financeApi=managerCareerFinanceApi();
   if(!api||!worldApi||!financeApi||!SEASON)
-   return alert('Không tải được các mô-đun cần thiết cho Manager Career.');
-  if(blockedInSandbox())return alert('Không thể nhận chức HLV trong khu vực sandbox.');
+   throw new Error('Không tải được các mô-đun cần thiết cho Manager Career.');
+  if(blockedInSandbox())throw new Error('Không thể nhận chức HLV trong khu vực sandbox.');
   const check=api.takeOffice(SEASON,CLUBS,name,new Date().toISOString());
-  if(!check.ok)return alert(managerCareerErrorMessage(check.error));
+  if(!check.ok)throw new Error(managerCareerErrorMessage(check.error));
   if(!await askConfirm('Xác nhận trở thành HLV trưởng '+name+' từ mùa '+SEASON.seasonId+'?'))return;
 
-  // A real 20-club participant list must be proven before touching finance
-  // or making a career backup. Current standings cannot silently shorten 38 matches.
-  const rollbackSnapshot={players:cloneFootmotValue(PLAYERS),
+  rollbackSnapshot={players:cloneFootmotValue(PLAYERS),
    clubs:cloneFootmotValue(CLUBS),season:cloneFootmotValue(SEASON)};
   const fixturesApi=window.FOOTMOTManagerCareerFixtures;
-  if(!fixturesApi)return alert('Không tải được mô-đun lịch thi đấu HLV. Save chưa được thay đổi.');
+  if(!fixturesApi)throw new Error('Không tải được mô-đun lịch thi đấu HLV.');
   const leagueName=check.career.active.leagueName;
   const leagueRows=rollbackSnapshot.season.standings?.[leagueName];
   const schedule=managerCareerRealLeagueSchedule(leagueName,leagueRows);
-  if(!schedule.ok)return alert(managerCareerErrorMessage(schedule.error));
+  if(!schedule.ok)throw new Error(managerCareerErrorMessage(schedule.error));
   const calendar=fixturesApi.build(rollbackSnapshot.season.seasonId,leagueName,schedule.teams);
   if(!calendar.ok||calendar.teamCount!==20||calendar.roundCount!==38||
      calendar.fixtures.length!==380||calendar.fixtures.some(fixture=>
-      !schedule.teams.includes(fixture.home)||!schedule.teams.includes(fixture.away))){
-   restoreSnapshot(rollbackSnapshot);
-   return alert('Lịch HLV không đạt chuẩn 20 CLB thật, 38 vòng và 380 trận. Save chưa được thay đổi.');
-  }
+      !schedule.teams.includes(fixture.home)||!schedule.teams.includes(fixture.away)))
+   throw new Error('Lịch HLV không đạt chuẩn 20 CLB thật, 38 vòng và 380 trận.');
   const boardPlan=api.createBoardPlan(
    rollbackSnapshot.season.seasonId,name,leagueName,teamStrength(name),20
   );
-  if(!boardPlan?.ok)return alert('Không thể xác lập mục tiêu ban lãnh đạo. Save chưa được thay đổi.');
+  if(!boardPlan?.ok)throw new Error('Không thể xác lập mục tiêu ban lãnh đạo.');
 
-  // First persist the immutable original-world backup. Only after that durable
-  // write succeeds may the all-club finance/contract migration execute.
+  // Back up the untouched base universe into a separate Career file. The
+  // ordinary bundle is never written by the appointment/migration workflow.
   const backup=worldApi.createBackup(rollbackSnapshot.players,rollbackSnapshot.clubs,
    rollbackSnapshot.season,new Date().toISOString());
-  if(!backup.ok)return alert('Không thể tạo bản sao save trước migration: '+backup.error);
+  if(!backup.ok)throw new Error('Không thể tạo bản sao save trước migration: '+backup.error);
   const decision=api.takeOffice(rollbackSnapshot.season,rollbackSnapshot.clubs,name,new Date().toISOString());
-  if(!decision.ok)return alert(managerCareerErrorMessage(decision.error));
+  if(!decision.ok)throw new Error(managerCareerErrorMessage(decision.error));
   decision.career.active.calendar=calendar;
   decision.career.active.board=boardPlan.board;
-  SEASON.managerCareer=decision.career;
-  SEASON.managerCareer.world=backup.world;
-  if(!await persistMutationOrRollback(rollbackSnapshot,restoreSnapshot,
-   'Không thể lưu bản sao save trước migration'))return;
+  const careerSeason=cloneFootmotValue(SEASON);
+  careerSeason.managerCareer={...decision.career,world:backup.world};
+  const backupBundle={
+   players:cloneFootmotValue(rollbackSnapshot.players),
+   clubs:cloneFootmotValue(rollbackSnapshot.clubs),
+   season:careerSeason
+  };
+  await persistManagerCareerBundle(backupBundle);
+  careerStored=true;
 
+  // Migration runs on a detached copy only after the durable backup exists.
   const initialized=worldApi.initialize(backup.world,financeApi,new Date().toISOString());
-  if(!initialized.ok){
-   await rollbackMutationSnapshot(rollbackSnapshot,restoreSnapshot,
-    'Migration tài chính HLV thất bại; vũ trụ gốc đã được khôi phục',initialized.error);
-   return;
-  }
+  if(!initialized.ok)throw new Error('Migration Career World thất bại: '+initialized.error);
   PLAYERS=initialized.players;
   CLUBS=initialized.clubs;
+  SEASON=cloneFootmotValue(careerSeason);
   SEASON.budgets=initialized.budgets;
   SEASON.financeBudgetSeasonId=SEASON.seasonId;
   SEASON.financeBudgetModelV1=true;
   SEASON.managerCareer={...decision.career,world:initialized.world};
   const captured=worldApi.captureCurrent(initialized.world,PLAYERS,CLUBS,SEASON);
-  if(!captured.ok){
-   await rollbackMutationSnapshot(rollbackSnapshot,restoreSnapshot,
-    'Không thể xác nhận Career World sau migration',captured.error);
-   return;
-  }
+  if(!captured.ok)throw new Error('Không thể xác nhận Career World sau migration: '+captured.error);
   SEASON.managerCareer={...SEASON.managerCareer,world:captured.world};
-  if(!await persistMutationOrRollback(rollbackSnapshot,restoreSnapshot,
-   'Không thể lưu Career World sau migration'))return;
+  await persistManagerCareerBundle({players:PLAYERS,clubs:CLUBS,season:SEASON});
+
+  window.FOOTMOTCareerScopeActive=true;
   openManagerCareer();
  }catch(error){
-  alert('Không thể nhận chức HLV: '+(error?.message||'Lỗi không xác định.'));
+  restoreSnapshot(rollbackSnapshot);
+  window.FOOTMOTCareerScopeActive=false;
+  let cleanupError=null;
+  if(careerStored){
+   try{await deleteManagerCareerBundle();}
+   catch(removeError){cleanupError=removeError;}
+  }
+  alert('Không thể nhận chức HLV: '+(error?.message||'Lỗi không xác định.')+
+   (cleanupError?'\nKhông xóa được bản Career tạm: '+(cleanupError?.message||cleanupError)+
+    '. Save gốc vẫn chưa bị ghi đè; lần khởi động tiếp theo sẽ kiểm tra trạng thái backup.':''));
  }finally{
   endSeasonMutation('manager-career');
  }
 }
-
 
 function renderManagerCareerDeleteControl(){
  const state=managerCareerApi()?.read(SEASON);
