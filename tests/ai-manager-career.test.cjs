@@ -732,6 +732,11 @@ test('manager cannot switch clubs without an offer and an accepted offer archive
   startRound:1,board,calendar:Fixtures.build(seasonId,'League One',sourceTeams)}};
  assert.equal(Manager.switchClub(season,allClubs,targetTeams[2],'2027-01-02T10:00:00.000Z').error,'offer-required',
   'a club name alone is not authority to change jobs');
+ const tooWeak=Manager.issueOffers(season,allClubs,[{
+  clubName:targetTeams[2],leagueName:'League Two',teamStrength:81
+ }],'2027-01-02T00:00:00.000Z','poaching');
+ assert.equal(tooWeak.ok,true);assert.equal(tooWeak.created,0,
+  'poaching invitations require a club at least two strength points stronger');
  const issued=Manager.issueOffers(season,allClubs,[{
   clubName:targetTeams[2],leagueName:'League Two',teamStrength:84
  }],'2027-01-02T00:00:00.000Z','poaching');
@@ -799,6 +804,12 @@ test('dismissal invites are available only after a board dismissal and target we
  assert.equal(offers.ok,true);
  assert.equal(offers.created,2);
  assert.deepEqual(offers.career.offers.map(offer=>offer.clubName),['Small FC','Tiny FC']);
+ const disallowed=Manager.issueOffers(unemployed,allClubs,[
+  {clubName:'Mid FC',leagueName:'Premier League',teamStrength:85},
+  {clubName:'Small FC',leagueName:'Premier League',teamStrength:89}
+ ],'2027-01-02T00:00:00.000Z','dismissal');
+ assert.equal(disallowed.created,0,
+  'dismissal invitations must come only from clubs weaker than the dismissed club');
  assert.equal(Manager.takeOffice({...unemployed,managerCareer:offers.career},allClubs,'Small FC',
   '2027-01-02T00:00:00.000Z').error,'offer-required');
 });
