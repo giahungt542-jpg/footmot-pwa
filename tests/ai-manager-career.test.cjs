@@ -422,6 +422,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
 test('10 real clubs use ten private Match Engine filler slots without creating catalogue clubs',async()=>{
  const harness=buildManagerRoundHarness({realCount:10});
  await harness.context.__runManagerCareerRound();
+ assert.equal(harness.alerts.length,0,'the round should complete without a guard error: '+harness.alerts.join(' | '));
  assert.equal(harness.season.standings['Premier League'].length,10);
  assert.equal(harness.clubs.length,10);
  assert.equal(harness.season.managerCareerSchedules['Premier League'].fill.length,10);
@@ -441,6 +442,7 @@ test('10 real clubs use ten private Match Engine filler slots without creating c
 test('Manager Career round controller applies a complete ten-match round and replays the saved manager match',async()=>{
  const h=buildManagerRoundHarness();
  await h.context.__runManagerCareerRound();
+ assert.equal(h.alerts.length,0,'the round should complete without a guard error: '+h.alerts.join(' | '));
  assert.equal(h.detailCalls,10,'all ten fixtures are simulated exactly once through the Match Engine');
  assert.equal(h.season.managerCareer.active.clubName,'Round Club 01');
  assert.equal(h.season.managerCareer.active.board.completedMatches,1);
