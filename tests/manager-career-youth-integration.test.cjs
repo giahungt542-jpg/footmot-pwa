@@ -9,9 +9,19 @@ test('Manager Career exposes competition stats and the international youth devel
  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
  const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');
  assert.ok(html.includes('<script src="ai/ai-manager-career-stats.js"></script>'));
+ assert.ok(html.includes('<script src="ai/ai-manager-career-tactics.js"></script>'));
  assert.ok(html.includes('<script src="ai/ai-manager-career-youth.js"></script>'));
  assert.ok(html.includes('managerCareerStatsHtml(active)'));
  assert.ok(html.includes('managerCareerYouthHtml(active)'));
+ assert.ok(html.includes('managerCareerTacticsHtml(active)'));
+ assert.ok(html.includes('managerCareerSaveTactics'));
+ assert.ok(html.includes('managerCareerTacticContext'));
+ assert.ok(html.includes('showManagerCareerPlaybackChoice'));
+ assert.ok(html.includes('Mô phỏng nhanh'));
+ assert.ok(html.includes('Xem trận trực tiếp'));
+ assert.ok(html.includes('tacticDefinitionA'));
+ assert.ok(html.includes('positionPenalty'));
+
  assert.ok(html.includes('careerStatsApi.recordMatch'));
  assert.ok(html.includes('managerCareerSignYouthProspect'));
  assert.ok(html.includes('managerCareerLoanYouth'));
@@ -21,7 +31,8 @@ test('Manager Career exposes competition stats and the international youth devel
  assert.ok(html.includes('Trong ngân sách hiện có'));
  assert.ok(html.includes("api.transferWindow(SEASON,active)"));
  assert.ok(html.includes("escapeAttr(info.description)"));
- assert.ok(sw.includes("footmot-v34"));
+ assert.ok(sw.includes("footmot-v35"));
+ assert.ok(sw.includes("'ai/ai-manager-career-tactics.js'"));
  assert.ok(sw.includes("'ai/ai-manager-career-stats.js'"));
  assert.ok(sw.includes("'ai/ai-manager-career-youth.js'"));
 });
