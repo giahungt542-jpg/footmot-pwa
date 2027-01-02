@@ -130,7 +130,7 @@ test('the three group-stage schedules use separate midweek slots and no same-day
   assert.equal(keySet.has(reverse),false);
   keySet.add(key);keySet.add(reverse);
  }
- assert.deepEqual(result.schedule.championsLeagueWeeks,[2,6,10,14,18,22,26,30]);
+ assert.deepEqual(result.schedule.championsLeagueWeeks,[1,3,5,7,9,11,13,15]);
  assert.deepEqual(result.schedule.globalClubWCWeeks,[4,12,20]);
 });
 
@@ -174,7 +174,7 @@ test('C1 league phase does not resolve until every fixture is played and then as
  assert.equal(playoff.fixtures.length,16);
  assert.equal(playoff.fixtures.filter(fixture=>fixture.leg===1).length,8);
  assert.equal(playoff.fixtures.filter(fixture=>fixture.leg===2).length,8);
- assert.ok(playoff.fixtures.every(fixture=>fixture.week===32||fixture.week===34));
+ assert.deepEqual([...new Set(playoff.fixtures.map(fixture=>fixture.week))].sort((a,b)=>a-b),[17,18]);
 });
 
 test('GWC group stage sends only the top two from each group to its round of 16',()=>{
@@ -234,19 +234,23 @@ test('C1 progresses through playoff, round of 16, quarter-finals, semi-finals an
  const r16=Competitions.buildC1RoundOf16(c1,playoffFixtures,'2037/38');
  assert.equal(r16.ok,true);
  assert.equal(r16.fixtures.length,16);
+  assert.deepEqual([...new Set(r16.fixtures.map(fixture=>fixture.week))].sort((a,b)=>a-b),[19,21]);
  const r16Fixtures=scoreFixtures(r16.fixtures);
  const qf=Competitions.buildC1QuarterFinals(r16Fixtures,'2037/38');
  assert.equal(qf.ok,true);
  assert.equal(qf.fixtures.length,8);
+  assert.deepEqual([...new Set(qf.fixtures.map(fixture=>fixture.week))].sort((a,b)=>a-b),[22,23]);
  const qfFixtures=scoreFixtures(qf.fixtures);
  const sf=Competitions.buildC1SemiFinals(qfFixtures,'2037/38');
  assert.equal(sf.ok,true);
  assert.equal(sf.fixtures.length,4);
+  assert.deepEqual([...new Set(sf.fixtures.map(fixture=>fixture.week))].sort((a,b)=>a-b),[25,26]);
  const sfFixtures=scoreFixtures(sf.fixtures);
  const final=Competitions.buildC1Final(sfFixtures,'2037/38');
  assert.equal(final.ok,true);
  assert.equal(final.fixtures.length,1);
- assert.equal(final.fixtures[0].week,44);
+ assert.equal(final.fixtures[0].week,28);
+  assert.ok(final.fixtures.every(fixture=>fixture.week<=38));
  const invalidPenalty=Competitions.completeFixture(final.fixtures,final.fixtures[0].id,1,1,
   '2038-06-01T18:00:00.000Z','not-a-finalist');
  assert.equal(invalidPenalty.error,'invalid-penalty-winner');
@@ -331,9 +335,9 @@ test('shared Career cup calendar advances stages automatically and resolves ever
   championsLeague:result.championsLeague,
   globalClubWC:result.globalClubWC
  };
- assert.equal(Competitions.fixturesForWeek(competitions,2).fixtures.length,18);
+ assert.equal(Competitions.fixturesForWeek(competitions,1).fixtures.length,18);
  assert.equal(Competitions.fixturesForWeek(competitions,4).fixtures.length,16);
- assert.equal(Competitions.nextDueWeek(competitions,1),2);
+ assert.equal(Competitions.nextDueWeek(competitions,1),1);
  const complete=(items,score)=>{
   let current=items;
   items.forEach(fixture=>{
