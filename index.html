@@ -2777,6 +2777,13 @@ function managerCareerSimulateCupFixture(competitions,fixture,active,substitutio
  detail.managerControlled=managed;
  if(!updateCupStats(current.competition,detail,1))
   throw new Error('Sổ thống kê '+current.competition+' từ chối ghi fixture '+current.id+'.');
+ const careerStatsApi=window.FOOTMOTManagerCareerStats;
+ const careerId=String(SEASON?.managerCareer?.world?.careerId||'').trim();
+ if(!careerStatsApi||!careerId)throw new Error('Không tải được sổ thống kê Manager Career.');
+ const careerStats=careerStatsApi.recordMatch(SEASON.managerCareerStats,SEASON.seasonId,
+  careerId,current.competition,current.id,detail,PLAYERS);
+ if(!careerStats.ok)throw new Error('Không thể ghi thống kê '+current.competition+': '+careerStats.error);
+ SEASON.managerCareerStats=careerStats.state;
  const completed=api.completeFixture(
   fixtures,current.id,scoreHome,scoreAway,playedAt,penaltyWinner,detail
  );
@@ -2895,15 +2902,16 @@ async function showManagerRoundPreview(home,away,round,roundCount,otherMatchCoun
   '<b style="font-size:18px">⚽ Vòng '+round+'/'+roundCount+' · Trận của bạn</b>'+
   renderPreMatchLineupHtml(home,away)+
   '<div style="margin-top:12px;padding:10px;border:1px solid rgba(150,170,200,.18);border-radius:10px;text-align:left">'+
-  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận còn lại giữa CLB thật sẽ được mô phỏng bằng Match Engine trong cùng vòng. Đội của bạn dùng đội hình và chiến thuật đã lưu.</p>'+
+  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận còn lại giữa CLB thật sẽ được mô phỏng bằng Match Engine trong cùng vòng. Trận của bạn cũng dùng chính Match Engine, chỉ khác việc phát lại hay hiển thị kết quả ngay.</p>'+
   '<p style="font-size:12px;color:var(--muted);margin-top:6px">Các lệnh thay người đã lưu sẽ được áp dụng đúng phút; thay người do chấn thương/thẻ đỏ vẫn do Match Engine xử lý.</p></div>'+
   managerSubstitutionPreviewHtml(substitutionPlan)+
-  '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px">'+
+  '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px">'+
   '<button class="btn" data-v="cancel">Quay lại</button>'+
-  '<button class="btn primary" data-v="start">Bắt đầu vòng đấu</button></div>',
+  '<button class="btn" data-v="quick">Mô phỏng nhanh</button>'+
+  '<button class="btn primary" data-v="live">Xem trận trực tiếp</button></div>',
   '#17314a'
  );
- return result?.v==='start';
+ return result?.v==='live'||result?.v==='quick'?result.v:null;
 }
 async function showManagerByePreview(club,round,roundCount,matchCount){
  const result=await popCard(
@@ -2992,11 +3000,11 @@ async function managerCareerPlayRound(){
    if(substitutionPlan.orders.some(order=>!starterIds.has(order.playerOffId)||!benchIds.has(order.playerOnId)))
     return alert('Kế hoạch thay người không còn khớp với đội hình xuất phát/dự bị hiện tại. Hãy kiểm tra lại rồi lưu trước khi đá.');
   }
-  const confirmed=isBye
-   ? await showManagerByePreview(club,roundState.round,calendar.roundCount,roundFixtures.length)
+  const playbackMode=isBye
+   ? (await showManagerByePreview(club,roundState.round,calendar.roundCount,roundFixtures.length)?'quick':null)
    : await showManagerRoundPreview(managerFixture.home,managerFixture.away,
       roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
-  if(!confirmed)return;
+  if(!playbackMode)return;
   if(managedCupFixture){
    const cupNote='Bạn cũng có trận '+managerCareerCupRoundName(managedCupFixture)+' trong tuần này. Đội hình và kế hoạch thay người đã lưu sẽ được dùng cho trận cúp.';
    if(!await showPreMatchLineup(managedCupFixture.home,managedCupFixture.away,cupNote,substitutionPlan))return;
@@ -3054,6 +3062,13 @@ async function managerCareerPlayRound(){
     throw new Error('Không thể cập nhật bảng xếp hạng cho fixture '+fixture.id+'.');
    if(applyDetailToPlayerStats(detail)!==true)
     throw new Error('Thống kê trận '+fixture.id+' đã được ghi trước đó; từ chối cộng trùng.');
+   const careerStatsApi=window.FOOTMOTManagerCareerStats;
+   const careerId=String(SEASON?.managerCareer?.world?.careerId||'').trim();
+   if(!careerStatsApi||!careerId)throw new Error('Không tải được sổ thống kê Manager Career.');
+   const careerStats=careerStatsApi.recordMatch(SEASON.managerCareerStats,SEASON.seasonId,
+    careerId,league,fixture.id,detail,PLAYERS);
+   if(!careerStats.ok)throw new Error('Không thể ghi thống kê '+league+': '+careerStats.error);
+   SEASON.managerCareerStats=careerStats.state;
    recordH2H(detail);
    for(const key of ['ratings','positions']){
     for(const id in detail[key]||[])if(String(id).startsWith('gen-'))delete detail[key][id];
@@ -3143,6 +3158,14 @@ async function managerCareerPlayRound(){
     if(offers.ok)careerAfterMatch=offers.career;
    }
   }
+  const youthApi=managerCareerYouthApi();
+  const careerId=String(SEASON?.managerCareer?.world?.careerId||'').trim();
+  if(!youthApi||!careerId)throw new Error('Không tải được hệ thống tuyển trạch Manager Career.');
+  const youthRead=youthApi.readState(SEASON.managerCareerYouth,SEASON.seasonId,careerId);
+  if(!youthRead.ok)throw new Error('Sổ tuyển trạch không hợp lệ: '+youthRead.error);
+  const youthProgress=youthApi.advanceRound(youthRead.state,SEASON.seasonId,careerId,roundState.round);
+  if(!youthProgress.ok)throw new Error('Không thể cập nhật nhiệm vụ tuyển trạch: '+youthProgress.error);
+  SEASON.managerCareerYouth=youthProgress.state;
   SEASON.managerCareer=careerAfterMatch;
   if(!await persistMutationOrRollback(
    rollbackSnapshot,restore,
@@ -3169,8 +3192,9 @@ async function managerCareerPlayRound(){
   alert('Đã hoàn tất Vòng '+roundState.round+'/'+calendar.roundCount+
    ': '+resultText+'.'+cupResultText+changed+dismissalText+
    (nextLabel?'\nVòng tiếp theo: '+nextLabel.round+'.':'\nBạn đã hoàn tất lịch mùa giải.'));
-  if(managedDetail)playLive(managedDetail,()=>{if(managedCupDetail)playLive(managedCupDetail,()=>{});});
-  else if(managedCupDetail)playLive(managedCupDetail,()=>{});
+  if(playbackMode==='live'&&managedDetail)
+   playLive(managedDetail,()=>{if(managedCupDetail)playLive(managedCupDetail,()=>{});});
+  else if(playbackMode==='live'&&managedCupDetail)playLive(managedCupDetail,()=>{});
  }catch(error){
   if(rollbackSnapshot){
    await rollbackMutationSnapshot(
@@ -3567,10 +3591,6 @@ async function acceptManagerCareerOffer(offerId){
  }finally{endSeasonMutation('manager-career');}
 }
 function managerCareerMarketApi(){return window.FOOTMOTManagerCareerMarket||null;}
-function managerCareerMarketWindowOpen(){
- const api=managerCareerMarketApi();
- return Boolean(api?.isWindowOpen(SEASON));
-}
 function managerCareerMarketStrengths(){
  const strengths={};
  for(const club of Array.isArray(CLUBS)?CLUBS:[]){
@@ -3641,30 +3661,63 @@ function managerCareerMarketTargets(active){
  const scoutTargets=scout?.recruitmentTargets({
   minAge:16,maxAge:24,minRating:7,minMatches:5,limit:80
  })||[];
+ const statsApi=window.FOOTMOTManagerCareerStats;
+ const performanceById=new Map();
+ // Keep the last completed season's Career form available after the season
+ // ledger resets. This is what makes summer recruitment reflect actual form.
+ const history=Array.isArray(SEASON.history)?SEASON.history.slice().reverse():[];
+ const previous=history.find(record=>Array.isArray(record?.managerCareerPerformance?.players)&&
+  record.managerCareerPerformance.players.length);
+ (previous?.managerCareerPerformance?.players||[]).forEach(row=>{
+  if(row?.playerId!=null)performanceById.set(String(row.playerId),{
+   playerId:String(row.playerId),matches:Number(row.matches)||0,
+   averageRating:Number(row.averageRating)||0,goals:Number(row.goals)||0,
+   assists:Number(row.assists)||0
+  });
+ });
+ // Once the new season has enough appearances, current form takes precedence
+ // over the previous-season snapshot. Before that, the archive remains useful.
+ const current=statsApi?.aggregate(SEASON.managerCareerStats,'all');
+ if(current?.ok)current.players.forEach(row=>{
+  if(row.matches>=5)performanceById.set(String(row.playerId),{
+   playerId:String(row.playerId),matches:Number(row.matches)||0,
+   averageRating:Number(row.averageRating)||0,goals:Number(row.goals)||0,
+   assists:Number(row.assists)||0
+  });
+ });
+ const playerStats=[...performanceById.values()];
  const result=marketApi.rankTargets({
   players:PLAYERS,clubs:CLUBS,managedClub:active.clubName,
   managerClubStrength:strengths[active.clubName]??70,
-  teamStrengths:strengths,scoutTargets,limit:10
+  teamStrengths:strengths,scoutTargets,playerStats,limit:30
  });
  if(!result.ok)return result;
+ const club=CLUBS.find(item=>item.name===active.clubName);
+ const budgetValue=Number(club?.finance?.transferBudgetM??SEASON?.budgets?.[active.clubName]??0);
+ const budgetM=Number.isFinite(budgetValue)&&budgetValue>=0?budgetValue:0;
  const targets=result.targets.map(target=>{
   const player=PLAYERS.find(item=>String(item.id)===String(target.playerId));
   const contract=player?financeApi.createContract(player,SEASON.seasonId):null;
   if(!contract?.ok)return null;
   const currentWage=player.contract?.status==='active'?Number(player.contract.annualWageM)||0:0;
   return {
-   ...target,
+   ...target,trait:String(player.trait||'').trim(),
+   hasTrait:Boolean(String(player.trait||'').trim()),
+   nationality:String(player.nationality||''),
+   budgetM,withinBudget:Number(target.askingFeeM)<=budgetM,
    annualWageM:Math.max(contract.contract.annualWageM,currentWage),
    contractYears:contract.contract.contractYears
   };
  }).filter(Boolean);
- return {ok:true,targets};
+ targets.sort((a,b)=>Number(b.withinBudget)-Number(a.withinBudget)||
+  b.recruitmentPriority-a.recruitmentPriority||b.ovr-a.ovr||a.age-b.age);
+ return {ok:true,budgetM,targets:targets.slice(0,10)};
 }
 function managerCareerMarketMessage(code){
  const messages={
   'invalid-market-state':'Sổ chuyển nhượng của sự nghiệp không hợp lệ; dữ liệu gốc được giữ nguyên.',
   'duplicate-market-id':'Giao dịch hoặc lời mời đã được ghi nhận; không thể xử lý trùng.',
-  'window-deal-limit':'Đã hoàn tất 5/5 thương vụ trong kỳ chuyển nhượng này.',
+  'window-deal-limit':'Đã hoàn tất 5/5 thương vụ trong mùa Career này.',
   'invalid-offer-input':'Không thể tạo lời mời mua cầu thủ với dữ liệu hiện tại.',
   'invalid-target':'Cầu thủ mục tiêu không còn thuộc một CLB hợp lệ.',
   'invalid-bid':'Mức phí đề nghị không hợp lệ.',
@@ -3677,7 +3730,7 @@ function managerCareerMarketMessage(code){
   'finance-module-unavailable':'Không tải được mô hình tài chính và FFP.',
   'buyer-finance-unavailable':'CLB mua thiếu hồ sơ tài chính hợp lệ.',
   'seller-finance-unavailable':'CLB bán thiếu hồ sơ tài chính hợp lệ.',
-  'transfer-window-closed':'Kỳ chuyển nhượng đã đóng vì mùa giải bắt đầu.',
+  'transfer-window-closed':'Kỳ chuyển nhượng hiện đang đóng. Kỳ chính mở sau khi hoàn tất mùa trước; kỳ giữa mùa mở sau 3 vòng đầu (vòng 4–6).',
   'wage-budget':'CLB mua không đủ quỹ lương cho hợp đồng mới.',
   'transfer-budget':'CLB mua không đủ ngân sách chuyển nhượng hoặc tiền mặt.',
   'ffp-limit':'Thương vụ bị từ chối vì vượt ngưỡng FFP 70%.',
@@ -3689,24 +3742,29 @@ function managerCareerMarketMessage(code){
  };
  return messages[code]||managerCareerErrorMessage(code);
 }
-function managerCareerTransferWindowNote(open){
- return open
-  ? '<span style="color:var(--success);font-weight:800">KỲ CHUYỂN NHƯỢNG ĐANG MỞ</span><p style="font-size:12px;color:var(--muted);margin-top:4px">Cửa sổ mở trước vòng đấu đầu tiên của các giải quốc nội. Khi một giải bắt đầu, mọi thương vụ mới sẽ bị khóa đến kỳ tiếp theo.</p>'
-  : '<span style="color:var(--danger);font-weight:800">KỲ CHUYỂN NHƯỢNG ĐÃ ĐÓNG</span><p style="font-size:12px;color:var(--muted);margin-top:4px">Ít nhất một giải quốc nội đã bắt đầu. Bạn vẫn xem được lịch sử nhưng không thể gửi hoặc chấp nhận giao dịch mới.</p>';
+function managerCareerTransferWindowNote(windowInfo){
+ const info=windowInfo||{open:false,label:'Ngoài kỳ chuyển nhượng',description:'Lịch Career chưa sẵn sàng.'};
+ return info.open
+  ? '<span style="color:var(--success);font-weight:800">'+escapeAttr(info.label.toUpperCase())+'</span>'+
+   '<p style="font-size:12px;color:var(--muted);margin-top:4px">'+escapeAttr(info.description)+'</p>'
+  : '<span style="color:var(--danger);font-weight:800">THỊ TRƯỜNG ĐANG ĐÓNG</span>'+
+   '<p style="font-size:12px;color:var(--muted);margin-top:4px">'+escapeAttr(info.description)+'</p>';
 }
 function managerCareerTransferMarketHtml(active){
  const api=managerCareerMarketApi(),financeApi=managerCareerFinanceApi();
  if(!api||!financeApi)return '<div class="dsection"><h3>Thị trường chuyển nhượng HLV</h3><p style="color:var(--danger)">Không tải được mô-đun thị trường/tài chính.</p></div>';
  const stateResult=managerCareerMarketRead(active);
  if(!stateResult.ok)return '<div class="dsection"><h3>Thị trường chuyển nhượng HLV</h3><p style="color:var(--danger)">'+escapeAttr(managerCareerMarketMessage(stateResult.error))+'</p></div>';
- const state=stateResult.state,open=managerCareerMarketWindowOpen();
+ const state=stateResult.state,windowInfo=api.transferWindow(SEASON,active),open=windowInfo.open;
  const limit=api.canCompleteDeal(state),completed=api.dealCount(state);
  const pendingIncoming=state.incomingOffers.filter(offer=>offer.status==='pending'&&Date.parse(offer.expiresAt)>Date.now());
  const counters=state.outgoingOffers.filter(offer=>offer.status==='countered'&&Date.parse(offer.expiresAt)>Date.now());
  const targets=managerCareerMarketTargets(active);
  const incomingHtml=pendingIncoming.length?pendingIncoming.map(offer=>
   '<div style="padding:10px 0;border-bottom:1px solid var(--line)">'+
-   '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'+escapeAttr(offer.playerName)+'</b><b>'+financeMoneyM(offer.feeM)+'</b></div>'+
+   '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'+escapeAttr(offer.playerName)+
+    (offer.isBlockbuster?'<span style="margin-left:6px;color:var(--gold);font-size:10px;font-weight:900">BOM TẤN</span>':'')+
+    '</b><b>'+financeMoneyM(offer.feeM)+'</b></div>'+
    '<div style="font-size:12px;color:var(--muted);margin-top:4px">'+
     escapeAttr(offer.toClub)+' muốn mua từ '+escapeAttr(active.clubName)+
     ' · Lương dự kiến '+financeMoneyM(offer.annualWageM)+'/năm · HĐ '+offer.contractYears+' năm</div>'+
@@ -3718,6 +3776,15 @@ function managerCareerTransferMarketHtml(active){
  ).join(''):'<p style="font-size:12px;color:var(--muted)">Chưa có đề nghị mua cầu thủ nào đang chờ.</p>';
  const targetHtml=targets.ok&&targets.targets.length?targets.targets.map(target=>{
   const inputId='mgr-market-fee-'+encodeURIComponent(target.playerId);
+  const player=PLAYERS.find(item=>String(item.id)===String(target.playerId));
+  const traitHtml=target.hasTrait&&TRAITS?.[target.trait]
+   ? traitChipHtml(target.trait,target.currentClub,player)
+   : '<span style="font-size:11px;color:var(--muted)">Không có trait · mức giá cơ bản</span>';
+  const budgetStatus=target.withinBudget
+   ? '<span style="color:var(--success)">Trong ngân sách hiện có</span>'
+   : '<span style="color:var(--danger)">Vượt ngân sách hiện có '+financeMoneyM(target.askingFeeM-target.budgetM)+'</span>';
+  const defaultBid=Math.min(Number(target.askingFeeM)||0,Number(target.budgetM)||0);
+  const disabled=!open||!limit.ok||(target.askingFeeM>0&&target.budgetM<=0);
   const evidence=target.scoutEvidence
    ? 'Rating '+Number(target.scoutEvidence.ratingAverage).toFixed(1)+'/10 qua '+target.scoutEvidence.ratingSampleSize+' trận · '+target.scoutEvidence.goals+' bàn · '+target.scoutEvidence.assists+' kiến tạo'
    : 'Chưa đủ dữ liệu phong độ để có báo cáo tuyển trạch chuyên sâu';
@@ -3725,13 +3792,17 @@ function managerCareerTransferMarketHtml(active){
    '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">'+
    '<b>'+escapeAttr(target.playerName)+'</b><span style="font-size:12px;font-weight:800">OVR '+target.ovr+'</span></div>'+
    '<div style="font-size:12px;color:var(--muted);margin-top:3px">'+escapeAttr(target.position)+' · '+target.age+' tuổi · '+escapeAttr(target.currentClub)+
-   ' · Giá trị '+financeMoneyM(target.marketValueM)+'</div>'+
+   ' · Giá trị thị trường '+financeMoneyM(target.marketValueM)+'</div>'+
+   '<div style="font-size:11px;color:var(--accent);margin-top:4px">'+escapeAttr(target.marketProfile||'Cầu thủ chất lượng')+'</div>'+
+   '<div style="font-size:12px;margin-top:5px">'+(target.hasTrait&&TRAITS?.[target.trait]?traitHtml:'<span style="color:var(--muted)">Trait: Chưa có</span>')+'</div>'+
+   '<div style="font-size:12px;margin-top:5px"><b>Giá CLB yêu cầu: '+financeMoneyM(target.askingFeeM)+'</b> · '+budgetStatus+'</div>'+
+   (target.askingFeeM>target.budgetM?'<div style="font-size:11px;color:var(--muted);margin-top:5px">Mức đề nghị mặc định không vượt ngân sách; CLB bán có thể từ chối mức giá thấp hơn.</div>':'')+
    '<div style="font-size:11px;color:var(--accent);margin-top:5px">'+escapeAttr(target.advantage)+'</div>'+
    '<div style="font-size:11px;color:var(--muted);margin-top:3px">'+escapeAttr(evidence)+'</div>'+
    '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px">'+
    '<label for="'+escapeAttr(inputId)+'" style="font-size:11px;color:var(--muted)">Phí đề nghị (M €)</label>'+
-   '<input id="'+escapeAttr(inputId)+'" class="input" type="number" min="0" step="0.1" value="'+Number(target.askingFeeM).toFixed(1)+'" style="width:105px" '+(!open||!limit.ok?'disabled':'')+'>'+
-   '<button class="btn sm primary" '+(!open||!limit.ok?'disabled':'')+' onclick="managerCareerSendTransferBid(\''+escapeJsStr(target.playerId)+'\')">Gửi đề nghị</button></div>'+
+   '<input id="'+escapeAttr(inputId)+'" class="input" type="number" min="0" max="'+Number(target.budgetM).toFixed(1)+'" step="0.1" value="'+defaultBid.toFixed(1)+'" style="width:105px" '+(disabled?'disabled':'')+'>'+
+   '<button class="btn sm primary" '+(disabled?'disabled':'')+' onclick="managerCareerSendTransferBid(\''+escapeJsStr(target.playerId)+'\')">Gửi đề nghị</button></div>'+
   '</div>';
  }).join(''):'<p style="font-size:12px;color:var(--muted)">'+
   (targets.ok?'Chưa tìm được cầu thủ phù hợp với quy mô đội hình và dữ liệu hiện tại.':escapeAttr(managerCareerMarketMessage(targets.error)))+
@@ -3746,18 +3817,18 @@ function managerCareerTransferMarketHtml(active){
   '<div style="padding:7px 0;border-bottom:1px solid var(--line);font-size:12px">'+
   '<b>'+escapeAttr(deal.playerName)+'</b> · '+escapeAttr(deal.fromClub)+' → '+escapeAttr(deal.toClub)+
   ' · '+financeMoneyM(deal.feeM)+'</div>'
- ).join('')||'<p style="font-size:12px;color:var(--muted)">Chưa có giao dịch hoàn tất trong kỳ này.</p>';
+ ).join('')||'<p style="font-size:12px;color:var(--muted)">Chưa có giao dịch hoàn tất trong mùa này.</p>';
  return '<div class="dsection"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">'+
-  '<h3>Thị trường chuyển nhượng HLV</h3><b>'+completed+'/'+api.MAX_DEALS+' thương vụ</b></div>'+
-  '<div style="margin-top:8px">'+managerCareerTransferWindowNote(open)+'</div>'+
+  '<h3>Thị trường chuyển nhượng HLV</h3><b>'+completed+'/'+api.MAX_DEALS+' thương vụ/mùa Career</b></div>'+
+  '<div style="margin-top:8px">'+managerCareerTransferWindowNote(windowInfo)+'</div>'+
   '<div style="height:7px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:9px"><div style="height:100%;width:'+Math.min(100,completed/api.MAX_DEALS*100)+'%;background:var(--accent)"></div></div>'+
-  (!limit.ok?'<p style="color:var(--danger);font-size:12px;margin-top:8px">Đã đạt giới hạn 5 thương vụ trong kỳ này.</p>':'')+
+  (!limit.ok?'<p style="color:var(--danger);font-size:12px;margin-top:8px">Đã đạt giới hạn 5 thương vụ trong mùa Career này.</p>':'')+
   '<div style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>Đề nghị CLB khác gửi đến</b>'+
   '<button class="btn sm" '+(!open||!limit.ok?'disabled':'')+' onclick="managerCareerGenerateIncomingBids()">Tìm đề nghị từ CLB</button></div>'+
   '<p style="font-size:11px;color:var(--muted);margin:5px 0">AI chỉ tạo lời đề nghị khi CLB mua đủ ngân sách, tiền mặt, quỹ lương và FFP. Cầu thủ không tự rời đội.</p>'+
   incomingHtml+'</div>'+
-  '<div style="margin-top:16px"><b>Đề nghị mua cầu thủ từ CLB khác</b>'+
-  '<p style="font-size:11px;color:var(--muted);margin:5px 0">Bạn chọn mức phí gửi đi. CLB bán có thể chấp nhận, từ chối hoặc đưa giá đối ứng.</p>'+
+  '<div style="margin-top:16px"><b>Danh sách cầu thủ được đề xuất · tối đa 10 mục tiêu</b>'+
+  '<p style="font-size:11px;color:var(--muted);margin:5px 0">Thị trường làm mới theo OVR sau mùa, phong độ, độ tuổi và trait. Có cả tài năng trẻ, cầu thủ 25–27 tuổi đang thăng hoa và cầu thủ 30+ giàu kinh nghiệm; trait khiến giá yêu cầu cao hơn. Ngân sách CLB: '+financeMoneyM(targets.budgetM??0)+'.</p>'+
   targetHtml+'</div>'+
   (counters.length?'<div style="margin-top:16px"><b>Giá đối ứng từ CLB bán</b>'+counterHtml+'</div>':'')+
   '<div style="margin-top:16px"><b>Giao dịch hoàn tất</b>'+history+'</div>'+
@@ -3772,7 +3843,7 @@ function managerCareerApplyTransfer(input){
     !String(SEASON?.managerCareer?.world?.careerId||'').trim()||
     !String(career.active.appointmentId||'').trim())
   return {ok:false,error:'career-scope-required'};
- if(!marketApi.isWindowOpen(SEASON))return {ok:false,error:'transfer-window-closed'};
+ if(!marketApi.isWindowOpen(SEASON,career.active))return {ok:false,error:'transfer-window-closed'};
  const owner=career.active.clubName;
  const from=String(input?.fromClub||''),to=String(input?.toClub||'');
  const fee=Number(input?.feeM),dealId=String(input?.dealId||'').trim();
@@ -3896,7 +3967,7 @@ async function managerCareerGenerateIncomingBids(){
  try{
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hoặc mô-đun thị trường hợp lệ.');
-  if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
+  if(!api.isWindowOpen(SEASON,career.active))return alert(managerCareerMarketMessage('transfer-window-closed'));
   const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const limit=api.canCompleteDeal(read.state);
@@ -3906,8 +3977,9 @@ async function managerCareerGenerateIncomingBids(){
   if(maxOffers<=0)return alert('Bạn đã nhận đủ số đề nghị có thể xử lý trong kỳ này.');
   const synced=syncManagerCareerFinanceBudgetSeason();
   if(!synced.ok)return alert(managerCareerMarketMessage('finance-module-unavailable'));
+  const windowInfo=api.transferWindow(SEASON,career.active);
   const offers=api.generateIncomingOffers({
-   seasonId:SEASON.seasonId,managedClub:career.active.clubName,
+   seasonId:SEASON.seasonId,windowId:windowInfo.id,managedClub:career.active.clubName,
    players:PLAYERS,clubs:CLUBS,teamStrengths:managerCareerMarketStrengths(),
    budgets:SEASON.budgets,financeApi:finance,now:new Date().toISOString(),
    existingOffers:read.state.incomingOffers,limit:maxOffers
@@ -3922,8 +3994,11 @@ async function managerCareerGenerateIncomingBids(){
   if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,
    'Không thể lưu đề nghị chuyển nhượng từ các CLB'))return;
   renderManagerCareer();
+  const blockbuster=offers.offers.filter(offer=>offer.isBlockbuster);
   alert(offers.offers.length
-   ? 'Đã nhận '+offers.offers.length+' đề nghị mua cầu thủ. Không cầu thủ nào tự động rời đội.'
+   ? 'Đã nhận '+offers.offers.length+' đề nghị mua cầu thủ.'+
+     (blockbuster.length?' Có đề nghị BOM TẤN '+financeMoneyM(blockbuster[0].feeM)+' cho '+blockbuster[0].playerName+'.':'')+
+     ' Không cầu thủ nào tự động rời đội; bạn quyết định chấp nhận hoặc từ chối.'
    : 'Chưa có CLB nào gửi đề nghị phù hợp với đội hình và điều kiện tài chính hiện tại.');
  }catch(error){
   await rollbackMutationSnapshot(snapshot,managerCareerMarketRestore,
@@ -3958,7 +4033,7 @@ async function managerCareerAcceptIncomingOffer(offerId){
  try{
   const api=managerCareerMarketApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
-  if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
+  if(!api.isWindowOpen(SEASON,career.active))return alert(managerCareerMarketMessage('transfer-window-closed'));
   const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const offer=read.state.incomingOffers.find(item=>item.id===String(offerId));
@@ -4005,7 +4080,7 @@ async function managerCareerSendTransferBid(playerId){
  try{
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
-  if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
+  if(!api.isWindowOpen(SEASON,career.active))return alert(managerCareerMarketMessage('transfer-window-closed'));
   const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const limit=api.canCompleteDeal(read.state);
@@ -4016,7 +4091,11 @@ async function managerCareerSendTransferBid(playerId){
   if(!target||!player||player.club!==target.currentClub)return alert(managerCareerMarketMessage('player-stale'));
   const inputId='mgr-market-fee-'+encodeURIComponent(String(playerId));
   const fee=Number(document.getElementById(inputId)?.value);
+  const managedClub=CLUBS.find(item=>item.name===career.active.clubName);
+  const availableBudget=Number(managedClub?.finance?.transferBudgetM??0);
   if(!Number.isFinite(fee)||fee<0)return alert(managerCareerMarketMessage('invalid-bid'));
+  if(!Number.isFinite(availableBudget)||fee>availableBudget+0.0001)
+   return alert('Phí đề nghị vượt ngân sách chuyển nhượng còn lại của CLB ('+financeMoneyM(availableBudget)+').');
   if(!await askConfirm('Gửi đề nghị '+financeMoneyM(fee)+' cho '+player.name+' của '+player.club+'? CLB bán có thể chấp nhận, từ chối hoặc đưa giá đối ứng.'))return;
   const synced=syncManagerCareerFinanceBudgetSeason();
   if(!synced.ok)return alert(managerCareerMarketMessage('finance-module-unavailable'));
@@ -4067,7 +4146,7 @@ async function managerCareerAcceptCounterOffer(offerId){
  try{
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
-  if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
+  if(!api.isWindowOpen(SEASON,career.active))return alert(managerCareerMarketMessage('transfer-window-closed'));
   const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const offer=read.state.outgoingOffers.find(item=>item.id===String(offerId)&&item.status==='countered');
@@ -4115,6 +4194,320 @@ async function managerCareerRejectCounterOffer(offerId){
  }catch(error){
   await rollbackMutationSnapshot(snapshot,managerCareerMarketRestore,'Không thể từ chối giá đối ứng',error);
  }finally{endSeasonMutation('manager-transfer-market');}
+}
+
+
+let managerCareerStatsFilter='all';
+function managerCareerStatsChange(value){
+ managerCareerStatsFilter=String(value||'all');
+ renderManagerCareer();
+}
+function managerCareerStatsHtml(active){
+ const api=window.FOOTMOTManagerCareerStats;
+ const careerId=String(SEASON?.managerCareer?.world?.careerId||'').trim();
+ if(!api||!careerId)return '<div class="dsection"><h3>Thống kê mùa giải</h3><p style="color:var(--muted)">Mô-đun thống kê Career chưa sẵn sàng.</p></div>';
+ const checked=api.readState(SEASON.managerCareerStats,SEASON.seasonId,careerId);
+ if(!checked.ok)return '<div class="dsection"><h3>Thống kê mùa giải</h3><p style="color:var(--danger)">Sổ thống kê không hợp lệ ('+escapeAttr(checked.error)+'). Dữ liệu được giữ nguyên.</p></div>';
+ const league=String(active?.careerLeagueName||active?.leagueName||'Manager Career League');
+ const options=[{value:'all',label:'Toàn mùa giải'},{value:league,label:'VĐQG · '+league},
+  {value:'Champions League',label:'Champions League'},{value:'Global Club WC',label:'Global Club WC'}];
+ if(!options.some(item=>item.value===managerCareerStatsFilter))managerCareerStatsFilter='all';
+ const report=api.aggregate(checked.state,managerCareerStatsFilter);
+ if(!report.ok)return '<div class="dsection"><h3>Thống kê mùa giải</h3><p style="color:var(--danger)">Không thể tổng hợp thống kê.</p></div>';
+ const rows=report.players.filter(item=>item.matches||item.goals||item.assists);
+ const body=rows.slice(0,30).map((item,index)=>{
+  const player=findFootmotPlayerById(item.playerId);
+  const name=player?.name||item.name||item.playerId;
+  const club=player?.club||item.club||'—';
+  return '<tr><td style="padding:8px 5px;color:var(--muted)">'+(index+1)+'</td>'+
+   '<td style="padding:8px 5px;min-width:130px"><b>'+escapeAttr(name)+'</b><div style="font-size:10px;color:var(--muted)">'+escapeAttr(club)+'</div></td>'+
+   '<td style="text-align:center;padding:8px 5px">'+item.matches+'</td>'+
+   '<td style="text-align:center;padding:8px 5px;font-weight:800">'+item.goals+'</td>'+
+   '<td style="text-align:center;padding:8px 5px;font-weight:800">'+item.assists+'</td>'+
+   '<td style="text-align:center;padding:8px 5px">'+(item.averageRating?item.averageRating.toFixed(2):'—')+'</td></tr>';
+ }).join('');
+ return '<div class="dsection"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">'+
+  '<div><h3>Thống kê cầu thủ mùa giải</h3><p style="font-size:12px;color:var(--muted);margin-top:5px">Gộp toàn bộ trận Career và tách riêng từng giải; dữ liệu được ghi theo mã trận để tránh cộng trùng.</p></div>'+
+  '<select class="input" style="min-width:190px;max-width:100%" onchange="managerCareerStatsChange(this.value)">'+
+  options.map(item=>'<option value="'+escapeAttr(item.value)+'" '+(managerCareerStatsFilter===item.value?'selected':'')+'>'+escapeAttr(item.label)+'</option>').join('')+
+  '</select></div>'+
+  '<div class="dstats" style="margin-top:12px"><div><b>'+report.totals.matches+'</b><span>Lượt ra sân</span></div>'+
+  '<div><b>'+report.totals.goals+'</b><span>Bàn thắng</span></div><div><b>'+report.totals.assists+'</b><span>Kiến tạo</span></div>'+
+  '<div><b>'+rows.length+'</b><span>Cầu thủ có thống kê</span></div></div>'+
+  (body?'<div style="overflow-x:auto;margin-top:12px"><table style="width:100%;min-width:430px;border-collapse:collapse;font-size:12px"><thead><tr style="color:var(--muted);border-bottom:1px solid var(--border)">'+
+   '<th style="text-align:left;padding:7px 5px">#</th><th style="text-align:left;padding:7px 5px">Cầu thủ</th><th>Trận</th><th>Bàn</th><th>Kiến tạo</th><th>Rating</th></tr></thead><tbody>'+body+'</tbody></table></div>'
+   :'<p style="color:var(--muted);font-size:12px;margin-top:12px">Chưa có dữ liệu trận đấu trong phạm vi thống kê này. Bảng sẽ tự cập nhật sau mỗi vòng.</p>')+
+  '</div>';
+}
+function managerCareerTacticsApi(){return window.FOOTMOTManagerCareerTactics||null;}
+function managerCareerTacticsRead(active){
+ const api=managerCareerTacticsApi();
+ if(!api)return {ok:false,error:'career-tactics-module-unavailable'};
+ return {ok:true,tactics:api.normalize(active?.tactics)};
+}
+function managerCareerTacticContext(clubName,lineup,opponentPlayers=[],opponentClubName=null){
+ const state=managerCareerApi()?.read(SEASON);
+ if(!state?.ok||!state.active||state.active.clubName!==clubName)return null;
+ const api=managerCareerTacticsApi();
+ if(!api)return null;
+ const tactics=api.normalize(state.active.tactics);
+ const opponentId=opponentClubName?getTactic(opponentClubName):'balanced';
+ const opponentProfile={
+  mentality:opponentId==='total'?'attacking':opponentId==='counter'?'defensive':'balanced',
+  pressing:opponentId==='press'?'high':opponentId==='counter'?'low':'medium'
+ };
+ const impact=api.deriveImpact(tactics,lineup?.starters||[],opponentProfile);
+ const assessed=api.effectiveLineup(lineup||{});
+ const preset=impact.enginePreset;
+ return {tactics,impact,enginePreset:preset,
+  definition:api.applyToDefinition(TACTICS[preset]||TACTICS.balanced,impact),
+  powerPlayers:assessed.players,positionAssessment:assessed.summary};
+}
+function managerCareerTacticsHtml(active){
+ const api=managerCareerTacticsApi();
+ if(!api)return '<div class="dsection"><h3>Chiến thuật Manager Career</h3><p style="color:var(--danger)">Không tải được mô-đun chiến thuật Career.</p></div>';
+ const tactics=api.normalize(active?.tactics);
+ const roster=PLAYERS.filter(player=>player.club===active.clubName);
+ const impact=api.deriveImpact(tactics,roster);
+ const options=(values,selected,labels)=>values.map(value=>
+  '<option value="'+escapeAttr(value)+'" '+(value===selected?'selected':'')+'>'+escapeAttr(labels[value]||value)+'</option>'
+ ).join('');
+ const formationNames={'4-3-3':'4-3-3','4-4-2':'4-4-2','4-2-3-1':'4-2-3-1','3-5-2':'3-5-2'};
+ const mentalityNames={attacking:'Tấn công',balanced:'Cân bằng',defensive:'Phòng ngự'};
+ const pressingNames={high:'Cao',medium:'Vừa',low:'Thấp'};
+ const channelNames={wide:'Đánh biên',central:'Trung lộ'};
+ return '<div class="dsection"><h3>Chiến thuật Manager Career</h3>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55">Thiết lập riêng cho sự nghiệp HLV, không ghi đè chiến thuật gốc của CLB. Sơ đồ được dùng khi Match Engine chọn đội hình; các lựa chọn khác tác động đến hệ số tấn công, phòng ngự và tải vận động.</p>'+
+  '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px">'+
+  '<label style="font-size:12px">Sơ đồ<select class="input" id="mgr-tactic-formation" style="margin-top:5px">'+options(Object.keys(api.FORMATIONS),tactics.formation,formationNames)+'</select></label>'+
+  '<label style="font-size:12px">Tư duy<select class="input" id="mgr-tactic-mentality" style="margin-top:5px">'+options(api.MENTALITIES,tactics.mentality,mentalityNames)+'</select></label>'+
+  '<label style="font-size:12px">Pressing<select class="input" id="mgr-tactic-pressing" style="margin-top:5px">'+options(api.PRESSING,tactics.pressing,pressingNames)+'</select></label>'+
+  '<label style="font-size:12px">Hướng tấn công<select class="input" id="mgr-tactic-channel" style="margin-top:5px">'+options(api.CHANNELS,tactics.attackChannel,channelNames)+'</select></label></div>'+
+  '<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-top:11px"><input id="mgr-tactic-counter" type="checkbox" '+(tactics.counterAttack?'checked':'')+'> Bật phản công</label>'+
+  '<div style="padding:9px;border-radius:9px;background:var(--panel);margin-top:10px;font-size:11.5px;line-height:1.55">'+
+  '<b>Ảnh hưởng dự kiến</b><div style="margin-top:5px">'+escapeAttr(impact.effects.attacking)+' · '+escapeAttr(impact.effects.defending)+' · '+escapeAttr(impact.effects.stamina)+
+  '</div><div style="color:var(--muted);margin-top:4px">Hệ số tấn công '+Math.round(impact.attackMultiplier*100)+'% · hệ số cơ hội đối thủ '+Math.round(impact.concedingMultiplier*100)+'% · tải vận động '+Math.round(impact.staminaCost*100)+'%.</div></div>'+
+  '<button class="btn sm primary" style="margin-top:10px" onclick="managerCareerSaveTactics()">Lưu chiến thuật</button>'+
+  '<p style="font-size:11px;color:var(--muted);margin-top:7px">Đá sai vai trò bị giảm OVR hiệu dụng trong tính sức mạnh đội hình; OVR gốc của cầu thủ không bị thay đổi.</p></div>';
+}
+async function managerCareerSaveTactics(){
+ if(!await beginSeasonMutation('manager-career-tactics','Đang lưu chiến thuật Career…'))return;
+ const snapshot=cloneFootmotValue(SEASON);
+ try{
+  const state=managerCareerApi()?.read(SEASON),api=managerCareerTacticsApi();
+  if(!state?.ok||!state.active||!api)return alert('Không có hồ sơ HLV hoặc mô-đun chiến thuật hợp lệ.');
+  const proposed={
+   version:api.VERSION,
+   formation:document.getElementById('mgr-tactic-formation')?.value||'',
+   mentality:document.getElementById('mgr-tactic-mentality')?.value||'',
+   pressing:document.getElementById('mgr-tactic-pressing')?.value||'',
+   attackChannel:document.getElementById('mgr-tactic-channel')?.value||'',
+   counterAttack:Boolean(document.getElementById('mgr-tactic-counter')?.checked)
+  };
+  const checked=api.validate(proposed);
+  if(!checked.ok)return alert('Thiết lập chiến thuật không hợp lệ; dữ liệu cũ được giữ nguyên.');
+  SEASON.managerCareer={...SEASON.managerCareer,
+   active:{...state.active,tactics:checked.tactics}};
+  if(!await persistMutationOrRollback({season:snapshot},saved=>{SEASON=saved.season;},
+   'Không thể lưu chiến thuật Manager Career'))return;
+  renderManagerCareer();
+ }catch(error){
+  await rollbackMutationSnapshot({season:snapshot},saved=>{SEASON=saved.season;},
+   'Không thể lưu chiến thuật Career',error);
+ }finally{endSeasonMutation('manager-career-tactics');}
+}
+
+function managerCareerYouthApi(){return window.FOOTMOTManagerCareerYouth||null;}
+function managerCareerYouthRead(active){
+ const api=managerCareerYouthApi(),careerId=String(SEASON?.managerCareer?.world?.careerId||'').trim();
+ if(!api||!careerId)return {ok:false,error:'youth-module-unavailable'};
+ return api.readState(SEASON.managerCareerYouth,SEASON.seasonId,careerId);
+}
+function managerCareerActiveRound(active){
+ const league=String(active?.careerLeagueName||active?.leagueName||'').trim();
+ const row=(SEASON?.standings?.[league]||[]).find(item=>item.club===active?.clubName);
+ return Math.max(0,Number(row?.played||0));
+}
+function managerCareerYouthCountries(){
+ const countries=['Argentina','Australia','Austria','Belgium','Brazil','Canada','Chile','China','Colombia','Croatia',
+  'Czech Republic','Denmark','Ecuador','Egypt','England','Finland','France','Germany','Ghana','Greece','India',
+  'Indonesia','Iran','Iraq','Ireland','Italy','Ivory Coast','Japan','Mexico','Morocco','Netherlands','New Zealand',
+  'Nigeria','Norway','Paraguay','Peru','Poland','Portugal','Qatar','Romania','Saudi Arabia','Scotland','Senegal',
+  'Serbia','South Africa','South Korea','Spain','Sweden','Switzerland','Thailand','Turkey','Ukraine','United States',
+  'Uruguay','Vietnam','Wales'];
+ const discovered=(Array.isArray(PLAYERS)?PLAYERS:[]).map(player=>String(player?.nationality||'').trim()).filter(Boolean);
+ return [...new Set([...countries,...discovered])].sort((a,b)=>a.localeCompare(b));
+}
+function managerCareerYouthHtml(active){
+ const checked=managerCareerYouthRead(active);
+ if(!checked.ok)return '<div class="dsection"><h3>Tuyển trạch viên & tài năng trẻ</h3><p style="color:var(--danger)">Không thể đọc hệ thống tuyển trạch ('+escapeAttr(checked.error)+').</p></div>';
+ const youth=checked.state,round=managerCareerActiveRound(active);
+ const assignment=youth.assignments.find(item=>item.status==='scouting');
+ const countries=managerCareerYouthCountries();
+ const countryOptions=countries.map(country=>'<option value="'+escapeAttr(country)+'">'+
+  escapeAttr(flagOf(country)||'🌍')+' '+escapeAttr(country)+'</option>').join('');
+ const reports=youth.prospects.slice().sort((a,b)=>Number(b.potentialOvr)-Number(a.potentialOvr)||Number(b.ovr)-Number(a.ovr));
+ const prospectsHtml=reports.length?reports.map(prospect=>{
+  const signed=prospect.status==='signed';
+  return '<div style="padding:10px;border:1px solid var(--border);border-radius:12px;margin-top:8px">'+
+   '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><b>'+escapeAttr(prospect.name)+'</b>'+
+   '<div style="font-size:11px;color:var(--muted);margin-top:3px">'+escapeAttr(prospect.position)+' · '+prospect.age+' tuổi · '+escapeAttr(prospect.country)+'</div></div>'+
+   '<span class="status-badge" style="background:rgba(46,230,107,.1);color:#54e58a">'+(signed?'ĐÃ KÝ':'MỚI PHÁT HIỆN')+'</span></div>'+
+   '<div class="dstats" style="margin-top:8px"><div><b>'+prospect.ovr+'</b><span>OVR ban đầu</span></div>'+
+   '<div><b>'+prospect.potentialOvr+'</b><span>OVR tiềm năng</span></div><div><b>'+prospect.scoutingGrade+'/5</b><span>Độ tin cậy</span></div></div>'+
+   (signed?'<p style="font-size:11px;color:var(--muted);margin-top:7px">Đã ký hợp đồng với '+escapeAttr(active.clubName)+'.</p>':
+   '<button class="btn sm primary" style="margin-top:9px" onclick="managerCareerSignYouthProspect(\''+escapeJsStr(prospect.id)+'\')">Ký hợp đồng · '+escapeAttr(prospect.name)+'</button>')+
+   '</div>';
+ }).join(''):'<p style="font-size:12px;color:var(--muted);margin-top:10px">Chưa có báo cáo nào. Hãy cử tuyển trạch viên tới một quốc gia; báo cáo sẽ hoàn tất sau 3 vòng Career.</p>';
+ const teams=Array.isArray(active?.careerTeams)?active.careerTeams:
+  Array.isArray(active?.calendar?.teams)?active.calendar.teams:[];
+ const youthPlayers=PLAYERS.filter(player=>player?.youthScouting?.careerId===String(SEASON?.managerCareer?.world?.careerId||''));
+ const loanHtml=youthPlayers.map(player=>{
+  const loan=player.youthLoan;
+  if(loan?.status==='active')return '<div style="padding:8px 0;border-top:1px solid var(--border)"><b>'+escapeAttr(player.name)+'</b>'+
+   '<div style="font-size:11px;color:var(--muted)">Đang cho mượn tại '+escapeAttr(loan.loanClub)+' · OVR '+Number(player.ovr||0)+' / tiềm năng '+Number(player.potentialOvr||0)+'</div></div>';
+  if(player.club!==active.clubName)return '';
+  const parentRoster=PLAYERS.filter(item=>item.club===active.clubName).length;
+  const destinations=teams.filter(name=>name!==active.clubName&&
+   PLAYERS.filter(item=>item.club===name).length<24);
+  if(parentRoster<=11||!destinations.length)return '<div style="padding:8px 0;border-top:1px solid var(--border)"><b>'+escapeAttr(player.name)+'</b>'+
+   '<div style="font-size:11px;color:var(--muted)">OVR '+Number(player.ovr||0)+' · tiềm năng '+Number(player.potentialOvr||0)+' · Chưa đủ điều kiện cho mượn (cần giữ tối thiểu 11 cầu thủ).</div></div>';
+  return '<div style="padding:9px 0;border-top:1px solid var(--border)"><b>'+escapeAttr(player.name)+'</b>'+
+   '<div style="font-size:11px;color:var(--muted);margin:3px 0 7px">'+escapeAttr(player.position)+' · '+Number(player.ovr||0)+' OVR / '+Number(player.potentialOvr||0)+' tiềm năng</div>'+
+   '<div style="display:flex;gap:6px;flex-wrap:wrap"><select class="input" id="mgr-youth-loan-'+escapeAttr(player.id)+'" style="flex:1;min-width:150px">'+
+   destinations.map(name=>'<option value="'+escapeAttr(name)+'">'+escapeAttr(name)+'</option>').join('')+
+   '</select><button class="btn sm" onclick="managerCareerLoanYouth(\''+escapeJsStr(player.id)+'\')">Cho mượn 1 mùa</button></div></div>';
+ }).filter(Boolean).join('');
+ return '<div class="dsection"><h3>Mạng lưới tuyển trạch quốc tế</h3>'+
+  '<p style="font-size:12px;color:var(--muted);line-height:1.6;margin-top:6px">Tìm tài năng trẻ từ nhiều quốc gia. Mỗi đợt khảo sát kéo dài 3 vòng; cầu thủ có vị trí, tuổi, OVR ban đầu (tối thiểu 60) và OVR tiềm năng tối đa.</p>'+
+  (assignment?'<div style="padding:10px;border:1px solid var(--border);border-radius:10px;margin-top:10px"><b>Đang khảo sát: '+escapeAttr(assignment.country)+'</b>'+
+   '<p style="font-size:12px;color:var(--muted);margin-top:5px">Còn '+Math.max(0,assignment.dueRound-round)+' vòng · Dự kiến 4 hồ sơ tài năng.</p></div>':
+   '<div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:11px"><select id="mgr-youth-country" class="input" style="flex:1;min-width:180px">'+countryOptions+'</select>'+
+   '<button class="btn primary" onclick="managerCareerSendScout()">Cử tuyển trạch viên</button></div>')+
+  '<div class="dstats" style="margin-top:10px"><div><b>'+youth.completedReports+'</b><span>Báo cáo hoàn tất</span></div>'+
+  '<div><b>'+youth.prospects.length+'</b><span>Tài năng đã phát hiện</span></div>'+
+  '<div><b>'+youthPlayers.length+'</b><span>Đã ký về CLB</span></div></div>'+
+  (prospectsHtml?'<div style="margin-top:10px"><b style="font-size:12px">Danh sách tài năng</b>'+prospectsHtml+'</div>':'')+
+  '<div style="margin-top:15px"><b style="font-size:13px">Cho mượn để phát triển</b>'+
+  '<p style="font-size:11px;color:var(--muted);margin:5px 0 3px">Chỉ cho mượn tới CLB trong giải Career để cầu thủ có cơ hội ra sân. Họ sẽ tự trở về khi chốt mùa và được tăng OVR dựa trên số trận, phong độ; OVR không vượt tiềm năng.</p>'+
+  (loanHtml||'<p style="font-size:12px;color:var(--muted);margin-top:8px">Chưa có cầu thủ trẻ do bạn ký hợp đồng.</p>')+'</div></div>';
+}
+async function managerCareerSendScout(){
+ if(!await beginSeasonMutation('manager-youth-scout','Đang cử tuyển trạch viên…'))return;
+ const snapshot=managerCareerMarketSnapshot();
+ try{
+  const career=managerCareerApi()?.read(SEASON),api=managerCareerYouthApi();
+  if(!career?.ok||!career.active||!api)return alert('Không có hồ sơ HLV hoặc mô-đun tuyển trạch hợp lệ.');
+  const country=document.getElementById('mgr-youth-country')?.value||'';
+  const read=managerCareerYouthRead(career.active);
+  if(!read.ok)throw new Error(read.error);
+  const result=api.sendScout(read.state,SEASON.seasonId,SEASON.managerCareer.world.careerId,{
+   country,managedClub:career.active.clubName,currentRound:managerCareerActiveRound(career.active)
+  });
+  if(!result.ok)return alert(result.error==='scout-already-assigned'?'Tuyển trạch viên đang thực hiện một nhiệm vụ.':('Không thể cử tuyển trạch viên: '+result.error));
+  SEASON.managerCareerYouth=result.state;
+  if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,'Không thể lưu nhiệm vụ tuyển trạch'))return;
+  renderManagerCareer();
+ }catch(error){
+  await rollbackMutationSnapshot(snapshot,managerCareerMarketRestore,'Không thể cử tuyển trạch viên',error);
+ }finally{endSeasonMutation('manager-youth-scout');}
+}
+async function managerCareerSignYouthProspect(prospectId){
+ if(!await beginSeasonMutation('manager-youth-sign','Đang ký hợp đồng với tài năng trẻ…'))return;
+ const snapshot=managerCareerMarketSnapshot();
+ try{
+  const career=managerCareerApi()?.read(SEASON),youthApi=managerCareerYouthApi();
+  const marketApi=managerCareerMarketApi(),financeApi=managerCareerFinanceApi();
+  if(!career?.ok||!career.active||!youthApi||!marketApi||!financeApi)
+   return alert('Không có hồ sơ HLV hoặc mô-đun ký hợp đồng hợp lệ.');
+  const active=career.active,club=CLUBS.find(item=>item.name===active.clubName);
+  if(!club||!club.finance||club.finance.seasonId!==SEASON.seasonId)
+   return alert('Tài chính Career của CLB chưa sẵn sàng.');
+  if(PLAYERS.filter(player=>player.club===active.clubName).length>=24)
+   return alert('Đội hình đã đủ 24 cầu thủ. Hãy giải phóng chỗ trước khi ký thêm tài năng trẻ.');
+  const read=managerCareerYouthRead(active);
+  if(!read.ok)throw new Error(read.error);
+  const prospect=read.state.prospects.find(item=>item.id===String(prospectId));
+  if(!prospect||prospect.status!=='discovered')return alert('Hồ sơ này không còn ở trạng thái có thể ký.');
+  const marketRead=managerCareerMarketRead(active);
+  if(!marketRead.ok)throw new Error(marketRead.error);
+  const dealCount=marketApi.canCompleteDeal(marketRead.state);
+  if(!dealCount.ok)return alert('Đã đạt giới hạn 5 thương vụ trong mùa giải.');
+  const player={
+   id:prospect.id,name:prospect.name,club:active.clubName,position:prospect.position,
+   nationality:prospect.country,flag:flagOf(prospect.country)||'',ovr:prospect.ovr,
+   potentialOvr:prospect.potentialOvr,age:prospect.age,valueNum:Math.max(0.2,Number((prospect.ovr-55)*0.035).toFixed(2)),
+   status:'Tài năng trẻ',trait:'',matches:0,goals:0,assists:0,trophies:[],transfers:[],
+   bio:'Tài năng trẻ được phát hiện bởi mạng lưới tuyển trạch quốc tế của FOOTMOT.',
+   youthScouting:{careerId:String(SEASON.managerCareer.world.careerId),prospectId:prospect.id,
+    potentialOvr:prospect.potentialOvr,scoutingGrade:prospect.scoutingGrade}
+  };
+  if(PLAYERS.some(item=>String(item.id)===String(player.id)))return alert('ID cầu thủ đã tồn tại; không thể ký trùng hồ sơ.');
+  const contract=financeApi.createContract(player,SEASON.seasonId);
+  if(!contract.ok)throw new Error('Không thể tạo hợp đồng: '+contract.error);
+  player.contract=contract.contract;
+  const feeM=Number((0.15+Math.max(0,prospect.ovr-60)*0.015).toFixed(3));
+  const terms={id:'youth-sign:'+prospect.id+':'+SEASON.seasonId,playerId:prospect.id,
+   feeM,annualWageM:contract.contract.annualWageM,contractYears:contract.contract.contractYears,
+   agentFeeRate:0.05,signedSeasonId:SEASON.seasonId};
+  const affordability=financeApi.canRegisterTransfer(club.finance,terms);
+  if(!affordability.ok)return alert('CLB chưa đủ điều kiện tài chính để ký tài năng này: '+managerCareerMarketMessage(affordability.error));
+  const finance=financeApi.recordTransfer(club.finance,terms);
+  if(!finance.ok)throw new Error('Không thể ghi nhận tài chính: '+finance.error);
+  club.finance=finance.finance;
+  const recorded=marketApi.recordDeal(marketRead.state,{
+   id:terms.id,playerId:prospect.id,playerName:prospect.name,
+   fromClub:'Mạng lưới tuyển trạch quốc tế',toClub:active.clubName,feeM,
+   annualWageM:contract.contract.annualWageM,contractYears:contract.contract.contractYears,
+   agentFeeRate:0.05,completedAt:new Date().toISOString(),source:'youth-scouting'
+  });
+  if(!recorded.ok)throw new Error('Không thể ghi nhận thương vụ tuyển trạch: '+recorded.error);
+  const stored=managerCareerMarketStore(active,recorded.state);
+  if(!stored.ok)throw new Error(stored.error);
+  const signed=youthApi.signProspect(read.state,SEASON.seasonId,SEASON.managerCareer.world.careerId,prospectId);
+  if(!signed.ok)throw new Error(signed.error);
+  SEASON.managerCareerYouth=signed.state;
+  PLAYERS.push(player);
+  if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,'Không thể lưu hợp đồng tài năng trẻ'))return;
+  renderManagerCareer();renderSeason();
+  alert('Đã ký '+player.name+' · '+player.position+' · OVR '+player.ovr+' / tiềm năng '+player.potentialOvr+'.');
+ }catch(error){
+  await rollbackMutationSnapshot(snapshot,managerCareerMarketRestore,'Không thể ký tài năng trẻ',error);
+ }finally{endSeasonMutation('manager-youth-sign');}
+}
+async function managerCareerLoanYouth(playerId){
+ if(!await beginSeasonMutation('manager-youth-loan','Đang hoàn tất thủ tục cho mượn…'))return;
+ const snapshot=managerCareerMarketSnapshot();
+ try{
+  const career=managerCareerApi()?.read(SEASON),api=managerCareerYouthApi();
+  if(!career?.ok||!career.active||!api)return alert('Không có hồ sơ HLV hoặc mô-đun cho mượn hợp lệ.');
+  const active=career.active,player=PLAYERS.find(item=>String(item.id)===String(playerId));
+  if(!player||player.club!==active.clubName||player.youthScouting?.careerId!==String(SEASON.managerCareer.world.careerId))
+   return alert('Chỉ có thể cho mượn cầu thủ trẻ thuộc CLB bạn đang dẫn dắt.');
+  if(player.youthLoan?.status==='active')return alert('Cầu thủ này đang được cho mượn.');
+  if(PLAYERS.filter(item=>item.club===active.clubName).length<=11)
+   return alert('Không thể cho mượn nếu khiến đội hình CLB còn dưới 11 cầu thủ.');
+  const target=document.getElementById('mgr-youth-loan-'+String(playerId))?.value||'';
+  const careerTeams=Array.isArray(active.careerTeams)?active.careerTeams:active.calendar?.teams||[];
+  if(!careerTeams.includes(target)||target===active.clubName)
+   return alert('CLB nhận cho mượn phải thuộc giải Manager Career hiện tại.');
+  if(PLAYERS.filter(item=>item.club===target).length>=24)
+   return alert('CLB nhận đã đủ 24 cầu thủ.');
+  const read=managerCareerYouthRead(active);
+  if(!read.ok)throw new Error(read.error);
+  const loaned=api.createLoan(read.state,SEASON.seasonId,SEASON.managerCareer.world.careerId,{
+   playerId:String(player.id),parentClub:active.clubName,loanClub:target
+  });
+  if(!loaned.ok)return alert('Không thể cho mượn: '+loaned.error);
+  player.club=target;
+  player.youthLoan={...loaned.loan,status:'active'};
+  SEASON.managerCareerYouth=loaned.state;
+  if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,'Không thể lưu hợp đồng cho mượn'))return;
+  renderManagerCareer();renderSeason();
+  alert('Đã cho '+player.name+' tới '+target+' thi đấu trong phần còn lại của mùa giải. Cầu thủ sẽ trở về khi chốt mùa.');
+ }catch(error){
+  await rollbackMutationSnapshot(snapshot,managerCareerMarketRestore,'Không thể cho mượn cầu thủ trẻ',error);
+ }finally{endSeasonMutation('manager-youth-loan');}
 }
 
 function renderManagerCareer(){
@@ -4201,11 +4594,9 @@ function renderManagerCareer(){
   managerBoardHtml(active)+
   managerCareerCalendarHtml(active)+
   managerCareerCompetitionsHtml(active)+
-  '<div class="dsection"><h3>Chiến thuật đội bóng</h3>'+
-  '<select class="input" style="margin-top:8px" onchange="setTactic(\''+escapeJsStr(active.clubName)+'\',this)">'+
-  Object.entries(TACTICS).map(([key,item])=>'<option value="'+escapeAttr(key)+'" '+(key===managerTactic?'selected':'')+'>'+escapeAttr(item.name)+'</option>').join('')+
-  '</select><div class="lore-box" style="margin-top:8px">'+tacticDesc(managerTactic)+'</div>'+
-  '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chiến thuật áp dụng cho các trận tiếp theo; sơ đồ và 11 cầu thủ xuất phát được lưu trong trình xếp đội hình.</p></div>'+
+  managerCareerStatsHtml(active)+
+  managerCareerYouthHtml(active)+
+  managerCareerTacticsHtml(active)+
   managerSubstitutionPlanHtml(active)+
   managerCareerOffersPanelHtml(result.offers,active)+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
@@ -4252,7 +4643,88 @@ async function managerCareerCloseSeason(){
   };
   const oldId=String(SEASON.seasonId),koSeason=String(SEASON.koSeason||oldId);
   const c1Current=getC1Season()===koSeason;
-  updateMarketValues(oldId,c1Current);
+  const ovrBeforeCareerDevelopment=new Map(PLAYERS.map(player=>[String(player.id),Number(player.ovr)||0]));
+  const youthLoanedIds=new Set(PLAYERS.filter(player=>player.youthLoan?.status==='active')
+   .map(player=>String(player.id)));
+  const developmentStatsApi=window.FOOTMOTManagerCareerStats;
+  const developmentStats=developmentStatsApi?.aggregate(SEASON.managerCareerStats,'all');
+  // Reuse FOOTMOT's market-value formula, but feed it Career match data rather
+  // than stale ordinary-world season stats. Include league, C1 and Global WC.
+  if(developmentStats?.ok){
+   const savedPlayerSeasonStats=SEASON.playerSeasonStats;
+   try{
+    SEASON.playerSeasonStats=Object.fromEntries(developmentStats.players.map(row=>{
+     const count=Math.max(0,Math.min(250,Number(row.ratingCount||row.matches)||0));
+     return [String(row.playerId),{
+      matches:Number(row.matches||0),goals:Number(row.goals||0),assists:Number(row.assists||0),
+      ratings:Array(count).fill(Number(row.averageRating||0))
+     }];
+    }));
+    updateMarketValues(oldId,false);
+   }finally{
+    SEASON.playerSeasonStats=savedPlayerSeasonStats;
+   }
+  }else{
+   updateMarketValues(oldId,c1Current);
+  }
+  const developmentSnapshot=uvSnapshot();
+  // Loaned prospects use their dedicated loan-development pass at rollover.
+  // Excluding them here prevents the standard season pass from double-counting growth.
+  if(youthLoanedIds.size)developmentSnapshot.players=developmentSnapshot.players.filter(row=>
+   !youthLoanedIds.has(String(row.id)));
+  if(developmentStats?.ok){
+   const statsById=new Map(developmentStats.players.map(row=>[String(row.playerId),row]));
+   developmentSnapshot.players=developmentSnapshot.players.map(row=>{
+    const stats=statsById.get(String(row.id));
+    if(!stats||!Number(stats.matches))return {...row,matches:0,n:0,
+     goals:0,assists:0,avg:0};
+    return {...row,matches:Number(stats.matches),n:Number(stats.matches),
+     goals:Number(stats.goals||0),assists:Number(stats.assists||0),
+     avg:Number(stats.averageRating||0)};
+   });
+   const cup={};
+   ['Champions League','Global Club WC'].forEach(competition=>{
+    const report=developmentStatsApi.aggregate(SEASON.managerCareerStats,competition);
+    if(!report?.ok)return;
+    report.players.forEach(row=>{
+     const matches=Math.max(0,Math.min(100,Number(row.matches)||0));
+     if(!matches)return;
+     const id=String(row.playerId),prior=cup[id]||{matches:0,goals:0,assists:0,ratings:[]};
+     const priorRatings=Array.isArray(prior.ratings)?prior.ratings.map(Number).filter(Number.isFinite):[];
+     const priorMatches=Math.max(priorRatings.length,Number(prior.matches)||0);
+     const priorAverage=priorRatings.length
+      ? priorRatings.reduce((sum,value)=>sum+value,0)/priorRatings.length
+      : Number(prior.averageRating)||0;
+     const normalizedPriorRatings=priorRatings.length===priorMatches
+      ? priorRatings:[...priorRatings,...Array(priorMatches-priorRatings.length).fill(priorAverage)];
+     cup[id]={
+      matches:priorMatches+matches,
+      goals:Number(prior.goals||0)+Number(row.goals||0),
+      assists:Number(prior.assists||0)+Number(row.assists||0),
+      ratings:[...normalizedPriorRatings,...Array(matches).fill(Number(row.averageRating)||0)]
+     };
+    });
+   });
+   developmentSnapshot.c1=cup;
+  }
+  uvDevelop(developmentSnapshot);
+  const careerMarketApi=managerCareerMarketApi();
+  const eliteTraitResult=careerMarketApi?.assignEliteTraits(PLAYERS,oldId);
+  if(!eliteTraitResult?.ok)throw new Error('Không thể cập nhật trait cho nhóm cầu thủ OVR 86+: '+(eliteTraitResult?.error||'module-missing'));
+  PLAYERS=eliteTraitResult.players;
+  PLAYERS.forEach(player=>{
+   const before=ovrBeforeCareerDevelopment.get(String(player.id));
+   const after=Number(player.ovr)||0,delta=before==null?0:after-before;
+   const oldValue=Number(player.valueNum)||0;
+   if(delta&&oldValue>0){
+    const nextValue=Math.round(Math.min(300,Math.max(0.1,oldValue*Math.pow(1.045,delta)))*10)/10;
+    player.valueNum=nextValue;player.valueLabel=nextValue+'M';
+    if(Array.isArray(player.transfers)&&player.transfers.length){
+     const last=player.transfers[player.transfers.length-1];
+     if(Number(last.y)===parseSeasonStartYear(oldId)+1&&Number(last.m)===6)last.value=nextValue;
+    }
+   }
+  });
 
   const board=state.active.board;
   const managedRow=(SEASON.standings?.[String(state.active?.careerLeagueName||state.active?.leagueName||'').trim()]||[])
@@ -4266,6 +4738,19 @@ async function managerCareerCloseSeason(){
   };
   const archive=createSeasonArchive(oldId,SEASON.brackets,SEASON.matchHistory,
    SEASON.ghostHistory,{excludeCareerRuntime:true,managerCareerSummary:careerSummary});
+  // Preserve the finished Career season's per-player form so the next
+  // transfer window can identify prime-age standouts and experienced players.
+  archive.managerCareerPerformance={
+   seasonId:oldId,
+   players:(developmentStats?.ok?developmentStats.players:[])
+    .filter(row=>Number(row.matches||0)>0)
+    .map(row=>({
+     playerId:String(row.playerId),name:String(row.name||''),club:String(row.club||''),
+     matches:Number(row.matches||0),ratingCount:Number(row.ratingCount||0),
+     averageRating:Number(row.averageRating||0),goals:Number(row.goals||0),
+     assists:Number(row.assists||0)
+    }))
+  };
 
   Object.entries(SEASON.playerSeasonStats||{}).forEach(([pid,stats])=>{
    const player=findFootmotPlayerById(pid);
@@ -4361,6 +4846,37 @@ async function managerCareerCloseSeason(){
   });
   if(!transition.ok)
    throw new Error('Không thể tạo mùa Career tiếp theo: '+(transition.detail||transition.error||'lỗi dữ liệu'));
+  const youthApi=managerCareerYouthApi();
+  const statsApi=window.FOOTMOTManagerCareerStats;
+  const youthRead=youthApi?.readState(SEASON.managerCareerYouth,oldId,
+   String(SEASON?.managerCareer?.world?.careerId||'').trim());
+  if(!youthRead?.ok)throw new Error('Không thể đọc dữ liệu tuyển trạch trước khi chốt mùa: '+(youthRead?.error||'module-missing'));
+  const youthRollover=youthApi.rollover(youthRead.state,transition.players,
+   transition.season.seasonId,{
+    playerStats:(playerId,loanClub)=>{
+     const value=statsApi?.playerStats(SEASON.managerCareerStats,playerId,loanClub);
+     return value?.ok?value.stats:{matches:0,goals:0,assists:0,averageRating:0};
+    }
+   },Number(state.active.calendar?.roundCount||state.active.calendar?.fixturesPerClub||38));
+  if(!youthRollover.ok)throw new Error('Không thể hoàn tất phát triển/hoàn trả cầu thủ trẻ: '+youthRollover.error);
+  transition.players=youthRollover.players;
+  transition.season.managerCareerYouth=youthRollover.state;
+  // Revalue returning loanees after their dedicated one-time OVR development.
+  if(youthLoanedIds.size){
+   transition.players.forEach(player=>{
+    if(!youthLoanedIds.has(String(player.id)))return;
+    const before=ovrBeforeCareerDevelopment.get(String(player.id));
+    const after=Number(player.ovr)||0,delta=before==null?0:after-before;
+    const oldValue=Number(player.valueNum)||0;
+    if(delta&&oldValue>0){
+     const nextValue=Math.round(Math.min(300,Math.max(0.1,oldValue*Math.pow(1.045,delta)))*10)/10;
+     player.valueNum=nextValue;player.valueLabel=nextValue+'M';
+    }
+   });
+  }
+  const postLoanTraits=managerCareerMarketApi()?.assignEliteTraits(transition.players,oldId);
+  if(!postLoanTraits?.ok)throw new Error('Không thể cập nhật trait sau khi cầu thủ trẻ trở về: '+(postLoanTraits?.error||'module-missing'));
+  transition.players=postLoanTraits.players;
   const careerTeams=state.active.careerTeams||state.active.calendar?.teams||[];
   const nextCompetitionState=managerCareerBuildAnnualCompetitionState(
    SEASON,careerTeams,state.active.clubName,transition.season.seasonId
@@ -4501,7 +5017,10 @@ async function startManagerCareer(name){
   // Migration runs on a detached copy only after the durable backup exists.
   const initialized=worldApi.initialize(backup.world,financeApi,new Date().toISOString());
   if(!initialized.ok)throw new Error('Migration Career World thất bại: '+initialized.error);
-  PLAYERS=initialized.players;
+  const initialEliteTraits=managerCareerMarketApi()?.assignEliteTraits(initialized.players,careerSeason.seasonId);
+  if(!initialEliteTraits?.ok)throw new Error('Không thể tạo phân bổ trait phù hợp cho nhóm OVR 86+: '+(initialEliteTraits?.error||'module-missing'));
+  PLAYERS=initialEliteTraits.players;
+  initialized.players=PLAYERS;
   CLUBS=initialized.clubs;
   SEASON=cloneFootmotValue(careerSeason);
   SEASON.budgets=initialized.budgets;
@@ -7405,9 +7924,13 @@ function tacticDesc(key) {
 
 // Hệ số bàn thắng của đội dùng chiến thuật a khi gặp b
 const TACTIC_COUNTERS = { press: { possession: 1.22 }, possession: { counter: 1.15 }, counter: { press: 1.24, total: 1.2 }, total: { three: 1.14 }, three: { press: 1.12 } };
-function tacticFactor(a, b) {
+function tacticFactor(a, b, definitionA = null, definitionB = null) {
   if (!a || !b) return 1;
-  return TACTICS[a].atk * TACTICS[b].con * (TACTIC_COUNTERS[a]?.[b] || 1);
+  const own = definitionA && Number.isFinite(Number(definitionA.atk))
+    ? Number(definitionA.atk) : Number(TACTICS[a]?.atk || 1);
+  const opposition = definitionB && Number.isFinite(Number(definitionB.con))
+    ? Number(definitionB.con) : Number(TACTICS[b]?.con || 1);
+  return own * opposition * (TACTIC_COUNTERS[a]?.[b] || 1);
 }
 
 function tacticMinute(minute, own, opp) {
@@ -7429,8 +7952,10 @@ function simulateScore(tprA, tprB, opts = {}) {
   const lambdaB = clampGoals(baseLambda * Math.exp(-0.37 * d) * defence(tprA));
 
   return {
-    goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB) * starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB)),
-    goalsB: samplePoisson(lambdaB * tacticFactor(opts.tacticB, opts.tacticA) * starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA)),
+    goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB,
+      opts.tacticDefinitionA, opts.tacticDefinitionB) * starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB)),
+    goalsB: samplePoisson(lambdaB * tacticFactor(opts.tacticB, opts.tacticA,
+      opts.tacticDefinitionB, opts.tacticDefinitionA) * starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA)),
   };
 }
 
@@ -7523,9 +8048,11 @@ function expectedScoreLambdas(tprA, tprB, opts = {}) {
   // established full-match baseline while live substitutions still alter phase strength.
   const phaseScoringCalibration = 0.92;
   return {
-    lambdaA: lambdaA * tacticFactor(opts.tacticA, opts.tacticB) *
+    lambdaA: lambdaA * tacticFactor(opts.tacticA, opts.tacticB,
+      opts.tacticDefinitionA,opts.tacticDefinitionB) *
       starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB) * phaseScoringCalibration,
-    lambdaB: lambdaB * tacticFactor(opts.tacticB, opts.tacticA) *
+    lambdaB: lambdaB * tacticFactor(opts.tacticB, opts.tacticA,
+      opts.tacticDefinitionB,opts.tacticDefinitionA) *
       starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA) * phaseScoringCalibration
   };
 }
@@ -7694,6 +8221,8 @@ function createPhasedOpenPlayGoals(options = {}) {
       clubB: awayClub,
       tacticA: homeTactic,
       tacticB: awayTactic,
+      tacticDefinitionA:options.tacticDefinitionA,
+      tacticDefinitionB:options.tacticDefinitionB,
       playersA: homePool,
       playersB: awayPool
     });
@@ -8132,7 +8661,10 @@ function getClubMatchLineup(clubName, eligiblePlayers, options = {}) {
   const tactic = options.readOnly === true
     ? (club && TACTICS[club.tactic] ? club.tactic : suggestTactic(clubName))
     : getTactic(clubName);
-  const preferredFormation = plan && typeof plan.form === 'string' ? plan.form : '';
+  const careerTactics = careerState?.ok && careerState.active?.clubName === clubName
+    ? window.FOOTMOTManagerCareerTactics?.normalize(careerState.active.tactics) : null;
+  const preferredFormation = careerTactics?.formation ||
+    (plan && typeof plan.form === 'string' ? plan.form : '');
   const tacticFormation = TACTICS[tactic]?.shape || '4-3-3';
   const formation = engine.FORMATIONS[preferredFormation]
     ? preferredFormation
@@ -8229,8 +8761,16 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   const awayPlayers = awayLineup.starters;
   const homeBench = homeLineup.bench;
   const awayBench = awayLineup.bench;
-  const baseH = matchPowerWithExistingAdjustments(homeClub, homePlayers, overrideStrH);
-  const baseA = matchPowerWithExistingAdjustments(awayClub, awayPlayers, overrideStrA);
+  const homeCareerTactics = managerCareerTacticContext(homeClub,homeLineup,awayPlayers,awayClub);
+  const awayCareerTactics = managerCareerTacticContext(awayClub,awayLineup,homePlayers,homeClub);
+  const homePowerPlayers = homeCareerTactics?.powerPlayers || homePlayers;
+  const awayPowerPlayers = awayCareerTactics?.powerPlayers || awayPlayers;
+  const homeEngineTactic = homeCareerTactics?.enginePreset || getTactic(homeClub);
+  const awayEngineTactic = awayCareerTactics?.enginePreset || getTactic(awayClub);
+  const homeTacticDefinition = homeCareerTactics?.definition || TACTICS[getTactic(homeClub)];
+  const awayTacticDefinition = awayCareerTactics?.definition || TACTICS[getTactic(awayClub)];
+  const baseH = matchPowerWithExistingAdjustments(homeClub, homePowerPlayers, overrideStrH);
+  const baseA = matchPowerWithExistingAdjustments(awayClub, awayPowerPlayers, overrideStrA);
 
   // Chỉ trait của cầu thủ thực sự sẵn sàng ra sân mới buff/khắc chế trong trận.
   const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
@@ -8248,7 +8788,8 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   // SỬA LỢI THẾ SÂN NHÀ: truyền biến homeAdvantage thay vì ép cứng false
   let { goalsA, goalsB } = simulateScore(effH, effA, {
     homeAdvantage, clubA: homeClub, clubB: awayClub,
-    tacticA: getTactic(homeClub), tacticB: getTactic(awayClub),
+    tacticA: homeEngineTactic, tacticB: awayEngineTactic,
+    tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
     playersA: homePlayers, playersB: awayPlayers
   });
   let events = [];
@@ -8263,7 +8804,9 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     ? pickSpread(() => pickScorerWeighted(assistPool, 'assist', oppHasPress, oppHasTackle), events)
     : null;
   events.push({
-    team: club, type:'goal', minute: tacticMinute(Math.floor(Math.random()*90)+1, getTactic(club), getTactic(club === homeClub ? awayClub : homeClub)),
+    team: club, type:'goal', minute: tacticMinute(Math.floor(Math.random()*90)+1,
+      club===homeClub?homeEngineTactic:awayEngineTactic,
+      club===homeClub?awayEngineTactic:homeEngineTactic),
     scorer: scorer.name, scorerId: scorer.id,
     assist: assister ? assister.name : null, assistId: assister ? assister.id : null,
     scoringSource: 'initial_open_play'
@@ -8365,8 +8908,8 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     awayTeam: awayClub,
     homePlayers,
     awayPlayers,
-    homeTactic: getTactic(homeClub),
-    awayTactic: getTactic(awayClub),
+    homeTactic: homeEngineTactic,
+    awayTactic: awayEngineTactic,
     maxMinute: 90,
     deferScoringToTimeline: true,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
@@ -8389,11 +8932,11 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
       plannedSubstitutions: managerPlannedSubs,
       home: {
         sideKey: 'home', eventKey: homeClub, teamName: homeClub,
-        tactic: getTactic(homeClub), starters: homePlayers, bench: homeBench
+        tactic: homeEngineTactic, starters: homePlayers, bench: homeBench
       },
       away: {
         sideKey: 'away', eventKey: awayClub, teamName: awayClub,
-        tactic: getTactic(awayClub), starters: awayPlayers, bench: awayBench
+        tactic: awayEngineTactic, starters: awayPlayers, bench: awayBench
       },
       duration: 90,
       maxSubstitutions: 5,
@@ -8419,8 +8962,9 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
       duration: 90,
       initialHomePower: baseH,
       initialAwayPower: baseA,
-      tacticHome: getTactic(homeClub),
-      tacticAway: getTactic(awayClub),
+      tacticHome: homeEngineTactic,
+      tacticAway: awayEngineTactic,
+      tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
       homeAdvantage,
       isKnockout: false
     });
@@ -8440,8 +8984,9 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
         duration: 90,
         initialHomePower: baseH,
         initialAwayPower: baseA,
-        tacticHome: getTactic(homeClub),
-        tacticAway: getTactic(awayClub),
+        tacticHome: homeEngineTactic,
+        tacticAway: awayEngineTactic,
+        tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
         homeAdvantage,
         isKnockout: false
       });
@@ -8487,7 +9032,8 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     id: createUniqueMatchId('m'),
     competition: league, phase, round: roundLabel,
     home: homeClub, away: awayClub,
-    tactics: { home: getTactic(homeClub), away: getTactic(awayClub) },
+    tactics: { home: homeEngineTactic, away: awayEngineTactic },
+    managerTacticalEffects:{home:homeCareerTactics?.impact||null,away:awayCareerTactics?.impact||null},
     formation: { home: homeLineup.formation, away: awayLineup.formation },
     tacticalShifts: redTacticalState.tacticalShifts,
     positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
@@ -10834,8 +11380,16 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const awayPlayers = awayLineup.starters;
   const homeBench = homeLineup.bench;
   const awayBench = awayLineup.bench;
-  const baseH = computeMatchPowerRating(homeClub, homePlayers);
-  const baseA = computeMatchPowerRating(awayClub, awayPlayers);
+  const homeCareerTactics = managerCareerTacticContext(homeClub,homeLineup,awayPlayers,awayClub);
+  const awayCareerTactics = managerCareerTacticContext(awayClub,awayLineup,homePlayers,homeClub);
+  const homePowerPlayers = homeCareerTactics?.powerPlayers || homePlayers;
+  const awayPowerPlayers = awayCareerTactics?.powerPlayers || awayPlayers;
+  const homeEngineTactic = homeCareerTactics?.enginePreset || getTactic(homeClub);
+  const awayEngineTactic = awayCareerTactics?.enginePreset || getTactic(awayClub);
+  const homeTacticDefinition = homeCareerTactics?.definition || TACTICS[getTactic(homeClub)];
+  const awayTacticDefinition = awayCareerTactics?.definition || TACTICS[getTactic(awayClub)];
+  const baseH = computeMatchPowerRating(homeClub, homePowerPlayers);
+  const baseA = computeMatchPowerRating(awayClub, awayPowerPlayers);
 
   // Knock-out dùng trait đúng trên XI được chọn, không tính cầu thủ dự bị/vắng mặt.
   const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
@@ -10854,10 +11408,11 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const effH = baseH + clampDelta((hGoal * 0.25) + (hWin * 0.45) + (hPress * 0.10) - (aPrev * 0.25));
   const effA = baseA + clampDelta((aGoal * 0.25) + (aWin * 0.45) + (aPress * 0.10) - (hPrev * 0.25));
 
-  const initialTactics = { home: getTactic(homeClub), away: getTactic(awayClub) };
+  const initialTactics = { home: homeEngineTactic, away: awayEngineTactic };
   const baseScore = simulateScore(effH, effA, {
     isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub,
     tacticA: initialTactics.home, tacticB: initialTactics.away,
+    tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
     playersA: homePlayers, playersB: awayPlayers
   });
 
@@ -11051,7 +11606,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
 
   // Kiểm soát bóng / tổng lực tạo thêm 1 cơ hội
   ['home', 'away'].forEach(side => {
-    if (!['possession', 'total'].includes(getTactic(side === 'home' ? homeClub : awayClub))) return;
+    if (!['possession', 'total','press'].includes(side==='home'?initialTactics.home:initialTactics.away)) return;
     const p = pickScorerWeighted(side === 'home' ? homePlayers : awayPlayers, 'goal');
     events.push({ minute: 1 + Math.floor(Math.random() * 90), team: side, type: 'chance', player: p.name, playerId: p.id, note: 'dứt điểm sau pha phối hợp' });
   });
@@ -11160,6 +11715,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
       initialAwayPower: baseA,
       tacticHome: initialTactics.home,
       tacticAway: initialTactics.away,
+      tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
       homeAdvantage: false,
       isKnockout: true,
       includeTraitMetadata: true
@@ -11182,6 +11738,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
         initialAwayPower: baseA,
         tacticHome: initialTactics.home,
         tacticAway: initialTactics.away,
+        tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
         homeAdvantage: false,
         isKnockout: true,
         includeTraitMetadata: true
@@ -11219,6 +11776,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
           initialAwayPower: baseA,
           tacticHome: initialTactics.home,
           tacticAway: initialTactics.away,
+          tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
           homeAdvantage: false,
           isKnockout: true,
           includeTraitMetadata: true
@@ -11787,6 +12345,20 @@ function discardBracketNodeEffects(competition, node) {
   clearBracketNodeResult(node);
 }
 
+async function showManagerCareerPlaybackChoice(home,away,roundLabel){
+ const result=await popCard(
+  '<b style="font-size:18px">⚽ '+escapeAttr(roundLabel)+'</b>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:8px">'+escapeAttr(home)+' vs '+escapeAttr(away)+
+  '. Kết quả vẫn được tính bằng Match Engine hiện tại.</p>'+
+  '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px">'+
+  '<button class="btn" data-v="cancel">Quay lại</button>'+
+  '<button class="btn" data-v="quick">Mô phỏng nhanh</button>'+
+  '<button class="btn primary" data-v="live">Xem trận trực tiếp</button></div>',
+  '#17314a'
+ );
+ return result?.v==='live'||result?.v==='quick'?result.v:null;
+}
+
 let bracketSimulationBusy = false;
 async function simulateBracketMatch(round, idx) {
   if(managerCareerBlockManagedKnockoutMatch(round,idx))return;
@@ -11814,6 +12386,11 @@ async function simulateBracketMatch(round, idx) {
   const managerActive = managerState?.active || null;
   const isManagedFixture = Boolean(managerActive &&
     [node.teamA,node.teamB].includes(managerActive.clubName));
+  let managerPlaybackMode='live';
+  if(isManagedFixture){
+    managerPlaybackMode=await showManagerCareerPlaybackChoice(node.teamA,node.teamB,roundLabel);
+    if(!managerPlaybackMode)return;
+  }
   let managerSubstitutionPlan = null;
   if (isManagedFixture) {
     const permission = managerCareerApi()?.authorize(
@@ -11957,22 +12534,27 @@ async function simulateBracketMatch(round, idx) {
   }
 
   renderBracket();
-  playLive(detail, () => {
-    openBracketMatchDetail(round, idx);
-    if (managerActive) renderManagerCareer();
-    if (isManagedFixture) {
-      const planned = Array.isArray(detail.managerSubstitutionResults)
-        ? detail.managerSubstitutionResults : [];
-      const applied = planned.filter(item => item.status === 'applied').length;
-      const skipped = planned.length - applied;
-      const feedback = planned.length
-        ? ' Kế hoạch thay người: '+applied+'/'+planned.length+' lệnh đã thực hiện'+
-          (skipped?' ('+skipped+' lệnh không thể thực hiện do diễn biến trận hoặc giới hạn thay người).':'.')
-        : '';
-      alert('Đã lưu kết quả trận knock-out của '+managerActive.clubName+'.'+feedback);
-    }
-    if (guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
-  });
+  const planned = Array.isArray(detail.managerSubstitutionResults)
+    ? detail.managerSubstitutionResults : [];
+  const applied = planned.filter(item => item.status === 'applied').length;
+  const skipped = planned.length - applied;
+  const feedback = planned.length
+    ? ' Kế hoạch thay người: '+applied+'/'+planned.length+' lệnh đã thực hiện'+
+      (skipped?' ('+skipped+' lệnh không thể thực hiện do diễn biến trận hoặc giới hạn thay người).':'.')
+    : '';
+  if(isManagedFixture&&managerPlaybackMode==='quick'){
+    openBracketMatchDetail(round,idx);
+    renderManagerCareer();
+    alert('Đã mô phỏng nhanh trận knock-out của '+managerActive.clubName+'.'+feedback);
+    if(guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
+  }else{
+    playLive(detail, () => {
+      openBracketMatchDetail(round, idx);
+      if (managerActive) renderManagerCareer();
+      if (isManagedFixture) alert('Đã lưu kết quả trận knock-out của '+managerActive.clubName+'.'+feedback);
+      if (guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
+    });
+  }
   } finally {
     bracketSimulationBusy = false;
     endSeasonMutation('knockout-match');
@@ -12647,8 +13229,10 @@ function uvDevelop(snap) {
     else d = age >= 35 && !(a >= 7.2) ? -2 : -1;
     // cầu thủ trẻ tiến bộ dần tới tiềm năng riêng
     if (age <= 25) {
-      if (!x.p.potential) x.p.potential = Math.min(92, old + 2 + Math.floor(Math.random() * 7));
-      if (old < x.p.potential) d = Math.max(d, Math.min(x.p.potential - old, age <= 21 ? (played ? 4 : 3) : (played ? 3 : 1)));
+      if (!x.p.potential && !x.p.potentialOvr) x.p.potential = Math.min(92, old + 2 + Math.floor(Math.random() * 7));
+      const potential = Number(x.p.potentialOvr || x.p.potential);
+      if (Number.isFinite(potential) && old < potential)
+        d = Math.max(d, Math.min(potential - old, age <= 21 ? (played ? 4 : 3) : (played ? 3 : 1)));
     }
     const dom = uvDominant(x, snap);
     let next = old + d, why = played ? `${age} tuổi, rating ${a.toFixed(2)}` : `${age} tuổi, ít ra sân`;
@@ -12656,7 +13240,9 @@ function uvDevelop(snap) {
     else if (old >= 92 && d > 0) next = old;
     if (dom && next > 92) why += ', vượt trội cả giải';
     next = Math.max(55, Math.min(dom ? 95 : 92, next));
-    if (x.p.potential && next > old) next = Math.max(old, Math.min(next, x.p.potential)); // potential là trần cứng
+    const hardPotential = Number(x.p.potentialOvr || x.p.potential);
+    if (Number.isFinite(hardPotential) && hardPotential > 0 && next > old)
+      next = Math.max(old, Math.min(next, hardPotential)); // potential là trần cứng
     // muốn chạm mốc 90 phải có mùa thật sự đỉnh
     if (old < 90 && next >= 90 && !(x.n >= 20 && a >= 7.4)) next = 89;
     return { x, old, next, why, dom };
@@ -13831,6 +14417,9 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 </style>
 <script src="ai/ai-manager-career-finance.js"></script>
 <script src="ai/ai-manager-career-market.js"></script>
+<script src="ai/ai-manager-career-stats.js"></script>
+<script src="ai/ai-manager-career-tactics.js"></script>
+<script src="ai/ai-manager-career-youth.js"></script>
 <script src="ai/ai-manager-career-world.js"></script>
 <script src="ai/ai-manager-career.js"></script>
 <script src="ai/ai-manager-career-fixtures.js"></script>

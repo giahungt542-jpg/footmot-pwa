@@ -168,6 +168,7 @@
   nextSeason.ghostHistory=[];
   nextSeason.phaseSnap={};
   nextSeason.playerSeasonStats={};
+  delete nextSeason.managerCareerStats;
   nextSeason.cupStats={};
   nextSeason.cupStatLedger={};
   nextSeason.gwcWinner='';

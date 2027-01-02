@@ -26,7 +26,8 @@ function squads(){
  for(let i=0;i<10;i++)players.push({
   id:'seller-'+i,name:'Seller Player '+i,club:'Seller FC',
   ovr:i===0?82:67,valueNum:i===0?10:1,status:i===0?'Trụ cột':'Dự bị',
-  age:i===0?20:27,position:['ST','CB','LB','RB','GK','CM','CAM','LW','RW','CDM'][i]
+  age:i===0?20:27,position:['ST','CB','LB','RB','GK','CM','CAM','LW','RW','CDM'][i],
+  trait:i===0?'Sát thủ vòng cấm':''
  });
  return players;
 }
@@ -62,20 +63,54 @@ test('market state is save-scoped and rejects malformed or mismatched state',()=
  assert.equal(Market.readState({...created.state,version:99},...managerScope).error,'invalid-market-state');
 });
 
-test('transfer window opens only before every domestic league has started',()=>{
- const open={seasonId,standings:{
-  A:[{club:'A1',played:0},{club:'A2',played:0}],
-  B:[{club:'B1',played:0}]
+function windowFixture(completedRounds,priorSeason=false){
+ const rounds=Array.from({length:8},(_,index)=>({
+  id:'career-round-'+(index+1),round:index+1,
+  status:index<completedRounds?'played':'scheduled'
+ }));
+ const active={
+  clubName:'Manager FC',careerLeagueName:'Manager Career League',
+  calendar:{leagueName:'Manager Career League',seasonId,fixtures:rounds},
+  seasonRecords:priorSeason?[{seasonId:'2036/37',clubName:'Manager FC'}]:[]
+ };
+ const season={seasonId,standings:{
+  'Manager Career League':[{club:'Manager FC',played:completedRounds}]
  }};
- assert.equal(Market.isWindowOpen(open),true);
- open.standings.B[0].played=1;
- assert.equal(Market.isWindowOpen(open),false);
+ return {season,active};
+}
+test('the main transfer window opens only after a previous Career season has been completed',()=>{
+ const initial=windowFixture(0,false);
+ assert.equal(Market.transferWindow(initial.season,initial.active).open,false,
+  'the first Career season must not begin with a free transfer window');
+ const summer=windowFixture(0,true);
+ const window=Market.transferWindow(summer.season,summer.active);
+ assert.equal(window.open,true);
+ assert.equal(window.kind,'summer');
+ assert.equal(window.label,'Kỳ chuyển nhượng chính');
+ assert.equal(Market.isWindowOpen(summer.season,summer.active),true);
+ const afterOpeningRound=windowFixture(1,true);
+ assert.equal(Market.transferWindow(afterOpeningRound.season,afterOpeningRound.active).open,false,
+  'the main window closes once the new domestic season has started');
+});
+test('the fallback January window opens after three rounds and stays open for rounds 4–6 only',()=>{
+ const afterThree=windowFixture(3,false);
+ const january=Market.transferWindow(afterThree.season,afterThree.active);
+ assert.equal(january.open,true);
+ assert.equal(january.kind,'january');
+ assert.match(january.description,/vòng 4–6/);
+ assert.equal(Market.isWindowOpen(afterThree.season,afterThree.active),true);
+ assert.equal(Market.transferWindow(windowFixture(5,false).season,windowFixture(5,false).active).open,true);
+ assert.equal(Market.transferWindow(windowFixture(6,false).season,windowFixture(6,false).active).open,false);
+});
+test('transfer windows fail closed when the Career club or calendar is unavailable',()=>{
  assert.equal(Market.isWindowOpen({seasonId,standings:{}}),false);
  assert.equal(Market.isWindowOpen(null),false);
+ const incomplete={seasonId,standings:{'Manager Career League':[{club:'Manager FC',played:0}]}};
+ assert.equal(Market.isWindowOpen(incomplete),false);
 });
 
 test('transfer prices distinguish free agents and premium players',()=>{
- assert.equal(Market.askingFeeM({valueNum:40,ovr:90,status:'Siêu sao',contract:{status:'active'}}),52);
+ assert.equal(Market.askingFeeM({valueNum:40,ovr:90,status:'Siêu sao',contract:{status:'active'}}),56.2);
  assert.equal(Market.askingFeeM({valueNum:40,ovr:82,status:'Trụ cột',contract:{status:'active'}}),46.4);
  assert.equal(Market.askingFeeM({valueNum:40,ovr:82,contract:{status:'expired'}}),0);
 });
@@ -144,6 +179,160 @@ test('a target list excludes the manager club and sellers left with fewer than e
  assert.ok(result.targets.every(target=>players.filter(player=>player.club===target.currentClub).length>8));
 });
 
+test('the shortlist includes suitable players with and without traits',()=>{
+ const {players,clubs}=world();
+ const result=Market.rankTargets({
+  players,clubs,managedClub:'Manager FC',managerClubStrength:86,
+  teamStrengths,limit:30
+ });
+ assert.equal(result.ok,true);
+ assert.ok(result.targets.length>0);
+ assert.ok(result.targets.some(target=>target.hasTrait&&target.trait));
+ assert.ok(result.targets.some(target=>!target.hasTrait&&!target.trait));
+});
+test('recommended targets expose their real player trait, market value and club asking price',()=>{
+ const {players,clubs}=world();
+ const result=Market.rankTargets({
+  players,clubs,managedClub:'Manager FC',managerClubStrength:86,
+  teamStrengths,limit:30
+ });
+ assert.equal(result.ok,true);
+ const target=result.targets.find(item=>item.playerId==='seller-0');
+ assert.ok(target);
+ assert.equal(target.trait,'Sát thủ vòng cấm');
+ assert.equal(target.hasTrait,true);
+ assert.equal(target.marketValueM,10);
+ assert.equal(target.askingFeeM,13.5);
+ assert.equal(target.position,'ST');
+});
+test('OVR progression changes the asking price and a trait adds a clear premium',()=>{
+ const base={valueNum:50,status:'Trụ cột',age:26,contract:{status:'active'}};
+ const before=Market.askingFeeM({...base,ovr:82});
+ const afterValue=base.valueNum*Math.pow(1.045,5);
+ const after=Market.askingFeeM({...base,valueNum:afterValue,ovr:87});
+ const traited=Market.askingFeeM({...base,valueNum:afterValue,ovr:87,trait:'Sát thủ vòng cấm'});
+ assert.ok(after>before,'a five-point OVR rise must lift the saved market value before pricing');
+ assert.ok(traited>after,'a player with a defined trait must cost more than an equivalent player without one');
+ assert.ok(traited>=after*1.15&&traited<=after*1.17,'trait premium should be approximately 16%');
+});
+
+test('elite trait assignment targets 40–55% of OVR 86+ players and respects positions',()=>{
+ const positions=['GK','CB','LB','RB','CDM','CM','CAM','LM','RM','LW','RW','ST','CF','SS','LWB','RWB'];
+ const players=Array.from({length:40},(_,index)=>({
+  id:'elite-'+index,name:'Elite '+index,club:'Elite FC',
+  ovr:86+(index%8),position:positions[index%positions.length],trait:''
+ }));
+ const result=Market.assignEliteTraits(players,'2037/38');
+ assert.equal(result.ok,true);
+ assert.ok(result.targetShare>=0.40&&result.targetShare<=0.55);
+ const traited=result.players.filter(player=>player.ovr>=86&&player.trait);
+ const share=traited.length/40;
+ assert.ok(share>=0.40&&share<=0.55,'actual high-OVR trait share should stay within the requested band');
+ for(const player of traited){
+  const positions=String(player.position).split(/[\\/;,]/).map(value=>value.trim().toUpperCase());
+  assert.ok(positions.some(position=>Market.TRAIT_POOLS[position]?.includes(player.trait)),
+   player.position+' must receive a trait compatible with at least one listed position');
+ }
+ const again=Market.assignEliteTraits(players,'2037/38');
+ assert.deepEqual(result.assigned,again.assigned,'trait assignment must be deterministic for a season');
+});
+
+test('existing elite traits are preserved when at least one listed position supports them',()=>{
+ const players=[
+  {id:'beckham',ovr:88,position:'RM/CM/RW',trait:'Vua sút phạt'},
+  {id:'szobo',ovr:87,position:'CDM/CM',trait:'Vua sút phạt'},
+  {id:'valverde',ovr:87,position:'CDM/RB/RM/RW',trait:'Sút 1 chạm'},
+  {id:'bergkamp',ovr:87,position:'SS/CF',trait:'Nhạc trưởng'},
+  {id:'lampard',ovr:88,position:'CM/CDM/CAM',trait:'Sút 1 chạm'}
+ ];
+ const result=Market.assignEliteTraits(players,'2037/38');
+ assert.equal(result.ok,true);
+ assert.equal(result.assigned.length,0,'compatible traits should not be replaced');
+ assert.deepEqual(result.players.map(player=>player.trait),players.map(player=>player.trait));
+});
+
+test('existing elite traits are corrected when none of a player\'s listed positions supports them',()=>{
+ const players=[
+  {id:'wrong-gk-trait',ovr:88,position:'CB',trait:'Siêu phản xạ'},
+  {id:'wrong-vision-trait',ovr:87,position:'ST',trait:'Nhãn quang'},
+  {id:'wrong-defender-trait',ovr:87,position:'LW/RW',trait:'Cao thủ tắc bóng'},
+  {id:'wrong-penalty-trait',ovr:87,position:'CDM',trait:'Thánh penalty'},
+  {id:'wrong-striker-trait',ovr:88,position:'RB',trait:'Sát thủ vòng cấm'}
+ ];
+ const result=Market.assignEliteTraits(players,'2037/38');
+ assert.equal(result.ok,true);
+ assert.equal(result.assigned.length,5,'all incompatible traits must be corrected');
+ for(const player of result.players){
+  const positions=String(player.position).split(/[\\/;,]/).map(value=>value.trim().toUpperCase());
+  assert.ok(positions.some(position=>Market.TRAIT_POOLS[position]?.includes(player.trait)),
+   player.id+' must receive a compatible trait');
+ }
+});
+
+test('prime-form and experienced players receive explicit market profiles',()=>{
+ const {players,clubs}=world();
+ players.push(
+  {id:'prime-form',name:'Prime Form',club:'Seller FC',ovr:84,valueNum:28,
+   age:26,position:'CM',status:'Trụ cột',trait:'Nhạc trưởng'},
+  {id:'experienced',name:'Experienced',club:'Seller FC',ovr:81,valueNum:18,
+   age:38,position:'CB',status:'Trụ cột',trait:'Cao thủ tắc bóng'}
+ );
+ const playerStats=[
+  {playerId:'prime-form',matches:20,averageRating:7.8,goals:8,assists:9},
+  {playerId:'experienced',matches:18,averageRating:7.1,goals:1,assists:2}
+ ];
+ const result=Market.rankTargets({
+  players,clubs,managedClub:'Manager FC',managerClubStrength:86,
+  teamStrengths,playerStats,limit:30
+ });
+ assert.equal(result.ok,true);
+ const prime=result.targets.find(item=>item.playerId==='prime-form');
+ const veteran=result.targets.find(item=>item.playerId==='experienced');
+ assert.equal(prime.marketProfile,'Phong độ cao');
+ assert.equal(prime.scoutEvidence.ratingAverage,7.8);
+ assert.equal(veteran.marketProfile,'Cầu thủ giàu kinh nghiệm');
+});
+
+test('blockbuster offers have a deterministic 20% window roll and exceed EUR 90M',()=>{
+ const players=Array.from({length:9},(_,index)=>({
+  id:'manager-'+index,name:'Manager '+index,club:'Manager FC',
+  ovr:index===0?91:68,valueNum:index===0?70:1,age:index===0?25:27,
+  position:index===0?'ST':['GK','CB','LB','RB','CDM','CM','CAM','RW'][index-1],
+  status:index===0?'Siêu sao':'Dự bị',
+  trait:index===0?'Sát thủ vòng cấm':'',
+  contract:{status:'active'}
+ }));
+ const buyers=Array.from({length:10},(_,index)=>({
+  id:'buyer-'+index,name:'Buyer '+index,club:'Buyer FC',ovr:70,
+  age:26,position:['GK','CB','LB','RB','CDM','CM','CAM','RW','LW','ST'][index],
+  valueNum:2,contract:{status:'active'}
+ }));
+ const clubs=[
+  {name:'Manager FC',finance:{seasonId,transferBudgetM:40}},
+  {name:'Buyer FC',finance:{seasonId,transferBudgetM:150}}
+ ];
+ const financeApi={
+  createContract:()=>({ok:true,contract:{annualWageM:2,contractYears:3}}),
+  canRegisterTransfer:()=>({ok:true})
+ };
+ const input={
+  seasonId,windowId:'blockbuster-test-1',managedClub:'Manager FC',
+  players:[...players,...buyers],clubs,
+  teamStrengths:{'Manager FC':80,'Buyer FC':82},
+  budgets:{'Manager FC':40,'Buyer FC':150},financeApi,
+  now:'2027-01-02T10:00:00.000Z',limit:5
+ };
+ const result=Market.generateIncomingOffers(input);
+ assert.equal(result.ok,true);
+ assert.equal(result.blockbusterRoll,2);
+ assert.equal(result.blockbusterTriggered,true);
+ const offer=result.offers.find(item=>item.isBlockbuster);
+ assert.ok(offer);
+ assert.ok(offer.feeM>90);
+ assert.equal(offer.fromClub,'Manager FC');
+ assert.equal(offer.toClub,'Buyer FC');
+});
+ 
 test('seller responses accept fair bids, counter near-ask bids and reject low bids',()=>{
  const player={valueNum:10,ovr:82,status:'Trụ cột',contract:{status:'active'}};
  assert.equal(Market.evaluateBid(player,11.6).status,'accepted');
@@ -297,7 +486,13 @@ function managerTransferHarness({careerScopeActive=true}={}){
    'Ligue 1':[{club:'Seller FC',played:0},{club:'Seller Rival',played:0}]
   },
   budgets:Object.fromEntries(initialClubs.map(club=>[club.name,club.finance.transferBudgetM])),
-  managerCareer:{version:1,world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active'}},
+  managerCareer:{version:1,world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active',calendar:{
+    version:1,seasonId,leagueName:'Premier League',
+    fixtures:Array.from({length:38},(_,index)=>({
+     id:'manager-test-round-'+(index+1),round:index+1,
+     status:index<3?'played':'scheduled',home:'Manager FC',away:'Manager Rival'
+    }))
+   },careerLeagueName:'Premier League',seasonRecords:[]}},
   managerCareerMarket:Market.createState(seasonId,'Manager FC',careerId,appointmentId).state
  };
  const context={
@@ -447,6 +642,9 @@ test('transaction enforces seller and buyer roster bounds and checks the managed
 test('the transaction refuses to operate after the transfer window closes',()=>{
  const h=managerTransferHarness();
  h.context.SEASON.standings['Premier League'][0].played=1;
+ h.context.SEASON.managerCareer.active.calendar.fixtures.forEach(fixture=>{
+  if(fixture.round>1)fixture.status='scheduled';
+ });
  const before=JSON.stringify(h.context.PLAYERS);
  const result=h.context.__applyTransfer({
   playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',feeM:1,dealId:'closed-window'
@@ -622,7 +820,13 @@ function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={})
    'Ligue 1':[{club:'Seller FC',played:0},{club:'Seller Rival',played:0}]
   },
   budgets:Object.fromEntries(initialized.clubs.map(club=>[club.name,club.finance.transferBudgetM])),
-  managerCareer:{world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active'}},
+  managerCareer:{world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active',calendar:{
+    version:1,seasonId,leagueName:'Premier League',
+    fixtures:Array.from({length:38},(_,index)=>({
+     id:'manager-test-round-'+(index+1),round:index+1,
+     status:index<3?'played':'scheduled',home:'Manager FC',away:'Manager Rival'
+    }))
+   },careerLeagueName:'Premier League',seasonRecords:[]}},
   managerCareerMarket:initialMarket
  };
  const alerts=[];

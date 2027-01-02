@@ -6,6 +6,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const Fixtures=require('../ai/ai-manager-career-fixtures.js');
+const CareerStats=require('../ai/ai-manager-career-stats.js');
+const CareerYouth=require('../ai/ai-manager-career-youth.js');
 globalThis.FOOTMOTManagerCareerFixtures=Fixtures;
 
 function fixture(){
@@ -44,7 +46,7 @@ function buildManagerRoundHarness(options={}){
   standings:{[league]:rows},
   managerCareerSchedules:{[league]:{season:'2037/38',teams:teams.slice(),realTeams:realTeams.slice(),fill,swing:{}}},
   sched:{[league]:structuredClone(sharedSchedule)},
-  managerCareer:{active:{
+  managerCareer:{world:{careerId:'manager-round-test-world'},active:{
    clubName:realTeams[0],leagueName:league,appointedSeasonId:'2037/38',calendar
   }},
   phaseByLeague:{},phaseSnap:{},matchHistory:[]
@@ -56,7 +58,8 @@ function buildManagerRoundHarness(options={}){
  let roundPreview=null,byePreviewCalls=0;
  const alerts=[];
  const context={
-  window:{FOOTMOTManagerCareerFixtures:Fixtures},
+  window:{FOOTMOTManagerCareerFixtures:Fixtures,FOOTMOTManagerCareerStats:CareerStats},
+  managerCareerYouthApi:()=>CareerYouth,
   MANAGER_CAREER_MAX_TEAMS:64,
   managerCareerRoundMilestones(roundCount){
    const total=Number(roundCount);

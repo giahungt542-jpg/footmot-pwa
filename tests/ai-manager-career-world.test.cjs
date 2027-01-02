@@ -64,6 +64,33 @@ test('Career World captures current career data without changing its baseline',(
  assert.equal(captured.world.baselineHash,initialized.world.baselineHash);
  assert.equal(World.validate(captured.world).ok,true);
 });
+test('Career World accepts signed youth additions from its own scouting network only',()=>{
+ const source=fixture(),backup=World.createBackup(source.players,source.clubs,source.season,'2027-01-02T00:00:00.000Z');
+ const initialized=World.initialize(backup.world,fakeFinance(),'2027-01-02T00:00:01.000Z');
+ const youth={
+  id:'youth-authorized-1',name:'Young Prospect',club:'Alpha FC',position:'ST',
+  age:17,ovr:64,potentialOvr:90,
+  youthScouting:{careerId:initialized.world.careerId,prospectId:'youth-authorized-1',potentialOvr:90,scoutingGrade:4}
+ };
+ const captured=World.captureCurrent(initialized.world,[...initialized.players,youth],initialized.clubs,source.season);
+ assert.equal(captured.ok,true);
+ assert.equal(captured.world.data.players.length,3);
+ assert.equal(World.validate(captured.world).ok,true);
+ assert.equal(World.matchesCurrent(captured.world,[...initialized.players,youth],initialized.clubs,source.season).matches,true);
+});
+test('Career World rejects arbitrary player injection and replacement of a baseline player',()=>{
+ const source=fixture(),backup=World.createBackup(source.players,source.clubs,source.season,'2027-01-02T00:00:00.000Z');
+ const initialized=World.initialize(backup.world,fakeFinance(),'2027-01-02T00:00:01.000Z');
+ const arbitrary={id:'fake',name:'Fake',club:'Alpha FC',position:'ST',age:18,ovr:65,potentialOvr:90};
+ const injection=World.captureCurrent(initialized.world,[...initialized.players,arbitrary],initialized.clubs,source.season);
+ assert.equal(injection.ok,false);
+ const forged={...arbitrary,id:'youth-forged',youthScouting:{
+  careerId:initialized.world.careerId,prospectId:'youth-forged',potentialOvr:90,scoutingGrade:4
+ }};
+ const replacement=World.captureCurrent(initialized.world,[initialized.players[0],forged],initialized.clubs,source.season);
+ assert.equal(replacement.ok,false);
+});
+
 test('restore returns the exact original players, clubs, budgets and season',()=>{
  const source=fixture(),before=World.hash(source);
  const backup=World.createBackup(source.players,source.clubs,source.season,'2027-01-02T00:00:00.000Z');

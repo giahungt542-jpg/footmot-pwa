@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const World=require('../ai/ai-manager-career-world.js');
+const Market=require('../ai/ai-manager-career-market.js');
 const Fixtures=require('../ai/ai-manager-career-fixtures.js');
 const ROOT=path.join(__dirname,'..');
 const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
@@ -107,6 +108,7 @@ function buildAppointmentHarness(options={}){
   managerCareerApi:()=>managerApi,
   managerCareerWorldApi:()=>World,
   managerCareerFinanceApi:()=>Finance,
+   managerCareerMarketApi:()=>Market,
   managerCareerBuildCompetitionTeams(selectedClub){
    const teams=['North FC','South FC','Rhinewald FC',...Array.from({length:17},(_,index)=>'Mock Career FC '+String(index+4).padStart(2,'0'))];
    return {ok:true,teams,teamCount:20,selectedClub,realTeams:teams.slice(),fill:[]};
