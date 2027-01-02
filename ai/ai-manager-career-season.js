@@ -83,6 +83,18 @@
      Number(board.matchesManaged)!==calendar.fixturesPerClub-startMatchesPlayed||
      !Array.isArray(board.history)||board.history.length!==Number(board.matchesManaged))
    return {ok:false,error:'career-board-progress-invalid'};
+  if(active.competitions){
+   const competitionApi=input.competitionsApi;
+   if(!competitionApi||typeof competitionApi.validateCompetitions!=='function')
+    return {ok:false,error:'career-competitions-module-unavailable'};
+   const competitionsCheck=competitionApi.validateCompetitions(active.competitions,season.seasonId);
+   if(!competitionsCheck.ok)
+    return {ok:false,error:'career-competitions-invalid',detail:competitionsCheck.error};
+   if(!competitionsCheck.completed)
+    return {ok:false,error:'career-competitions-not-complete',
+     championsLeagueComplete:competitionsCheck.c1Complete,
+     globalClubWCComplete:competitionsCheck.gwcComplete};
+  }
   const otherLeagues=Object.entries(season.standings||{}).filter(([name])=>name!==league);
   const unfinished=otherLeagues.filter(([name,leagueRows])=>
    !Array.isArray(leagueRows)||!leagueRows.length||
@@ -109,6 +121,18 @@
      !input.nextBrackets.brackets||!financeApi||
      typeof financeApi.rolloverWorld!=='function')
    return {ok:false,error:'invalid-rollover-input'};
+  if(active.competitions){
+   const competitionApi=input.competitionsApi;
+   if(!competitionApi||typeof competitionApi.validateCompetitions!=='function'||
+      !isRecord(input.nextCompetitions)||
+      input.nextCompetitions.seasonId!==nextSeasonId(season.seasonId))
+    return {ok:false,error:'career-next-competitions-failed',detail:'missing-or-wrong-season'};
+   const nextCompetitionCheck=competitionApi.validateCompetitions(
+    input.nextCompetitions,nextSeasonId(season.seasonId)
+   );
+   if(!nextCompetitionCheck.ok)
+    return {ok:false,error:'career-next-competitions-failed',detail:nextCompetitionCheck.error};
+  }
   const {league,club,calendar,rows,board,nextSeasonId:newId}=check;
   const domesticLeague=clean(active.leagueName);
   const careerTeams=Array.isArray(active.careerTeams)?active.careerTeams:calendar.teams;
@@ -155,6 +179,7 @@
   const seasonRecords=[...(Array.isArray(active.seasonRecords)?active.seasonRecords:[]),summary];
   const nextActive={
    ...active,currentSeasonId:newId,
+   ...(active.competitions?{competitions:clone(input.nextCompetitions)}:{}),
    calendar:nextCalendar,board:nextBoard.board,
    startRound:1,startMatchesPlayed:0,
    substitutionPlan:{version:1,orders:[]},
