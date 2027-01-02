@@ -19,7 +19,8 @@ function runLeagueHelpers(clubs,season){
  const block=sourceBetween(html,'function managerCareerRealLeagueReadiness(league,rows){',
   'function managerCareerErrorMessage(code){');
  const context={CLUBS:clubs,SEASON:season,cloneFootmotValue:value=>structuredClone(value),
-  window:{FOOTMOTManagerCareerFixtures:Fixtures},MANAGER_CAREER_MAX_TEAMS:64};
+  window:{FOOTMOTManagerCareerFixtures:Fixtures},MANAGER_CAREER_MAX_TEAMS:64,
+  MANAGER_CAREER_LEAGUE_NAME:'Manager Career League',PLAYERS:[]};
  vm.runInNewContext(block+
   '\nthis.readiness=managerCareerRealLeagueReadiness;this.schedule=managerCareerRealLeagueSchedule;',context);
  return context;
@@ -51,7 +52,7 @@ test('appointment order is confirmation, isolated durable backup, then one-time 
  assert.ok(durableBackup>backup,'Career backup must be stored separately before migration');
  assert.ok(migration>durableBackup,'finance initialization must run after the durable isolated backup');
  assert.match(block,/const careerSeason=cloneFootmotValue\(rollbackSnapshot\.season\)/);
- assert.match(block,/managerCareerRealLeagueSchedule\(leagueName,leagueRows,careerSeason\)/);
+ assert.match(block,/managerCareerRealLeagueSchedule\(careerLeagueName,careerRows,careerSeason\)/);
  assert.match(block,/calendar\.teamCount!==schedule\.realTeamCount/);
  assert.match(block,/calendar\.fixtures\.length!==calendar\.fixtureCount/);
  assert.match(block,/schedule\.fill\.length!==0/);
@@ -104,6 +105,10 @@ function buildAppointmentHarness(options={}){
   managerCareerApi:()=>managerApi,
   managerCareerWorldApi:()=>World,
   managerCareerFinanceApi:()=>Finance,
+  managerCareerBuildCompetitionTeams(selectedClub){
+   const teams=['North FC','South FC','Rhinewald FC',...Array.from({length:17},(_,index)=>'Mock Career FC '+String(index+4).padStart(2,'0'))];
+   return {ok:true,teams,teamCount:20,selectedClub,realTeams:teams.slice(),fill:[]};
+  },
   managerCareerRealLeagueSchedule(league,rows,targetSeason){
    const teams=rows.map(row=>String(row.club));
    const schedule={season:targetSeason.seasonId,teams:teams.slice(),realTeams:teams.slice(),fill:[]};

@@ -405,7 +405,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'a failed tactic save restores the visible selector to the committed club tactic');
  assert.ok(html.includes('<script src="ai/ai-manager-career-fixtures.js"></script>'),
   'the dedicated deterministic fixture module is loaded by the app');
- assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?fixturesApi\.build\(careerSeason\.seasonId,leagueName,schedule\.teams\)[\s\S]*?calendar\.teamCount[\s\S]*?decision\.career\.active\.calendar=calendar[\s\S]*?persistManagerCareerBundle\(backupBundle\)/,
+ assert.match(html,/async function startManagerCareer\([^)]*\)[\s\S]*?managerCareerBuildCompetitionTeams\(name\)[\s\S]*?fixturesApi\.build\(careerSeason\.seasonId,careerLeagueName,schedule\.teams\)[\s\S]*?calendar\.teamCount!==20[\s\S]*?calendar\.roundCount!==38[\s\S]*?decision\.career\.active\.careerLeagueName=careerLeagueName[\s\S]*?persistManagerCareerBundle\(backupBundle\)/,
   'appointment creates and persists the complete calendar atomically with the career profile');
  assert.match(html,/function managerCareerCalendarHtml\(active\)[\s\S]*?calendar\.seasonId!==SEASON\?\.seasonId\|\|calendar\.leagueName!==league[\s\S]*?api\.validate\(calendar\)[\s\S]*?api\.nextFixture\(calendar,active\.clubName\)/,
   'the dashboard validates the correct season, league, full calendar and next fixture');
@@ -1152,11 +1152,15 @@ test('Career League eligibility and job offers stay inside the same 20 real-club
  const calendar=Fixtures.build(seasonId,competition,teams);
  assert.equal(calendar.ok,true);
  calendar.realTeams=teams.slice();
+ const managerSchedule={season:seasonId,teams:teams.slice(),realTeams:teams.slice(),fill:[],swing:{}};
+ const season={
+  seasonId,standings:{[competition]:rows},phaseByLeague:{[competition]:1},
+  managerCareerCompetition:{version:1,leagueName:competition,teams:teams.slice()},
+  managerCareerSchedules:{[competition]:managerSchedule},history:[],matchHistory:[],
+  playerSeasonStats:{},cupStats:{},brackets:{}
+ };
  const board=Manager.createBoardPlan(seasonId,teams[0],allClubs[0].domesticLeague,80,20,38).board;
- season.managerCareerCompetition={version:1,leagueName:competition,teams:teams.slice()};
- season.standings={[competition]:rows};
- season.managerCareerSchedules={[competition]:{season:seasonId,teams:teams.slice(),realTeams:teams.slice(),fill:[],swing:{}}};
- const appointment=Manager.takeCareerOffice({...season,standings:{}},allClubs,teams[0],timestamp);
+ const appointment=Manager.takeCareerOffice({...season,managerCareerCompetition:undefined},allClubs,teams[0],timestamp);
  assert.equal(appointment.ok,true);
  appointment.career.active.careerLeagueName=competition;
  appointment.career.active.careerTeams=teams.slice();

@@ -633,7 +633,7 @@
   };
  }
  const api=Object.freeze({
-  version:VERSION,appointmentId,read,eligibility,careerEligibility,switchEligibility,careerCompetitionEligibility,switchClub,issueOffers,declineOffer,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
+  version:VERSION,appointmentId,read,eligibility,careerEligibility,switchEligibility,careerCompetitionEligibility,switchClub,issueOffers,declineOffer,takeCareerOffice,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
   createBoardPlan,validateBoardPlan,setPrestigeRival,recordBoardMatch,dismiss,
   allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
  });
