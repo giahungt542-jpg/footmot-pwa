@@ -133,7 +133,7 @@
   checked.state.loans.push(loan);
   return {ok:true,state:checked.state,loan};
  }
- function rollover(raw,players,nextSeasonId,statsApi){
+ function rollover(raw,players,nextSeasonId,statsApi,completedRounds=0){
   const checked=readState(raw,raw?.seasonId,raw?.careerId);if(!checked.ok)return checked;
   const nextId=clean(nextSeasonId);
   if(!nextId||nextId===checked.state.seasonId||!Array.isArray(players))
@@ -163,8 +163,14 @@
    return {...loan,status:'completed',endedAtSeasonId:checked.state.seasonId,
     appearances,developmentGain:player.ovr-before};
   });
-  const state={...checked.state,seasonId:nextId,
-   assignments:checked.state.assignments.filter(item=>item.status==='completed').slice(-12),
+  const playedRounds=Math.max(0,Math.floor(number(completedRounds,0)));
+  const assignments=checked.state.assignments.map(item=>{
+   if(item.status==='completed')return item;
+   const remaining=Math.max(1,Number(item.dueRound)-playedRounds);
+   return {...item,startedRound:0,dueRound:remaining,
+    continuedIntoSeasonId:nextId};
+  }).slice(-12);
+  const state={...checked.state,seasonId:nextId,assignments,
    loans:checked.state.loans.slice(-40)};
   return {ok:true,players:nextPlayers,state,summary};
  }
