@@ -3877,6 +3877,13 @@ async function managerCareerCloseSeason(){
   const state=careerApi?.read(SEASON);
   if(!state?.ok||!state.active||!worldApi||!financeApi||!fixturesApi)
    return alert('Không thể đọc hồ sơ HLV, Career World hoặc các mô-đun mùa giải cần thiết.');
+  const world=state.career?.world;
+  const worldCheck=worldApi.validate(world);
+  if(!worldCheck.ok)
+   return alert('Career World không hợp lệ; mùa giải chưa được chốt: '+worldCheck.error);
+  const currentSave=worldApi.matchesCurrent(world,PLAYERS,CLUBS,SEASON);
+  if(!currentSave.ok||currentSave.matches!==true)
+   return alert('Dữ liệu Career đang mở không khớp bản lưu Career World. Hãy lưu hoặc tải lại trước khi chốt mùa; chưa có dữ liệu nào được thay đổi.');
   const readiness=managerCareerRolloverStatus(state.active);
   if(!readiness.ok)return alert(readiness.message||'Mùa giải chưa đủ điều kiện chốt.');
   if(!await askConfirm('Chốt mùa '+SEASON.seasonId+' của '+state.active.clubName+
