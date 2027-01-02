@@ -39,11 +39,12 @@ function createLoader({ raw = null, desktopEnabled = false, desktopData = null }
     localStorage: {
       getItem(key) {
         state.reads.push(key);
-        return raw;
+        return key === 'footmot_v5_bundle' ? raw : null;
       },
       setItem(key, value) {
         state.writes.push({ key, value });
-      }
+      },
+      removeItem(key) { state.writes.push({ key, remove: true }); }
     },
     migrateData() { state.migrations += 1; },
     saveData: async options => { state.saves.push(options); },
