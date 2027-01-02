@@ -679,6 +679,12 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'pre-appointment rounds are visibly distinguished from manager-controlled results');
  assert.match(html,/departureReason==='club-change'/,
   'manager history explains when a previous job ended because of a club change');
+ assert.match(html,/api\.switchEligibility\(SEASON,CLUBS,club\.name,\{allowUninitializedSchedule:true\}\)/,
+  'a missing target schedule is considered only for a not-yet-started destination league');
+ assert.match(html,/await askConfirm\([\s\S]*?rollbackSnapshot=cloneFootmotValue\(SEASON\)[\s\S]*?if\(target\.needsSchedule\)[\s\S]*?leagueSchedule\(target\.leagueName,targetRows\)/,
+  'a new destination schedule is created only after explicit confirmation and inside a rollback snapshot');
+ assert.match(html,/committed=true;[\s\S]*?if\(rollbackSnapshot&&!committed\)SEASON=rollbackSnapshot/,
+  'a post-commit rendering failure cannot revert only the in-memory career state');
  const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
   .filter(match=>!/\bsrc\s*=/.test(match[1]));
  assert.ok(scripts.length>=8,'the app should have its expected inline scripts');
@@ -756,3 +762,21 @@ test('club switch rejects a stale manager board counter instead of recording a f
  season.managerCareer={...first.career,active:{...first.career.active,startRound:1,board}};
  assert.equal(Manager.switchClub(season,extendedClubs,'Team 02','2027-01-02T10:00:00.000Z').error,'manager-progress-mismatch');
 });
+
+
+test('an untouched destination league may request a new schedule, but mid-season missing schedules are rejected',()=>{
+ const teams=Array.from({length:20},(_,index)=>'Fresh Team '+String(index+1).padStart(2,'0'));
+ const fresh={seasonId:'2037/38',standings:{'Premier League':teams.map(club=>({club,played:0}))}};
+ const clubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
+ const allowed=Manager.switchEligibility(fresh,clubs,teams[0],{allowUninitializedSchedule:true});
+ assert.equal(allowed.ok,true);
+ assert.equal(allowed.needsSchedule,true);
+ assert.equal(allowed.completedRounds,0);
+ assert.equal(Manager.switchEligibility(fresh,clubs,teams[0]).error,'inconsistent-league-schedule',
+  'callers must opt in explicitly before creating a missing schedule');
+ const inProgress={...fresh,standings:{'Premier League':teams.map(club=>({club,played:4}))}};
+ assert.equal(Manager.switchEligibility(inProgress,clubs,teams[0],{allowUninitializedSchedule:true}).error,
+  'inconsistent-league-schedule',
+  'a schedule must never be regenerated after the league has started');
+});
+
