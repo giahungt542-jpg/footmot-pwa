@@ -78,7 +78,8 @@
   const league=clean(matching[0].domesticLeague);
   if(!league)return {ok:false,error:'missing-league'};
   const rows=season.standings&&season.standings[league];
-  if(!Array.isArray(rows)||rows.length<2||rows.length>20)return {ok:false,error:'club-not-in-league'};
+  if(!Array.isArray(rows)||rows.length<2||rows.length>64)
+   return {ok:false,error:'club-not-in-league'};
   const rowNames=rows.map(row=>isRecord(row)?clean(row.club):'');
   if(rowNames.some(item=>!item)||new Set(rowNames).size!==rowNames.length)
    return {ok:false,error:'invalid-season'};
@@ -92,65 +93,51 @@
    return {ok:false,error:'real-club-list-mismatch'};
   if(!rowNames.includes(name))return {ok:false,error:'club-not-in-league'};
   const played=rows.map(row=>isRecord(row)?Number(row.played??0):NaN);
-  if(played.some(value=>!Number.isSafeInteger(value)||value<0||value>38))
+  if(played.some(value=>!Number.isSafeInteger(value)||value<0))
    return {ok:false,error:'invalid-season'};
   const fixtures=root.FOOTMOTManagerCareerFixtures;
   if(!fixtures||typeof fixtures.build!=='function'||typeof fixtures.inferCompletedRounds!=='function'||
      typeof fixtures.markPriorRounds!=='function')
    return {ok:false,error:'fixture-module-unavailable'};
 
-  // Match Engine keeps a 20-slot / 38-round calendar. Real catalogue clubs
-  // remain the only selectable clubs; missing slots are private simulation
-  // rows, exactly like SEASON.sched[league].fill in the regular season engine.
-  const targetSeason=clean(season.seasonId),scheduleTeamCount=20;
+  const targetSeason=clean(season.seasonId);
   const managerSchedule=season.managerCareerSchedules&&season.managerCareerSchedules[league];
   const worldSchedule=season.sched&&season.sched[league];
   const activeCalendar=season.managerCareer?.active?.leagueName===league
    ? season.managerCareer.active.calendar:null;
-  const schedule=managerSchedule?.season===targetSeason?managerSchedule:
+  const source=managerSchedule?.season===targetSeason?managerSchedule:
    (activeCalendar&&activeCalendar.seasonId===targetSeason&&
     Array.isArray(activeCalendar.teams)&&Array.isArray(activeCalendar.fixtures)
-     ? {season:activeCalendar.seasonId,teams:activeCalendar.teams,
-        fill:Array.isArray(managerSchedule?.fill)?managerSchedule.fill:[]}
+     ? {season:activeCalendar.seasonId,teams:activeCalendar.teams,fill:[]}
      : worldSchedule);
+  const sourceTeams=Array.isArray(source?.teams)?source.teams.map(clean):[];
+  const sourceFill=Array.isArray(source?.fill)?source.fill:[];
   const allUnplayed=played.every(value=>value===0);
-  let teams=[],fill=[],needsSchedule=false;
-  const sourceTeams=Array.isArray(schedule?.teams)?schedule.teams.map(clean):[];
-  const sourceFill=Array.isArray(schedule?.fill)?schedule.fill:[];
-  const sourceFillNames=sourceFill.map(row=>isRecord(row)?clean(row.club):'');
-  const expectedFillCount=scheduleTeamCount-rowNames.length;
-  const scheduleMatches=Boolean(schedule&&isRecord(schedule)&&schedule.season===targetSeason&&
-   sourceTeams.length===scheduleTeamCount&&new Set(sourceTeams).size===scheduleTeamCount&&
-   sourceFill.length===expectedFillCount&&sourceFillNames.every(Boolean)&&
-   new Set(sourceFillNames).size===sourceFillNames.length&&
-   rowNames.every(item=>sourceTeams.includes(item))&&
-   sourceFillNames.every(item=>sourceTeams.includes(item)&&!rowNames.includes(item))&&
-   sourceTeams.every(item=>rowNames.includes(item)||sourceFillNames.includes(item))&&
-   sourceFill.every(row=>Number.isSafeInteger(Number(row.played||0))&&
-    Number(row.played||0)>=0&&Number(row.played||0)<=38&&Number.isFinite(Number(row.str))));
+  const scheduleMatches=Boolean(source&&isRecord(source)&&source.season===targetSeason&&
+   sourceTeams.length===rowNames.length&&new Set(sourceTeams).size===rowNames.length&&
+   sourceFill.length===0&&rowNames.every(item=>sourceTeams.includes(item))&&
+   sourceTeams.every(item=>rowNames.includes(item))&&
+   (!Array.isArray(source.realTeams)||(
+    source.realTeams.length===rowNames.length&&
+    source.realTeams.every(item=>rowNames.includes(item))
+   )));
+  let teams=[],needsSchedule=false;
   if(scheduleMatches){
    teams=sourceTeams;
-   fill=sourceFill.map(row=>({...row}));
   }else{
-   const legacyFill=schedule&&Array.isArray(schedule.fill)?schedule.fill:[];
-   const safeToReplaceLegacy=schedule&&(
-    schedule.season!==targetSeason||
-    (allUnplayed&&legacyFill.every(row=>isRecord(row)&&Number(row.played||0)===0))
-   );
-   if(options?.allowUninitializedSchedule===true&&allUnplayed&&
-      (schedule==null||safeToReplaceLegacy)){
-    fill=Array.from({length:expectedFillCount},(_,index)=>({
-     club:league+' · Đội '+(index+1),played:0,win:0,draw:0,loss:0,
-     gf:0,ga:0,form:[],str:72
-    }));
-    teams=[...rowNames,...fill.map(row=>row.club)];
+   const safeToReplace=source==null||source.season!==targetSeason||
+    (allUnplayed&&sourceFill.every(row=>isRecord(row)&&Number(row.played||0)===0));
+   if(options?.allowUninitializedSchedule===true&&allUnplayed&&safeToReplace){
+    teams=rowNames.slice();
     needsSchedule=true;
    }else return {ok:false,error:'inconsistent-league-schedule'};
   }
   const calendar=fixtures.build(targetSeason,league,teams);
   if(!calendar.ok)return {ok:false,error:'inconsistent-league-schedule',detail:calendar.error};
+  if(played.some(value=>value>calendar.fixturesPerClub))
+   return {ok:false,error:'invalid-season'};
   calendar.realTeams=rowNames.slice();
-  const progress=fixtures.inferCompletedRounds(calendar,[...rows,...fill]);
+  const progress=fixtures.inferCompletedRounds(calendar,rows);
   if(!progress.ok)return {ok:false,error:'inconsistent-league-progress',detail:progress.error};
   const archived=fixtures.markPriorRounds(calendar,progress.completedRounds);
   if(!archived.ok)return {ok:false,error:'inconsistent-league-schedule',detail:archived.error};
@@ -368,8 +355,8 @@
   const season=clean(seasonId),club=clean(clubName),league=clean(leagueName);
   const value=Number(strength),teams=Number(teamCount),matches=Number(totalMatches);
   if(!season||!club||!league||!Number.isFinite(value)||value<1||value>100||
-     !Number.isSafeInteger(teams)||teams<2||teams>20||
-     !Number.isSafeInteger(matches)||matches<1||matches>38)
+     !Number.isSafeInteger(teams)||teams<2||teams>64||
+     !Number.isSafeInteger(matches)||matches<1||matches>126)
    return {ok:false,error:'invalid-board-input'};
   let targetRank,title,priority;
   if(value>=88){targetRank=2;title='Đua vô địch · Top 2';priority='critical';}
@@ -397,7 +384,7 @@
   if(!isRecord(board)||board.version!==1||!clean(board.seasonId)||
      !clean(board.clubName)||!clean(board.leagueName)||
      !Number.isSafeInteger(teamCount)||teamCount<2||teamCount>64||
-     !Number.isSafeInteger(totalMatches)||totalMatches<1||totalMatches>38||
+     !Number.isSafeInteger(totalMatches)||totalMatches<1||totalMatches>126||
      typeof board.confidence!=='number'||!Number.isFinite(board.confidence)||board.confidence<0||board.confidence>100||
      !isRecord(board.seasonObjective)||!clean(board.seasonObjective.title)||
      !Number.isSafeInteger(Number(board.seasonObjective.targetRank))||
