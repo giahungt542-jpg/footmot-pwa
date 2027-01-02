@@ -216,6 +216,50 @@ test('ordinary saves stay untouched while Career World exposes contract and fina
 });
 
 
+test('season rollover carries cash and ledgers forward while expiring contracts correctly',()=>{
+ const initial=Finance.initializeWorld(players,clubs,season);
+ const nextPlayers=initial.players.map(player=>player.id==='young-1'?{
+  ...player,contract:{...player.contract,expiresSeasonId:season,status:'active',contractYears:1}
+ }:player);
+ const alpha=initial.clubs.find(club=>club.name==='Alpha FC');
+ const transfer=Finance.recordTransfer(alpha.finance,{
+  id:'rollover-transfer',playerId:'incoming-player',feeM:12,
+  annualWageM:2,contractYears:4,agentFeeRate:0.04,signedSeasonId:season
+ });
+ assert.equal(transfer.ok,true);
+ const sale=Finance.recordTransferSale(transfer.finance,{
+  id:'rollover-sale',playerId:'star-1',feeM:7,annualWageM:1.5,
+  seasonId:season,buyerClubName:'Beta FC'
+ });
+ assert.equal(sale.ok,true);
+ const priorCash=sale.finance.cashM,priorBudget=sale.finance.transferBudgetM;
+ const rolloverClubs=initial.clubs.map(club=>club.name==='Alpha FC'
+  ? {...club,finance:{...sale.finance}}:club);
+ const result=Finance.rolloverWorld(nextPlayers,rolloverClubs,'2038/39');
+ assert.equal(result.ok,true);
+ const expired=result.players.find(player=>player.id==='young-1');
+ assert.equal(expired.contract.status,'expired');
+ const active=result.players.find(player=>player.id==='star-1');
+ assert.equal(active.contract.status,'active');
+ const nextAlpha=result.clubs.find(club=>club.name==='Alpha FC').finance;
+ assert.equal(nextAlpha.seasonId,'2038/39');
+ assert.equal(nextAlpha.transferLedger.length,1);
+ assert.equal(nextAlpha.transferLedger[0].id,'rollover-transfer');
+ assert.equal(nextAlpha.saleLedger.length,1);
+ assert.equal(nextAlpha.saleLedger[0].id,'rollover-sale');
+ assert.ok(nextAlpha.annualTransferAmortizationM>0);
+ assert.ok(nextAlpha.cashM>=0);
+ assert.ok(nextAlpha.transferBudgetM>=0);
+ assert.equal(result.budgets['Alpha FC'],nextAlpha.transferBudgetM);
+ const expectedCash=Math.round(Math.max(0,priorCash+nextAlpha.annualRevenueM-
+  nextAlpha.annualWageBillM-nextAlpha.annualTransferAmortizationM-
+  nextAlpha.annualAgentFeesM)*1000)/1000;
+ assert.equal(nextAlpha.cashM,expectedCash);
+ assert.ok(nextAlpha.transferBudgetM<=priorBudget+nextAlpha.annualRevenueM*0.2);
+ assert.equal(nextAlpha.ffp.status,Finance.calculateFFP(nextAlpha).status);
+ assert.equal(result.summary.expiredContracts,1);
+});
+
 test('the same transfer ledger ID cannot be charged twice',()=>{
  const initial=Finance.initializeWorld(players,clubs,season);
  const alpha=initial.clubs.find(club=>club.name==='Alpha FC').finance;
