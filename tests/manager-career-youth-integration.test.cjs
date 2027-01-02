@@ -1,0 +1,21 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.join(__dirname,'..');
+test('Manager Career exposes competition stats and the international youth development workflow',()=>{
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');
+ assert.match(html,/<script src="ai\\/ai-manager-career-stats\\.js"><\\/script>/);
+ assert.match(html,/<script src="ai\\/ai-manager-career-youth\\.js"><\\/script>/);
+ assert.match(html,/managerCareerStatsHtml\\(active\\)/);
+ assert.match(html,/managerCareerYouthHtml\\(active\\)/);
+ assert.match(html,/careerStatsApi\\.recordMatch/);
+ assert.match(html,/managerCareerSignYouthProspect/);
+ assert.match(html,/managerCareerLoanYouth/);
+ assert.match(html,/youthApi\\.rollover/);
+ assert.match(sw,/footmot-v33/);
+ assert.match(sw,/'ai\\/ai-manager-career-stats\\.js'/);
+ assert.match(sw,/'ai\\/ai-manager-career-youth\\.js'/);
+});
