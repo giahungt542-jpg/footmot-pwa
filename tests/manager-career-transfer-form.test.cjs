@@ -35,11 +35,7 @@ test('Career market keeps archived form for summer targets until current-season 
 });
 
 test('Career World receives position-aware elite traits at appointment and each season close',()=>{
- const startAt=html.indexOf('async function startManagerCareer(name)');
- const closeAt=html.indexOf('async function managerCareerCloseSeason()');
- assert.notEqual(startAt,-1);
- assert.notEqual(closeAt,-1);
- const start=html.slice(startAt,closeAt);
+ const start=section('async function startManagerCareer(name){','function renderManagerCareerDeleteControl(){');
  const close=section('async function managerCareerCloseSeason(){','function startManagerCareerFromSelect');
  assert.match(start,/assignEliteTraits\(initialized\.players,careerSeason\.seasonId\)/);
  assert.ok(start.indexOf('assignEliteTraits(')<start.indexOf('worldApi\.captureCurrent('),
