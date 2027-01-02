@@ -649,7 +649,7 @@ test('PWA manifest and service worker install the shell for offline use', {
 
   await context.setOffline(true);
   const offline = await page.evaluate(async () => {
-    const [pageResponse, coreResponse, syncResponse, eventEngineResponse, newsStorageResponse, worldIntelligenceResponse, worldFormResponse, managerFinanceResponse, managerMarketResponse, managerWorldResponse, managerCareerResponse, managerFixturesResponse] = await Promise.all([
+    const [pageResponse, coreResponse, syncResponse, eventEngineResponse, newsStorageResponse, worldIntelligenceResponse, worldFormResponse, managerFinanceResponse, managerMarketResponse, managerWorldResponse, managerCareerResponse, managerFixturesResponse, managerSeasonResponse] = await Promise.all([
       fetch('./index.html'),
       fetch('./ai/ai-operations-core.js'),
       fetch('./footmot-sync.js'),
