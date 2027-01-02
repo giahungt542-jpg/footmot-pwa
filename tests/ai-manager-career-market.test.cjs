@@ -261,7 +261,7 @@ test('reading a new appointment market is side-effect free; old scope is archive
  const beforeSecondRead=structuredClone(harness.season);
  const second=harness.context.__readMarket(harness.active);
  assert.equal(second.ok,true);
- assert.deepEqual(harness.season,beforeSecondRead,
+ assert.equal(JSON.stringify(harness.season),JSON.stringify(beforeSecondRead),
   'reading an already scoped market also stays side-effect free');
  assert.equal(harness.season.managerCareerMarketHistory.length,1,
   'the same previous appointment is archived exactly once');
