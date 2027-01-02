@@ -83,9 +83,19 @@ test('an interrupted backup-only migration discards only the Career store and ke
   'function captureManagerCareerWorldForSave(){');
  let deleted=0;
  const context={SEASON:source.season,PLAYERS:source.players,CLUBS:source.clubs,
-  window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false},
+  window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false,FOOTMOTDataContext:{kind:'ordinary'}},
   loadManagerCareerBundle:async()=>careerBundle,
   deleteManagerCareerBundle:async()=>{deleted++;}};
+ context.setFootmotDataContext=scope=>{
+  if(scope?.kind==='career'){
+   context.window.FOOTMOTDataContext={kind:'career',careerId:scope.careerId,
+    baselineHash:scope.baselineHash,seasonId:scope.seasonId};
+   context.window.FOOTMOTCareerScopeActive=true;
+  }else{
+   context.window.FOOTMOTDataContext={kind:'ordinary'};
+   context.window.FOOTMOTCareerScopeActive=false;
+  }
+ };
  vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
  const result=await context.reconcile();
  assert.equal(result.recovered,true);
@@ -115,8 +125,18 @@ test('a valid initialized Career World resumes from its own bundle without repla
  const block=sourceBetween(html,'async function reconcileManagerCareerWorldOnLoad(){',
   'function captureManagerCareerWorldForSave(){');
  const context={SEASON:base.season,PLAYERS:base.players,CLUBS:base.clubs,
-  window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false},
+  window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false,FOOTMOTDataContext:{kind:'ordinary'}},
   loadManagerCareerBundle:async()=>bundle};
+ context.setFootmotDataContext=scope=>{
+  if(scope?.kind==='career'){
+   context.window.FOOTMOTDataContext={kind:'career',careerId:scope.careerId,
+    baselineHash:scope.baselineHash,seasonId:scope.seasonId};
+   context.window.FOOTMOTCareerScopeActive=true;
+  }else{
+   context.window.FOOTMOTDataContext={kind:'ordinary'};
+   context.window.FOOTMOTCareerScopeActive=false;
+  }
+ };
  vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
  const result=await context.reconcile();
  assert.equal(result.ok,true);
