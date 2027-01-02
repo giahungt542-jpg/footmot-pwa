@@ -412,9 +412,163 @@
   }
   return {ok:true,fixtures,qualified:fixtures.flatMap(fixture=>[fixture.home,fixture.away])};
  }
+
+ function validPenaltyWinner(fixture){
+  const winner=clean(fixture?.result?.penaltyWinner);
+  if(!winner)return false;
+  return winner===fixture.home||winner===fixture.away;
+ }
+ function resolveSingleLegTies(fixtures,expectedTies){
+  if(!Array.isArray(fixtures)||!Number.isSafeInteger(expectedTies)||expectedTies<1)
+   return {ok:false,error:'invalid-single-leg-stage'};
+  if(fixtures.length!==expectedTies)return {ok:false,error:'invalid-single-leg-count'};
+  const used=new Set(),ties=[];
+  for(const fixture of fixtures){
+   if(fixture?.status!=='played'||!isRecord(fixture.result)||
+      !validScore(fixture.result.homeGoals)||!validScore(fixture.result.awayGoals))
+    return {ok:false,error:'knockout-stage-not-complete'};
+   if(used.has(fixture.home)||used.has(fixture.away))
+    return {ok:false,error:'duplicate-knockout-team'};
+   used.add(fixture.home);used.add(fixture.away);
+   const hg=fixture.result.homeGoals,ag=fixture.result.awayGoals;
+   let winner=hg>ag?fixture.home:ag>hg?fixture.away:null;
+   if(!winner){
+    if(!validPenaltyWinner(fixture))return {ok:false,error:'penalties-required'};
+    winner=fixture.result.penaltyWinner;
+   }
+   ties.push({tie:Number(fixture.tie||ties.length+1),home:fixture.home,away:fixture.away,
+    winner,loser:winner===fixture.home?fixture.away:fixture.home,fixture});
+  }
+  return {ok:true,ties,winners:ties.map(tie=>tie.winner),losers:ties.map(tie=>tie.loser)};
+ }
+ function resolveTwoLegTies(fixtures,expectedTies){
+  if(!Array.isArray(fixtures)||!Number.isSafeInteger(expectedTies)||expectedTies<1)
+   return {ok:false,error:'invalid-two-leg-stage'};
+  if(fixtures.length!==expectedTies*2)return {ok:false,error:'invalid-two-leg-count'};
+  const byTie=new Map();
+  for(const fixture of fixtures){
+   const tie=Number(fixture?.tie);
+   if(!Number.isSafeInteger(tie)||tie<1||tie>expectedTies||
+      ![1,2].includes(Number(fixture.leg)))return {ok:false,error:'invalid-two-leg-fixture'};
+   if(!byTie.has(tie))byTie.set(tie,[]);
+   byTie.get(tie).push(fixture);
+  }
+  const ties=[];
+  for(let number=1;number<=expectedTies;number++){
+   const legs=(byTie.get(number)||[]).slice().sort((a,b)=>a.leg-b.leg);
+   if(legs.length!==2||legs[0].leg!==1||legs[1].leg!==2||
+      legs.some(fixture=>fixture.status!=='played'||!isRecord(fixture.result)||
+       !validScore(fixture.result.homeGoals)||!validScore(fixture.result.awayGoals)))
+    return {ok:false,error:'knockout-stage-not-complete'};
+   const first=legs[0],second=legs[1];
+   if(first.home!==second.away||first.away!==second.home)
+    return {ok:false,error:'two-leg-home-away-order-invalid'};
+   const firstGoals=new Map([[first.home,first.result.homeGoals],[first.away,first.result.awayGoals]]);
+   const secondGoals=new Map([[second.home,second.result.homeGoals],[second.away,second.result.awayGoals]]);
+   const home=first.home,away=first.away;
+   const homeAggregate=firstGoals.get(home)+secondGoals.get(home);
+   const awayAggregate=firstGoals.get(away)+secondGoals.get(away);
+   let winner=homeAggregate>awayAggregate?home:awayAggregate>homeAggregate?away:null;
+   if(!winner){
+    if(!validPenaltyWinner(second))return {ok:false,error:'penalties-required'};
+    winner=second.result.penaltyWinner;
+   }
+   ties.push({tie:number,home,away,winner,loser:winner===home?away:home,
+    aggregate:{[home]:homeAggregate,[away]:awayAggregate},legs});
+  }
+  return {ok:true,ties,winners:ties.map(tie=>tie.winner),losers:ties.map(tie=>tie.loser)};
+ }
+ function buildSingleLegRound(seasonId,competition,phase,teams,week){
+  const list=namesOf(teams,2,64);
+  if(!clean(seasonId)||!list||list.length%2!==0||!Number.isSafeInteger(week)||week<1)
+   return {ok:false,error:'invalid-single-leg-draw'};
+  const fixtures=[];
+  for(let index=0;index<list.length/2;index++){
+   const home=list[index],away=list[list.length-1-index];
+   fixtures.push({id:fixtureId('ko-'+phase,seasonId,index+1,home,away),
+    competition,seasonId,phase,tie:index+1,round:phase,week,slot:'cup-midweek',
+    home,away,status:'scheduled',result:null});
+  }
+  return {ok:true,fixtures,teams:list};
+ }
+ function buildTwoLegRound(seasonId,competition,phase,teams,firstWeek,secondWeek){
+  const list=namesOf(teams,2,64);
+  if(!clean(seasonId)||!list||list.length%2!==0||
+     !Number.isSafeInteger(firstWeek)||!Number.isSafeInteger(secondWeek)||firstWeek<1||
+     secondWeek<=firstWeek)return {ok:false,error:'invalid-two-leg-draw'};
+  const fixtures=[];
+  for(let index=0;index<list.length/2;index++){
+   const high=list[index],low=list[list.length-1-index],tie=index+1;
+   fixtures.push({id:fixtureId('ko-'+phase,seasonId,tie,low,high,1),
+    competition,seasonId,phase,tie,round:phase,leg:1,week:firstWeek,slot:'cup-midweek',
+    home:low,away:high,status:'scheduled',result:null});
+   fixtures.push({id:fixtureId('ko-'+phase,seasonId,tie,high,low,2),
+    competition,seasonId,phase,tie,round:phase,leg:2,week:secondWeek,slot:'cup-midweek',
+    home:high,away:low,status:'scheduled',result:null});
+  }
+  return {ok:true,fixtures,teams:list};
+ }
+ function buildC1RoundOf16(c1,playoffFixtures,seasonId){
+  const league=resolveC1LeaguePhase(c1);
+  if(!league.ok)return league;
+  const playoffs=resolveTwoLegTies(playoffFixtures,8);
+  if(!playoffs.ok)return playoffs;
+  const teams=[];
+  for(let index=0;index<8;index++){
+   teams.push(league.direct[index],playoffs.winners[7-index]);
+  }
+  return buildTwoLegRound(seasonId,'Champions League','round-of-16',teams,36,37);
+ }
+ function advanceTwoLegRound(fixtures,roundName,seasonId,competition,firstWeek,secondWeek){
+  const expected=String(roundName)==='quarter-final'?4:String(roundName)==='semi-final'?2:0;
+  if(!expected)return {ok:false,error:'invalid-next-round'};
+  const resolved=resolveTwoLegTies(fixtures,fixtures.length/2);
+  if(!resolved.ok)return resolved;
+  if(resolved.ties.length!==expected)return {ok:false,error:'invalid-feeder-round-size'};
+  const ordered=resolved.winners;
+  const pairings=expected===4
+   ? [ordered[0],ordered[7],ordered[1],ordered[6],ordered[2],ordered[5],ordered[3],ordered[4]]
+   : [ordered[0],ordered[3],ordered[1],ordered[2]];
+  return buildTwoLegRound(seasonId,competition,roundName,pairings,firstWeek,secondWeek);
+ }
+ function buildC1QuarterFinals(roundOf16,seasonId){
+  return advanceTwoLegRound(roundOf16,'quarter-final',seasonId,'Champions League',39,40);
+ }
+ function buildC1SemiFinals(quarterFinals,seasonId){
+  return advanceTwoLegRound(quarterFinals,'semi-final',seasonId,'Champions League',42,43);
+ }
+ function buildC1Final(semiFinals,seasonId){
+  const resolved=resolveTwoLegTies(semiFinals,2);
+  if(!resolved.ok)return resolved;
+  return buildSingleLegRound(seasonId,'Champions League','final',
+   [resolved.winners[0],resolved.winners[1]],44);
+ }
+ function buildGWCQuarterFinals(roundOf16,seasonId){
+  const resolved=resolveSingleLegTies(roundOf16,8);
+  if(!resolved.ok)return resolved;
+  const teams=[];
+  for(let index=0;index<4;index++){
+   teams.push(resolved.winners[index],resolved.winners[7-index]);
+  }
+  return buildSingleLegRound(seasonId,'Global Club WC','quarter-final',teams,27);
+ }
+ function buildGWCSemiFinals(quarterFinals,seasonId){
+  const resolved=resolveSingleLegTies(quarterFinals,4);
+  if(!resolved.ok)return resolved;
+  const teams=[resolved.winners[0],resolved.winners[3],resolved.winners[1],resolved.winners[2]];
+  return buildSingleLegRound(seasonId,'Global Club WC','semi-final',teams,31);
+ }
+ function buildGWCFinal(semiFinals,seasonId){
+  const resolved=resolveSingleLegTies(semiFinals,2);
+  if(!resolved.ok)return resolved;
+  return buildSingleLegRound(seasonId,'Global Club WC','final',resolved.winners,35);
+ }
+
  const api=Object.freeze({VERSION,CAREER_LEAGUE_SIZE,C1_SIZE,C1_MATCHES_PER_TEAM,GWC_SIZE,
   selectCareerLeagueTeams,selectQualifiedTeams,build,validate,completeFixture,standings,
-  c1LeagueStandings,resolveC1LeaguePhase,buildC1Playoffs,gwcGroupStandings,buildGWCFinal16});
+  c1LeagueStandings,resolveC1LeaguePhase,buildC1Playoffs,gwcGroupStandings,buildGWCFinal16,
+  resolveSingleLegTies,resolveTwoLegTies,buildC1RoundOf16,buildC1QuarterFinals,
+  buildC1SemiFinals,buildC1Final,buildGWCQuarterFinals,buildGWCSemiFinals,buildGWCFinal});
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.FOOTMOTManagerCareerCompetitions=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
