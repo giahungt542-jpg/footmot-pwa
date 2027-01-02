@@ -775,7 +775,6 @@ test('manager job offers expire and cannot be accepted after the expiry time',()
  const expiry=issued.career.offers[0].expiresAt;
  assert.equal(Manager.switchClub(invited,allClubs,issued.career.offers[0].id,expiry).error,'offer-expired');
 });
-
 test('dismissal invites are available only after a board dismissal and target weaker real clubs',()=>{
  const teams=Array.from({length:20},(_,index)=>index===0?'Elite FC':index===1?'Mid FC':index===2?'Small FC':index===3?'Tiny FC':'League Club '+(index+1));
  const allClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
@@ -810,7 +809,6 @@ test('dismissal invites are available only after a board dismissal and target we
  assert.equal(Manager.takeOffice({...unemployed,managerCareer:offers.career},allClubs,'Small FC',
   '2027-01-02T00:00:00.000Z').error,'offer-required');
 });
-
 test('odd-team progress is inferred with one real-club bye each round',()=>{
  const teams=Array.from({length:7},(_,index)=>'Odd Club '+(index+1));
  const built=Fixtures.build('2037/38','League Odd',teams);
