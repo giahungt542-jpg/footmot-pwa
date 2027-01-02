@@ -19,7 +19,7 @@ function runLeagueHelpers(clubs,season){
  const block=sourceBetween(html,'function managerCareerRealLeagueReadiness(league,rows){',
   'function managerCareerErrorMessage(code){');
  const context={CLUBS:clubs,SEASON:season,cloneFootmotValue:value=>structuredClone(value),
-  MANAGER_CAREER_ENGINE_SLOTS:20,MANAGER_CAREER_ENGINE_MATCHES:38};
+  window:{FOOTMOTManagerCareerFixtures:Fixtures},MANAGER_CAREER_MAX_TEAMS:64};
  vm.runInNewContext(block+
   '\nthis.readiness=managerCareerRealLeagueReadiness;this.schedule=managerCareerRealLeagueSchedule;',context);
  return context;
@@ -52,10 +52,10 @@ test('appointment order is confirmation, isolated durable backup, then one-time 
  assert.ok(migration>durableBackup,'finance initialization must run after the durable isolated backup');
  assert.match(block,/const careerSeason=cloneFootmotValue\(rollbackSnapshot\.season\)/);
  assert.match(block,/managerCareerRealLeagueSchedule\(leagueName,leagueRows,careerSeason\)/);
- assert.match(block,/calendar\.teamCount!==MANAGER_CAREER_ENGINE_SLOTS/);
- assert.match(block,/calendar\.roundCount!==MANAGER_CAREER_ENGINE_MATCHES/);
- assert.match(block,/calendar\.fixtures\.length!==MANAGER_CAREER_ENGINE_SLOTS\*MANAGER_CAREER_ENGINE_MATCHES\/2/);
- assert.match(block,/schedule\.fill\.length!==MANAGER_CAREER_ENGINE_SLOTS-schedule\.realTeamCount/);
+ assert.match(block,/calendar\.teamCount!==schedule\.realTeamCount/);
+ assert.match(block,/calendar\.fixtures\.length!==calendar\.fixtureCount/);
+ assert.match(block,/schedule\.fill\.length!==0/);
+ assert.match(block,/calendar\.fixturesPerClub/);
  assert.match(block,/FOOTMOTCareerScopeActive=true/);
 });
 
@@ -128,7 +128,7 @@ test('a valid initialized Career World resumes from its own bundle without repla
   'the ordinary base snapshot remains a separate object and is not mutated');
 });
 
-test('checked-in league standings use real catalogue clubs plus private 20-slot Match Engine fillers',()=>{
+test('checked-in league standings build private calendars from real catalogue clubs only',()=>{
  const leagues=Object.entries(data.season?.standings||{});
  assert.ok(leagues.length>0);
  for(const [league,rows] of leagues){
@@ -136,17 +136,17 @@ test('checked-in league standings use real catalogue clubs plus private 20-slot 
    String(club.domesticLeague||'').trim()===league
   );
   const teams=rows.map(row=>String(row?.club||'').trim());
-  assert.ok(teams.length>=2&&teams.length<=20,league+' must have 2–20 real participants');
+  assert.ok(teams.length>=2&&teams.length<=64,league+' must have 2–64 real participants');
   assert.ok(teams.every(team=>registered.filter(club=>String(club.name||'').trim()===team).length===1),
    league+' standings participants must resolve to exactly one real catalogue club');
   const current=runLeagueHelpers(data.clubs,data.season);
   const ready=current.readiness(league,rows);
   assert.equal(ready.ok,true,league+' must recognize its current real standings roster');
   assert.equal(ready.realTeamCount,teams.length);
-  assert.equal(ready.scheduleTeamCount,20);
+  assert.equal(ready.scheduleTeamCount,teams.length);
   const historical=current.schedule(league,rows);
   assert.equal(historical.ok,false,
-   'a completed legacy season without a verified 20-slot schedule must not be silently rewritten');
+   'a completed legacy season without a verified real-club schedule must not be silently rewritten');
   assert.equal(historical.error,'cannot-replace-started-real-league-schedule');
 
   const freshSeason={...data.season,seasonId:'2036/37',
@@ -155,23 +155,25 @@ test('checked-in league standings use real catalogue clubs plus private 20-slot 
    managerCareerSchedules:{},
    sched:{[league]:{season:String(data.season?.seasonId||'2035/36'),
     teams:['stale schedule'],fill:[{club:'stale filler',played:38,str:70}]}}};
+  const originalWorldSchedule=structuredClone(freshSeason.sched[league]);
   const fresh=runLeagueHelpers(data.clubs,freshSeason);
   const scheduled=fresh.schedule(league,freshSeason.standings[league]);
-  assert.equal(scheduled.ok,true,league+' should create a 20-slot schedule in a clean season');
-  assert.equal(scheduled.teams.length,20);
+  assert.equal(scheduled.ok,true,league+' should create a real-team-only schedule in a clean season');
+  assert.equal(scheduled.teams.length,teams.length);
   assert.equal(scheduled.realTeams.length,teams.length);
   assert.deepEqual(new Set(scheduled.realTeams),new Set(teams));
-  assert.equal(scheduled.fill.length,20-teams.length);
-  assert.ok(scheduled.fill.every(row=>!teams.includes(row.club)));
-  assert.ok(scheduled.fill.every(row=>!data.clubs.some(club=>club.name===row.club)),
-   'filler rows must never be promoted into the real club catalogue');
+  assert.equal(scheduled.fill.length,0);
+  assert.deepEqual(scheduled.teams.slice().sort(),teams.slice().sort());
+  assert.deepEqual(freshSeason.sched[league],originalWorldSchedule,
+   'creating a Career calendar must not rewrite the ordinary AI World schedule');
   const calendar=Fixtures.build(freshSeason.seasonId,league,scheduled.teams);
   calendar.realTeams=scheduled.realTeams;
-  assert.equal(calendar.teamCount,20);
-  assert.equal(calendar.roundCount,38);
-  assert.equal(calendar.fixtures.length,380);
-  assert.equal(calendar.fixturesPerClub,38);
-  assert.ok(calendar.fixtures.every(fixture=>scheduled.teams.includes(fixture.home)&&scheduled.teams.includes(fixture.away)));
+  const expectedRounds=teams.length%2===0?2*(teams.length-1):2*teams.length;
+  assert.equal(calendar.teamCount,teams.length);
+  assert.equal(calendar.roundCount,expectedRounds);
+  assert.equal(calendar.fixtures.length,teams.length*(teams.length-1));
+  assert.equal(calendar.fixturesPerClub,2*(teams.length-1));
+  assert.ok(calendar.fixtures.every(fixture=>teams.includes(fixture.home)&&teams.includes(fixture.away)));
  }
 });
 
