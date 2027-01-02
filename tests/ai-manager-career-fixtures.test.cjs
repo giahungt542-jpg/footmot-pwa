@@ -186,3 +186,43 @@ test('manager calendar can archive completed pre-appointment rounds without inve
  assert.equal(Fixtures.nextRound(full.calendar).round,null);
  assert.equal(Fixtures.markPriorRounds(built,39).error,'invalid-completed-rounds');
 });
+
+test('odd real-club leagues create byes without synthetic teams and infer unequal played counts',()=>{
+ const teams=Array.from({length:7},(_,index)=>'Real Club '+(index+1));
+ const calendar=Fixtures.build('2037/38','League Odd',teams);
+ assert.equal(calendar.ok,true);
+ assert.equal(calendar.teamCount,7);
+ assert.equal(calendar.roundsPerLeg,7);
+ assert.equal(calendar.roundCount,14);
+ assert.equal(calendar.matchesPerRound,3);
+ assert.equal(calendar.fixtures.length,42);
+ assert.deepEqual(calendar.teams,teams);
+ for(let round=1;round<=calendar.roundCount;round++){
+  const current=Fixtures.nextRound(round===1?calendar:Fixtures.markPriorRounds(calendar,round-1).calendar);
+  assert.equal(current.round,round);
+  assert.equal(current.fixtures.length,3);
+  assert.equal(current.byeTeams.length,1);
+ }
+ const first=Fixtures.nextRound(calendar);
+ const firstBye=first.byeTeams[0];
+ let progressed=calendar;
+ for(const fixture of first.fixtures){
+  const done=Fixtures.complete(progressed,fixture.id,1,0,
+   '2037-08-01T15:00:00.000Z');
+  assert.equal(done.ok,true);
+  progressed=done.calendar;
+ }
+ const counts=Fixtures.expectedPlayedCounts(calendar,1);
+ assert.equal(counts.ok,true);
+ assert.equal(counts.counts[firstBye],0);
+ assert.equal(Object.values(counts.counts).filter(value=>value===1).length,6);
+ const rows=teams.map(club=>({club,played:counts.counts[club]}));
+ const inferred=Fixtures.inferCompletedRounds(calendar,rows);
+ assert.equal(inferred.ok,true);
+ assert.equal(inferred.completedRounds,1);
+ assert.equal(Fixtures.nextRound(progressed).round,2);
+ const archived=Fixtures.markPriorRounds(calendar,3);
+ assert.equal(archived.ok,true);
+ assert.equal(archived.calendar.fixtures.filter(row=>row.status==='historical').length,9);
+ assert.equal(archived.calendar.fixtures.every(row=>row.result===null),true);
+});
