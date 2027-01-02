@@ -375,10 +375,9 @@ test('shared Career cup calendar advances stages automatically and resolves ever
  const c1final=competitions.championsLeague.stages.final;
  advance('Champions League','final',complete(c1final,()=>[2,1]));
  assert.equal(competitions.championsLeague.champion,c1final[0].home);
- advance('Global Club WC',null,complete(competitions.globalClubWC.fixtures,f=>[
+ assert.equal(advance('Global Club WC',null,complete(competitions.globalClubWC.fixtures,f=>[
   f.round===1?2:f.round===2?0:1,f.round===1?0:f.round===2?2:1
- ]));
- assert.equal(advance('Global Club WC',competitions.globalClubWC.fixtures),'round-of-16');
+ ])),'round-of-16');
  const gwc16=competitions.globalClubWC.stages.roundOf16;
  assert.equal(advance('Global Club WC','roundOf16',complete(gwc16,f=>[1,1,f.home])),'quarter-final');
  const gwcqf=competitions.globalClubWC.stages.quarterFinal;
