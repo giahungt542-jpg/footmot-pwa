@@ -2154,8 +2154,9 @@ function managerCareerRealLeagueSchedule(league,rows){
  const activeCalendar=SEASON.managerCareer?.active?.leagueName===name
   ? SEASON.managerCareer.active.calendar:null;
  const worldSchedule=SEASON.sched?.[name];
- const source=managerSchedule||(
-  activeCalendar&&Array.isArray(activeCalendar.teams)&&Array.isArray(activeCalendar.fixtures)
+ const source=managerSchedule?.season===SEASON?.seasonId?managerSchedule:(
+  activeCalendar&&activeCalendar.seasonId===SEASON?.seasonId&&
+  Array.isArray(activeCalendar.teams)&&Array.isArray(activeCalendar.fixtures)
    ? {season:activeCalendar.seasonId,teams:activeCalendar.teams,fill:[]}
    : worldSchedule
  );
