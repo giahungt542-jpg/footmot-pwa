@@ -52,7 +52,7 @@ function buildManagerRoundHarness(options={}){
  const playerState=[{id:'career-test-player',matches:0}];
  const initialPlayers=structuredClone(playerState);
  const initialSeason=structuredClone(season),initialClubs=structuredClone(clubRoster);
- let detailCalls=0,rollbackCalls=0,liveReplay=null,liveReplayCalls=0;
+ let detailCalls=0,rollbackCalls=0,liveReplay=null,liveReplayCalls=0,lastError=null;
  let roundPreview=null,byePreviewCalls=0;
  const alerts=[];
  const context={
@@ -125,8 +125,8 @@ function buildManagerRoundHarness(options={}){
    if(options.persistSuccess===false)return context.rollbackMutationSnapshot(snapshot,restore);
    return true;
   },
-  rollbackMutationSnapshot:async(snapshot,restore)=>{
-   rollbackCalls++;restore(snapshot);return false;
+  rollbackMutationSnapshot:async(snapshot,restore,message,error)=>{
+   rollbackCalls++;lastError=String(error?.stack||error?.message||error||message||'unknown');restore(snapshot);return false;
   },
   renderSeason:()=>{},
   renderManagerCareer:()=>{},
@@ -141,6 +141,7 @@ function buildManagerRoundHarness(options={}){
   get clubs(){return context.CLUBS;},
   get detailCalls(){return detailCalls;},
   get rollbackCalls(){return rollbackCalls;},
+  get lastError(){return lastError;},
   get liveReplay(){return liveReplay;},
   get liveReplayCalls(){return liveReplayCalls;},
   get roundPreview(){return roundPreview;},
@@ -476,7 +477,7 @@ test('a seven-club league processes a bye without inventing a manager match',asy
 test('Manager Career round controller applies all real fixtures and replays the saved manager match',async()=>{
  const h=buildManagerRoundHarness({realCount:10});
  await h.context.__runManagerCareerRound();
- assert.equal(h.alerts.length,1,'the round should complete with one success notice: '+h.alerts.join(' | '));
+ assert.equal(h.alerts.length,1,'the round should complete with one success notice: '+h.alerts.join(' | ')+' rollback='+h.lastError);
  assert.ok(h.alerts[0].includes('Đã hoàn tất Vòng 1/18'));
  assert.equal(h.detailCalls,5,'all five fixtures are simulated exactly once through the Match Engine');
  assert.equal(h.season.managerCareer.active.clubName,'Round Club 01');
