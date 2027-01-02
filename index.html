@@ -2650,7 +2650,8 @@ function managerCareerPostSeasonCupAction(active){
  const nextWeek=api.nextDueWeek(competitions,39);
  if(nextWeek===null)return managerCareerRolloverPanelHtml(active);
  const due=api.fixturesForWeek(competitions,nextWeek);
- const managed=due.ok?due.fixtures.filter(item=>[item.home,item.away].includes(active.clubName)):[];
+ if(!due.ok)return '<div class="dsection"><p style="color:var(--danger)">Không thể đọc tuần cúp tiếp theo: '+escapeAttr(due.error)+'.</p></div>';
+ const managed=due.fixtures.filter(item=>[item.home,item.away].includes(active.clubName));
  return '<div class="dsection" style="margin-top:10px"><h3>Giai đoạn cuối mùa · C1</h3>'+
   '<p style="font-size:12px;color:var(--muted);margin-top:6px">League đã xong. Còn '+due.fixtures.length+
   ' trận cúp ở tuần '+nextWeek+(managed.length?' · CLB của bạn có '+managed.length+' trận':'')+
@@ -2766,7 +2767,7 @@ function managerCareerCalendarHtml(active){
   !roundState.fixtures.some(f=>f.home===active.clubName||f.away===active.clubName);
  const roundAction=roundState.round===null
   ? '<div style="margin-top:10px;color:var(--success);font-weight:750">Đã hoàn tất '+roundTotal+' vòng.</div>'+
-    managerCareerRolloverPanelHtml(active)
+    managerCareerPostSeasonCupAction(active)
   : '<div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:10px">'+
     '<div style="font-weight:800">Vòng đang chờ: '+roundState.round+'/'+roundTotal+
     (isByeRound?' · CLB của bạn nghỉ lượt':'')+'</div>'+
