@@ -701,10 +701,13 @@ test('Manager Career and legacy squad manager use separate navigation and view I
  assert.ok(html.includes("Thị trường chuyển nhượng riêng của HLV sẽ được mở ở giai đoạn tiếp theo."),
   'the squad builder explains that manager-specific transfers are a later stage');
 
- assert.match(html,/function managerCareerRealLeagueSchedule\(league,rows\)/,
-  'Manager Career creates a calendar from the real standings clubs only');
- assert.match(html,/schedule=\{season:SEASON\.seasonId,teams:teams\.slice\(\),fill:\[\]\}/,
-  'Manager Career schedules never create synthetic club rows');
+ assert.match(html,/function managerCareerRealLeagueSchedule\(league,rows,targetSeason=SEASON\)/,
+  'Manager Career creates a private Match Engine calendar for the target career world');
+ assert.match(html,/const MANAGER_CAREER_ENGINE_SLOTS=20/);
+ assert.match(html,/const expectedFillCount=MANAGER_CAREER_ENGINE_SLOTS-realTeams\.length/);
+ assert.match(html,/schedule\.realTeams=realTeams\.slice\(\)/);
+ assert.match(html,/schedule\.fill=fill/);
+ assert.match(html,/targetSeason\.sched\[name\]=schedule/);
  assert.match(html,/function managerCareerOfferCandidates\(reason,active=null,historyRecord=null\)/,
   'career invitations are generated from club strength and the manager history');
  assert.match(html,/function managerCareerOffersPanelHtml\(offers,active\)/,
