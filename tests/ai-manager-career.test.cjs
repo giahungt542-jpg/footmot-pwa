@@ -174,6 +174,15 @@ test('appointment succeeds only before the domestic league begins and remains re
  assert.equal(r.career.active.leagueName,'Premier League');
  assert.equal(r.career.active.appointedSeasonId,'2037/38');
  assert.equal(r.career.active.status,'active');
+ assert.match(r.career.active.appointmentId,/^mca-[a-z0-9]+$/);
+ assert.equal(r.career.active.appointmentId,
+  Manager.appointmentId('2037/38','North FC',timestamp,0));
+ const legacy=structuredClone(r.career);
+ delete legacy.active.appointmentId;
+ const normalized=Manager.read({...season,managerCareer:legacy});
+ assert.equal(normalized.ok,true);
+ assert.equal(normalized.active.appointmentId,r.career.active.appointmentId,
+  'legacy appointments receive a stable deterministic ID when read');
  assert.equal(season.managerCareer,undefined,'domain decision must not mutate the save');
  assert.deepEqual(season,before);
 });
@@ -942,6 +951,9 @@ test('same-league offers preserve the existing active calendar and mid-season sw
  assert.equal(switched.ok,true);
  assert.equal(switched.completedRounds,3);
  assert.equal(switched.career.active.startRound,4);
+ assert.match(switched.career.active.appointmentId,/^mca-[a-z0-9]+$/);
+ assert.notEqual(switched.career.active.appointmentId,appointment.career.active.appointmentId,
+  'every accepted invitation creates a distinct appointment scope');
 });
 
 
