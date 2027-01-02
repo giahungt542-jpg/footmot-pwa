@@ -4567,21 +4567,40 @@ async function managerCareerCloseSeason(){
   };
   const oldId=String(SEASON.seasonId),koSeason=String(SEASON.koSeason||oldId);
   const c1Current=getC1Season()===koSeason;
-  updateMarketValues(oldId,c1Current);
   const ovrBeforeCareerDevelopment=new Map(PLAYERS.map(player=>[String(player.id),Number(player.ovr)||0]));
   const developmentStatsApi=window.FOOTMOTManagerCareerStats;
   const developmentStats=developmentStatsApi?.aggregate(SEASON.managerCareerStats,'all');
+  // Reuse FOOTMOT's market-value formula, but feed it Career match data rather
+  // than stale ordinary-world season stats. Include league, C1 and Global WC.
+  if(developmentStats?.ok){
+   const savedPlayerSeasonStats=SEASON.playerSeasonStats;
+   try{
+    SEASON.playerSeasonStats=Object.fromEntries(developmentStats.players.map(row=>{
+     const count=Math.max(0,Math.min(250,Number(row.ratingCount||row.matches)||0));
+     return [String(row.playerId),{
+      matches:Number(row.matches||0),goals:Number(row.goals||0),assists:Number(row.assists||0),
+      ratings:Array(count).fill(Number(row.averageRating||0))
+     }];
+    }));
+    updateMarketValues(oldId,false);
+   }finally{
+    SEASON.playerSeasonStats=savedPlayerSeasonStats;
+   }
+  }else{
+   updateMarketValues(oldId,c1Current);
+  }
   const developmentSnapshot=uvSnapshot();
   if(developmentStats?.ok){
    const statsById=new Map(developmentStats.players.map(row=>[String(row.playerId),row]));
    developmentSnapshot.players=developmentSnapshot.players.map(row=>{
     const stats=statsById.get(String(row.id));
-    if(!stats||!Number(stats.matches))return row;
+    if(!stats||!Number(stats.matches))return {...row,matches:0,n:0,
+     goals:0,assists:0,avg:0};
     return {...row,matches:Number(stats.matches),n:Number(stats.matches),
      goals:Number(stats.goals||0),assists:Number(stats.assists||0),
      avg:Number(stats.averageRating||0)};
    });
-   const cup={...(developmentSnapshot.c1||{})};
+   const cup={};
    ['Champions League','Global Club WC'].forEach(competition=>{
     const report=developmentStatsApi.aggregate(SEASON.managerCareerStats,competition);
     if(!report?.ok)return;
