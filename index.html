@@ -2262,7 +2262,7 @@ function syncManagerCareerUiControls(){
 function managerCareerBlocksWorldMarket(action){
   const state=window.FOOTMOTManagerCareer?.read(SEASON);
   if(state?.ok&&(state.active||state.career?.world)){
-    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa. để tránh can thiệp CLB khác. Hãy dùng Thị trường chuyển nhượng HLV trong bảng điều khiển CLB bạn đang dẫn dắt.');
+    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa để tránh can thiệp CLB khác. Hãy dùng Thị trường chuyển nhượng HLV trong bảng điều khiển CLB bạn đang dẫn dắt.');
     return true;
   }
   if(SEASON?.managerCareer!=null&&!state?.ok){
@@ -12113,7 +12113,7 @@ const mkSquad = c => PLAYERS.filter(p => p.club === c);
 function mkManagerCareerBlocksWorldMarket(action){
   const state=window.FOOTMOTManagerCareer?.read(SEASON);
   if(state?.ok&&state.active){
-    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa. Thị trường riêng cho CLB bạn dẫn dắt sẽ được triển khai ở giai đoạn tiếp theo.');
+    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa để tránh can thiệp CLB khác. Hãy dùng Thị trường chuyển nhượng HLV trong bảng điều khiển CLB bạn đang dẫn dắt.');
     return true;
   }
   if(SEASON?.managerCareer!=null&&!state?.ok){
