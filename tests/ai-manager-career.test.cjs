@@ -365,8 +365,9 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the dashboard validates the correct season, league, full calendar and next fixture');
  assert.match(html,/async function initializeManagerCareerCalendar\(\)[\s\S]*?rows\.some\(row=>Number\(row\.played\|\|0\)>0\)[\s\S]*?persistMutationOrRollback/,
   'legacy career calendars can only be added without replacing existing league results');
- assert.match(html,/Lịch VĐQG · Match Engine[\s\S]*?20 suất thi đấu[\s\S]*?suất mô phỏng nội bộ[\s\S]*?Career World/,
-  'Manager Career uses real clubs only and never displays generated filler teams');
+ assert.match(html,/realTeams\.length\+' CLB thật · '\+roundTotal\+' vòng · '\+checked\.fixtureCount\+' trận toàn giải/);
+ assert.match(html,/lượt nghỉ của giải lẻ/);
+ assert.doesNotMatch(html,/20 suất thi đấu|suất mô phỏng nội bộ/);
  const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
  assert.ok(sw.includes("'ai/ai-manager-career-fixtures.js'"),
   'the dedicated calendar module is part of the PWA offline shell');
@@ -384,8 +385,8 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'saving substitution orders requires the appointed club substitution capability');
  assert.match(html,/function simulateMatchDetail\([^)]*opts = \{\}[\s\S]*?managerPlannedSubs = \{home:\[\],away:\[\]\}[\s\S]*?plannedSubstitutions: managerPlannedSubs/,
   'the saved substitution plan is passed into the existing Match Engine rather than only displayed');
- assert.ok(html.includes("const isManagerFixture=fixture.id===managerFixture.id"),
-  'only the appointed club fixture is manager-controlled');
+ assert.ok(html.includes("const isManagerFixture=Boolean(managerFixture&&fixture.id===managerFixture.id)"),
+  'only the appointed club fixture is manager-controlled; a bye has no managed fixture');
  assert.ok(html.includes("managerSubstitutionResults:")||html.includes("plannedSubstitutionResults"),
   'the Match Engine exposes whether each planned order was applied or skipped');
  assert.ok(html.includes("calendar.roundCount,roundFixtures.length-1,substitutionPlan"),
@@ -412,8 +413,8 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'board confidence changes only if the managed club actually plays');
  assert.ok(html.includes("SEASON.matchHistory.push(...newHistory)"),
   'real-club match history is persisted as one round transaction');
- assert.ok(html.includes("if(managedDetail&&typeof playLive==='function')"),
-  'only a saved manager-controlled match is replayed');
+ assert.ok(html.includes("if(managedDetail)playLive(managedDetail,()=>{});"),
+  'only a saved manager-controlled match is replayed; bye rounds have no replay');
 });
  
 test('10 real clubs use an 18-round double round-robin without generated filler clubs',async()=>{
@@ -730,11 +731,10 @@ test('Manager Career and legacy squad manager use separate navigation and view I
 
  assert.match(html,/function managerCareerRealLeagueSchedule\(league,rows,targetSeason=SEASON\)/,
   'Manager Career creates a private Match Engine calendar for the target career world');
- assert.match(html,/const MANAGER_CAREER_ENGINE_SLOTS=20/);
- assert.match(html,/const expectedFillCount=MANAGER_CAREER_ENGINE_SLOTS-realTeams\.length/);
- assert.match(html,/schedule\.realTeams=realTeams\.slice\(\)/);
- assert.match(html,/season:targetSeason\.seasonId,teams,fill,realTeams:realTeams\.slice\(\)/);
- assert.match(html,/targetSeason\.sched\[name\]=schedule/);
+ assert.match(html,/const MANAGER_CAREER_MAX_TEAMS=64/);
+ assert.match(html,/sourceFill\.length===0/);
+ assert.match(html,/schedule=\{season:targetSeason\.seasonId,teams:realTeams\.slice\(\),fill:\[\],realTeams:realTeams\.slice\(\)\}/);
+ assert.doesNotMatch(html,/targetSeason\.sched\[name\]=schedule/);
  assert.match(html,/function managerCareerOfferCandidates\(reason,active=null,historyRecord=null\)/,
   'career invitations are generated from club strength and the manager history');
  assert.match(html,/function managerCareerOffersPanelHtml\(offers,active\)/,
@@ -747,16 +747,18 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'dismissal can trigger invitations from lower-strength clubs');
  assert.match(html,/issueOffers\([^;]*'poaching'\)/,
   'a strong career can attract approaches from stronger clubs');
- assert.match(html,/roundFixtures\.length!==MANAGER_CAREER_ENGINE_SLOTS\/2/,
-  'Manager Career follows the Match Engine ten-match round format');
+ assert.match(html,/roundFixtures\.length!==calendar\.matchesPerRound/,
+  'Manager Career follows the actual number of real-club fixtures per round');
  assert.match(html,/expectedPlayedCounts\(calendar,roundState\.round-1\)/,
-  'played match counts are validated for all twenty schedule slots');
+  'played match counts are validated per real club, including bye rounds');
  const managerRoundSource=html.slice(
   html.indexOf('async function managerCareerPlayRound(){'),
   html.indexOf('async function initializeManagerCareerCalendar(){')
  );
- assert.doesNotMatch(managerRoundSource,/showManagerByePreview|roundState\.byeTeams\.includes/,
-  'the fixed twenty-slot Manager Career round does not introduce byes');
+ assert.match(managerRoundSource,/if\(!isBye&&managerFixtures\.length!==1\)/);
+ assert.match(managerRoundSource,/showManagerByePreview\(club,roundState\.round,calendar\.roundCount,roundFixtures\.length\)/);
+ assert.match(managerRoundSource,/schedule\.fill\.length!==0/);
+ assert.doesNotMatch(managerRoundSource,/MANAGER_CAREER_ENGINE_(SLOTS|MATCHES)|simulateScore\(/);
  assert.match(html,/calendar\.roundCount/,
   'manager career labels use the calendar dynamic round count');
  assert.match(html,/f\.status==='historical'\?'Trước khi nhận chức'/,
@@ -947,9 +949,9 @@ test('Manager Career supports real league sizes and rejects mismatched real-club
  assert.equal(short.ok,true);
  assert.equal(short.teamCount,7);
  assert.equal(short.realTeamCount,7);
- assert.equal(short.scheduleTeamCount,20);
- assert.equal(short.roundCount,38);
- assert.equal(short.fixturesPerClub,38);
+ assert.equal(short.scheduleTeamCount,7);
+ assert.equal(short.roundCount,14);
+ assert.equal(short.fixturesPerClub,12);
  assert.equal(short.needsSchedule,true);
 
  const realTeams=Array.from({length:20},(_,index)=>'Real Club '+(index+1));
@@ -964,7 +966,7 @@ test('Manager Career supports real league sizes and rejects mismatched real-club
 
 test('Manager Career offer acceptance creates a complete 20-club schedule and rolls back safely',async()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
- const helperStart=html.indexOf('const MANAGER_CAREER_ENGINE_SLOTS=20;');
+ const helperStart=html.indexOf('const MANAGER_CAREER_MAX_TEAMS=64;');
  const helperEnd=html.indexOf('function managerCareerErrorMessage(code){',helperStart);
  const offersStart=html.indexOf('function managerCareerOfferCandidates(reason,active=null,historyRecord=null){');
  const offersEnd=html.indexOf('function renderManagerCareer(){',offersStart);
@@ -1001,7 +1003,7 @@ test('Manager Career offer acceptance creates a complete 20-club schedule and ro
   const alerts=[];
   const context={
    SEASON:season,CLUBS:clubs,window:{FOOTMOTManagerCareerFixtures:Fixtures},
-   MANAGER_CAREER_ENGINE_SLOTS:20,MANAGER_CAREER_ENGINE_MATCHES:38,
+   MANAGER_CAREER_MAX_TEAMS:64,
    managerCareerApi:()=>Manager,
    beginSeasonMutation:async()=>true,endSeasonMutation:()=>{},
    alert:message=>alerts.push(String(message)),
@@ -1034,6 +1036,8 @@ test('Manager Career offer acceptance creates a complete 20-club schedule and ro
   'the copied Manager Career schedule has no synthetic filler teams');
  assert.deepEqual(success.season.sched['League Two'].teams,beta,
   'copying a genuine real-team AI World schedule must not mutate the shared schedule');
+ assert.deepEqual(success.season.sched['League Two'].fill,[],
+  'the existing ordinary schedule remains real-team-only and untouched');
  assert.equal(success.season.managerCareer.active.calendar.fixtures.filter(row=>row.status==='historical').length,0);
  assert.equal(success.season.managerCareer.history.length,1);
 
