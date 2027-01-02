@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v32 adds annual parallel Manager Career cups.
-const C='footmot-v32';
+// FOOTMOT PWA cache - v33 adds Career competition stats and youth scouting.
+const C='footmot-v33';
 const SHELL=[
   './',
   'index.html',
@@ -24,6 +24,8 @@ const SHELL=[
   'ai/ai-roster-depth.js',
   'ai/ai-manager-career-finance.js',
   'ai/ai-manager-career-market.js',
+  'ai/ai-manager-career-stats.js',
+  'ai/ai-manager-career-youth.js',
   'ai/ai-manager-career-world.js',
   'ai/ai-manager-career.js',
   'ai/ai-manager-career-fixtures.js',
