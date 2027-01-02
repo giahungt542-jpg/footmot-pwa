@@ -204,3 +204,131 @@ test('calendar validator catches mutated C1 fixture identity and incomplete GWC 
  broken.globalClubWC.groups.A.pop();
  assert.equal(Competitions.validate(broken,Fixtures).ok,false);
 });
+
+
+function playFixtureList(fixtures,{homeGoals=1,awayGoals=0,firstLegGoals=null,secondLegGoals=null}={}){
+ let next=fixtures;
+ for(const fixture of fixtures){
+  const legScore=fixture.leg===1?firstLegGoals:fixture.leg===2?secondLegGoals:null;
+  const hg=legScore?legScore[0]:homeGoals,ag=legScore?legScore[1]:awayGoals;
+  const winner=hg>ag?fixture.home:ag>hg?fixture.away:null;
+  const played=Competitions.completeFixture(next,fixture.id,hg,ag,
+   '2038-05-01T18:00:00.000Z',winner?{winner}:{});
+  assert.equal(played.ok,true,fixture.id+' should be recordable');
+  next=played.fixtures;
+ }
+ return next;
+}
+
+test('C1 progresses from league phase through fair playoff, two-leg rounds and final',()=>{
+ const original=build();
+ assert.equal(original.ok,true);
+ let c1=structuredClone(original.championsLeague);
+ c1.fixtures=playFixtureList(c1.fixtures);
+ c1.leagueFixtures=c1.fixtures;
+ let transition=Competitions.advanceC1(c1,'2037/38');
+ assert.equal(transition.ok,true);
+ c1=transition.competition;
+ assert.equal(c1.phase,'playoff');
+ assert.equal(c1.fixtures.length,16);
+ assert.equal(c1.direct.length,8);
+ assert.equal(c1.playoff.length,16);
+
+ c1.fixtures=playFixtureList(c1.fixtures,{firstLegGoals:[1,0],secondLegGoals:[0,0]});
+ transition=Competitions.advanceC1(c1,'2037/38');
+ assert.equal(transition.ok,true);
+ c1=transition.competition;
+ assert.equal(c1.phase,'round-of-16');
+ assert.equal(c1.fixtures.length,16);
+ assert.equal(c1.fixtures.every(f=>f.week===36||f.week===38),true);
+
+ c1.fixtures=playFixtureList(c1.fixtures,{firstLegGoals:[1,0],secondLegGoals:[0,0]});
+ transition=Competitions.advanceC1(c1,'2037/38');
+ assert.equal(transition.ok,true);
+ c1=transition.competition;
+ assert.equal(c1.phase,'quarter-finals');
+ assert.equal(c1.fixtures.length,8);
+ assert.equal(c1.fixtures.every(f=>f.week===40||f.week===42),true);
+
+ c1.fixtures=playFixtureList(c1.fixtures,{firstLegGoals:[1,0],secondLegGoals:[0,0]});
+ transition=Competitions.advanceC1(c1,'2037/38');
+ assert.equal(transition.ok,true);
+ c1=transition.competition;
+ assert.equal(c1.phase,'semi-finals');
+ assert.equal(c1.fixtures.length,4);
+ assert.equal(c1.fixtures.every(f=>f.week===44||f.week===46),true);
+
+ c1.fixtures=playFixtureList(c1.fixtures,{firstLegGoals:[1,0],secondLegGoals:[0,0]});
+ transition=Competitions.advanceC1(c1,'2037/38');
+ assert.equal(transition.ok,true);
+ c1=transition.competition;
+ assert.equal(c1.phase,'final');
+ assert.equal(c1.fixtures.length,1);
+ assert.equal(c1.fixtures[0].week,48);
+
+ c1.fixtures=playFixtureList(c1.fixtures,{homeGoals:2,awayGoals:0});
+ transition=Competitions.advanceC1(c1,'2037/38');
+ assert.equal(transition.ok,true);
+ assert.equal(transition.competition.phase,'complete');
+ assert.equal(typeof transition.competition.winner,'string');
+});
+
+test('a tied C1 aggregate needs an explicit extra-time or penalty winner',()=>{
+ const c1=build().championsLeague;
+ let fixtures=playFixtureList(c1.fixtures);
+ let transition=Competitions.advanceC1({...c1,fixtures,leagueFixtures:fixtures},'2037/38');
+ let playoff=transition.competition;
+ fixtures=playFixtureList(playoff.fixtures,{firstLegGoals:[1,0],secondLegGoals:[1,0]});
+ const unresolved=Competitions.resolveTwoLegWinners(fixtures);
+ assert.equal(unresolved.ok,false);
+ assert.equal(unresolved.error,'aggregate-tie-needs-decider');
+ const completed=Competitions.completeFixture(fixtures,fixtures[1].id,1,0,
+  '2038-05-01T18:00:00.000Z',{winner:fixtures[1].home});
+ assert.equal(completed.ok,true);
+ const resolved=Competitions.resolveTwoLegWinners(completed.fixtures);
+ assert.equal(resolved.ok,true);
+});
+
+test('annual GWC progresses from eight groups through round of 16, quarter-finals, semi-finals and final',()=>{
+ const original=build();
+ assert.equal(original.ok,true);
+ let gwc=structuredClone(original.globalClubWC);
+ gwc.fixtures=playFixtureList(gwc.fixtures);
+ gwc.groupFixtures=gwc.fixtures;
+ let transition=Competitions.advanceGWC(gwc,'2037/38');
+ assert.equal(transition.ok,true);
+ gwc=transition.competition;
+ assert.equal(gwc.phase,'round-of-16');
+ assert.equal(gwc.fixtures.length,8);
+ assert.equal(gwc.fixtures.every(f=>f.week===24),true);
+
+ gwc.fixtures=playFixtureList(gwc.fixtures);
+ transition=Competitions.advanceGWC(gwc,'2037/38');
+ assert.equal(transition.ok,true);
+ gwc=transition.competition;
+ assert.equal(gwc.phase,'quarter-finals');
+ assert.equal(gwc.fixtures.length,4);
+ assert.equal(gwc.fixtures.every(f=>f.week===26),true);
+
+ gwc.fixtures=playFixtureList(gwc.fixtures);
+ transition=Competitions.advanceGWC(gwc,'2037/38');
+ assert.equal(transition.ok,true);
+ gwc=transition.competition;
+ assert.equal(gwc.phase,'semi-finals');
+ assert.equal(gwc.fixtures.length,2);
+ assert.equal(gwc.fixtures.every(f=>f.week===28),true);
+
+ gwc.fixtures=playFixtureList(gwc.fixtures);
+ transition=Competitions.advanceGWC(gwc,'2037/38');
+ assert.equal(transition.ok,true);
+ gwc=transition.competition;
+ assert.equal(gwc.phase,'final');
+ assert.equal(gwc.fixtures.length,1);
+ assert.equal(gwc.fixtures[0].week,30);
+
+ gwc.fixtures=playFixtureList(gwc.fixtures,{homeGoals:2,awayGoals:0});
+ transition=Competitions.advanceGWC(gwc,'2037/38');
+ assert.equal(transition.ok,true);
+ assert.equal(transition.competition.phase,'complete');
+ assert.equal(typeof transition.competition.winner,'string');
+});
