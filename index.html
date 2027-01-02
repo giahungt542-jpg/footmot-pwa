@@ -2946,11 +2946,20 @@ function managerCareerSimulateCupFixture(competitions,fixture,active,substitutio
 function managerCareerRolloverStatus(active){
  const seasonApi=window.FOOTMOTManagerCareerSeason;
  if(!seasonApi)return {ok:false,message:'Không tải được mô-đun chốt mùa Manager Career.'};
- const cup=managerCareerC1SeasonReady();
- if(!cup.ok)return cup;
+ if(active?.competitions){
+  const api=window.FOOTMOTManagerCareerCompetitions;
+  const cupAudit=api?.validateCompetitions(active.competitions,String(SEASON?.seasonId||''));
+  if(!cupAudit?.ok)return {ok:false,error:'career-competitions-invalid',
+   message:'Lịch Champions League hoặc Global Club WC không hợp lệ ('+(cupAudit?.error||'module-missing')+').'};
+  if(!cupAudit.completed)return {ok:false,error:'career-competitions-not-complete',
+   message:'Cần hoàn tất cả Champions League và Global Club WC hằng mùa trước khi chốt sự nghiệp.'};
+ }else{
+  const cup=managerCareerC1SeasonReady();
+  if(!cup.ok)return cup;
+ }
  const result=seasonApi.validate({
   season:SEASON,active,fixturesApi:window.FOOTMOTManagerCareerFixtures,
-  managerApi:managerCareerApi()
+  managerApi:managerCareerApi(),competitionsApi:window.FOOTMOTManagerCareerCompetitions
  });
  if(result.ok)return result;
  const messages={
@@ -2965,14 +2974,18 @@ function managerCareerRolloverStatus(active){
   'other-leagues-not-complete':'Các giải còn lại cũng cần hoàn tất mùa mô phỏng trước khi chốt.',
   'career-finance-rollover-failed':'Không thể cập nhật hợp đồng và tài chính cho mùa mới.',
   'career-next-calendar-failed':'Không thể tạo lịch thi đấu mới từ danh sách CLB thật.',
-  'career-next-board-failed':'Không thể tạo mục tiêu ban lãnh đạo cho mùa mới.'
+  'career-next-board-failed':'Không thể tạo mục tiêu ban lãnh đạo cho mùa mới.',
+  'career-competitions-module-unavailable':'Không tải được mô-đun kiểm tra Champions League và Global Club WC.',
+  'career-competitions-invalid':'Lịch Champions League hoặc Global Club WC không hợp lệ.',
+  'career-competitions-not-complete':'Cần hoàn tất cả Champions League và Global Club WC trước khi chốt mùa.',
+  'career-next-competitions-failed':'Không thể tạo lịch C1 và Global Club WC cho mùa tiếp theo.'
  };
  return {...result,message:messages[result.error]||'Chưa thể chốt mùa an toàn ('+String(result.error||'unknown')+').'};
 }
 function managerCareerRolloverPanelHtml(active){
  const readiness=managerCareerRolloverStatus(active);
  const detail=readiness.ok
-  ? 'Lịch VĐQG của bạn, các giải còn lại và Champions League đã sẵn sàng chốt. Lịch sử mùa, thành tích HLV, cầu thủ, hợp đồng và tài chính sẽ được lưu trong Career World riêng.'
+  ? 'Lịch VĐQG của bạn, các giải còn lại, Champions League và Global Club WC đã sẵn sàng chốt. Lịch sử mùa, thành tích HLV, cầu thủ, hợp đồng và tài chính sẽ được lưu trong Career World riêng.'
   : readiness.message||readiness.error;
  return '<div class="dsection" style="margin-top:12px">'+
   '<h3>Chốt mùa & tiếp tục sự nghiệp</h3>'+
