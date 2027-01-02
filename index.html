@@ -3660,8 +3660,30 @@ function managerCareerMarketTargets(active){
   minAge:16,maxAge:24,minRating:7,minMatches:5,limit:80
  })||[];
  const statsApi=window.FOOTMOTManagerCareerStats;
- const statsResult=statsApi?.aggregate(SEASON.managerCareerStats,'all');
- const playerStats=statsResult?.ok?statsResult.players:[];
+ const performanceById=new Map();
+ // Keep the last completed season's Career form available after the season
+ // ledger resets. This is what makes summer recruitment reflect actual form.
+ const history=Array.isArray(SEASON.history)?SEASON.history.slice().reverse():[];
+ const previous=history.find(record=>Array.isArray(record?.managerCareerPerformance?.players)&&
+  record.managerCareerPerformance.players.length);
+ (previous?.managerCareerPerformance?.players||[]).forEach(row=>{
+  if(row?.playerId!=null)performanceById.set(String(row.playerId),{
+   playerId:String(row.playerId),matches:Number(row.matches)||0,
+   averageRating:Number(row.averageRating)||0,goals:Number(row.goals)||0,
+   assists:Number(row.assists)||0
+  });
+ });
+ // Once the new season has enough appearances, current form takes precedence
+ // over the previous-season snapshot. Before that, the archive remains useful.
+ const current=statsApi?.aggregate(SEASON.managerCareerStats,'all');
+ if(current?.ok)current.players.forEach(row=>{
+  if(row.matches>=5)performanceById.set(String(row.playerId),{
+   playerId:String(row.playerId),matches:Number(row.matches)||0,
+   averageRating:Number(row.averageRating)||0,goals:Number(row.goals)||0,
+   assists:Number(row.assists)||0
+  });
+ });
+ const playerStats=[...performanceById.values()];
  const result=marketApi.rankTargets({
   players:PLAYERS,clubs:CLUBS,managedClub:active.clubName,
   managerClubStrength:strengths[active.clubName]??70,
@@ -4610,6 +4632,19 @@ async function managerCareerCloseSeason(){
   };
   const archive=createSeasonArchive(oldId,SEASON.brackets,SEASON.matchHistory,
    SEASON.ghostHistory,{excludeCareerRuntime:true,managerCareerSummary:careerSummary});
+  // Preserve the finished Career season's per-player form so the next
+  // transfer window can identify prime-age standouts and experienced players.
+  archive.managerCareerPerformance={
+   seasonId:oldId,
+   players:(developmentStats?.ok?developmentStats.players:[])
+    .filter(row=>Number(row.matches||0)>0)
+    .map(row=>({
+     playerId:String(row.playerId),name:String(row.name||''),club:String(row.club||''),
+     matches:Number(row.matches||0),ratingCount:Number(row.ratingCount||0),
+     averageRating:Number(row.averageRating||0),goals:Number(row.goals||0),
+     assists:Number(row.assists||0)
+    }))
+  };
 
   Object.entries(SEASON.playerSeasonStats||{}).forEach(([pid,stats])=>{
    const player=findFootmotPlayerById(pid);
