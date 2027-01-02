@@ -39,7 +39,9 @@
       !clean(world.initializedAt)||!Number.isFinite(Date.parse(world.initializedAt))||
       !isRecord(world.data)||!Array.isArray(world.data.players)||
       !Array.isArray(world.data.clubs)||!isRecord(world.data.season)||
-      world.data.season.seasonId!==world.seasonId||!isRecord(world.data.budgets)||
+      !/^\\d{4}\\/\\d{2}$/.test(clean(world.currentSeasonId||world.seasonId))||
+      world.data.season.seasonId!==clean(world.currentSeasonId||world.seasonId)||
+      !isRecord(world.data.budgets)||
       !isRecord(world.financeSummary)||
       world.data.players.length!==world.baselineCounts.players||
       world.data.clubs.length!==world.baselineCounts.clubs||
@@ -47,6 +49,7 @@
     return {ok:false,error:'invalid-initialized-career-world'};
   }
   return {ok:true,status:world.status,careerId:world.careerId,
+   currentSeasonId:clean(world.currentSeasonId||world.seasonId),
    players:world.baselineCounts.players,clubs:world.baselineCounts.clubs};
  }
  function createBackup(players,clubs,season,createdAt){
@@ -88,7 +91,7 @@
   const dataSeason=clone(world.baseline.season);
   delete dataSeason.managerCareer;
   const next={...world,status:'initialized',migrationVersion:MIGRATION_VERSION,
-   initializedAt,data:{players:clone(result.players),clubs:clone(result.clubs),
+   currentSeasonId:world.seasonId,initializedAt,data:{players:clone(result.players),clubs:clone(result.clubs),
     season:dataSeason,budgets},
    financeSummary:{players:result.players.length,
     contractedPlayers:result.players.filter(player=>isRecord(player)&&isRecord(player.contract)).length,
@@ -103,8 +106,11 @@
   if(!check.ok||world.status!=='initialized')return {ok:false,error:check.error||'career-world-not-initialized'};
   if(!Array.isArray(players)||!Array.isArray(clubs)||!isRecord(season))
    return {ok:false,error:'invalid-career-world-current-data'};
+  const currentSeasonId=clean(season.seasonId);
+  if(!/^\\d{4}\\/\\d{2}$/.test(currentSeasonId))
+   return {ok:false,error:'invalid-career-world-current-season'};
   const dataSeason=clone(season);delete dataSeason.managerCareer;
-  const next={...world,data:{players:clone(players),clubs:clone(clubs),
+  const next={...world,currentSeasonId,data:{players:clone(players),clubs:clone(clubs),
    season:dataSeason,budgets:clone(isRecord(season.budgets)?season.budgets:{})}};
   const finalCheck=validate(next);
   return finalCheck.ok?{ok:true,world:next}:{ok:false,error:finalCheck.error};
