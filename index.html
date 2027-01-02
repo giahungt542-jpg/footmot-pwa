@@ -3589,10 +3589,6 @@ async function acceptManagerCareerOffer(offerId){
  }finally{endSeasonMutation('manager-career');}
 }
 function managerCareerMarketApi(){return window.FOOTMOTManagerCareerMarket||null;}
-function managerCareerMarketWindowOpen(active){
- const api=managerCareerMarketApi();
- return Boolean(api?.transferWindow(SEASON,active).open);
-}
 function managerCareerMarketStrengths(){
  const strengths={};
  for(const club of Array.isArray(CLUBS)?CLUBS:[]){
@@ -3768,14 +3764,14 @@ function managerCareerTransferMarketHtml(active){
    '<b>'+escapeAttr(target.playerName)+'</b><span style="font-size:12px;font-weight:800">OVR '+target.ovr+'</span></div>'+
    '<div style="font-size:12px;color:var(--muted);margin-top:3px">'+escapeAttr(target.position)+' · '+target.age+' tuổi · '+escapeAttr(target.currentClub)+
    ' · Giá trị thị trường '+financeMoneyM(target.marketValueM)+'</div>'+
-   '<div style="font-size:12px;margin-top:5px">Trait: '+(target.hasTrait&&TRAITS?.[target.trait]?traitHtml:'<span style="color:var(--muted)">Chưa có trait</span>')+'</div>'+
+   '<div style="font-size:12px;margin-top:5px">'+(target.hasTrait&&TRAITS?.[target.trait]?traitHtml:'<span style="color:var(--muted)">Trait: Chưa có</span>')+'</div>'+
    '<div style="font-size:12px;margin-top:5px"><b>Giá CLB yêu cầu: '+financeMoneyM(target.askingFeeM)+'</b> · '+budgetStatus+'</div>'+
    (target.askingFeeM>target.budgetM?'<div style="font-size:11px;color:var(--muted);margin-top:5px">Mức đề nghị mặc định không vượt ngân sách; CLB bán có thể từ chối mức giá thấp hơn.</div>':'')+
    '<div style="font-size:11px;color:var(--accent);margin-top:5px">'+escapeAttr(target.advantage)+'</div>'+
    '<div style="font-size:11px;color:var(--muted);margin-top:3px">'+escapeAttr(evidence)+'</div>'+
    '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px">'+
    '<label for="'+escapeAttr(inputId)+'" style="font-size:11px;color:var(--muted)">Phí đề nghị (M €)</label>'+
-   '<input id="'+escapeAttr(inputId)+'" class="input" type="number" min="0" max="'+Number(target.budgetM).toFixed(1)+'" step="0.1" value="'+defaultBid.toFixed(1)+'" style="width:105px" '+(!open||!limit.ok?'disabled':'')+'>'+
+   '<input id="'+escapeAttr(inputId)+'" class="input" type="number" min="0" max="'+Number(target.budgetM).toFixed(1)+'" step="0.1" value="'+defaultBid.toFixed(1)+'" style="width:105px" '+(disabled?'disabled':'')+'>'+
    '<button class="btn sm primary" '+(disabled?'disabled':'')+' onclick="managerCareerSendTransferBid(\''+escapeJsStr(target.playerId)+'\')">Gửi đề nghị</button></div>'+
   '</div>';
  }).join(''):'<p style="font-size:12px;color:var(--muted)">'+
@@ -3791,12 +3787,12 @@ function managerCareerTransferMarketHtml(active){
   '<div style="padding:7px 0;border-bottom:1px solid var(--line);font-size:12px">'+
   '<b>'+escapeAttr(deal.playerName)+'</b> · '+escapeAttr(deal.fromClub)+' → '+escapeAttr(deal.toClub)+
   ' · '+financeMoneyM(deal.feeM)+'</div>'
- ).join('')||'<p style="font-size:12px;color:var(--muted)">Chưa có giao dịch hoàn tất trong kỳ này.</p>';
+ ).join('')||'<p style="font-size:12px;color:var(--muted)">Chưa có giao dịch hoàn tất trong mùa này.</p>';
  return '<div class="dsection"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">'+
-  '<h3>Thị trường chuyển nhượng HLV</h3><b>'+completed+'/'+api.MAX_DEALS+' thương vụ</b></div>'+
+  '<h3>Thị trường chuyển nhượng HLV</h3><b>'+completed+'/'+api.MAX_DEALS+' thương vụ/mùa Career</b></div>'+
   '<div style="margin-top:8px">'+managerCareerTransferWindowNote(windowInfo)+'</div>'+
   '<div style="height:7px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:9px"><div style="height:100%;width:'+Math.min(100,completed/api.MAX_DEALS*100)+'%;background:var(--accent)"></div></div>'+
-  (!limit.ok?'<p style="color:var(--danger);font-size:12px;margin-top:8px">Đã đạt giới hạn 5 thương vụ trong kỳ này.</p>':'')+
+  (!limit.ok?'<p style="color:var(--danger);font-size:12px;margin-top:8px">Đã đạt giới hạn 5 thương vụ trong mùa Career này.</p>':'')+
   '<div style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>Đề nghị CLB khác gửi đến</b>'+
   '<button class="btn sm" '+(!open||!limit.ok?'disabled':'')+' onclick="managerCareerGenerateIncomingBids()">Tìm đề nghị từ CLB</button></div>'+
   '<p style="font-size:11px;color:var(--muted);margin:5px 0">AI chỉ tạo lời đề nghị khi CLB mua đủ ngân sách, tiền mặt, quỹ lương và FFP. Cầu thủ không tự rời đội.</p>'+
