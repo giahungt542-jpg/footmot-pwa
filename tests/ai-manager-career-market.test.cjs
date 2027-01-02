@@ -572,7 +572,7 @@ function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={})
    if(!persistSuccess){restore(snapshot);return false;}
    return true;
   },
-  rollbackMutationSnapshot:async(snapshot,restore)=>{restore(snapshot);return false;},
+  rollbackMutationSnapshot:async(snapshot,restore,message,error)=>{alerts.push(String(message||'rollback')+': '+String(error?.stack||error?.message||error||'unknown'));restore(snapshot);return false;},
   renderManagerCareer:()=>{},renderSeason:()=>{},
   managerCareerMarketErrorMessage:code=>'market-error:'+code,
   mkStartYear:()=>2037,roundFinanceValue:value=>Math.round(Number(value)*1000)/1000
