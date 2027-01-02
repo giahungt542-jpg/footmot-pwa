@@ -1127,3 +1127,58 @@ test('Career World backup metadata survives appointment and resignation transiti
  assert.deepEqual(resigned.career.world,marker);
  assert.deepEqual(Manager.read({...source,managerCareer:resigned.career}).career.world,marker);
 });
+
+
+test('Career appointment can select a real catalogue club outside its current domestic standings',()=>{
+ const season=fixture();
+ const expanded=[...clubs,{name:'RB Leipzig',domesticLeague:'Bundesliga'}];
+ const before=structuredClone(season);
+ const legacy=Manager.takeOffice(season,expanded,'RB Leipzig',timestamp);
+ assert.equal(legacy.ok,false,'the original domestic-league appointment rule remains available to legacy callers');
+ assert.equal(legacy.error,'club-not-in-league');
+ const career=Manager.takeCareerOffice(season,expanded,'RB Leipzig',timestamp);
+ assert.equal(career.ok,true);
+ assert.equal(career.career.active.clubName,'RB Leipzig');
+ assert.equal(career.career.active.leagueName,'Bundesliga');
+ assert.equal(career.career.active.appointedSeasonId,'2037/38');
+ assert.deepEqual(season,before,'career eligibility does not change domestic standings');
+});
+
+test('Career League eligibility and job offers stay inside the same 20 real-club competition',()=>{
+ const teams=Array.from({length:20},(_,index)=>'Career Club '+String(index+1).padStart(2,'0'));
+ const allClubs=teams.map((name,index)=>({name,domesticLeague:index%2?'Bundesliga':'Serie A'}));
+ const seasonId='2037/38',competition='Manager Career League';
+ const rows=teams.map((club,index)=>({club,rank:index+1,played:0,win:0,draw:0,loss:0,gf:0,ga:0,points:0}));
+ const calendar=Fixtures.build(seasonId,competition,teams);
+ assert.equal(calendar.ok,true);
+ calendar.realTeams=teams.slice();
+ const board=Manager.createBoardPlan(seasonId,teams[0],allClubs[0].domesticLeague,80,20,38).board;
+ season.managerCareerCompetition={version:1,leagueName:competition,teams:teams.slice()};
+ season.standings={[competition]:rows};
+ season.managerCareerSchedules={[competition]:{season:seasonId,teams:teams.slice(),realTeams:teams.slice(),fill:[],swing:{}}};
+ const appointment=Manager.takeCareerOffice({...season,standings:{}},allClubs,teams[0],timestamp);
+ assert.equal(appointment.ok,true);
+ appointment.career.active.careerLeagueName=competition;
+ appointment.career.active.careerTeams=teams.slice();
+ appointment.career.active.calendar=calendar;
+ appointment.career.active.board=board;
+ season.managerCareer=appointment.career;
+ const eligible=Manager.careerCompetitionEligibility(season,allClubs,teams[1]);
+ assert.equal(eligible.ok,true);
+ assert.equal(eligible.teamCount,20);
+ assert.equal(eligible.roundCount,38);
+ assert.equal(eligible.fixturesPerClub,38);
+ const issued=Manager.issueOffers(season,allClubs,[{
+  clubName:teams[1],leagueName:allClubs[1].domesticLeague,teamStrength:83
+ }],timestamp,'poaching');
+ assert.equal(issued.ok,true);
+ assert.equal(issued.created,1);
+ const switched=Manager.switchClub({...season,managerCareer:issued.career},allClubs,
+  issued.career.offers[0].id,'2027-01-03T10:00:00.000Z');
+ assert.equal(switched.ok,true);
+ assert.equal(switched.career.active.clubName,teams[1]);
+ assert.equal(switched.career.active.careerLeagueName,competition);
+ assert.deepEqual(switched.career.active.careerTeams,teams);
+ assert.equal(switched.career.active.startMatchesPlayed,0);
+ assert.equal(switched.career.history[0].clubName,teams[0]);
+});

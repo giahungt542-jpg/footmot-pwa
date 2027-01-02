@@ -46,14 +46,16 @@
      !Array.isArray(calendar.realTeams)||calendar.realTeams.length!==calendar.teamCount)
    return {ok:false,error:'career-league-roster-mismatch'};
   const names=rows.map(row=>clean(row?.club));
-  if(!Array.isArray(active.careerTeams)||active.careerTeams.length!==20||
+  const hasDedicatedCompetition=Boolean(active.careerLeagueName||season.managerCareerCompetition);
+  if((hasDedicatedCompetition&&(
+     !Array.isArray(active.careerTeams)||active.careerTeams.length!==20||
      active.careerTeams.some((name,index)=>name!==calendar.teams[index])||
      !isRecord(season.managerCareerCompetition)||
      season.managerCareerCompetition.leagueName!==league||
      !Array.isArray(season.managerCareerCompetition.teams)||
      season.managerCareerCompetition.teams.length!==20||
-     active.careerTeams.some((name,index)=>name!==season.managerCareerCompetition.teams[index])||
-     names.some(name=>!name)||new Set(names).size!==names.length||
+     active.careerTeams.some((name,index)=>name!==season.managerCareerCompetition.teams[index])
+    ))||names.some(name=>!name)||new Set(names).size!==names.length||
      names.some(name=>!schedule.teams.includes(name)||!schedule.realTeams.includes(name)||
        !calendar.teams.includes(name)||!calendar.realTeams.includes(name))||
      schedule.teams.some((name,index)=>name!==calendar.teams[index])||

@@ -2412,7 +2412,11 @@ function managerCareerErrorMessage(code){
   'offer-expired':'Lời mời làm HLV đã hết hạn. Bạn không thể nhận lời mời này nữa.',
   'offer-no-longer-valid':'CLB gửi lời mời không còn đủ điều kiện để tiếp nhận HLV.',
   'not-dismissed':'Lời mời sau sa thải chỉ có thể xuất hiện sau khi ban lãnh đạo chấm dứt hợp đồng.',
-  'fixture-module-unavailable':'Không tải được mô-đun lịch Manager Career.'
+  'fixture-module-unavailable':'Không tải được mô-đun lịch Manager Career.',
+  'career-needs-20-real-clubs':'Career cần đúng 20 CLB thật, mỗi CLB có ít nhất 11 cầu thủ.',
+  'career-club-not-eligible':'CLB không có trong danh mục thật hoặc bị trùng tên.',
+  'career-competition-unavailable':'Không tìm thấy lịch Career League hợp lệ.',
+  'career-competition-roster-mismatch':'Danh sách CLB Career không khớp lịch thi đấu.'
  };
  return messages[code]||'Không thể thực hiện thao tác HLV. Dữ liệu chưa được thay đổi.';
 }
@@ -3200,26 +3204,50 @@ async function acceptManagerCareerOffer(offerId){
    ' Mọi kết quả và bảng xếp hạng đã lưu sẽ được giữ nguyên.'))return;
   snapshot=cloneFootmotValue(SEASON);
   const careerLeagueName=state.active?.careerLeagueName||
-   SEASON?.managerCareerCompetition?.leagueName||MANAGER_CAREER_LEAGUE_NAME;
-  const careerRows=SEASON?.standings?.[careerLeagueName]||[];
-  const builtSchedule=managerCareerRealLeagueSchedule(careerLeagueName,careerRows);
-  if(!builtSchedule.ok)return alert(managerCareerErrorMessage(builtSchedule.error));
-  const targetCheck=api.careerCompetitionEligibility
-   ? api.careerCompetitionEligibility(SEASON,CLUBS,offer.clubName)
-   : {ok:false,error:'career-competition-unavailable'};
-  if(!targetCheck.ok){SEASON=snapshot;return alert(managerCareerErrorMessage(targetCheck.error));}
-  const resumedCalendar=targetCheck.calendar;
+   SEASON?.managerCareerCompetition?.leagueName||'';
+  let targetCheck,resumedCalendar,decision,boardPlan,careerTeams=null,nextCareer;
+  if(careerLeagueName){
+   const careerRows=SEASON?.standings?.[careerLeagueName]||[];
+   const builtSchedule=managerCareerRealLeagueSchedule(careerLeagueName,careerRows);
+   if(!builtSchedule.ok)return alert(managerCareerErrorMessage(builtSchedule.error));
+   targetCheck=api.careerCompetitionEligibility
+    ? api.careerCompetitionEligibility(SEASON,CLUBS,offer.clubName)
+    : {ok:false,error:'career-competition-unavailable'};
+   if(!targetCheck.ok){SEASON=snapshot;return alert(managerCareerErrorMessage(targetCheck.error));}
+   resumedCalendar=targetCheck.calendar;
+   careerTeams=SEASON.managerCareerCompetition?.teams||builtSchedule.realTeams||resumedCalendar.teams;
+  }else{
+   // Backward compatibility for Career saves created before the dedicated 20-club competition.
+   const rows=SEASON?.standings?.[offer.leagueName]||[];
+   const builtSchedule=managerCareerRealLeagueSchedule(offer.leagueName,rows);
+   if(!builtSchedule.ok)return alert(managerCareerErrorMessage(builtSchedule.error));
+   if(state.active?.leagueName===offer.leagueName&&
+      state.active.calendar&&fixtures.validate(state.active.calendar).ok){
+    resumedCalendar=state.active.calendar;
+   }else{
+    const built=fixtures.build(SEASON.seasonId,offer.leagueName,builtSchedule.teams);
+    if(!built.ok){SEASON=snapshot;return alert('Không thể tạo lịch CLB thật cho lời mời: '+built.error);}
+    built.realTeams=builtSchedule.realTeams.slice();
+    const progress=fixtures.inferCompletedRounds(built,[...rows,...builtSchedule.fill]);
+    if(!progress.ok){SEASON=snapshot;return alert('Tiến độ giải đích không khớp lịch Match Engine. Không có dữ liệu nào bị ghi đè.');}
+    const resumed=fixtures.markPriorRounds(built,progress.completedRounds);
+    if(!resumed.ok){SEASON=snapshot;return alert('Không thể nối lịch giải đích: '+resumed.error);}
+    resumedCalendar=resumed.calendar;
+   }
+   targetCheck=api.switchEligibility(SEASON,CLUBS,offer.clubName);
+   if(!targetCheck.ok){SEASON=snapshot;return alert(managerCareerErrorMessage(targetCheck.error));}
+  }
   const nextTarget=fixtures.nextFixture(resumedCalendar,offer.clubName);
-  if(!nextTarget.ok||!nextTarget.fixture){SEASON=snapshot;return alert('CLB này không còn trận trong Career League ở mùa hiện tại.');}
-  const decision=api.switchClub(SEASON,CLUBS,offer.id,new Date().toISOString());
+  if(!nextTarget.ok||!nextTarget.fixture){SEASON=snapshot;return alert('CLB này không còn trận trong giải Career ở mùa hiện tại.');}
+  decision=api.switchClub(SEASON,CLUBS,offer.id,new Date().toISOString());
   if(!decision.ok){SEASON=snapshot;return alert(managerCareerErrorMessage(decision.error));}
-  const boardPlan=api.createBoardPlan(SEASON.seasonId,offer.clubName,offer.leagueName,
+  boardPlan=api.createBoardPlan(SEASON.seasonId,offer.clubName,offer.leagueName,
    teamStrength(offer.clubName),targetCheck.scheduleTeamCount,targetCheck.fixturesPerClub);
   if(!boardPlan?.ok){SEASON=snapshot;return alert('Không thể tạo mục tiêu ban lãnh đạo cho CLB mới.');}
   const board={...boardPlan.board,completedMatches:targetCheck.clubMatchesPlayed,matchesManaged:0};
-  const careerTeams=SEASON.managerCareerCompetition?.teams||builtSchedule.realTeams||resumedCalendar.teams;
-  const nextCareer={...decision.career,active:{
-   ...decision.career.active,careerLeagueName,careerTeams:careerTeams.slice(),
+  nextCareer={...decision.career,active:{
+   ...decision.career.active,
+   ...(careerLeagueName?{careerLeagueName,careerTeams:careerTeams.slice()}:{ }),
    calendar:resumedCalendar,board,substitutionPlan:{version:1,orders:[]}
   }};
   SEASON.managerCareer=nextCareer;
@@ -3234,7 +3262,6 @@ async function acceptManagerCareerOffer(offerId){
   else alert('Không thể nhận lời mời: '+(error?.message||'Lỗi không xác định.'));
  }finally{endSeasonMutation('manager-career');}
 }
-
 function managerCareerMarketApi(){return window.FOOTMOTManagerCareerMarket||null;}
 function managerCareerMarketWindowOpen(){
  const api=managerCareerMarketApi();

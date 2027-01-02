@@ -232,3 +232,103 @@ test('rollover requires the current season to be archived only once',()=>{
  assert.equal(result.ok,false);
  assert.equal(result.error,'season-already-archived');
 });
+
+
+test('dedicated 20-club Career League rollover keeps the domestic board identity and full 38-round format',()=>{
+ const seasonId='2037/38',competition='Manager Career League';
+ const teams=Array.from({length:20},(_,index)=>'Career Club '+String(index+1).padStart(2,'0'));
+ const otherTeams=['Domestic One','Domestic Two'];
+ const clubs=[
+  ...teams.map((name,index)=>({name,domesticLeague:'League A',powerRating:74+index%12,value:20})),
+  ...otherTeams.map((name,index)=>({name,domesticLeague:'League A',powerRating:70+index,value:12}))
+ ];
+ const players=clubs.map((club,index)=>({
+  id:'mcl-player-'+index,name:'MCL Player '+index,club:club.name,position:'CM',
+  age:22+index%10,ovr:70+index%20,valueNum:12,status:'Trụ cột'
+ }));
+ const baseSeason={
+  seasonId,phaseByLeague:{'League A':4},
+  standings:{'League A':otherTeams.map((club,index)=>({
+   club,rank:index+1,played:38,win:15,draw:8,loss:15,gf:40,ga:38,form:['W']
+  }))},
+  sched:{'League A':{season:seasonId,teams:otherTeams.slice(),fill:[],marker:'ordinary-ai-world'}},
+  history:[],matchHistory:[],playerSeasonStats:{},cupStats:{},cupStatLedger:{},
+  budgets:{},brackets:{'Champions League':{qf:[],sf:[],final:{winner:null}}}
+ };
+ const backup=World.createBackup(players,clubs,baseSeason,'2027-01-02T08:59:00.000Z');
+ assert.equal(backup.ok,true);
+ const careerSeason=structuredClone(baseSeason);
+ const appointment=Manager.takeCareerOffice(careerSeason,clubs,teams[0],'2027-01-02T09:00:00.000Z');
+ assert.equal(appointment.ok,true);
+ careerSeason.standings[competition]=teams.map((club,index)=>({
+  club,rank:index+1,played:0,win:0,draw:0,loss:0,gf:0,ga:0,form:[]
+ }));
+ careerSeason.phaseByLeague={...careerSeason.phaseByLeague,[competition]:1};
+ careerSeason.managerCareerCompetition={version:1,leagueName:competition,teams:teams.slice()};
+ const calendar=Fixtures.build(seasonId,competition,teams);
+ assert.equal(calendar.ok,true);
+ calendar.realTeams=teams.slice();
+ let complete=calendar;
+ for(let round=1;round<=38;round++){
+  const pending=Fixtures.nextRound(complete);
+  assert.equal(pending.ok,true);
+  assert.equal(pending.round,round);
+  for(const fixture of pending.fixtures){
+   const result=Fixtures.complete(complete,fixture.id,1,0,'2027-06-01T10:00:00.000Z');
+   assert.equal(result.ok,true);
+   complete=result.calendar;
+  }
+ }
+ careerSeason.standings[competition].forEach(row=>{row.played=38;});
+ let board=Manager.createBoardPlan(seasonId,teams[0],'League A',82,20,38).board;
+ for(const fixture of complete.fixtures.filter(item=>item.home===teams[0]||item.away===teams[0])){
+  const recorded=Manager.recordBoardMatch(board,{
+   home:fixture.home,away:fixture.away,
+   scoreHome:fixture.result.homeGoals,scoreAway:fixture.result.awayGoals,
+   round:fixture.round,rank:1,playedAt:fixture.result.playedAt
+  });
+  assert.equal(recorded.ok,true);
+  board=recorded.board;
+ }
+ const active={
+  ...appointment.career.active,careerLeagueName:competition,careerTeams:teams.slice(),
+  calendar:complete,board,substitutionPlan:{version:1,orders:[]}
+ };
+ careerSeason.managerCareerSchedules={[competition]:{
+  season:seasonId,teams:teams.slice(),realTeams:teams.slice(),fill:[],swing:{}
+ }};
+ const initialized=World.initialize(backup.world,Finance,'2027-01-02T09:01:00.000Z');
+ assert.equal(initialized.ok,true);
+ careerSeason.budgets=initialized.budgets;
+ careerSeason.financeBudgetSeasonId=seasonId;
+ careerSeason.financeBudgetModelV1=true;
+ careerSeason.managerCareer={...appointment.career,active,world:initialized.world};
+ const captured=World.captureCurrent(initialized.world,initialized.players,initialized.clubs,careerSeason);
+ assert.equal(captured.ok,true);
+ careerSeason.managerCareer={...careerSeason.managerCareer,world:captured.world};
+ const result=Career.rollover({
+  players:initialized.players,clubs:initialized.clubs,season:careerSeason,active,
+  fixturesApi:Fixtures,managerApi:Manager,financeApi:Finance,
+  archive:{seasonId,leagues:{[competition]:{champion:teams[0]}}},
+  nextBrackets:{brackets:{'Champions League':{qf:[],sf:[],final:{winner:null}}}},
+  nextClubStrength:82
+ });
+ assert.equal(result.ok,true);
+ assert.equal(result.season.seasonId,'2038/39');
+ assert.equal(result.season.managerCareer.active.careerLeagueName,competition);
+ assert.deepEqual(result.season.managerCareer.active.careerTeams,teams);
+ assert.equal(result.season.managerCareer.active.calendar.teamCount,20);
+ assert.equal(result.season.managerCareer.active.calendar.roundCount,38);
+ assert.equal(result.season.managerCareer.active.calendar.fixtureCount,380);
+ assert.equal(result.season.managerCareer.active.calendar.fixtures.length,380);
+ assert.equal(result.season.managerCareer.active.board.leagueName,'League A');
+ assert.equal(result.season.managerCareer.active.board.totalMatches,38);
+ assert.equal(result.season.managerCareerSchedules[competition].teams.length,20);
+ assert.deepEqual(result.season.sched['League A'].teams,otherTeams,
+  'the separate competition never rewrites the ordinary domestic schedule');
+ assert.equal(result.season.history.length,1);
+ const newCapture=World.captureCurrent(result.season.managerCareer.world,
+  result.players,result.clubs,result.season);
+ assert.equal(newCapture.ok,true);
+ assert.equal(World.matchesCurrent(newCapture.world,result.players,result.clubs,result.season).matches,true);
+});
