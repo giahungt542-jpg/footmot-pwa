@@ -2540,7 +2540,8 @@ function managerCareerCalendarHtml(active){
 function managerCareerC1SeasonReady(){
  const koSeason=String(SEASON?.koSeason||'').trim();
  if(!koSeason)return {ok:true};
- const currentC1Season=getC1Season();
+ // Keep rendering read-only: infer the current cup season without mutating SEASON.
+ const currentC1Season=String(SEASON?.c1Season||SEASON?.koSeason||SEASON?.seasonId||'');
  if(currentC1Season!==koSeason)return {ok:true};
  const bracket=SEASON?.brackets?.[C1];
  if(!bracket)return {ok:true};
