@@ -229,12 +229,30 @@ test('elite trait assignment targets 40–55% of OVR 86+ players and respects po
  const share=traited.length/40;
  assert.ok(share>=0.40&&share<=0.55,'actual high-OVR trait share should stay within the requested band');
  for(const player of traited){
-  const position=player.position;
-  assert.ok(Market.TRAIT_POOLS[position].includes(player.trait),
-   player.position+' must receive a position-compatible trait');
+  const positions=String(player.position).split(/[\\/;,]/).map(value=>value.trim().toUpperCase());
+  assert.ok(positions.some(position=>Market.TRAIT_POOLS[position]?.includes(player.trait)),
+   player.position+' must receive a trait compatible with at least one listed position');
  }
  const again=Market.assignEliteTraits(players,'2037/38');
  assert.deepEqual(result.assigned,again.assigned,'trait assignment must be deterministic for a season');
+});
+
+test('existing elite traits are corrected when none of a player\'s listed positions supports them',()=>{
+ const players=[
+  {id:'beckham',ovr:88,position:'RM/CM/RW',trait:'Vua sút phạt'},
+  {id:'szobo',ovr:87,position:'CDM/CM',trait:'Vua sút phạt'},
+  {id:'valverde',ovr:87,position:'CDM/RB/RM/RW',trait:'Sút 1 chạm'},
+  {id:'bergkamp',ovr:87,position:'SS/CF',trait:'Nhạc trưởng'},
+  {id:'lampard',ovr:88,position:'CM/CDM/CAM',trait:'Sút 1 chạm'}
+ ];
+ const result=Market.assignEliteTraits(players,'2037/38');
+ assert.equal(result.ok,true);
+ for(const player of result.players){
+  const positions=String(player.position).split(/[\\/;,]/).map(value=>value.trim().toUpperCase());
+  assert.ok(positions.some(position=>Market.TRAIT_POOLS[position]?.includes(player.trait)),
+   player.id+' must have a trait compatible with at least one listed position');
+ }
+ assert.equal(result.assigned.length,5,'all five mismatched existing traits must be corrected');
 });
 
 test('prime-form and experienced players receive explicit market profiles',()=>{
