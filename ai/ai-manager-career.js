@@ -54,7 +54,7 @@
   if(phase!==1)return {ok:false,error:'league-already-started'};
   return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId)};
  }
- function switchEligibility(season,clubs,clubName){
+ function switchEligibility(season,clubs,clubName,options={}){
   if(!isRecord(season)||!clean(season.seasonId))return {ok:false,error:'invalid-season'};
   const name=clean(clubName);
   const matching=Array.isArray(clubs)?clubs.filter(c=>isRecord(c)&&clean(c.name)===name):[];
@@ -78,6 +78,12 @@
   if(new Set(progress).size!==1)return {ok:false,error:'inconsistent-league-progress'};
   const completedRounds=progress[0]||0;
   const schedule=season.sched&&season.sched[league];
+  if(schedule==null){
+   if(options?.allowUninitializedSchedule===true&&completedRounds===0&&rows.length<=20)
+    return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId),
+     completedRounds,needsSchedule:true};
+   return {ok:false,error:'inconsistent-league-schedule'};
+  }
   if(!isRecord(schedule)||schedule.season!==clean(season.seasonId)||
      !Array.isArray(schedule.teams)||schedule.teams.length!==20||
      !Array.isArray(schedule.fill))
