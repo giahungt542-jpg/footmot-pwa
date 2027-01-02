@@ -55,7 +55,7 @@ test('appointment order is confirmation, isolated durable backup, then one-time 
  assert.match(block,/managerCareerRealLeagueSchedule\(careerLeagueName,careerRows,careerSeason\)/);
  assert.match(block,/calendar\.teamCount!==20/);
  assert.match(block,/calendar\.roundCount!==38/);
- assert.match(block,/calendar\.fixtures\.length!==calendar\.fixtureCount/);
+ assert.match(block,/calendar\.fixtures\.length!==380/);
  assert.match(block,/schedule\.fill\.length!==0/);
  assert.match(block,/calendar\.fixturesPerClub/);
  assert.match(block,/recoveryBundle=backupBundle/);
