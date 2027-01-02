@@ -133,8 +133,10 @@
    fill=sourceFill.map(row=>({...row}));
   }else{
    const legacyFill=schedule&&Array.isArray(schedule.fill)?schedule.fill:[];
-   const safeToReplaceLegacy=schedule&&schedule.season===targetSeason&&allUnplayed&&
-    legacyFill.every(row=>isRecord(row)&&Number(row.played||0)===0);
+   const safeToReplaceLegacy=schedule&&(
+    schedule.season!==targetSeason||
+    (allUnplayed&&legacyFill.every(row=>isRecord(row)&&Number(row.played||0)===0))
+   );
    if(options?.allowUninitializedSchedule===true&&allUnplayed&&
       (schedule==null||safeToReplaceLegacy)){
     fill=Array.from({length:expectedFillCount},(_,index)=>({
