@@ -3071,7 +3071,7 @@ function managerCareerApplyTransfer(input){
     sellerMatches.length!==1||buyerMatches.length!==1||from===to||
     (owner!==from&&owner!==to))
   return {ok:false,error:'invalid-deal'};
- const marketRead=marketApi.readState(SEASON.managerCareerMarket,SEASON.seasonId,owner);
+ const marketRead=managerCareerMarketRead(career.active);
  if(!marketRead.ok)return marketRead;
  const marketLimit=marketApi.canCompleteDeal(marketRead.state);
  if(!marketLimit.ok)return marketLimit;
@@ -3083,23 +3083,24 @@ function managerCareerApplyTransfer(input){
  const buyerRoster=PLAYERS.filter(item=>item.club===to).length;
  if(sellerRoster<=8)return {ok:false,error:'seller-squad-limit'};
  if(buyerRoster>=24)return {ok:false,error:'buyer-squad-limit'};
- const synced=syncManagerCareerFinanceBudgetSeason();
- if(!synced.ok)return {ok:false,error:'finance-module-unavailable'};
  if(!seller.finance||seller.finance.seasonId!==SEASON.seasonId)
   return {ok:false,error:'seller-finance-unavailable'};
  if(!buyer.finance||buyer.finance.seasonId!==SEASON.seasonId)
   return {ok:false,error:'buyer-finance-unavailable'};
  const created=financeApi.createContract(player,SEASON.seasonId);
  if(!created?.ok)return {ok:false,error:'invalid-contract'};
+ const years=Number(created.contract.contractYears);
+ if(input.contractYears!=null&&Number(input.contractYears)!==years)
+  return {ok:false,error:'invalid-contract'};
  const oldWage=player.contract?.status==='active'?Math.max(0,Number(player.contract.annualWageM)||0):0;
  const incomingWage=Math.max(
   Number(created.contract.annualWageM)||0,
   Number(input.annualWageM)||0,
   oldWage
  );
- const years=Number(created.contract.contractYears);
  const agentRate=Number(input.agentFeeRate??0.05);
- const buyerBudget=Number(SEASON.budgets?.[to]??buyer.finance.transferBudgetM);
+ const budget=Number(SEASON.budgets?.[to]);
+ const buyerBudget=Number.isFinite(budget)&&budget>=0?budget:Number(buyer.finance.transferBudgetM);
  if(!Number.isFinite(buyerBudget)||buyerBudget<0)return {ok:false,error:'transfer-budget'};
  const buyerFinance={...buyer.finance,transferBudgetM:buyerBudget};
  const transferTerms={
@@ -3116,28 +3117,30 @@ function managerCareerApplyTransfer(input){
   recordedAt:String(input.completedAt||new Date().toISOString())
  });
  if(!sale.ok)return {ok:false,error:sale.error};
- const expiry=created.contract.expiresSeasonId;
  const nextContract={
   ...created.contract,clubName:to,annualWageM:roundFinanceValue(incomingWage),
   weeklyWageM:Math.round(incomingWage/52*100000)/100000,
-  expiresSeasonId:expiry,status:'active',source:'FOOTMOT-manager-market'
+  status:'active',source:'FOOTMOT-manager-market'
  };
- buyer.finance=purchase.finance;
- seller.finance=sale.finance;
- player.club=to;
- player.contract=nextContract;
- player.transfers=[...(Array.isArray(player.transfers)?player.transfers:[]),{
-  m:7,y:mkStartYear(),club:to,value:Number(player.valueNum||1)
- }];
- SEASON.budgets=SEASON.budgets||{};
- SEASON.budgets[to]=purchase.finance.transferBudgetM;
- SEASON.budgets[from]=sale.finance.transferBudgetM;
- const refreshed=financeApi.initializeWorld(PLAYERS,CLUBS,SEASON.seasonId);
+ const nextPlayers=PLAYERS.map(item=>String(item.id)===String(player.id)?{
+  ...item,club:to,contract:nextContract,
+  transfers:[...(Array.isArray(item.transfers)?item.transfers:[]),{
+   m:7,y:mkStartYear(),club:to,value:Number(item.valueNum||1)
+  }]
+ }:item);
+ const nextClubs=CLUBS.map(club=>club.name===to
+  ? {...club,finance:purchase.finance}
+  : club.name===from?{...club,finance:sale.finance}:club
+ );
+ const refreshed=financeApi.initializeWorld(nextPlayers,nextClubs,SEASON.seasonId);
  if(!refreshed.ok)return {ok:false,error:'finance-module-unavailable'};
- PLAYERS=refreshed.players;CLUBS=refreshed.clubs;
- CLUBS.forEach(club=>{
-  if(club.finance)SEASON.budgets[club.name]=club.finance.transferBudgetM;
+ const nextBudgets={...(SEASON.budgets&&typeof SEASON.budgets==='object'?SEASON.budgets:{})};
+ refreshed.clubs.forEach(club=>{
+  if(club.finance)nextBudgets[club.name]=club.finance.transferBudgetM;
  });
+ PLAYERS=refreshed.players;
+ CLUBS=refreshed.clubs;
+ SEASON.budgets=nextBudgets;
  const deal={
   id:dealId,playerId:String(player.id),playerName:String(player.name||player.id),
   fromClub:from,toClub:to,feeM:fee,seasonId:SEASON.seasonId,
