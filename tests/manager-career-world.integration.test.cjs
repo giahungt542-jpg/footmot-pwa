@@ -111,6 +111,14 @@ function buildAppointmentHarness(options={}){
    const teams=['North FC','South FC','Rhinewald FC',...Array.from({length:17},(_,index)=>'Mock Career FC '+String(index+4).padStart(2,'0'))];
    return {ok:true,teams,teamCount:20,selectedClub,realTeams:teams.slice(),fill:[]};
   },
+  managerCareerBuildAnnualCompetitionState(baseSeason,careerTeams,selectedClub,targetSeasonId){
+   const seasonId=targetSeasonId||baseSeason.seasonId;
+   return {ok:true,competitions:{
+    version:1,seasonId,frequency:'annual',schedule:{},
+    championsLeague:{teams:[],fixtures:[],stages:{}},
+    globalClubWC:{teams:[],fixtures:[],stages:{}}
+   }};
+  },
   managerCareerRealLeagueSchedule(league,rows,targetSeason){
    const teams=rows.map(row=>String(row.club));
    const schedule={season:targetSeason.seasonId,teams:teams.slice(),realTeams:teams.slice(),fill:[]};

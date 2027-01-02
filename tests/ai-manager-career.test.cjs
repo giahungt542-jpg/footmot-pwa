@@ -459,7 +459,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'board confidence changes only if the managed club actually plays');
  assert.ok(html.includes("SEASON.matchHistory.push(...newHistory)"),
   'real-club match history is persisted as one round transaction');
- assert.ok(html.includes("if(managedDetail)playLive(managedDetail,()=>{});"),
+ assert.ok(html.includes("if(managedDetail)playLive(managedDetail,()=>{if(managedCupDetail)playLive(managedCupDetail"),
   'only a saved manager-controlled match is replayed; bye rounds have no replay');
 });
  

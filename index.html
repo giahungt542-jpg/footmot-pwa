@@ -2389,6 +2389,95 @@ function managerCareerRealLeagueSchedule(league,rows,targetSeason=SEASON){
   fixtureCount:calendar.fixtureCount,created:!validSource,copiedFromExisting:validSource
  };
 }
+
+function managerCareerBuildAnnualCompetitionState(baseSeason,careerTeams,selectedClub,targetSeasonId){
+ const api=window.FOOTMOTManagerCareerCompetitions;
+ const fixturesApi=window.FOOTMOTManagerCareerFixtures;
+ if(!api||!fixturesApi)return {ok:false,error:'career-competition-unavailable'};
+ const counts=new Map();
+ (Array.isArray(CLUBS)?CLUBS:[]).forEach(club=>{
+  const name=String(club?.name||'').trim();if(name)counts.set(name,(counts.get(name)||0)+1);
+ });
+ const catalog=(Array.isArray(CLUBS)?CLUBS:[])
+  .filter(club=>{
+   const name=String(club?.name||'').trim();
+   return name&&counts.get(name)===1&&Array.isArray(PLAYERS)&&
+    PLAYERS.filter(player=>player?.club===name).length>=11;
+  })
+  .map(club=>String(club.name).trim())
+  .sort((a,b)=>a.localeCompare(b));
+ if(catalog.length!==api.C1_SIZE)
+  return {ok:false,error:'career-competition-real-club-count-mismatch',
+   required:api.C1_SIZE,available:catalog.length};
+ const career=Array.isArray(careerTeams)?careerTeams.map(name=>String(name||'').trim()):[];
+ if(career.length!==20||new Set(career).size!==20||career.some(name=>!catalog.includes(name)))
+  return {ok:false,error:'career-competition-roster-mismatch'};
+ const positionScore=(clubName,rows)=>{
+  if(!Array.isArray(rows)||!rows.length)return Number(teamStrength(clubName)||0);
+  const valid=rows.filter(row=>row&&typeof row.club==='string'&&row.club.trim());
+  if(!valid.length)return Number(teamStrength(clubName)||0);
+  const hasResults=valid.some(row=>Number(row.played||0)>0);
+  if(!hasResults)return Number(teamStrength(clubName)||0);
+  const sorted=valid.slice().sort((a,b)=>
+   Number(b.points??(Number(b.win||0)*3+Number(b.draw||0)))-
+    Number(a.points??(Number(a.win||0)*3+Number(a.draw||0)))||
+   (Number(b.gf||0)-Number(b.ga||0))-(Number(a.gf||0)-Number(a.ga||0))||
+   Number(b.gf||0)-Number(a.gf||0)||Number(b.win||0)-Number(a.win||0)||
+   Number(a.rank||999)-Number(b.rank||999)||String(a.club).localeCompare(String(b.club))
+  );
+  const rank=sorted.findIndex(row=>row.club===clubName);
+  if(rank<0)return Number(teamStrength(clubName)||0);
+  const row=sorted[rank],played=Math.max(0,Number(row.played||0));
+  const points=Number(row.points??(Number(row.win||0)*3+Number(row.draw||0)));
+  const gd=Number(row.gf||0)-Number(row.ga||0);
+  const percentile=(valid.length-rank)/Math.max(1,valid.length);
+  return 10000+percentile*1000+(played?points/played*10:0)+(played?gd/played:0);
+ };
+ const byDomestic=clubName=>{
+  const club=CLUBS.find(item=>item?.name===clubName);
+  const league=String(club?.domesticLeague||'').trim();
+  return positionScore(clubName,baseSeason?.standings?.[league]);
+ };
+ const careerTable=baseSeason?.standings?.[MANAGER_CAREER_LEAGUE_NAME];
+ const hasCareerResults=Array.isArray(careerTable)&&careerTable.some(row=>Number(row?.played||0)>0);
+ const rankCareer=clubName=>hasCareerResults
+  ? positionScore(clubName,careerTable):byDomestic(clubName);
+ const rankedCareer=career.slice().sort((a,b)=>rankCareer(b)-rankCareer(a)||
+  Number(teamStrength(b))-Number(teamStrength(a))||a.localeCompare(b));
+ const outside=catalog.filter(name=>!career.includes(name));
+ const rankedOutside=outside.slice().sort((a,b)=>byDomestic(b)-byDomestic(a)||
+  Number(teamStrength(b))-Number(teamStrength(a))||a.localeCompare(b));
+ const titleholder=String(
+  baseSeason?.managerCareer?.active?.competitions?.globalClubWC?.champion||
+  baseSeason?.gwcWinner||baseSeason?.brackets?.['Global Club WC']?.final?.winner||''
+ ).trim();
+ const qualification=api.selectAnnualGWCParticipants(
+  catalog,career,rankedCareer,rankedOutside,
+  {selectedClub,titleholders:titleholder?[titleholder]:[]}
+ );
+ if(!qualification.ok)return {ok:false,error:qualification.error};
+ const built=api.build({
+  seasonId:String(targetSeasonId||baseSeason?.seasonId||SEASON?.seasonId||''),
+  realClubNames:catalog,careerLeagueTeams:career,
+  championsLeagueTeams:catalog,globalClubWCTeams:qualification.teams
+ },fixturesApi);
+ if(!built.ok)return {ok:false,error:built.error||'career-competition-calendar-invalid'};
+ return {ok:true,competitions:{
+  version:api.VERSION,seasonId:built.seasonId,frequency:'annual',
+  schedule:built.schedule,
+  championsLeague:{...built.championsLeague,stages:{}},
+  globalClubWC:{...built.globalClubWC,stages:{}},
+  qualification:{globalClubWC:{
+   rule:qualification.rule,careerLeaguePlaces:qualification.careerLeaguePlaces,
+   externalPlaces:qualification.externalPlaces,selectedClub:String(selectedClub||''),
+   selectedClubQualified:qualification.selectedClubQualified,
+   selectedClubCareerRank:qualification.selectedClubCareerRank,
+   titleholderPlaces:qualification.usedTitleholderPlaces
+  }}
+ }};
+}
+
+
 function managerCareerErrorMessage(code){
  const messages={
   'invalid-season':'Dữ liệu mùa giải hiện tại không hợp lệ.',
@@ -2580,11 +2669,193 @@ function managerCareerC1SeasonReady(){
   return {ok:false,message:'Champions League chưa hoàn tất. Hãy hoàn thành trận chung kết trước khi chốt mùa Career.'};
  return {ok:true};
 }
+
+function managerCareerCupStageKey(phase){
+ const keys={'round-of-16':'roundOf16','quarter-final':'quarterFinal','semi-final':'semiFinal'};
+ return keys[phase]||phase;
+}
+function managerCareerCupFixtureList(competitions,fixture){
+ const cup=fixture?.competition==='Champions League'
+  ? competitions?.championsLeague:fixture?.competition==='Global Club WC'
+   ? competitions?.globalClubWC:null;
+ if(!cup)return null;
+ if(fixture.competition==='Champions League'&&fixture.phase==='league')return cup.fixtures;
+ if(fixture.competition==='Global Club WC'&&fixture.phase==='groups')return cup.fixtures;
+ return cup.stages?.[managerCareerCupStageKey(fixture.phase)]||null;
+}
+function managerCareerCupFixturesForWeek(competitions,week){
+ const api=window.FOOTMOTManagerCareerCompetitions;
+ if(!api)return {ok:false,error:'competition-module-unavailable'};
+ return api.fixturesForWeek(competitions,week);
+}
+function managerCareerValidateCupState(competitions){
+ const api=window.FOOTMOTManagerCareerCompetitions;
+ if(!api||!competitions)return {ok:false,error:'career-competition-unavailable'};
+ return api.validateCompetitions(competitions,String(SEASON?.seasonId||''));
+}
+function managerCareerAdvanceCupState(competitions){
+ const api=window.FOOTMOTManagerCareerCompetitions;
+ if(!api)return {ok:false,error:'career-competition-unavailable'};
+ const c1=api.advanceC1Stages(competitions.championsLeague,competitions.seasonId);
+ if(!c1.ok)return c1;
+ const gwc=api.advanceGWCStages(competitions.globalClubWC,competitions.seasonId);
+ if(!gwc.ok)return gwc;
+ return {ok:true,competitions:{...competitions,
+  championsLeague:c1.competition,globalClubWC:gwc.competition},
+  created:{championsLeague:c1.created,globalClubWC:gwc.created}};
+}
+function managerCareerCupRoundName(fixture){
+ const names={
+  league:'League phase C1',groups:'Vòng bảng Global Club WC',playoff:'Play-off C1',
+  'round-of-16':'Vòng 16 đội','quarter-final':'Tứ kết',
+  'semi-final':'Bán kết',final:'Chung kết'
+ };
+ const competition=fixture?.competition==='Champions League'?'Champions League':'Global Club WC';
+ const stage=names[fixture?.phase]||'Knock-out';
+ const leg=fixture?.leg?(' · lượt '+(fixture.leg===1?'đi':'về')):'';
+ return competition+' · '+stage+leg;
+}
+function managerCareerSimulateCupFixture(competitions,fixture,active,substitutionPlan,playedAt){
+ const api=window.FOOTMOTManagerCareerCompetitions;
+ const fixtures=managerCareerCupFixtureList(competitions,fixture);
+ if(!api||!Array.isArray(fixtures))throw new Error('Không tìm thấy danh sách fixture của '+String(fixture?.competition||'giải cúp')+'.');
+ const current=fixtures.find(item=>item?.id===fixture.id);
+ if(!current||current.status!=='scheduled')throw new Error('Fixture cúp không còn ở trạng thái chờ đá.');
+ const managed=Boolean(active?.clubName&&[current.home,current.away].includes(active.clubName));
+ const label=managerCareerCupRoundName(current);
+ const managerOptions=managed?{
+  managerClubName:active.clubName,managerSubstitutionPlan:substitutionPlan
+ }:{};
+ const knockout=!['league','groups'].includes(current.phase);
+ let detail,penaltyWinner=null;
+ if(knockout){
+  const opts={...managerOptions};
+  let previousLeg=null;
+  if(current.leg===1)opts.noET=true;
+  if(current.leg===2){
+   previousLeg=fixtures.find(item=>item.tie===current.tie&&item.leg===1&&item.status==='played');
+   if(!previousLeg?.result)throw new Error('Không tìm thấy kết quả lượt đi của '+label+'.');
+   opts.agg=[Number(previousLeg.result.awayGoals),Number(previousLeg.result.homeGoals)];
+  }
+  detail=simulateKnockoutMatchStaged(
+   current.home,current.away,current.competition,label,opts
+  );
+  if(!detail||!Number.isSafeInteger(Number(detail.scoreHome))||
+     !Number.isSafeInteger(Number(detail.scoreAway)))
+   throw new Error('Match Engine không trả về kết quả knock-out hợp lệ.');
+  detail.power={home:getTeamPowerRating(current.home),away:getTeamPowerRating(current.away)};
+  getKicks(detail);
+  if(!applyKnockoutAvailability(detail,'forward'))
+   throw new Error('Không thể ghi nhận chấn thương/treo giò của trận '+current.id+'.');
+  if(current.leg===2&&previousLeg){
+   const aggregateHome=Number(previousLeg.result.awayGoals)+Number(detail.scoreHome);
+   const aggregateAway=Number(previousLeg.result.homeGoals)+Number(detail.scoreAway);
+   if(aggregateHome===aggregateAway){
+    if(![current.home,current.away].includes(detail.winner))
+     throw new Error('Trận '+label+' hòa tổng tỷ số nhưng chưa có đội thắng luân lưu.');
+    penaltyWinner=detail.winner;
+   }
+  }else if(!current.leg&&Number(detail.scoreHome)===Number(detail.scoreAway)){
+   if(![current.home,current.away].includes(detail.winner))
+    throw new Error('Trận '+label+' hòa sau hiệp phụ nhưng chưa xác định được đội thắng luân lưu.');
+   penaltyWinner=detail.winner;
+  }
+ }else{
+  const numericRound=Number(current.round)||1;
+  detail=simulateMatchDetail(
+   current.home,current.away,current.competition,2,
+   label+' · lượt '+numericRound,
+   getTeamPowerRating(current.home),getTeamPowerRating(current.away),managerOptions
+  );
+ }
+ const scoreHome=Number(detail.scoreHome),scoreAway=Number(detail.scoreAway);
+ if(!Number.isSafeInteger(scoreHome)||!Number.isSafeInteger(scoreAway)||
+    scoreHome<0||scoreAway<0)
+  throw new Error('Tỉ số trận cúp không hợp lệ: '+current.id+'.');
+ detail.id=current.id;
+ detail.fixtureId=current.id;
+ detail.managerControlled=managed;
+ if(!updateCupStats(current.competition,detail,1))
+  throw new Error('Sổ thống kê '+current.competition+' từ chối ghi fixture '+current.id+'.');
+ const completed=api.completeFixture(
+  fixtures,current.id,scoreHome,scoreAway,playedAt,penaltyWinner,detail
+ );
+ if(!completed.ok)throw new Error('Không thể lưu kết quả '+current.id+': '+completed.error);
+ if(current.competition==='Champions League'&&current.phase==='league')
+  competitions.championsLeague={...competitions.championsLeague,fixtures:completed.fixtures};
+ else if(current.competition==='Global Club WC'&&current.phase==='groups')
+  competitions.globalClubWC={...competitions.globalClubWC,fixtures:completed.fixtures};
+ else{
+  const key=current.competition==='Champions League'?'championsLeague':'globalClubWC';
+  competitions[key]={...competitions[key],stages:{
+   ...(competitions[key].stages||{}),
+   [managerCareerCupStageKey(current.phase)]:completed.fixtures
+  }};
+ }
+ return {detail,managed,fixture:completed.fixture};
+}
+
+
+function managerCareerCompetitionsHtml(active){
+ const api=window.FOOTMOTManagerCareerCompetitions,competitions=active?.competitions;
+ if(!api||!competitions)return '';
+ const audit=api.validateCompetitions(competitions,String(SEASON?.seasonId||''));
+ if(!audit?.ok)return '<div class="dsection"><h3>C1 & Global Club WC</h3><p style="color:var(--danger)">Lịch cúp Career không hợp lệ; mô phỏng và chốt mùa sẽ bị khóa ('+escapeAttr(audit.error||'unknown')+').</p></div>';
+ const c1=api.c1LeagueStandings(competitions.championsLeague),gwc=api.gwcGroupStandings(competitions.globalClubWC);
+ const esc=value=>escapeAttr(String(value??''));
+ const renderRows=(rows,type)=>'<div style="overflow-x:auto"><table style="width:100%;min-width:430px;border-collapse:collapse;font-size:11px"><thead><tr>'+
+  '<th style="text-align:left;padding:5px">#</th><th style="text-align:left;padding:5px">CLB</th><th>Tr</th><th>Th</th><th>H</th><th>B</th><th>HS</th><th>Đ</th><th style="text-align:left">Trạng thái</th></tr></thead><tbody>'+
+  rows.map((row,index)=>{
+   const rank=index+1,gd=Number(row.gd??(Number(row.gf||0)-Number(row.ga||0)));
+   const status=type==='c1'?(rank<=8?'Vào thẳng vòng 16':rank<=24?'Play-off':'Bị loại'):(rank<=2?'Vào vòng 16':'Dừng vòng bảng');
+   return '<tr style="border-top:1px solid var(--line)"><td style="padding:5px">'+rank+'</td>'+
+    '<td style="padding:5px;font-weight:'+(row.club===active.clubName?'800':'500')+'">'+esc(row.club)+'</td>'+
+    '<td style="text-align:center">'+Number(row.played||0)+'</td><td style="text-align:center">'+Number(row.win||0)+'</td>'+
+    '<td style="text-align:center">'+Number(row.draw||0)+'</td><td style="text-align:center">'+Number(row.loss||0)+'</td>'+
+    '<td style="text-align:center">'+(gd>0?'+':'')+gd+'</td><td style="text-align:center;font-weight:800">'+Number(row.points||0)+'</td>'+
+    '<td style="padding:5px;color:var(--muted)">'+status+'</td></tr>';
+  }).join('')+'</tbody></table></div>';
+ const stageLabels={playoff:'Play-off C1',roundOf16:'Vòng 16 đội',quarterFinal:'Tứ kết',semiFinal:'Bán kết',final:'Chung kết'};
+ const stageHtml=cup=>Object.entries(cup?.stages||{}).map(([key,fixtures])=>{
+  if(!Array.isArray(fixtures)||!fixtures.length)return '';
+  const done=fixtures.filter(item=>item.status==='played').length;
+  return '<details style="margin-top:7px"><summary style="cursor:pointer;font-weight:750">'+esc(stageLabels[key]||key)+' · '+done+'/'+fixtures.length+' trận</summary>'+
+   fixtures.map(item=>{
+    const score=item.status==='played'&&item.result?Number(item.result.homeGoals)+' - '+Number(item.result.awayGoals):'Chưa đá';
+    return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 2px;border-top:1px solid var(--line);font-size:11px">'+
+     '<span>'+esc(item.home)+' vs '+esc(item.away)+(item.leg?' · L'+item.leg:'')+'</span><b>'+score+'</b></div>';
+   }).join('')+'</details>';
+ }).join('');
+ const groupHtml=gwc.ok?Object.keys(competitions.globalClubWC.groups||{}).map(group=>{
+  const table=gwc.groups?.[group]?.table||[];
+  return '<details style="margin-top:7px"><summary style="cursor:pointer;font-weight:750">Bảng '+esc(group)+' · '+
+   (gwc.groups?.[group]?.completed?'Đã hoàn tất':'Đang diễn ra')+'</summary>'+renderRows(table,'gwc')+'</details>';
+ }).join(''):'<p style="color:var(--danger)">Không thể tính bảng Global Club WC.</p>';
+ const nextWeek=api.nextDueWeek(competitions,1),c1Champion=competitions.championsLeague?.champion,gwcChampion=competitions.globalClubWC?.champion;
+ return '<div class="dsection"><h3>Champions League & Global Club WC · '+esc(competitions.seasonId)+'</h3>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:6px">Lịch cúp chạy song song 38 vòng Career League. C1: 36 CLB, 8 trận league phase, top 8 vào thẳng, hạng 9–24 đá play-off. GWC: 32 CLB, 8 bảng, top 2 mỗi bảng vào vòng 16. '+
+  (nextWeek?'Tuần cúp tiếp theo: '+nextWeek+'.':'Hai giải đã tìm ra nhà vô địch.')+'</p>'+
+  '<details style="margin-top:9px"><summary style="font-weight:800;cursor:pointer">Bảng xếp hạng C1 · '+(c1.ok?c1.table.length:0)+' CLB</summary>'+
+  (c1.ok?renderRows(c1.table,'c1'):'<p style="color:var(--danger)">Không thể tính bảng C1.</p>')+stageHtml(competitions.championsLeague)+'</details>'+
+  '<details style="margin-top:9px"><summary style="font-weight:800;cursor:pointer">Bảng Global Club WC · 8 nhóm</summary>'+groupHtml+stageHtml(competitions.globalClubWC)+'</details>'+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12px">'+
+  '<span>'+(c1Champion?'🏆 C1: '+esc(c1Champion):'C1: đang thi đấu')+'</span>'+
+  '<span>'+(gwcChampion?'🏆 GWC: '+esc(gwcChampion):'GWC: đang thi đấu')+'</span></div></div>';
+}
+
 function managerCareerRolloverStatus(active){
  const seasonApi=window.FOOTMOTManagerCareerSeason;
  if(!seasonApi)return {ok:false,message:'Không tải được mô-đun chốt mùa Manager Career.'};
  const cup=managerCareerC1SeasonReady();
  if(!cup.ok)return cup;
+ if(active?.competitions){
+  const competitionsApi=window.FOOTMOTManagerCareerCompetitions;
+  const audit=competitionsApi?.validateCompetitions(active.competitions,String(SEASON?.seasonId||''));
+  if(!audit?.ok)return {ok:false,message:'Lịch C1/Global Club WC Career không hợp lệ; chưa thể chốt mùa ('+(audit?.error||'module-missing')+').'};
+  if(!audit.completed)return {ok:false,message:'Cần hoàn tất cả Champions League và Global Club WC trước khi chốt mùa Career.'};
+ }else if(active?.careerLeagueName){
+  return {ok:false,message:'Hồ sơ Career 20 CLB chưa có lịch C1/GWC cho mùa này. Không thể chốt mùa để tránh bỏ sót giải đấu.'};
+ }
  const result=seasonApi.validate({
   season:SEASON,active,fixturesApi:window.FOOTMOTManagerCareerFixtures,
   managerApi:managerCareerApi()
@@ -2672,6 +2943,19 @@ async function managerCareerPlayRound(){
   if(!roundState.ok)return alert('Không thể xác định vòng tiếp theo: '+roundState.error);
   if(roundState.round===null)return alert('Bạn đã hoàn tất toàn bộ '+calendar.roundCount+' vòng VĐQG.');
   const roundFixtures=[...roundState.fixtures].sort((x,y)=>x.matchIndex-y.matchIndex);
+  const competitionsApi=window.FOOTMOTManagerCareerCompetitions;
+  let nextCompetitions=active.competitions?cloneFootmotValue(active.competitions):null;
+  let cupFixtures=[],managedCupFixture=null,managedCupDetail=null;
+  if(nextCompetitions){
+   const cupAudit=competitionsApi?.validateCompetitions(nextCompetitions,SEASON.seasonId);
+   if(!cupAudit?.ok)return alert('Lịch C1/Global Club WC không hợp lệ; vòng đấu bị dừng để bảo vệ dữ liệu ('+(cupAudit?.error||'module-missing')+').');
+   const weekFixtures=competitionsApi.fixturesForWeek(nextCompetitions,roundState.round);
+   if(!weekFixtures?.ok)return alert('Không thể xác định lịch cúp song song: '+(weekFixtures?.error||'lỗi không xác định'));
+   cupFixtures=weekFixtures.fixtures;
+   const managed=cupFixtures.filter(fixture=>[fixture.home,fixture.away].includes(club));
+   if(managed.length>1)return alert('Lịch C1/GWC xếp hơn một trận cho CLB bạn trong cùng tuần. FOOTMOT đã dừng mà chưa mô phỏng.');
+   managedCupFixture=managed[0]||null;
+  }
   const rows=SEASON.standings?.[league],schedule=SEASON.managerCareerSchedules?.[league];
   if(!Array.isArray(rows)||rows.length<2||rows.length>MANAGER_CAREER_MAX_TEAMS||
      calendar.teamCount!==rows.length||
@@ -2713,6 +2997,10 @@ async function managerCareerPlayRound(){
    : await showManagerRoundPreview(managerFixture.home,managerFixture.away,
       roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
   if(!confirmed)return;
+  if(managedCupFixture){
+   const cupNote='Bạn cũng có trận '+managerCareerCupRoundName(managedCupFixture)+' trong tuần này. Đội hình và kế hoạch thay người đã lưu sẽ được dùng cho trận cúp.';
+   if(!await showPreMatchLineup(managedCupFixture.home,managedCupFixture.away,cupNote,substitutionPlan))return;
+  }
   rollbackSnapshot={players:cloneFootmotValue(PLAYERS),season:cloneFootmotValue(SEASON),clubs:cloneFootmotValue(CLUBS)};
   const phase=managerCareerRoundPhase(roundState.round,calendar.roundCount);
   if(!schedule.managerPhaseForm||typeof schedule.managerPhaseForm!=='object')schedule.managerPhaseForm={};
@@ -2780,6 +3068,17 @@ async function managerCareerPlayRound(){
      scoreHome,scoreAway,playedAt,matchId:detail.id||null};
    }
   }
+  if(nextCompetitions&&cupFixtures.length){
+   for(const fixture of cupFixtures){
+    const cupResult=managerCareerSimulateCupFixture(nextCompetitions,fixture,active,substitutionPlan,playedAt);
+    if(cupResult.managed)managedCupDetail=cupResult.detail;
+   }
+   const advanced=managerCareerAdvanceCupState(nextCompetitions);
+   if(!advanced.ok)throw new Error('Không thể chuyển giai đoạn C1/GWC: '+advanced.error);
+   nextCompetitions=advanced.competitions;
+   const cupCheck=competitionsApi.validateCompetitions(nextCompetitions,SEASON.seasonId);
+   if(!cupCheck.ok)throw new Error('Lịch cúp sau mô phỏng không còn hợp lệ: '+cupCheck.error);
+  }
   if(!Array.isArray(SEASON.matchHistory))SEASON.matchHistory=[];
   SEASON.matchHistory.push(...newHistory);
   SEASON.managerCareerSchedules=SEASON.managerCareerSchedules||{};
@@ -2821,6 +3120,7 @@ async function managerCareerPlayRound(){
   let dismissalReady=false,careerAfterMatch={
    ...SEASON.managerCareer,
    active:{...active,calendar:nextCalendar,board:boardUpdate?.board||board,
+    ...(nextCompetitions?{competitions:nextCompetitions}:{}),
     lastMatch:managedResult||active.lastMatch||null}
   };
   if(boardUpdate){
@@ -2863,10 +3163,14 @@ async function managerCareerPlayRound(){
    item.home===club&&!['played','historical'].includes(item.status)||
    item.away===club&&!['played','historical'].includes(item.status)
   );
+  const cupResultText=managedCupFixture&&managedCupDetail
+   ? '\\n'+managedCupFixture.competition+': '+managedCupFixture.home+' '+managedCupDetail.scoreHome+' - '+managedCupDetail.scoreAway+' '+managedCupFixture.away+'.'
+   : cupFixtures.length?'\\nĐã mô phỏng '+cupFixtures.length+' trận C1/Global Club WC trong tuần này.':'';
   alert('Đã hoàn tất Vòng '+roundState.round+'/'+calendar.roundCount+
-   ': '+resultText+'.'+changed+dismissalText+
+   ': '+resultText+'.'+cupResultText+changed+dismissalText+
    (nextLabel?'\nVòng tiếp theo: '+nextLabel.round+'.':'\nBạn đã hoàn tất lịch mùa giải.'));
-  if(managedDetail)playLive(managedDetail,()=>{});
+  if(managedDetail)playLive(managedDetail,()=>{if(managedCupDetail)playLive(managedCupDetail,()=>{});});
+  else if(managedCupDetail)playLive(managedCupDetail,()=>{});
  }catch(error){
   if(rollbackSnapshot){
    await rollbackMutationSnapshot(
@@ -3896,6 +4200,7 @@ function renderManagerCareer(){
   managerCareerTransferMarketHtml(active)+
   managerBoardHtml(active)+
   managerCareerCalendarHtml(active)+
+  managerCareerCompetitionsHtml(active)+
   '<div class="dsection"><h3>Chiến thuật đội bóng</h3>'+
   '<select class="input" style="margin-top:8px" onchange="setTactic(\''+escapeJsStr(active.clubName)+'\',this)">'+
   Object.entries(TACTICS).map(([key,item])=>'<option value="'+escapeAttr(key)+'" '+(key===managerTactic?'selected':'')+'>'+escapeAttr(item.name)+'</option>').join('')+
@@ -4034,6 +4339,16 @@ async function managerCareerCloseSeason(){
    });
   }
 
+  const careerCupWinners={
+   'Champions League':state.active.competitions?.championsLeague?.champion,
+   'Global Club WC':state.active.competitions?.globalClubWC?.champion
+  };
+  Object.entries(careerCupWinners).forEach(([competition,winner])=>{
+   if(!winner)return;
+   const trophy='Vô địch '+(competition==='Champions League'?'C1':competition)+' '+oldId;
+   addClubHonour(winner,competition,oldId);
+   PLAYERS.filter(player=>player.club===winner).forEach(player=>addPlayerTrophy(player,trophy));
+  });
   const nextBrackets=buildNextBracketsFromStandings();
   if(SEASON.managerCareerMarket){
    const marketArchived=managerCareerMarketArchive(SEASON.managerCareerMarket);
@@ -4046,6 +4361,18 @@ async function managerCareerCloseSeason(){
   });
   if(!transition.ok)
    throw new Error('Không thể tạo mùa Career tiếp theo: '+(transition.detail||transition.error||'lỗi dữ liệu'));
+  const careerTeams=state.active.careerTeams||state.active.calendar?.teams||[];
+  const nextCompetitionState=managerCareerBuildAnnualCompetitionState(
+   SEASON,careerTeams,state.active.clubName,transition.season.seasonId
+  );
+  if(!nextCompetitionState.ok)throw new Error('Không thể lập lịch C1/Global Club WC cho mùa mới: '+nextCompetitionState.error);
+  const nextCompetitionAudit=window.FOOTMOTManagerCareerCompetitions?.validateCompetitions(
+   nextCompetitionState.competitions,transition.season.seasonId
+  );
+  if(!nextCompetitionAudit?.ok)throw new Error('Lịch C1/GWC mùa mới không hợp lệ: '+(nextCompetitionAudit?.error||'module-missing'));
+  transition.season.managerCareer={...transition.season.managerCareer,active:{
+   ...transition.season.managerCareer.active,competitions:nextCompetitionState.competitions
+  }};
 
   PLAYERS=transition.players;CLUBS=transition.clubs;SEASON=transition.season;
   const captured=worldApi.captureCurrent(SEASON.managerCareer.world,PLAYERS,CLUBS,SEASON);
@@ -4138,6 +4465,9 @@ async function startManagerCareer(name){
      calendar.teams.some(team=>!schedule.realTeams.includes(team))||
      schedule.realTeams.some(team=>!calendar.teams.includes(team)))
    throw new Error('Lịch Career phải có đúng 20 CLB thật, 38 vòng và 380 trận.');
+  const competitionState=managerCareerBuildAnnualCompetitionState(careerSeason,participantSet.teams,name);
+  if(!competitionState.ok)throw new Error('Không thể lập C1/Global Club WC Career: '+competitionState.error+
+   (competitionState.available!=null?' ('+competitionState.available+'/'+competitionState.required+' CLB thật)':''));
   const boardPlan=api.createBoardPlan(
    careerSeason.seasonId,name,domesticLeagueName,teamStrength(name),calendar.teamCount,
    calendar.fixturesPerClub
@@ -4155,6 +4485,7 @@ async function startManagerCareer(name){
   decision.career.active.careerTeams=participantSet.teams.slice();
   decision.career.active.calendar=calendar;
   decision.career.active.board=boardPlan.board;
+  decision.career.active.competitions=competitionState.competitions;
   careerSeason.managerCareer={...decision.career,world:backup.world};
   const backupBundle={
    players:cloneFootmotValue(rollbackSnapshot.players),
@@ -13503,6 +13834,7 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-manager-career-world.js"></script>
 <script src="ai/ai-manager-career.js"></script>
 <script src="ai/ai-manager-career-fixtures.js"></script>
+<script src="ai/ai-manager-career-competitions.js"></script>
 <script src="ai/ai-manager-career-season.js"></script>
 <script src="ai/ai-season-history.js"></script>
 <script src="ai/ai-operations-core.js"></script>
