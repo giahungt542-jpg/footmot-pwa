@@ -98,6 +98,11 @@ test('C1 league phase gives every club eight unique opponents, four home and fou
   assert.equal(value.away,4);
   assert.equal(value.opponents.size,8);
  }
+ for(let round=1;round<=8;round++){
+  const matchday=result.championsLeague.fixtures.filter(fixture=>fixture.round===round);
+  assert.equal(matchday.length,18);
+  assert.equal(new Set(matchday.flatMap(fixture=>[fixture.home,fixture.away])).size,36);
+ }
 });
 
 test('GWC draws eight groups of four and schedules three complete group matchdays',()=>{
