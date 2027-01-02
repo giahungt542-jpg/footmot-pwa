@@ -76,10 +76,27 @@
   }
   if(clubRows!==1)return {ok:false,error:'club-not-in-league'};
   if(new Set(progress).size!==1)return {ok:false,error:'inconsistent-league-progress'};
+  const completedRounds=progress[0]||0;
+  const schedule=season.sched&&season.sched[league];
+  if(!isRecord(schedule)||schedule.season!==clean(season.seasonId)||
+     !Array.isArray(schedule.teams)||schedule.teams.length!==20||
+     !Array.isArray(schedule.fill))
+   return {ok:false,error:'inconsistent-league-schedule'};
+  const allRows=[...rows,...schedule.fill];
+  const allNames=allRows.map(row=>isRecord(row)?clean(row.club):'');
+  const scheduledNames=schedule.teams.map(clean);
+  if(allRows.length!==20||allNames.some(item=>!item)||
+     new Set(allNames).size!==20||
+     scheduledNames.some(item=>!item)||new Set(scheduledNames).size!==20||
+     allNames.some(item=>!scheduledNames.includes(item))||
+     scheduledNames.some(item=>!allNames.includes(item))||
+     allRows.some(row=>!Number.isSafeInteger(Number(row.played??0))||
+      Number(row.played??0)!==completedRounds))
+   return {ok:false,error:'inconsistent-league-schedule'};
   const rawPhase=season.phaseByLeague&&season.phaseByLeague[league];
   const phase=rawPhase==null?1:Number(rawPhase);
   if(!Number.isSafeInteger(phase)||phase<1||phase>4)return {ok:false,error:'invalid-season'};
-  return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId),completedRounds:progress[0]||0};
+  return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId),completedRounds};
  }
  function switchClub(season,clubs,clubName,timestamp){
   const current=read(season);
@@ -87,17 +104,30 @@
   if(!current.active)return {ok:false,error:'not-employed'};
   const name=clean(clubName);
   if(name===current.active.clubName)return {ok:false,error:'same-club'};
+  const previous=current.active;
+  const previousCheck=switchEligibility(season,clubs,previous.clubName);
+  if(!previousCheck.ok)return previousCheck;
+  if(previous.leagueName&&previous.leagueName!==previousCheck.leagueName)
+   return {ok:false,error:'inconsistent-league-schedule'};
   const check=switchEligibility(season,clubs,name);
   if(!check.ok)return check;
   const leftAt=clean(timestamp);
-  if(!validDate(leftAt)||Date.parse(leftAt)<Date.parse(current.active.appointedAt))
+  if(!validDate(leftAt)||Date.parse(leftAt)<Date.parse(previous.appointedAt))
    return {ok:false,error:'invalid-season'};
-  const previous=current.active,history=current.history.map(x=>({...x}));
+  const history=current.history.map(x=>({...x}));
   const board=previous.board;
-  const startRound=Number.isSafeInteger(Number(previous.startRound))&&Number(previous.startRound)>=1
-   ? Number(previous.startRound):1;
-  const completedMatches=Number.isSafeInteger(Number(board?.completedMatches))
-   ? Number(board.completedMatches):check.completedRounds;
+  const startRound=previous.startRound==null?1:Number(previous.startRound);
+  if(!Number.isSafeInteger(startRound)||startRound<1||startRound>previousCheck.completedRounds+1)
+   return {ok:false,error:'manager-progress-mismatch'};
+  if(board!=null){
+   const boardCheck=validateBoardPlan(board);
+   if(!boardCheck.ok||board.clubName!==previous.clubName||
+      board.leagueName!==previousCheck.leagueName||
+      board.seasonId!==clean(season.seasonId)||
+      Number(board.completedMatches)!==previousCheck.completedRounds)
+    return {ok:false,error:'manager-progress-mismatch'};
+  }
+  const completedMatches=previousCheck.completedRounds;
   history.push({
    clubName:previous.clubName,leagueName:previous.leagueName||'',
    appointedSeasonId:previous.appointedSeasonId,appointedAt:previous.appointedAt,
