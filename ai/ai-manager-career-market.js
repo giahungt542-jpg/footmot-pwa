@@ -75,10 +75,61 @@
    targetsScoutedAt:raw.targetsScoutedAt||null
   }};
  }
- function isWindowOpen(season){
-  if(!isRecord(season)||!isRecord(season.standings))return false;
-  const rows=Object.values(season.standings).flatMap(value=>Array.isArray(value)?value:[]);
-  return rows.length>0&&rows.every(row=>isRecord(row)&&Number.isSafeInteger(Number(row.played??0))&&Number(row.played??0)===0);
+ function transferWindow(season,active=null){
+  if(!isRecord(season)||!isRecord(season.standings))return {
+   open:false,id:null,kind:'closed',label:'Ngoài kỳ chuyển nhượng',
+   description:'Chưa có lịch mùa giải Career hợp lệ.'
+  };
+  const manager=active||season.managerCareer?.active;
+  if(!isRecord(manager)||!text(manager.clubName))return {
+   open:false,id:null,kind:'closed',label:'Ngoài kỳ chuyển nhượng',
+   description:'Chưa có HLV và lịch Career hợp lệ.'
+  };
+  const calendar=manager.calendar;
+  const league=text(calendar?.leagueName||manager.careerLeagueName||manager.leagueName);
+  const rows=season.standings[league];
+  const row=Array.isArray(rows)?rows.find(item=>item?.club===manager.clubName):null;
+  if(!row||!Number.isSafeInteger(Number(row.played??0))||Number(row.played??0)<0)return {
+   open:false,id:null,kind:'closed',label:'Ngoài kỳ chuyển nhượng',
+   description:'Không xác định được tiến độ giải Career của CLB đang dẫn dắt.'
+  };
+  const fixtures=Array.isArray(calendar?.fixtures)?calendar.fixtures:[];
+  const rounds=[...new Set(fixtures.map(item=>Number(item?.round)).filter(value=>
+   Number.isSafeInteger(value)&&value>0))].sort((a,b)=>a-b);
+  let completedRounds=0;
+  for(const round of rounds){
+   const roundFixtures=fixtures.filter(item=>Number(item?.round)===round);
+   if(!roundFixtures.length||roundFixtures.some(item=>item?.status!=='played'))break;
+   if(round!==completedRounds+1)break;
+   completedRounds=round;
+  }
+  // The first Career season has no preceding season to trigger the main window.
+  // Main/summer opens only after a completed Career season has been rolled over.
+  const seasonRecords=Array.isArray(manager.seasonRecords)?manager.seasonRecords:[];
+  const hasCompletedPriorSeason=seasonRecords.some(record=>
+   isRecord(record)&&text(record.seasonId)&&text(record.seasonId)!==text(season.seasonId));
+  if(hasCompletedPriorSeason&&completedRounds===0&&Number(row.played)===0){
+   return {open:true,id:'summer:'+text(season.seasonId),kind:'summer',
+    label:'Kỳ chuyển nhượng chính',
+    description:'Mở sau khi hoàn tất mùa giải trước và đóng khi vòng VĐQG đầu tiên của mùa mới hoàn tất.',
+    completedRounds};
+  }
+  // There are no calendar dates in the Career fixture model yet. Use a clear,
+  // deterministic three-round window after the first three league rounds.
+  if(completedRounds>=3&&completedRounds<=5){
+   return {open:true,id:'january:'+text(season.seasonId),kind:'january',
+    label:'Kỳ chuyển nhượng tháng 1',
+    description:'Lịch Career chưa có ngày tháng thực tế: cửa sổ giữa mùa được mô phỏng sau 3 vòng đầu, trong các vòng 4–6.',
+    completedRounds};
+  }
+  const next=completedRounds<3
+   ? 'Kỳ giữa mùa dự kiến sau khi hoàn tất 3 vòng đầu (vòng 4–6).'
+   : 'Kỳ chính tiếp theo sẽ mở sau khi hoàn tất mùa giải hiện tại và chuyển sang mùa mới.';
+  return {open:false,id:null,kind:'closed',label:'Ngoài kỳ chuyển nhượng',
+   description:next,completedRounds};
+ }
+ function isWindowOpen(season,active=null){
+  return transferWindow(season,active).open;
  }
  function dealCount(state){
   return Array.isArray(state?.deals)?state.deals.filter(deal=>deal?.status==='completed').length:0;
@@ -156,6 +207,8 @@
    targets.push({
     playerId:id,playerName:text(player.name)||id,age,ovr,position,
     currentClub:seller,marketValueM:round(value,2),askingFeeM:ask,
+    trait:text(player.trait),hasTrait:Boolean(text(player.trait)),
+    nationality:text(player.nationality),
     contractStatus:text(player.contract?.status)||'unknown',
     status:text(player.status)||'',
     contract:player.contract&&isRecord(player.contract)?{...player.contract}:null,
@@ -328,7 +381,7 @@
   return verified.ok?{ok:true,state:verified.state,deal:entry}:verified;
  }
  const api=Object.freeze({
-  VERSION,MAX_DEALS,OFFER_DAYS,createState,readState,isWindowOpen,dealCount,
+  VERSION,MAX_DEALS,OFFER_DAYS,createState,readState,transferWindow,isWindowOpen,dealCount,
   canCompleteDeal,askingFeeM,evaluateBid,rankTargets,generateIncomingOffers,
   createOutgoingOffer,updateOffer,recordDeal
  });
