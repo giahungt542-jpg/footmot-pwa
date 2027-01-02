@@ -54,7 +54,7 @@
 
     // These domains are optional on legacy saves. Preserve them when present,
     // including explicit null, rather than fabricating empty historical data.
-    ['standings', 'playerSeasonStats', 'cupStats', 'cupStatLedger'].forEach(field => {
+    ['standings', 'playerSeasonStats', 'cupStats', 'cupStatLedger', 'managerCareerStats'].forEach(field => {
       if (Object.prototype.hasOwnProperty.call(season, field)) {
         archive[field] = cloneValue(season[field]);
       }
