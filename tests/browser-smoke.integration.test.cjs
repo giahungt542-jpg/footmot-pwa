@@ -102,6 +102,7 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
     clubs: CLUBS.length,
     hasElectronBridge: Boolean(window.footmot),
     hasNodeRequire: typeof window.require !== 'undefined',
+    hasCareerCompetitions: Boolean(window.FOOTMOTManagerCareerCompetitions),
     saved: JSON.parse(localStorage.getItem('footmot_v5_bundle'))
   }));
   assert.ok(before.title.includes('FOOTMOT'));
@@ -109,6 +110,8 @@ test('Chromium boots the real PWA and persists renderer data across reload', {
   assert.ok(before.clubs > 0);
   assert.equal(before.hasElectronBridge, false);
   assert.equal(before.hasNodeRequire, false);
+  assert.equal(before.hasCareerCompetitions, true,
+    'the parallel Career competition engine should load before the PWA is ready');
   assert.equal(before.saved.players.length, before.players);
   assert.equal(before.saved.season.rosterDepthVersion, 2,
     'fresh browser data should commit the one-time squad-depth migration before the UI is ready');
