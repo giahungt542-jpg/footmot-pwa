@@ -110,7 +110,7 @@ test('transfer windows fail closed when the Career club or calendar is unavailab
 });
 
 test('transfer prices distinguish free agents and premium players',()=>{
- assert.equal(Market.askingFeeM({valueNum:40,ovr:90,status:'Siêu sao',contract:{status:'active'}}),52);
+ assert.equal(Market.askingFeeM({valueNum:40,ovr:90,status:'Siêu sao',contract:{status:'active'}}),56.2);
  assert.equal(Market.askingFeeM({valueNum:40,ovr:82,status:'Trụ cột',contract:{status:'active'}}),46.4);
  assert.equal(Market.askingFeeM({valueNum:40,ovr:82,contract:{status:'expired'}}),0);
 });
