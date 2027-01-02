@@ -2133,7 +2133,7 @@ function syncManagerCareerUiControls(){
 function managerCareerBlocksWorldMarket(action){
   const state=window.FOOTMOTManagerCareer?.read(SEASON);
   if(state?.ok&&state.active){
-    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa. Thị trường riêng cho CLB bạn dẫn dắt sẽ được triển khai ở giai đoạn tiếp theo.');
+    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa để tránh can thiệp CLB khác. Hãy dùng Thị trường chuyển nhượng HLV trong bảng điều khiển CLB bạn đang dẫn dắt.');
     return true;
   }
   if(SEASON?.managerCareer!=null&&!state?.ok){
@@ -2205,7 +2205,6 @@ function managerCareerErrorMessage(code){
   'offer-no-longer-valid':'CLB gửi lời mời không còn đủ điều kiện để tiếp nhận HLV.',
   'not-dismissed':'Lời mời sau sa thải chỉ có thể xuất hiện sau khi ban lãnh đạo chấm dứt hợp đồng.',
   'fixture-module-unavailable':'Không tải được mô-đun lịch Manager Career.',
-  'inconsistent-league-schedule':'Lịch giải không khớp với danh sách CLB thật hoặc bảng xếp hạng. FOOTMOT không thay đổi dữ liệu.',
   'inconsistent-league-schedule':'Lịch giải không khớp với danh sách CLB thật hoặc bảng xếp hạng. FOOTMOT không thay đổi dữ liệu.'
  };
  return messages[code]||'Không thể thực hiện thao tác HLV. Dữ liệu chưa được thay đổi.';
@@ -3493,6 +3492,7 @@ function renderManagerCareer(){
   '<div><b>'+avgOvr+'</b><span>OVR đội hình TB</span></div></div>'+
   '<p style="color:var(--muted);margin-top:12px">'+escapeAttr(status)+'</p>'+
   clubFinanceHtml(club,true)+
+  managerCareerTransferMarketHtml(active)+
   managerBoardHtml(active)+
   managerCareerCalendarHtml(active)+
   '<div class="dsection"><h3>Chiến thuật đội bóng</h3>'+
@@ -3508,7 +3508,7 @@ function renderManagerCareer(){
   '<button class="btn danger" onclick="resignManagerCareer()">Từ chức</button></div></div>'+
   (club?'':'<div class="dsection"><b>Cảnh báo:</b> CLB trong hồ sơ HLV không còn tồn tại.</div>')+
   '<div class="dsection"><h3>Trạng thái triển khai</h3>'+
-  '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Bạn có thể chỉ đạo từng vòng VĐQG và các trận knock-out có CLB mình tham dự; XI, chiến thuật và kế hoạch thay người đã lưu được áp dụng trong Match Engine. Thay người thủ công và đổi chiến thuật trực tiếp giữa trận vẫn đang được phát triển. Hợp đồng, lương và ngân sách đã được khởi tạo cho toàn bộ cầu thủ/CLB; thị trường cạnh tranh, đàm phán hợp đồng và điều chỉnh ngân sách theo mùa là phần tiếp theo. Hồ sơ cầu thủ và dữ liệu CLB khác ở chế độ chỉ xem.</p></div>'+
+  '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Bạn có thể chỉ đạo từng vòng VĐQG và các trận knock-out có CLB mình tham dự; XI, chiến thuật và kế hoạch thay người đã lưu được áp dụng trong Match Engine. Thay người thủ công và đổi chiến thuật trực tiếp giữa trận vẫn đang được phát triển. Thị trường chuyển nhượng riêng cho CLB đang dẫn dắt đã có đề nghị mua/bán, giá đối ứng và kiểm tra ngân sách, quỹ lương, FFP. Đàm phán lương trực tiếp với cầu thủ/đại diện, gia hạn hợp đồng và điều chỉnh ngân sách với ban lãnh đạo vẫn là phần phát triển sau. Hồ sơ cầu thủ và dữ liệu CLB khác ở chế độ chỉ xem.</p></div>'+
   renderManagerHistory(history);
 }
 function startManagerCareerFromSelect(){
@@ -11737,7 +11737,7 @@ const mkSquad = c => PLAYERS.filter(p => p.club === c);
 function mkManagerCareerBlocksWorldMarket(action){
   const state=window.FOOTMOTManagerCareer?.read(SEASON);
   if(state?.ok&&state.active){
-    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa. Thị trường riêng cho CLB bạn dẫn dắt sẽ được triển khai ở giai đoạn tiếp theo.');
+    alert('Trong sự nghiệp HLV, '+action+' của thị trường chung bị khóa để tránh can thiệp CLB khác. Hãy dùng Thị trường chuyển nhượng HLV trong bảng điều khiển CLB bạn đang dẫn dắt.');
     return true;
   }
   if(SEASON?.managerCareer!=null&&!state?.ok){
