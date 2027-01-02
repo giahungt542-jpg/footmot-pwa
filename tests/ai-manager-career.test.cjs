@@ -754,6 +754,8 @@ test('manager cannot switch clubs without an offer and an accepted offer archive
  assert.equal(switched.career.history[0].departureReason,'club-change');
  assert.equal(switched.career.history[0].newClubName,targetTeams[2]);
  assert.equal(switched.career.history[0].matchesManaged,7);
+ assert.equal(switched.career.offers.length,0,
+  'accepting one job withdraws the other pending offers from the previous invitation round');
  assert.equal(invited.managerCareer.active.clubName,sourceTeams[0],
   'offer acceptance must not mutate the source save');
  assert.equal(Manager.takeOffice({...invited,managerCareer:switched.career},allClubs,sourceTeams[1],
