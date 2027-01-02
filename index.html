@@ -2528,7 +2528,7 @@ async function managerCareerPlayRound(){
  if(!fixtureApi)return alert('Không tải được mô-đun lịch thi đấu HLV.');
  if(!await beginSeasonMutation('manager-round','Đang xử lý vòng đấu Manager Career…'))return;
  let rollbackSnapshot=null;
- const restore=snapshot=>{SEASON=snapshot.season;CLUBS=snapshot.clubs;};
+ const restore=snapshot=>{PLAYERS=snapshot.players;SEASON=snapshot.season;CLUBS=snapshot.clubs;};
  try{
   const career=managerCareerApi()?.read(SEASON);
   if(!career?.ok||!career.active)return alert('Hồ sơ HLV không hợp lệ hoặc đã kết thúc.');
@@ -2591,7 +2591,7 @@ async function managerCareerPlayRound(){
    : await showManagerRoundPreview(managerFixture.home,managerFixture.away,
       roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
   if(!confirmed)return;
-  rollbackSnapshot={season:cloneFootmotValue(SEASON),clubs:cloneFootmotValue(CLUBS)};
+  rollbackSnapshot={players:cloneFootmotValue(PLAYERS),season:cloneFootmotValue(SEASON),clubs:cloneFootmotValue(CLUBS)};
   const phase=managerCareerRoundPhase(roundState.round,calendar.roundCount);
   if(!schedule.managerPhaseForm||typeof schedule.managerPhaseForm!=='object')schedule.managerPhaseForm={};
   let phaseForm=schedule.managerPhaseForm[phase];
