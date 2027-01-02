@@ -100,6 +100,7 @@ test('the transfer system can build squads to 24 players, but not exceed the con
 
 function financeMarketContext(){
  const context=marketContext();
+ context.window.FOOTMOTCareerScopeActive=true;
  const initialized=Finance.initializeWorld(context.PLAYERS,context.CLUBS,context.SEASON.seasonId);
  context.PLAYERS=initialized.players;
  context.CLUBS=initialized.clubs;
