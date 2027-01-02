@@ -2581,8 +2581,9 @@ async function managerCareerPlayRound(){
   const benchIds=new Set((managerLineup.bench||[]).map(player=>String(player.id)));
   if(substitutionPlan.orders.some(order=>!starterIds.has(order.playerOffId)||!benchIds.has(order.playerOnId)))
    return alert('Kế hoạch thay người không còn khớp với đội hình xuất phát/dự bị hiện tại. Hãy kiểm tra lại rồi lưu trước khi đá.');
-  const previewHome=fillRow(managerFixture.home)?'Đối thủ mô phỏng':managerFixture.home;
-  const previewAway=fillRow(managerFixture.away)?'Đối thủ mô phỏng':managerFixture.away;
+  const previewFillNames=new Set(schedule.fill.map(row=>row.club));
+  const previewHome=previewFillNames.has(managerFixture.home)?'Đối thủ mô phỏng':managerFixture.home;
+  const previewAway=previewFillNames.has(managerFixture.away)?'Đối thủ mô phỏng':managerFixture.away;
   const confirmed=await showManagerRoundPreview(previewHome,previewAway,
    roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
   if(!confirmed)return;
