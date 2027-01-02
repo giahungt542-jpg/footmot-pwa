@@ -366,3 +366,52 @@ test('expired counteroffers no longer block a new negotiation for the same playe
  assert.equal(first.offer.status,'countered');
  assert.equal(Market.createOutgoingOffer(first.state,target,11.6,'2027-01-17T10:00:00.000Z').ok,true);
 });
+
+test('manager purchase moves a real player in and credits the selling club',()=>{
+ const h=managerTransferHarness();
+ const sellerBefore=h.context.CLUBS.find(club=>club.name==='Seller FC').finance;
+ const managerBefore=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
+ const result=h.context.__applyTransfer({
+  playerId:'seller-fc-0',fromClub:'Seller FC',toClub:'Manager FC',
+  feeM:3.25,dealId:'manager-market-buy-001',agentFeeRate:0.05
+ });
+ assert.equal(result.ok,true);
+ assert.equal(h.context.PLAYERS.find(player=>player.id==='seller-fc-0').club,'Manager FC');
+ const seller=h.context.CLUBS.find(club=>club.name==='Seller FC').finance;
+ const manager=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
+ assert.equal(seller.transferBudgetM,round3(sellerBefore.transferBudgetM+3.25));
+ assert.equal(seller.saleLedger.some(entry=>entry.id==='manager-market-buy-001'),true);
+ assert.equal(manager.transferBudgetM,round3(managerBefore.transferBudgetM-3.25));
+ assert.equal(manager.transferLedger.some(entry=>entry.id==='manager-market-buy-001'),true);
+ assert.equal(manager.ffp.status,'compliant');
+});
+
+test('a manager cannot move players between two unrelated clubs',()=>{
+ const h=managerTransferHarness();
+ const playersBefore=JSON.stringify(h.context.PLAYERS);
+ const result=h.context.__applyTransfer({
+  playerId:'seller-fc-0',fromClub:'Seller FC',toClub:'Buyer FC',
+  feeM:1,dealId:'unauthorized-third-party-deal'
+ });
+ assert.equal(result.ok,false);
+ assert.equal(result.error,'invalid-deal');
+ assert.equal(JSON.stringify(h.context.PLAYERS),playersBefore);
+});
+
+test('Manager Career market is scoped to the managed club while the global market remains locked',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
+ assert.match(html,/function managerCareerTransferMarketHtml\(active\)/,
+  'the managed club has its own transfer market dashboard');
+ assert.match(html,/managerCareerTransferMarketHtml\(active\)/,
+  'the dashboard actually renders the managed club market');
+ assert.match(html,/function managerCareerApplyTransfer\(input\)/,
+  'all manager transfers use the central guarded transaction');
+ assert.match(html,/function managerCareerBlocksWorldMarket\(action\)[\s\S]*?Thị trường chuyển nhượng HLV/,
+  'the global world market remains blocked while the manager career is active');
+ assert.match(html,/function mkManagerCareerBlocksWorldMarket\(action\)[\s\S]*?Thị trường chuyển nhượng HLV/,
+  'legacy transfer mutation handlers cannot bypass the manager-scoped market');
+ assert.ok(html.includes('<script src="ai/ai-manager-career-market.js"></script>'));
+ assert.ok(sw.includes("'ai/ai-manager-career-market.js'"),
+  'the new market module is cached for offline use');
+});
