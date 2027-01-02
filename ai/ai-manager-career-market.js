@@ -45,10 +45,14 @@
      raw.clubName!==text(clubName)||!Array.isArray(raw.incomingOffers)||
      !Array.isArray(raw.outgoingOffers)||!Array.isArray(raw.deals))
    return {ok:false,error:'invalid-market-state'};
-  if(raw.incomingOffers.some(offer=>!validOffer(offer,'incoming'))||
-     raw.outgoingOffers.some(offer=>!validOffer(offer,'outgoing'))||
+  if(raw.incomingOffers.some(offer=>!validOffer(offer,'incoming')||
+      offer.fromClub!==text(clubName)||offer.toClub===text(clubName))||
+     raw.outgoingOffers.some(offer=>!validOffer(offer,'outgoing')||
+      offer.toClub!==text(clubName)||offer.fromClub===text(clubName))||
      raw.deals.some(deal=>!isRecord(deal)||!text(deal.id)||!text(deal.playerId)||
       !text(deal.playerName)||!text(deal.fromClub)||!text(deal.toClub)||
+      deal.fromClub===deal.toClub||
+      (deal.fromClub!==text(clubName)&&deal.toClub!==text(clubName))||
       !Number.isFinite(Number(deal.feeM))||Number(deal.feeM)<0||
       !dateValid(deal.completedAt)||deal.status!=='completed'))
    return {ok:false,error:'invalid-market-state'};
@@ -304,7 +308,9 @@
   const limit=canCompleteDeal(checked.state);
   if(!limit.ok)return {ok:false,error:limit.error};
   if(!isRecord(deal)||!text(deal.id)||!text(deal.playerId)||!text(deal.playerName)||
-     !text(deal.fromClub)||!text(deal.toClub)||!Number.isFinite(Number(deal.feeM))||Number(deal.feeM)<0||
+     !text(deal.fromClub)||!text(deal.toClub)||deal.fromClub===deal.toClub||
+     (deal.fromClub!==checked.state.clubName&&deal.toClub!==checked.state.clubName)||
+     !Number.isFinite(Number(deal.feeM))||Number(deal.feeM)<0||
      !dateValid(deal.completedAt))return {ok:false,error:'invalid-deal'};
   if([...checked.state.incomingOffers,...checked.state.outgoingOffers,...checked.state.deals].some(item=>item.id===deal.id))
    return {ok:false,error:'duplicate-market-id'};
