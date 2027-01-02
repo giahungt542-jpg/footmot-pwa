@@ -23,6 +23,7 @@ function createLoader({ raw = null, desktopEnabled = false, desktopData = null }
   };
   const context = {
     LS_BUNDLE: 'footmot_v5_bundle',
+    LS_CAREER_BUNDLE: 'footmot_v5_career_bundle',
     PLAYERS: state.initialPlayers,
     CLUBS: [{ name: 'untouched-club' }],
     SEASON: { seasonId: 'untouched-season' },
