@@ -46,7 +46,14 @@
      !Array.isArray(calendar.realTeams)||calendar.realTeams.length!==calendar.teamCount)
    return {ok:false,error:'career-league-roster-mismatch'};
   const names=rows.map(row=>clean(row?.club));
-  if(names.some(name=>!name)||new Set(names).size!==names.length||
+  if(!Array.isArray(active.careerTeams)||active.careerTeams.length!==20||
+     active.careerTeams.some((name,index)=>name!==calendar.teams[index])||
+     !isRecord(season.managerCareerCompetition)||
+     season.managerCareerCompetition.leagueName!==league||
+     !Array.isArray(season.managerCareerCompetition.teams)||
+     season.managerCareerCompetition.teams.length!==20||
+     active.careerTeams.some((name,index)=>name!==season.managerCareerCompetition.teams[index])||
+     names.some(name=>!name)||new Set(names).size!==names.length||
      names.some(name=>!schedule.teams.includes(name)||!schedule.realTeams.includes(name)||
        !calendar.teams.includes(name)||!calendar.realTeams.includes(name))||
      schedule.teams.some((name,index)=>name!==calendar.teams[index])||
@@ -101,6 +108,8 @@
      typeof financeApi.rolloverWorld!=='function')
    return {ok:false,error:'invalid-rollover-input'};
   const {league,club,calendar,rows,board,nextSeasonId:newId}=check;
+  const domesticLeague=clean(active.leagueName);
+  const careerTeams=Array.isArray(active.careerTeams)?active.careerTeams:calendar.teams;
   const agedPlayers=players.map(player=>({...player,age:Number(player.age||0)+1}));
   const finance=financeApi.rolloverWorld(agedPlayers,clubs,newId);
   if(!finance?.ok)return {ok:false,error:'career-finance-rollover-failed',detail:finance?.error};
@@ -117,7 +126,7 @@
   const strength=Number(input.nextClubStrength);
   if(!Number.isFinite(strength)||strength<1||strength>100)
    return {ok:false,error:'career-next-board-strength-invalid'};
-  const nextBoard=managerApi.createBoardPlan(newId,club,league,strength,
+  const nextBoard=managerApi.createBoardPlan(newId,club,domesticLeague,strength,
    nextCalendar.teamCount,nextCalendar.fixturesPerClub);
   if(!nextBoard?.ok)return {ok:false,error:'career-next-board-failed',detail:nextBoard?.error};
   const currentRow=rows.find(row=>row.club===club);
@@ -170,7 +179,7 @@
   nextSeason.financeBudgetModelV1=true;
   nextSeason.managerCareerSchedules={
    [league]:{
-    season:newId,teams:calendar.teams.slice(),realTeams:calendar.teams.slice(),
+    season:newId,teams:careerTeams.slice(),realTeams:careerTeams.slice(),
     fill:[],swing:{},managerPhaseForm:{}
    }
   };

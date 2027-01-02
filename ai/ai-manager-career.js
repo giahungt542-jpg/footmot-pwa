@@ -93,6 +93,15 @@
   if(phase!==1)return {ok:false,error:'league-already-started'};
   return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId),teamCount:rows.length};
  }
+ function careerEligibility(season,clubs,clubName){
+  if(!isRecord(season)||!clean(season.seasonId))return {ok:false,error:'invalid-season'};
+  const name=clean(clubName);
+  const matching=Array.isArray(clubs)?clubs.filter(club=>isRecord(club)&&clean(club.name)===name):[];
+  if(!name||matching.length!==1)return {ok:false,error:matching.length>1?'duplicate-club':'unknown-club'};
+  const league=clean(matching[0].domesticLeague);
+  if(!league)return {ok:false,error:'missing-league'};
+  return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId),teamCount:20};
+ }
  function switchEligibility(season,clubs,clubName,options={}){
   if(!isRecord(season)||!clean(season.seasonId))return {ok:false,error:'invalid-season'};
   const name=clean(clubName);
@@ -357,12 +366,18 @@
   return {ok:true,career:{...current.career,offers:current.offers.filter(item=>item.id!==id)}};
  }
  function takeOffice(season,clubs,clubName,timestamp){
+  return takeOfficeWithEligibility(season,clubs,clubName,timestamp,eligibility);
+ }
+ function takeCareerOffice(season,clubs,clubName,timestamp){
+  return takeOfficeWithEligibility(season,clubs,clubName,timestamp,careerEligibility);
+ }
+ function takeOfficeWithEligibility(season,clubs,clubName,timestamp,eligibilityApi){
   const current=read(season);
   if(!current.ok)return {ok:false,error:current.error};
   const name=clean(clubName);
   if(current.active)return {ok:false,error:current.active.clubName===name?'same-club':'already-employed'};
   if(current.history.length)return {ok:false,error:'offer-required'};
-  const check=eligibility(season,clubs,name);
+  const check=eligibilityApi(season,clubs,name);
   if(!check.ok)return check;
   const appointedAt=clean(timestamp);
   if(!validDate(appointedAt))return {ok:false,error:'invalid-season'};
@@ -609,7 +624,7 @@
   };
  }
  const api=Object.freeze({
-  version:VERSION,appointmentId,read,eligibility,switchEligibility,careerCompetitionEligibility,switchClub,issueOffers,declineOffer,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
+  version:VERSION,appointmentId,read,eligibility,careerEligibility,switchEligibility,careerCompetitionEligibility,switchClub,issueOffers,declineOffer,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
   createBoardPlan,validateBoardPlan,setPrestigeRival,recordBoardMatch,dismiss,
   allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
  });
