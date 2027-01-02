@@ -29,9 +29,9 @@
    return {ok:false,error:'fixture-module-unavailable'};
   if(!manager||typeof manager.validateBoardPlan!=='function')
    return {ok:false,error:'manager-module-unavailable'};
-  const league=clean(active.leagueName),club=clean(active.clubName);
-  const calendar=active.calendar;
-  if(!league||!club||!isRecord(calendar)||calendar.seasonId!==season.seasonId||
+  const domesticLeague=clean(active.leagueName),league=clean(active.careerLeagueName||active.leagueName);
+  const club=clean(active.clubName),calendar=active.calendar;
+  if(!domesticLeague||!league||!club||!isRecord(calendar)||calendar.seasonId!==season.seasonId||
      calendar.leagueName!==league)
    return {ok:false,error:'career-calendar-missing'};
   const calendarCheck=fixtures.validate(calendar);
@@ -46,7 +46,16 @@
      !Array.isArray(calendar.realTeams)||calendar.realTeams.length!==calendar.teamCount)
    return {ok:false,error:'career-league-roster-mismatch'};
   const names=rows.map(row=>clean(row?.club));
-  if(names.some(name=>!name)||new Set(names).size!==names.length||
+  const hasDedicatedCompetition=Boolean(active.careerLeagueName||season.managerCareerCompetition);
+  if((hasDedicatedCompetition&&(
+     !Array.isArray(active.careerTeams)||active.careerTeams.length!==20||
+     active.careerTeams.some((name,index)=>name!==calendar.teams[index])||
+     !isRecord(season.managerCareerCompetition)||
+     season.managerCareerCompetition.leagueName!==league||
+     !Array.isArray(season.managerCareerCompetition.teams)||
+     season.managerCareerCompetition.teams.length!==20||
+     active.careerTeams.some((name,index)=>name!==season.managerCareerCompetition.teams[index])
+    ))||names.some(name=>!name)||new Set(names).size!==names.length||
      names.some(name=>!schedule.teams.includes(name)||!schedule.realTeams.includes(name)||
        !calendar.teams.includes(name)||!calendar.realTeams.includes(name))||
      schedule.teams.some((name,index)=>name!==calendar.teams[index])||
@@ -65,7 +74,7 @@
   const board=active.board,boardCheck=manager.validateBoardPlan(board);
   const startMatchesPlayed=Number(active.startMatchesPlayed??0);
   if(!boardCheck.ok||board.seasonId!==season.seasonId||
-     board.clubName!==club||board.leagueName!==league||
+     board.clubName!==club||board.leagueName!==domesticLeague||
      Number(board.teamCount)!==calendar.teamCount||
      Number(board.totalMatches)!==calendar.fixturesPerClub||
      !Number.isSafeInteger(startMatchesPlayed)||startMatchesPlayed<0||
@@ -101,6 +110,17 @@
      typeof financeApi.rolloverWorld!=='function')
    return {ok:false,error:'invalid-rollover-input'};
   const {league,club,calendar,rows,board,nextSeasonId:newId}=check;
+  const domesticLeague=clean(active.leagueName);
+  const careerTeams=Array.isArray(active.careerTeams)?active.careerTeams:calendar.teams;
+  if(active.careerLeagueName){
+   const clubCounts=new Map();
+   (Array.isArray(clubs)?clubs:[]).forEach(item=>{
+    const name=clean(item?.name);if(name)clubCounts.set(name,(clubCounts.get(name)||0)+1);
+   });
+   const invalidTeams=careerTeams.filter(name=>clubCounts.get(name)!==1||
+    players.filter(player=>clean(player?.club)===name).length<11);
+   if(invalidTeams.length)return {ok:false,error:'career-league-roster-mismatch',teams:invalidTeams};
+  }
   const agedPlayers=players.map(player=>({...player,age:Number(player.age||0)+1}));
   const finance=financeApi.rolloverWorld(agedPlayers,clubs,newId);
   if(!finance?.ok)return {ok:false,error:'career-finance-rollover-failed',detail:finance?.error};
@@ -117,12 +137,12 @@
   const strength=Number(input.nextClubStrength);
   if(!Number.isFinite(strength)||strength<1||strength>100)
    return {ok:false,error:'career-next-board-strength-invalid'};
-  const nextBoard=managerApi.createBoardPlan(newId,club,league,strength,
+  const nextBoard=managerApi.createBoardPlan(newId,club,domesticLeague,strength,
    nextCalendar.teamCount,nextCalendar.fixturesPerClub);
   if(!nextBoard?.ok)return {ok:false,error:'career-next-board-failed',detail:nextBoard?.error};
   const currentRow=rows.find(row=>row.club===club);
   const summary={
-   seasonId:season.seasonId,leagueName:league,clubName:club,
+   seasonId:season.seasonId,leagueName:domesticLeague,competitionName:league,clubName:club,
    finalRank:Number(currentRow?.rank||0),
    points:Number(currentRow?.points??(Number(currentRow?.win||0)*3+Number(currentRow?.draw||0))),
    wins:Number(currentRow?.win||0),draws:Number(currentRow?.draw||0),
@@ -170,7 +190,7 @@
   nextSeason.financeBudgetModelV1=true;
   nextSeason.managerCareerSchedules={
    [league]:{
-    season:newId,teams:calendar.teams.slice(),realTeams:calendar.teams.slice(),
+    season:newId,teams:careerTeams.slice(),realTeams:careerTeams.slice(),
     fill:[],swing:{},managerPhaseForm:{}
    }
   };
