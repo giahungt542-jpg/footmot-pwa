@@ -52,6 +52,23 @@ test('a signed youth player can be loaned, developed, returned and loaned again 
  assert.equal(secondLoan.ok,true);
  assert.equal(secondLoan.state.loans.filter(item=>item.playerId===player.id).length,2);
 });
+
+test('an unfinished international scout report carries its remaining rounds into the next season',()=>{
+ let state=Youth.createState(season,career).state;
+ const sent=Youth.sendScout(state,season,career,{
+  country:'Germany',managedClub:'Alpha FC',currentRound:36
+ });
+ const moved=Youth.rollover(sent.state,[],'2042/43',null,38);
+ assert.equal(moved.ok,true);
+ assert.equal(moved.state.assignments.length,1);
+ assert.equal(moved.state.assignments[0].status,'scouting');
+ assert.equal(moved.state.assignments[0].startedRound,0);
+ assert.equal(moved.state.assignments[0].dueRound,1);
+ const complete=Youth.advanceRound(moved.state,'2042/43',career,1);
+ assert.equal(complete.completed,1);
+ assert.equal(complete.state.prospects.length,4);
+});
+
 test('scouting allows one active assignment and enforces the saved-state scope',()=>{
  const state=Youth.createState(season,career).state;
  const sent=Youth.sendScout(state,season,career,{country:'France',managedClub:'Alpha FC',currentRound:4});
