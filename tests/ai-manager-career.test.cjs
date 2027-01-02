@@ -38,7 +38,7 @@ function buildManagerRoundHarness(options={}){
  const season={
   seasonId:'2037/38',
   standings:{[league]:rows},
-  managerCareerSchedules:{[league]:{teams:teams.slice(),fill:[],swing:{}}},
+  managerCareerSchedules:{[league]:{season:'2037/38',teams:teams.slice(),fill:[],swing:{}}},
   managerCareer:{active:{
    clubName:teams[0],leagueName:league,appointedSeasonId:'2037/38',calendar
   }},
@@ -137,7 +137,7 @@ test('empty profile reads without mutating the season',()=>{
 test('eligibility requires a registered domestic-league club and the first league phase',()=>{
  const season=fixture();
  assert.deepEqual(Manager.eligibility(season,clubs,'North FC'),{
-  ok:true,clubName:'North FC',leagueName:'Premier League',seasonId:'2037/38'
+  ok:true,clubName:'North FC',leagueName:'Premier League',seasonId:'2037/38',teamCount:2
  });
  assert.equal(Manager.eligibility(season,clubs,'Missing FC').error,'unknown-club');
  assert.equal(Manager.eligibility(season,[{name:'Other FC'}],'Other FC').error,'missing-league');
@@ -183,8 +183,10 @@ test('progress in another domestic league does not block a fresh appointment',()
  const season=fixture();
  season.phaseByLeague={'Serie A':3};
  season.standings['Serie A'][0].played=24;
+ season.standings['Serie A'].push({club:'Juventus Blue',played:24});
+ const expandedClubs=[...clubs,{name:'Juventus Blue',domesticLeague:'Serie A'}];
  assert.equal(Manager.eligibility(season,clubs,'North FC').ok,true);
- assert.equal(Manager.eligibility(season,clubs,'Roma Blue').error,'league-already-started');
+ assert.equal(Manager.eligibility(season,expandedClubs,'Roma Blue').error,'league-already-started');
 });
 
 test('unknown, duplicate and unregistered clubs are rejected',()=>{
@@ -202,7 +204,7 @@ test('only one manager appointment may be active per save',()=>{
  assert.equal(r.error,'already-employed');
 });
 
-test('resignation archives the job and permits a later appointment',()=>{
+test('resignation archives the job and requires an invitation before reappointment',()=>{
  const season=fixture();
  season.managerCareer=Manager.takeOffice(season,clubs,'North FC',timestamp).career;
  season.seasonId='2038/39';
@@ -215,7 +217,7 @@ test('resignation archives the job and permits a later appointment',()=>{
  assert.equal(left.career.history[0].leftSeasonId,'2038/39');
  assert.equal(left.career.history[0].seasonsManaged,2);
  season.managerCareer=left.career;
- assert.equal(Manager.takeOffice(season,clubs,'South FC','2028-01-02T10:00:00.000Z').ok,true);
+ assert.equal(Manager.takeOffice(season,clubs,'South FC','2028-01-02T10:00:00.000Z').error,'offer-required');
 });
 
 test('permissions are restricted to the appointed club and coaching actions',()=>{
@@ -344,8 +346,8 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the dashboard validates the correct season, league, full calendar and next fixture');
  assert.match(html,/async function initializeManagerCareerCalendar\(\)[\s\S]*?rows\.some\(row=>Number\(row\.played\|\|0\)>0\)[\s\S]*?persistMutationOrRollback/,
   'legacy career calendars can only be added without replacing existing league results');
- assert.ok(html.includes('Đội bổ sung (AI '),
-  'synthetic teams used by the current 20-team scheduler are explicitly disclosed in the calendar');
+ assert.match(html,/Lịch VĐQG · CLB thật[\s\S]*?Không tạo đội ảo/,
+  'Manager Career uses real clubs only and never displays generated filler teams');
  const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
  assert.ok(sw.includes("'ai/ai-manager-career-fixtures.js'"),
   'the dedicated calendar module is part of the PWA offline shell');
@@ -595,7 +597,7 @@ test('the round controller records board dismissal and explains the threshold in
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  assert.match(html,/Number\(boardUpdate\.board\.confidence\)<=5[\s\S]*?shortTerm\.failedWindows\)>=3/,
   'dismissal requires both very low confidence and three failed five-match windows');
- assert.match(html,/careerApi\?\.dismiss\(SEASON,managedResult\.playedAt,boardUpdate\.board\)/,
+ assert.match(html,/careerModule\?\.dismiss\(SEASON,managedResult\.playedAt,boardUpdate\.board\)/,
   'a board dismissal is committed in the same durable round transaction');
  assert.match(html,/Ban lãnh đạo đã chấm dứt hợp đồng HLV/,
   'the manager receives a clear dismissal notice after the saved match');
@@ -696,7 +698,7 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'pre-appointment rounds are distinguished from manager-controlled results');
  assert.match(html,/const managedMatches=Number\(item\.matchesManaged\)[\s\S]*?trận được chỉ đạo/,
   'career history shows how many matches the manager actually directed');
- assert.match(html,/takeOffice\(season,clubs,clubName,timestamp\)[\s\S]*?current\.history\.length\)return \{ok:false,error:'offer-required'\}/,
+ assert.match(html,/if\(current\.history\.length\)return \{ok:false,error:'offer-required'\}/,
   'a manager with a previous appointment cannot freely choose another club');
  const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
   .filter(match=>!/\bsrc\s*=/.test(match[1]));
@@ -936,7 +938,8 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
  assert.equal(success.season.managerCareer.active.calendar.fixtures.every(row=>
   beta.includes(row.home)&&beta.includes(row.away)),true);
  assert.equal(success.season.managerCareerSchedules['League Two'].teams.length,7);
- assert.deepEqual(success.season.managerCareerSchedules['League Two'].fill,[]);
+ assert.equal(success.season.managerCareerSchedules['League Two'].fill.length,0,
+  'the copied Manager Career schedule has no synthetic filler teams');
  assert.deepEqual(success.season.sched['League Two'].teams,beta,
   'copying a genuine real-team AI World schedule must not mutate the shared schedule');
  assert.equal(success.season.managerCareer.active.calendar.fixtures.filter(row=>row.status==='historical').length,0);
