@@ -34,6 +34,21 @@ test('Career market keeps archived form for summer targets until current-season 
  assert.match(targets,/playerStats,limit:30/);
 });
 
+test('Career World receives position-aware elite traits at appointment and each season close',()=>{
+ const startAt=html.indexOf('async function startManagerCareer(name)');
+ const closeAt=html.indexOf('async function managerCareerCloseSeason()');
+ assert.notEqual(startAt,-1);
+ assert.notEqual(closeAt,-1);
+ const start=html.slice(startAt,closeAt);
+ const close=section('async function managerCareerCloseSeason(){','function startManagerCareerFromSelect');
+ assert.match(start,/assignEliteTraits\(initialized\.players,careerSeason\.seasonId\)/);
+ assert.ok(start.indexOf('assignEliteTraits(')<start.indexOf('worldApi\.captureCurrent('),
+  'initial traits must be captured in the Career World before it is committed');
+ assert.match(close,/assignEliteTraits\(PLAYERS,oldId\)/);
+ assert.match(close,/Math\.pow\(1\.045,delta\)/,
+  'seasonal OVR rises and drops must directly alter player market value');
+});
+
 test('the market card labels prime-form and experienced targets separately',()=>{
  const market=section('function managerCareerTransferMarketHtml(active){','function managerCareerApplyTransfer(input){');
  assert.match(market,/target\.marketProfile\|\|'Cầu thủ chất lượng'/);
