@@ -79,11 +79,22 @@
   if(!league)return {ok:false,error:'missing-league'};
   const rows=season.standings&&season.standings[league];
   if(!Array.isArray(rows)||rows.length<2)return {ok:false,error:'club-not-in-league'};
+  const registeredNames=(Array.isArray(clubs)?clubs:[])
+   .filter(club=>isRecord(club)&&clean(club.domesticLeague)===league)
+   .map(club=>clean(club.name)).filter(Boolean);
+  // Career job changes must never create a shortened league. The target
+  // must have exactly 20 distinct registered clubs and 20 matching rows.
+  if(rows.length!==20||registeredNames.length!==20||
+     new Set(registeredNames).size!==20)
+   return {ok:false,error:'requires-20-real-clubs'};
   const rowNames=rows.map(row=>isRecord(row)?clean(row.club):'');
   const played=rows.map(row=>isRecord(row)?Number(row.played??0):NaN);
   if(rowNames.some(item=>!item)||new Set(rowNames).size!==rowNames.length||
      played.some(value=>!Number.isSafeInteger(value)||value<0))
    return {ok:false,error:'invalid-season'};
+  if(rowNames.some(item=>!registeredNames.includes(item))||
+     registeredNames.some(item=>!rowNames.includes(item)))
+   return {ok:false,error:'real-club-list-mismatch'};
   if(!rowNames.includes(name))return {ok:false,error:'club-not-in-league'};
   const fixtures=root.FOOTMOTManagerCareerFixtures;
   if(!fixtures||typeof fixtures.build!=='function'||typeof fixtures.inferCompletedRounds!=='function')
