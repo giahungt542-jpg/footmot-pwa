@@ -805,11 +805,11 @@ test('dismissal invites are available only after a board dismissal and target we
  assert.equal(offers.created,2);
  assert.deepEqual(offers.career.offers.map(offer=>offer.clubName),['Small FC','Tiny FC']);
  const disallowed=Manager.issueOffers(unemployed,allClubs,[
-  {clubName:'Mid FC',leagueName:'Premier League',teamStrength:85},
-  {clubName:'Small FC',leagueName:'Premier League',teamStrength:89}
+  {clubName:'Mid FC',leagueName:'Premier League',teamStrength:88},
+  {clubName:'Small FC',leagueName:'Premier League',teamStrength:95}
  ],'2027-01-02T00:00:00.000Z','dismissal');
  assert.equal(disallowed.created,0,
-  'dismissal invitations must come only from clubs weaker than the dismissed club');
+  'dismissal invitations must come only from materially weaker clubs');
  assert.equal(Manager.takeOffice({...unemployed,managerCareer:offers.career},allClubs,'Small FC',
   '2027-01-02T00:00:00.000Z').error,'offer-required');
 });
