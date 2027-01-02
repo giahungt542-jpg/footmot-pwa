@@ -675,3 +675,42 @@ test('Manager Career and legacy squad manager use separate navigation and view I
  });
 
 });
+
+
+test('manager can switch clubs mid-season and preserves the previous appointment history',()=>{
+ const season=fixture();
+ const teams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
+ season.standings['Premier League']=teams.map(club=>({club,played:7,points:10,gf:8,ga:6}));
+ season.sched={'Premier League':{season:'2037/38',teams,fill:[]}};
+ const extendedClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
+ const first=Manager.takeOffice({...season,standings:{'Premier League':teams.map(club=>({club,played:0}))}},
+  extendedClubs,'Team 01',timestamp);
+ assert.equal(first.ok,true);
+ const state={...season,managerCareer:{...first.career,active:{
+  ...first.career.active,startRound:1,
+  board:Manager.createBoardPlan('2037/38','Team 01','Premier League',80).board
+ }}};
+ state.managerCareer.active.board.completedMatches=7;
+ const switched=Manager.switchClub(state,extendedClubs,'Team 02','2027-01-02T10:00:00.000Z');
+ assert.equal(switched.ok,true);
+ assert.equal(switched.completedRounds,7);
+ assert.equal(switched.career.active.clubName,'Team 02');
+ assert.equal(switched.career.active.startRound,8);
+ assert.equal(switched.career.history.length,1);
+ assert.equal(switched.career.history[0].clubName,'Team 01');
+ assert.equal(switched.career.history[0].departureReason,'club-change');
+ assert.equal(switched.career.history[0].newClubName,'Team 02');
+ assert.equal(switched.career.history[0].matchesManaged,7);
+ assert.equal(state.managerCareer.active.clubName,'Team 01','switch decisions must not mutate the source save');
+});
+
+test('mid-season club switching fails closed when the target league is not at a coherent round boundary',()=>{
+ const season=fixture();
+ const teams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
+ season.standings['Premier League']=teams.map((club,index)=>({club,played:index===0?7:6}));
+ const extendedClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
+ season.managerCareer=Manager.takeOffice({...season,standings:{'Premier League':teams.map(club=>({club,played:0}))}},
+  extendedClubs,'Team 01',timestamp).career;
+ assert.equal(Manager.switchEligibility(season,extendedClubs,'Team 02').error,'inconsistent-league-progress');
+ assert.equal(Manager.switchClub(season,extendedClubs,'Team 02','2027-01-02T10:00:00.000Z').error,'inconsistent-league-progress');
+});
