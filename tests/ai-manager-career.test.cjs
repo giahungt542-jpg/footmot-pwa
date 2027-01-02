@@ -677,6 +677,8 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'a new club resumes at the current round without fabricating historical scorelines');
  assert.match(html,/f\.status==='historical'\?'Trước khi nhận chức'/,
   'pre-appointment rounds are visibly distinguished from manager-controlled results');
+ assert.match(html,/const managedMatches=Number\(item\.matchesManaged\)[\s\S]*?trận được chỉ đạo/,
+  'career history shows how many matches the manager actually directed at the previous club');
  assert.match(html,/departureReason==='club-change'/,
   'manager history explains when a previous job ended because of a club change');
  assert.match(html,/api\.switchEligibility\(SEASON,CLUBS,club\.name,\{allowUninitializedSchedule:true\}\)/,
