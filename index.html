@@ -2299,6 +2299,131 @@ function managerCareerBuildCompetitionTeams(selectedClub){
  if(teams.length!==20)return {ok:false,error:'career-needs-20-real-clubs',teamCount:teams.length};
  return {ok:true,teams,teamCount:20,selectedClub:selected,realTeams:teams.slice(),fill:[]};
 }
+function managerCareerCompetitionApi(){
+ return window.FOOTMOTManagerCareerCompetitions||null;
+}
+function managerCareerBuildParallelCompetitions(sourceSeason,clubs,careerTeams,selectedClub,targetSeasonId){
+ const api=managerCareerCompetitionApi(),fixtures=window.FOOTMOTManagerCareerFixtures;
+ const seasonId=String(targetSeasonId||sourceSeason?.seasonId||'').trim();
+ if(!api||!fixtures||!Array.isArray(clubs)||!Array.isArray(PLAYERS)||!seasonId)
+  return {ok:false,error:'career-competition-module-unavailable'};
+ const counts=new Map();
+ clubs.forEach(club=>{
+  const name=String(club?.name||'').trim();
+  if(name)counts.set(name,(counts.get(name)||0)+1);
+ });
+ const realClubs=clubs.filter(club=>{
+  const name=String(club?.name||'').trim();
+  return name&&counts.get(name)===1&&
+   PLAYERS.filter(player=>String(player?.club||'').trim()===name).length>=11;
+ });
+ const realNames=realClubs.map(club=>String(club.name).trim());
+ if(realNames.length!==36)
+  return {ok:false,error:'career-needs-36-real-clubs',available:realNames.length};
+ const power=new Map(realClubs.map(club=>[club.name,Number(teamStrength(club.name))]));
+ if([...power.values()].some(value=>!Number.isFinite(value)||value<1||value>100))
+  return {ok:false,error:'career-invalid-real-club-strength'};
+ const previous=sourceSeason?.managerCareerCompetitions;
+ let priorC1Table=null;
+ if(previous?.championsLeague){
+  const table=api.c1LeagueStandings(previous.championsLeague);
+  if(table?.ok&&Array.isArray(table.table)&&table.table.length===36)
+   priorC1Table=table.table;
+ }
+ const priorRank=new Map((priorC1Table||[]).map((row,index)=>[row.club,index+1]));
+ const domesticRanked=realClubs.map(club=>{
+  const name=club.name,league=String(club.domesticLeague||'').trim();
+  const rows=sourceSeason?.standings?.[league]||[];
+  const row=rows.find(item=>item?.club===name);
+  const domesticRank=Number(row?.rank),played=Number(row?.played||0);
+  const points=Number(row?.points??(Number(row?.win||0)*3+Number(row?.draw||0)));
+  const strength=power.get(name);
+  let score;
+  if(priorRank.has(name)){
+   const rank=priorRank.get(name);
+   score=70*((36-rank+1)/36)+30*strength/100;
+  }else if(row&&Number.isSafeInteger(domesticRank)&&domesticRank>=1&&
+      Number.isSafeInteger(played)&&played>0){
+   const place=100*(rows.length-domesticRank+1)/Math.max(1,rows.length);
+   const pointsRate=100*Math.max(0,Math.min(1,points/(3*played)));
+   score=0.60*place+0.25*pointsRate+0.15*strength;
+  }else{
+   score=0.15*strength;
+  }
+  return {club:name,score};
+ }).sort((a,b)=>b.score-a.score||a.club.localeCompare(b.club));
+ const previousWinner=String(previous?.globalClubWC?.winner||
+  sourceSeason?.brackets?.['Global Club WC']?.final?.winner||'').trim();
+ const qualification=api.selectQualifiedTeams(
+  clubs,domesticRanked.map(item=>item.club),32,
+  {titleholders:previousWinner?[previousWinner]:[],selectedClub}
+ );
+ if(!qualification.ok)return {ok:false,error:'career-gwc-qualification-failed',detail:qualification};
+ const built=api.build({
+  seasonId,realClubNames:realNames,careerLeagueTeams:careerTeams,
+  championsLeagueTeams:realNames,globalClubWCTeams:qualification.teams
+ },fixtures);
+ if(!built.ok)return built;
+ built.qualification={
+  seasonId,method:priorC1Table?'previous-season-c1-league-table':'previous-domestic-season-merit',
+  globalClubWC:qualification.teams.slice(),
+  selectedClub:String(selectedClub||''),
+  selectedClubQualified:qualification.selectedClubQualified,
+  selectedClubRank:qualification.selectedClubRank,
+  titleholder:previousWinner||null
+ };
+ const careerCalendar=built.careerLeague.calendar;
+ if(!Array.isArray(careerCalendar.realTeams)||
+    careerCalendar.realTeams.length!==careerTeams.length||
+    careerCalendar.teams.some((name,index)=>name!==careerTeams[index]))
+  return {ok:false,error:'career-league-calendar-mismatch'};
+ return {ok:true,calendar:built,summary:{
+  leagueTeams:20,c1Teams:36,gwcTeams:32,
+  selectedClub:String(selectedClub||''),
+  selectedClubInC1:built.championsLeague.teams.includes(String(selectedClub||'')),
+  selectedClubInGWC:qualification.selectedClubQualified,
+  selectedClubGwcRank:qualification.selectedClubRank,
+  gwcMethod:built.qualification.method
+ }};
+}
+function managerCareerCurrentCupWeekFixtures(competitionCalendar,week){
+ const c1=competitionCalendar?.championsLeague,gwc=competitionCalendar?.globalClubWC;
+ if(!c1||!gwc)return {ok:false,error:'career-competitions-missing'};
+ const c1Fixtures=Array.isArray(c1.fixtures)?c1.fixtures:[];
+ const gwcFixtures=Array.isArray(gwc.fixtures)?gwc.fixtures:[];
+ const fixtures=[
+  ...c1Fixtures.filter(item=>item.status==='scheduled'&&Number(item.week)===Number(week)),
+  ...gwcFixtures.filter(item=>item.status==='scheduled'&&Number(item.week)===Number(week))
+ ];
+ const seen=new Set();
+ for(const item of fixtures){
+  const key=[item.week,item.home,item.away].join('|');
+  const reverse=[item.week,item.away,item.home].join('|');
+  if(seen.has(key)||seen.has(reverse))return {ok:false,error:'career-competition-calendar-collision'};
+  seen.add(key);seen.add(reverse);
+ }
+ return {ok:true,fixtures};
+}
+function managerCareerAdvanceCompetitionStages(competitionCalendar,seasonId){
+ const api=managerCareerCompetitionApi();
+ if(!api||!competitionCalendar)return {ok:false,error:'career-competition-module-unavailable'};
+ let next=competitionCalendar;
+ const c1=next.championsLeague,gwc=next.globalClubWC;
+ if(c1&&c1.phase!=='complete'&&Array.isArray(c1.fixtures)&&
+    c1.fixtures.length&&c1.fixtures.every(item=>item.status==='played')){
+  const advanced=api.advanceC1(c1,seasonId);
+  if(!advanced.ok)return advanced;
+  next={...next,championsLeague:advanced.competition};
+ }
+ if(gwc&&gwc.phase!=='complete'&&Array.isArray(gwc.fixtures)&&
+    gwc.fixtures.length&&gwc.fixtures.every(item=>item.status==='played')){
+  const advanced=api.advanceGWC(gwc,seasonId);
+  if(!advanced.ok)return advanced;
+  next={...next,globalClubWC:advanced.competition};
+ }
+ const checked=api.validate(next,window.FOOTMOTManagerCareerFixtures);
+ return checked.ok?{ok:true,calendar:next,summary:checked}:{ok:false,error:checked.error,detail:checked.detail};
+}
 function managerCareerRoundMilestones(roundCount){
  const total=Number(roundCount);
  if(!Number.isSafeInteger(total)||total<1)return null;
@@ -4132,6 +4257,13 @@ async function startManagerCareer(name){
   if(!schedule.ok)throw new Error(managerCareerErrorMessage(schedule.error));
   const calendar=fixturesApi.build(careerSeason.seasonId,careerLeagueName,schedule.teams);
   if(calendar.ok)calendar.realTeams=schedule.realTeams.slice();
+  const competitions=managerCareerBuildParallelCompetitions(
+   careerSeason,rollbackSnapshot.clubs,participantSet.teams,name,careerSeason.seasonId
+  );
+  if(!competitions.ok)throw new Error('Không thể lập lịch C1 và Global Club WC: '+
+   String(competitions.error||'invalid-calendar')+
+   (competitions.detail?' · '+JSON.stringify(competitions.detail):''));
+  careerSeason.managerCareerCompetitions=competitions.calendar;
   if(!calendar.ok||calendar.teamCount!==20||calendar.roundCount!==38||
      calendar.fixtures.length!==380||schedule.fill.length!==0||
      schedule.realTeams.length!==20||calendar.teams.length!==20||
@@ -13503,6 +13635,7 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-manager-career-world.js"></script>
 <script src="ai/ai-manager-career.js"></script>
 <script src="ai/ai-manager-career-fixtures.js"></script>
+<script src="ai/ai-manager-career-competitions.js"></script>
 <script src="ai/ai-manager-career-season.js"></script>
 <script src="ai/ai-season-history.js"></script>
 <script src="ai/ai-operations-core.js"></script>
