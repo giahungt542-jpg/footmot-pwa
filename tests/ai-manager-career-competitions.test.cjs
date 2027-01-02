@@ -345,41 +345,44 @@ test('shared Career cup calendar advances stages automatically and resolves ever
   });
   return current;
  };
- const advance=(field,fixtures)=>{
+ const advance=(field,stageName,fixtures)=>{
   const key=field==='Champions League'?'championsLeague':'globalClubWC';
-  competitions={...competitions,[key]:{...competitions[key],fixtures}};
+  const current=competitions[key];
+  const updated=stageName
+   ? {...current,stages:{...(current.stages||{}),[stageName]:fixtures}}
+   : {...current,fixtures};
   const result=key==='championsLeague'
-   ? Competitions.advanceC1Stages(competitions[key],competitions.seasonId)
-   : Competitions.advanceGWCStages(competitions[key],competitions.seasonId);
+   ? Competitions.advanceC1Stages(updated,competitions.seasonId)
+   : Competitions.advanceGWCStages(updated,competitions.seasonId);
   assert.equal(result.ok,true,result.error);
   competitions={...competitions,[key]:result.competition};
   return result.created;
  };
- assert.equal(advance('Champions League',complete(competitions.championsLeague.fixtures,()=>[1,0])),'playoff');
+ assert.equal(advance('Champions League',null,complete(competitions.championsLeague.fixtures,()=>[1,0])),'playoff');
  const playoff=competitions.championsLeague.stages.playoff;
  assert.equal(playoff.length,16);
- assert.equal(advance('Champions League',complete(playoff,f=>[1,0,f.leg===2?f.home:null])),'round-of-16');
+ assert.equal(advance('Champions League','playoff',complete(playoff,f=>[1,0,f.leg===2?f.home:null])),'round-of-16');
  const c1r16=competitions.championsLeague.stages.roundOf16;
- assert.equal(advance('Champions League',complete(c1r16,f=>[1,0,f.leg===2?f.home:null])),'quarter-final');
+ assert.equal(advance('Champions League','roundOf16',complete(c1r16,f=>[1,0,f.leg===2?f.home:null])),'quarter-final');
  const c1qf=competitions.championsLeague.stages.quarterFinal;
- assert.equal(advance('Champions League',complete(c1qf,f=>[1,0,f.leg===2?f.home:null])),'semi-final');
+ assert.equal(advance('Champions League','quarterFinal',complete(c1qf,f=>[1,0,f.leg===2?f.home:null])),'semi-final');
  const c1sf=competitions.championsLeague.stages.semiFinal;
- assert.equal(advance('Champions League',complete(c1sf,f=>[1,0,f.leg===2?f.home:null])),'final');
+ assert.equal(advance('Champions League','semiFinal',complete(c1sf,f=>[1,0,f.leg===2?f.home:null])),'final');
  const c1final=competitions.championsLeague.stages.final;
- advance('Champions League',complete(c1final,()=>[2,1]));
+ advance('Champions League','final',complete(c1final,()=>[2,1]));
  assert.equal(competitions.championsLeague.champion,c1final[0].home);
- advance('Global Club WC',complete(competitions.globalClubWC.fixtures,f=>[
+ advance('Global Club WC',null,complete(competitions.globalClubWC.fixtures,f=>[
   f.round===1?2:f.round===2?0:1,f.round===1?0:f.round===2?2:1
  ]));
  assert.equal(advance('Global Club WC',competitions.globalClubWC.fixtures),'round-of-16');
  const gwc16=competitions.globalClubWC.stages.roundOf16;
- assert.equal(advance('Global Club WC',complete(gwc16,f=>[1,1,f.home])),'quarter-final');
+ assert.equal(advance('Global Club WC','roundOf16',complete(gwc16,f=>[1,1,f.home])),'quarter-final');
  const gwcqf=competitions.globalClubWC.stages.quarterFinal;
- assert.equal(advance('Global Club WC',complete(gwcqf,()=>[2,0])),'semi-final');
+ assert.equal(advance('Global Club WC','quarterFinal',complete(gwcqf,()=>[2,0])),'semi-final');
  const gwcsf=competitions.globalClubWC.stages.semiFinal;
- assert.equal(advance('Global Club WC',complete(gwcsf,()=>[0,1])),'final');
+ assert.equal(advance('Global Club WC','semiFinal',complete(gwcsf,()=>[0,1])),'final');
  const gwcfinal=competitions.globalClubWC.stages.final;
- advance('Global Club WC',complete(gwcfinal,()=>[0,1]));
+ advance('Global Club WC','final',complete(gwcfinal,()=>[0,1]));
  assert.equal(competitions.globalClubWC.champion,gwcfinal[0].away);
  const audit=Competitions.validateCompetitions(competitions,'2037/38');
  assert.equal(audit.ok,true,audit.error);
