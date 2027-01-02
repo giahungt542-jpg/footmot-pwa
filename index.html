@@ -2486,7 +2486,7 @@ async function showManagerRoundPreview(home,away,round,roundCount,otherMatchCoun
   '<b style="font-size:18px">⚽ Vòng '+round+'/'+roundCount+' · Trận của bạn</b>'+
   renderPreMatchLineupHtml(home,away)+
   '<div style="margin-top:12px;padding:10px;border:1px solid rgba(150,170,200,.18);border-radius:10px;text-align:left">'+
-  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận này giữa những CLB thật sẽ do AI mô phỏng cùng vòng. Đội của bạn dùng đội hình và chiến thuật đã lưu.</p>'+
+  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận còn lại sẽ được mô phỏng cùng vòng: cặp có CLB thật dùng Match Engine, cặp giữa hai suất mô phỏng dùng mô phỏng nội bộ. Đội của bạn dùng đội hình và chiến thuật đã lưu.</p>'+
   '<p style="font-size:12px;color:var(--muted);margin-top:6px">Các lệnh thay người đã lưu sẽ được áp dụng đúng phút; thay người do chấn thương/thẻ đỏ vẫn do Match Engine xử lý.</p></div>'+
   managerSubstitutionPreviewHtml(substitutionPlan)+
   '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px">'+
@@ -2581,7 +2581,9 @@ async function managerCareerPlayRound(){
   const benchIds=new Set((managerLineup.bench||[]).map(player=>String(player.id)));
   if(substitutionPlan.orders.some(order=>!starterIds.has(order.playerOffId)||!benchIds.has(order.playerOnId)))
    return alert('Kế hoạch thay người không còn khớp với đội hình xuất phát/dự bị hiện tại. Hãy kiểm tra lại rồi lưu trước khi đá.');
-  const confirmed=await showManagerRoundPreview(managerFixture.home,managerFixture.away,
+  const previewHome=fillRow(managerFixture.home)?'Đối thủ mô phỏng':managerFixture.home;
+  const previewAway=fillRow(managerFixture.away)?'Đối thủ mô phỏng':managerFixture.away;
+  const confirmed=await showManagerRoundPreview(previewHome,previewAway,
    roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
   if(!confirmed)return;
   rollbackSnapshot={season:cloneFootmotValue(SEASON),clubs:cloneFootmotValue(CLUBS)};
@@ -2736,11 +2738,10 @@ async function managerCareerPlayRound(){
   rollbackSnapshot=null;
   renderSeason();
   renderManagerCareer();
-  const realOpponent=managedResult.home===club?managedResult.away:managedResult.home;
-  const isFillerOpponent=schedule.fill.some(row=>row.club===realOpponent);
   const resultText=managedResult
-   ? managedResult.home+' '+managedResult.scoreHome+' - '+managedResult.scoreAway+' '+
-     (isFillerOpponent?'Đối thủ mô phỏng':managedResult.away)
+   ? (fillRow(managedResult.home)?'Đối thủ mô phỏng':managedResult.home)+' '+
+     managedResult.scoreHome+' - '+managedResult.scoreAway+' '+
+     (fillRow(managedResult.away)?'Đối thủ mô phỏng':managedResult.away)
    : club;
   const planResults=managedDetail?.managerSubstitutionResults||[];
   const changed=planResults.length?'\nThay người theo kế hoạch: '+planResults.map(item=>
