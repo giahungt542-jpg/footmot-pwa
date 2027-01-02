@@ -242,7 +242,7 @@ test('prime-form and experienced players receive explicit market profiles',()=>{
   {id:'prime-form',name:'Prime Form',club:'Seller FC',ovr:84,valueNum:28,
    age:26,position:'CM',status:'Trụ cột',trait:'Nhạc trưởng'},
   {id:'experienced',name:'Experienced',club:'Seller FC',ovr:81,valueNum:18,
-   age:33,position:'CB',status:'Trụ cột',trait:'Cao thủ tắc bóng'}
+   age:38,position:'CB',status:'Trụ cột',trait:'Cao thủ tắc bóng'}
  );
  const playerStats=[
   {playerId:'prime-form',matches:20,averageRating:7.8,goals:8,assists:9},
