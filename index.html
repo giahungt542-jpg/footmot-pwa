@@ -11523,7 +11523,7 @@ function mkValidateDeal(p, to, fee) {
   if (mkSquad(p.club).length <= 7) return `${p.club} cần giữ lại ít nhất 8 cầu thủ.`;
   if (mkSquad(to).length >= 24) return `${to} đã đủ 24 cầu thủ.`;
   if (Number(SEASON.budgets[to] || 0) < fee) return `${to} không đủ ngân sách (còn €${SEASON.budgets[to] || 0}M).`;
-  const financeApi=managerCareerFinanceApi();
+  const financeApi=window.FOOTMOTCareerScopeActive===true?managerCareerFinanceApi():null;
   const buyer=CLUBS.find(club=>club.name===to);
   if(financeApi&&!buyer?.finance)return 'CLB nhận chưa có hồ sơ tài chính hợp lệ.';
   if(financeApi&&buyer?.finance){
@@ -11555,7 +11555,7 @@ function mkMove(p, to, fee, source) {
   if (mkDealCount() >= MK_MAX_DEALS) throw new Error('Đã đạt giới hạn 5/5 thương vụ của kỳ chuyển nhượng này.');
   const error = mkValidateDeal(p, to, fee);
   if (error) throw new Error(error);
-  const financeApi=managerCareerFinanceApi();
+  const financeApi=window.FOOTMOTCareerScopeActive===true?managerCareerFinanceApi():null;
   const buyer=CLUBS.find(club=>club.name===to);
   const seller=CLUBS.find(club=>club.name===from);
   const proposedContract=financeApi?.createContract(p,SEASON.seasonId);
