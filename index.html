@@ -3738,7 +3738,9 @@ function managerCareerTransferMarketHtml(active){
  const targets=managerCareerMarketTargets(active);
  const incomingHtml=pendingIncoming.length?pendingIncoming.map(offer=>
   '<div style="padding:10px 0;border-bottom:1px solid var(--line)">'+
-   '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'+escapeAttr(offer.playerName)+'</b><b>'+financeMoneyM(offer.feeM)+'</b></div>'+
+   '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'+escapeAttr(offer.playerName)+
+    (offer.isBlockbuster?'<span style="margin-left:6px;color:var(--gold);font-size:10px;font-weight:900">BOM TẤN</span>':'')+
+    '</b><b>'+financeMoneyM(offer.feeM)+'</b></div>'+
    '<div style="font-size:12px;color:var(--muted);margin-top:4px">'+
     escapeAttr(offer.toClub)+' muốn mua từ '+escapeAttr(active.clubName)+
     ' · Lương dự kiến '+financeMoneyM(offer.annualWageM)+'/năm · HĐ '+offer.contractYears+' năm</div>'+
