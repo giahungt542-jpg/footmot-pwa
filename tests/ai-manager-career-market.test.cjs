@@ -483,18 +483,19 @@ test('manager purchase moves a real player in and credits the selling club',()=>
  const sellerBefore=h.context.CLUBS.find(club=>club.name==='Seller FC').finance;
  const managerBefore=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
  const offer=installAcceptedOutgoingOffer(h,'seller-fc-0',3.25);
+ const dealId='mcm-deal:'+offer.id;
  const result=h.context.__applyTransfer({
   playerId:'seller-fc-0',fromClub:'Seller FC',toClub:'Manager FC',
-  feeM:3.25,dealId:'mcm-deal:'+offer.id,agentFeeRate:0.05
+  feeM:3.25,dealId,agentFeeRate:0.05
  });
- assert.equal(result.ok,true);
+ assert.equal(result.ok,true,'purchase transaction rejected: '+result.error);
  assert.equal(h.context.PLAYERS.find(player=>player.id==='seller-fc-0').club,'Manager FC');
  const seller=h.context.CLUBS.find(club=>club.name==='Seller FC').finance;
  const manager=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
  assert.equal(seller.transferBudgetM,round3(sellerBefore.transferBudgetM+3.25));
- assert.equal(seller.saleLedger.some(entry=>entry.id==='manager-market-buy-001'),true);
+ assert.equal(seller.saleLedger.some(entry=>entry.id===dealId),true);
  assert.equal(manager.transferBudgetM,round3(managerBefore.transferBudgetM-3.25));
- assert.equal(manager.transferLedger.some(entry=>entry.id==='manager-market-buy-001'),true);
+ assert.equal(manager.transferLedger.some(entry=>entry.id===dealId),true);
  assert.equal(manager.ffp.status,'compliant');
 });
 
