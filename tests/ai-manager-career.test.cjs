@@ -780,3 +780,40 @@ test('an untouched destination league may request a new schedule, but mid-season
   'a schedule must never be regenerated after the league has started');
 });
 
+
+
+test('switching between domestic leagues preserves each league own round progress',()=>{
+ const seasonId='2037/38';
+ const sourceTeams=Array.from({length:20},(_,index)=>'Source '+String(index+1).padStart(2,'0'));
+ const targetTeams=Array.from({length:20},(_,index)=>'Target '+String(index+1).padStart(2,'0'));
+ const sourceRows=sourceTeams.map(club=>({club,played:7,points:12,gf:10,ga:8}));
+ const targetRows=targetTeams.map(club=>({club,played:12,points:18,gf:16,ga:12}));
+ const sourceSchedule={season:seasonId,teams:sourceTeams.slice(),fill:[]};
+ const targetSchedule={season:seasonId,teams:targetTeams.slice(),fill:[]};
+ const allClubs=[
+  ...sourceTeams.map(name=>({name,domesticLeague:'League One'})),
+  ...targetTeams.map(name=>({name,domesticLeague:'League Two'}))
+ ];
+ const season={
+  seasonId,
+  standings:{'League One':sourceRows,'League Two':targetRows},
+  sched:{'League One':sourceSchedule,'League Two':targetSchedule}
+ };
+ const freshSource={...season,standings:{'League One':sourceRows.map(row=>({...row,played:0}))}};
+ const appointed=Manager.takeOffice(freshSource,allClubs,sourceTeams[0],timestamp);
+ assert.equal(appointed.ok,true);
+ const board=Manager.createBoardPlan(seasonId,sourceTeams[0],'League One',84).board;
+ board.completedMatches=7;
+ season.managerCareer={...appointed.career,active:{
+  ...appointed.career.active,startRound:1,board
+ }};
+ const switched=Manager.switchClub(season,allClubs,targetTeams[2],'2027-01-02T10:00:00.000Z');
+ assert.equal(switched.ok,true);
+ assert.equal(switched.completedRounds,12);
+ assert.equal(switched.career.active.leagueName,'League Two');
+ assert.equal(switched.career.active.startRound,13);
+ assert.equal(switched.career.history[0].clubName,sourceTeams[0]);
+ assert.equal(switched.career.history[0].matchesManaged,7,
+  'managed matches come from the old club league, not the destination league');
+ assert.equal(season.managerCareer.active.clubName,sourceTeams[0]);
+});
