@@ -673,7 +673,7 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'the active Manager Career dashboard provides a club-switch panel');
  assert.match(html,/async function switchManagerCareerClub\(\)[\s\S]*?api\.switchClub\(SEASON,CLUBS,target\.clubName/,
   'club changes go through the domain transition and save transaction');
- assert.match(html,/fixtureApi\.markPriorRounds\(built,target\.completedRounds\)/,
+ assert.match(html,/fixtureApi\.markPriorRounds\(built,verifiedTarget\.completedRounds\)/,
   'a new club resumes at the current round without fabricating historical scorelines');
  assert.match(html,/f\.status==='historical'\?'Trước khi nhận chức'/,
   'pre-appointment rounds are visibly distinguished from manager-controlled results');
