@@ -4568,6 +4568,8 @@ async function managerCareerCloseSeason(){
   const oldId=String(SEASON.seasonId),koSeason=String(SEASON.koSeason||oldId);
   const c1Current=getC1Season()===koSeason;
   const ovrBeforeCareerDevelopment=new Map(PLAYERS.map(player=>[String(player.id),Number(player.ovr)||0]));
+  const youthLoanedIds=new Set(PLAYERS.filter(player=>player.youthLoan?.status==='active')
+   .map(player=>String(player.id)));
   const developmentStatsApi=window.FOOTMOTManagerCareerStats;
   const developmentStats=developmentStatsApi?.aggregate(SEASON.managerCareerStats,'all');
   // Reuse FOOTMOT's market-value formula, but feed it Career match data rather
@@ -4590,6 +4592,10 @@ async function managerCareerCloseSeason(){
    updateMarketValues(oldId,c1Current);
   }
   const developmentSnapshot=uvSnapshot();
+  // Loaned prospects use their dedicated loan-development pass at rollover.
+  // Excluding them here prevents the standard season pass from double-counting growth.
+  if(youthLoanedIds.size)developmentSnapshot.players=developmentSnapshot.players.filter(row=>
+   !youthLoanedIds.has(String(row.id)));
   if(developmentStats?.ok){
    const statsById=new Map(developmentStats.players.map(row=>[String(row.playerId),row]));
    developmentSnapshot.players=developmentSnapshot.players.map(row=>{
@@ -4779,6 +4785,22 @@ async function managerCareerCloseSeason(){
   if(!youthRollover.ok)throw new Error('Không thể hoàn tất phát triển/hoàn trả cầu thủ trẻ: '+youthRollover.error);
   transition.players=youthRollover.players;
   transition.season.managerCareerYouth=youthRollover.state;
+  // Revalue returning loanees after their dedicated one-time OVR development.
+  if(youthLoanedIds.size){
+   transition.players.forEach(player=>{
+    if(!youthLoanedIds.has(String(player.id)))return;
+    const before=ovrBeforeCareerDevelopment.get(String(player.id));
+    const after=Number(player.ovr)||0,delta=before==null?0:after-before;
+    const oldValue=Number(player.valueNum)||0;
+    if(delta&&oldValue>0){
+     const nextValue=Math.round(Math.min(300,Math.max(0.1,oldValue*Math.pow(1.045,delta)))*10)/10;
+     player.valueNum=nextValue;player.valueLabel=nextValue+'M';
+    }
+   });
+  }
+  const postLoanTraits=managerCareerMarketApi()?.assignEliteTraits(transition.players,oldId);
+  if(!postLoanTraits?.ok)throw new Error('Không thể cập nhật trait sau khi cầu thủ trẻ trở về: '+(postLoanTraits?.error||'module-missing'));
+  transition.players=postLoanTraits.players;
   const careerTeams=state.active.careerTeams||state.active.calendar?.teams||[];
   const nextCompetitionState=managerCareerBuildAnnualCompetitionState(
    SEASON,careerTeams,state.active.clubName,transition.season.seasonId
