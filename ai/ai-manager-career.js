@@ -87,16 +87,22 @@
   const schedule=season.sched&&season.sched[league];
   const allUnplayed=played.every(value=>value===0);
   let teams=rowNames.slice(),needsSchedule=false;
-  if(schedule==null||!isRecord(schedule)||schedule.season!==clean(season.seasonId)||
-     !Array.isArray(schedule.teams)||!Array.isArray(schedule.fill)||
-     schedule.fill.length>0||schedule.teams.length!==rowNames.length||
-     rowNames.some(item=>!schedule.teams.includes(item))||
-     schedule.teams.some(item=>!rowNames.includes(clean(item)))){
-   if(options?.allowUninitializedSchedule===true&&allUnplayed){
+  const realScheduleMatches=Boolean(schedule&&isRecord(schedule)&&
+   schedule.season===clean(season.seasonId)&&Array.isArray(schedule.teams)&&
+   Array.isArray(schedule.fill)&&schedule.fill.length===0&&
+   schedule.teams.length===rowNames.length&&
+   rowNames.every(item=>schedule.teams.includes(item))&&
+   schedule.teams.every(item=>rowNames.includes(clean(item))));
+  if(realScheduleMatches){
+   teams=schedule.teams.map(clean);
+  }else{
+   const legacyFillerRows=schedule&&Array.isArray(schedule.fill)?schedule.fill:[];
+   const safeToReplaceLegacy=schedule&&schedule.season===clean(season.seasonId)&&
+    allUnplayed&&legacyFillerRows.every(row=>isRecord(row)&&Number(row.played||0)===0);
+   if(options?.allowUninitializedSchedule===true&&allUnplayed&&
+      (schedule==null||safeToReplaceLegacy)){
     needsSchedule=true;
    }else return {ok:false,error:'inconsistent-league-schedule'};
-  }else{
-   teams=schedule.teams.map(clean);
   }
   const calendar=fixtures.build(season.seasonId,league,teams);
   if(!calendar.ok)return {ok:false,error:'inconsistent-league-schedule',detail:calendar.error};
@@ -198,7 +204,7 @@
    const matching=Array.isArray(clubs)?clubs.filter(club=>isRecord(club)&&clean(club.name)===name):[];
    if(matching.length!==1||clean(matching[0].domesticLeague)!==league)continue;
    const check=switchEligibility(season,clubs,name,{allowUninitializedSchedule:true});
-   if(!check.ok||check.leagueName!==league)continue;
+   if(!check.ok||check.leagueName!==league||check.remainingMatches===0)continue;
    const strength=Number(raw.teamStrength);
    if(!Number.isFinite(strength)||strength<1||strength>100)continue;
    const id='job:'+encodeURIComponent(clean(season.seasonId))+':'+Date.parse(at)+':'+kind+':'+encodeURIComponent(name);
