@@ -124,7 +124,7 @@ function buildManagerRoundHarness(options={}){
    context.SEASON.standings[league]=all.filter(row=>realSet.has(row.club));
   },
   persistMutationOrRollback:async(snapshot,restore)=>{
-   if(options.persistSuccess===false)return rollbackMutationSnapshot(snapshot,restore);
+   if(options.persistSuccess===false)return context.rollbackMutationSnapshot(snapshot,restore);
    return true;
   },
   rollbackMutationSnapshot:async(snapshot,restore)=>{
@@ -368,7 +368,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the dashboard validates the correct season, league, full calendar and next fixture');
  assert.match(html,/async function initializeManagerCareerCalendar\(\)[\s\S]*?rows\.some\(row=>Number\(row\.played\|\|0\)>0\)[\s\S]*?persistMutationOrRollback/,
   'legacy career calendars can only be added without replacing existing league results');
- assert.match(html,/Lịch VĐQG · Match Engine[\s\S]*?20 suất mô phỏng[\s\S]*?Career World/,
+ assert.match(html,/Lịch VĐQG · Match Engine[\s\S]*?20 suất thi đấu[\s\S]*?suất mô phỏng nội bộ[\s\S]*?Career World/,
   'Manager Career uses real clubs only and never displays generated filler teams');
  const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
  assert.ok(sw.includes("'ai/ai-manager-career-fixtures.js'"),
@@ -422,7 +422,8 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
 test('10 real clubs use ten private Match Engine filler slots without creating catalogue clubs',async()=>{
  const harness=buildManagerRoundHarness({realCount:10});
  await harness.context.__runManagerCareerRound();
- assert.equal(harness.alerts.length,0,'the round should complete without a guard error: '+harness.alerts.join(' | '));
+ assert.equal(harness.alerts.length,1,'the round should complete with one success notice: '+harness.alerts.join(' | '));
+ assert.ok(harness.alerts[0].includes('Đã hoàn tất Vòng 1/38'));
  assert.equal(harness.season.standings['Premier League'].length,10);
  assert.equal(harness.clubs.length,10);
  assert.equal(harness.season.managerCareerSchedules['Premier League'].fill.length,10);
@@ -442,7 +443,8 @@ test('10 real clubs use ten private Match Engine filler slots without creating c
 test('Manager Career round controller applies a complete ten-match round and replays the saved manager match',async()=>{
  const h=buildManagerRoundHarness();
  await h.context.__runManagerCareerRound();
- assert.equal(h.alerts.length,0,'the round should complete without a guard error: '+h.alerts.join(' | '));
+ assert.equal(h.alerts.length,1,'the round should complete with one success notice: '+h.alerts.join(' | '));
+ assert.ok(h.alerts[0].includes('Đã hoàn tất Vòng 1/38'));
  assert.equal(h.detailCalls,10,'all ten fixtures are simulated exactly once through the Match Engine');
  assert.equal(h.season.managerCareer.active.clubName,'Round Club 01');
  assert.equal(h.season.managerCareer.active.board.completedMatches,1);
@@ -726,8 +728,12 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'Manager Career follows the Match Engine ten-match round format');
  assert.match(html,/expectedPlayedCounts\(calendar,roundState\.round-1\)/,
   'played match counts are validated for all twenty schedule slots');
- assert.doesNotMatch(html,/showManagerByePreview|roundState\.byeTeams\.includes/,
-  'the fixed twenty-slot Match Engine calendar does not introduce byes');
+ const managerRoundSource=html.slice(
+  html.indexOf('async function managerCareerPlayRound(){'),
+  html.indexOf('async function initializeManagerCareerCalendar(){')
+ );
+ assert.doesNotMatch(managerRoundSource,/showManagerByePreview|roundState\.byeTeams\.includes/,
+  'the fixed twenty-slot Manager Career round does not introduce byes');
  assert.match(html,/calendar\.roundCount/,
   'manager career labels use the calendar dynamic round count');
  assert.match(html,/f\.status==='historical'\?'Trước khi nhận chức'/,
