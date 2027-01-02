@@ -518,6 +518,8 @@
   }
 
   async function sync(manual) {
+    if (typeof window !== 'undefined' && window.FOOTMOTDataReady === false)
+      return status('⏳ Đang nạp dữ liệu FOOTMOT…');
     // Career World is a separate local save scope. Never upload it to the
     // ordinary AI World cloud row or apply ordinary cloud data over it.
     if ((typeof window !== 'undefined' && window.FOOTMOTCareerScopeActive === true)) return status('Career World riêng · đồng bộ cloud đang tạm khóa');
