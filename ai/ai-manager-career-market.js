@@ -209,7 +209,7 @@
    for(const buyer of buyers){
     if(offers.length>=Math.max(0,Math.min(5,number(input.limit,5))))break;
     if(buyer.roster.length>=24||buyer.roster.filter(item=>text(item.position).toUpperCase()===position).length>=5)continue;
-    const id='mcm-sell:'+encodeURIComponent(seasonId)+':'+encodeURIComponent(String(player.id))+':'+encodeURIComponent(String(buyer.club.name));
+    const id='mcm-sell:'+encodeURIComponent(seasonId)+':'+String(now)+':'+encodeURIComponent(String(player.id))+':'+encodeURIComponent(String(buyer.club.name));
     if(existingIds.has(id))continue;
     const contract=input.financeApi.createContract(player,seasonId);
     if(!contract?.ok)continue;
