@@ -164,6 +164,41 @@ test('complete Manager Career season rolls forward privately with a fresh real-c
   'the original universe backup remains byte-for-byte restorable after rollover');
 });
 
+test('season rollover accepts a mid-season appointment with only the post-appointment matches managed',()=>{
+ const scenario=buildScenario();
+ const total=scenario.active.calendar.fixturesPerClub;
+ const startMatchesPlayed=2;
+ let board=Manager.createBoardPlan('2037/38','Alpha FC','League A',80,4,total).board;
+ board.completedMatches=startMatchesPlayed;
+ const managerFixtures=scenario.active.calendar.fixtures
+  .filter(f=>f.home==='Alpha FC'||f.away==='Alpha FC')
+  .sort((a,b)=>a.round-b.round);
+ managerFixtures.slice(startMatchesPlayed).forEach((fixture,index)=>{
+  const round=startMatchesPlayed+index+1;
+  const recorded=Manager.recordBoardMatch(board,{
+   home:fixture.home,away:fixture.away,
+   scoreHome:fixture.home==='Alpha FC'?2:0,
+   scoreAway:fixture.away==='Alpha FC'?2:0,
+   round,rank:1,playedAt:'2027-01-02T10:00:00.000Z'
+  });
+  assert.equal(recorded.ok,true);
+  board=recorded.board;
+ });
+ scenario.active.startMatchesPlayed=startMatchesPlayed;
+ scenario.active.board=board;
+ scenario.season.managerCareer.active.startMatchesPlayed=startMatchesPlayed;
+ scenario.season.managerCareer.active.board=board;
+ const result=Career.rollover({
+  ...scenario,fixturesApi:Fixtures,managerApi:Manager,financeApi:Finance,
+  archive:{seasonId:'2037/38',leagues:{}},
+  nextBrackets:{brackets:{'Champions League':{qf:[],sf:[],final:{winner:null}}}},
+  nextClubStrength:82
+ });
+ assert.equal(result.ok,true);
+ assert.equal(result.summary.matchesManaged,total-startMatchesPlayed);
+ assert.equal(result.season.managerCareer.active.startMatchesPlayed,0);
+});
+
 test('rollover refuses a partially played Manager Career calendar without mutating its source',()=>{
  const scenario=buildScenario({complete:false});
  const before=structuredClone({players:scenario.players,clubs:scenario.clubs,season:scenario.season});
