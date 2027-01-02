@@ -216,6 +216,57 @@ test('transfer window has five completed deals and does not count unaccepted off
  }).error,'window-deal-limit');
 });
 
+function buildManagerMarketScopeHarness(initialMarket){
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const start=html.indexOf('function managerCareerMarketApi(){');
+ const end=html.indexOf('function managerCareerMarketTargets(active){',start);
+ assert.ok(start>=0&&end>start,'market scope read/store helpers are extractable');
+ const season={
+  seasonId,managerCareer:{world:{careerId},active:{
+   clubName:'Manager FC',appointmentId,status:'active'
+  }},
+  managerCareerMarket:structuredClone(initialMarket)
+ };
+ const context={window:{FOOTMOTManagerCareerMarket:Market},SEASON:season};
+ vm.runInNewContext(html.slice(start,end)+
+  '\\nthis.__readMarket=managerCareerMarketRead;this.__storeMarket=managerCareerMarketStore;',context);
+ return {context,season,active:season.managerCareer.active};
+}
+
+test('reading a new appointment market is side-effect free; old scope is archived only on write',()=>{
+ const previous=Market.createState(seasonId,'Manager FC','career-old','appointment-old').state;
+ previous.incomingOffers.push({
+  id:'old-scope-offer',playerId:'old-player',playerName:'Old Player',
+  fromClub:'Manager FC',toClub:'Buyer FC',feeM:2,annualWageM:1,
+  contractYears:2,agentFeeRate:0.05,offeredAt:'2027-01-02T00:00:00.000Z',
+  expiresAt:'2027-01-09T00:00:00.000Z',status:'pending'
+ });
+ const harness=buildManagerMarketScopeHarness(previous);
+ const beforeRead=structuredClone(harness.season);
+ const read=harness.context.__readMarket(harness.active);
+ assert.equal(read.ok,true);
+ assert.equal(read.state.careerId,careerId);
+ assert.equal(read.state.appointmentId,appointmentId);
+ assert.deepEqual(harness.season,beforeRead,
+  'rendering a new appointment market must not mutate the active save or archive history');
+
+ const stored=harness.context.__storeMarket(harness.active,read.state);
+ assert.equal(stored.ok,true);
+ assert.equal(harness.season.managerCareerMarket.careerId,careerId);
+ assert.equal(harness.season.managerCareerMarket.appointmentId,appointmentId);
+ assert.equal(harness.season.managerCareerMarketHistory.length,1);
+ assert.equal(harness.season.managerCareerMarketHistory[0].careerId,'career-old');
+ assert.equal(harness.season.managerCareerMarketHistory[0].appointmentId,'appointment-old');
+
+ const beforeSecondRead=structuredClone(harness.season);
+ const second=harness.context.__readMarket(harness.active);
+ assert.equal(second.ok,true);
+ assert.deepEqual(harness.season,beforeSecondRead,
+  'reading an already scoped market also stays side-effect free');
+ assert.equal(harness.season.managerCareerMarketHistory.length,1,
+  'the same previous appointment is archived exactly once');
+});
+
 function managerTransferHarness({careerScopeActive=true}={}){
  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  const start=source.indexOf('function managerCareerApplyTransfer(input){');
