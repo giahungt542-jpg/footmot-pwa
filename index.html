@@ -2858,7 +2858,7 @@ function managerCareerOfferCandidates(reason,active=null,historyRecord=null){
    teamStrength:Number(teamStrength(club.name))
   }))
   .filter(item=>item.leagueName&&Number.isFinite(item.teamStrength)&&
-   (kind==='dismissal'?item.teamStrength<sourceStrength:item.teamStrength>=sourceStrength+2))
+   (kind==='dismissal'?item.teamStrength<=sourceStrength-5:item.teamStrength>=sourceStrength+2))
   .sort((a,b)=>kind==='dismissal'
    ? b.teamStrength-a.teamStrength
    : a.teamStrength-b.teamStrength);
