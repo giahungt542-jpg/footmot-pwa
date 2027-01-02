@@ -193,12 +193,19 @@
   const kind=clean(reason),at=clean(timestamp);
   if(!['poaching','dismissal'].includes(kind)||!validDate(at)||!Array.isArray(candidates))
    return {ok:false,error:'invalid-offer-input'};
-  if(kind==='poaching'&&!current.active)return {ok:false,error:'not-employed'};
+  let sourceStrength=NaN;
+  if(kind==='poaching'){
+   if(!current.active)return {ok:false,error:'not-employed'};
+   sourceStrength=Number(current.active.board?.assessedStrength);
+  }
   if(kind==='dismissal'){
    if(current.active)return {ok:false,error:'not-dismissed'};
    const last=current.history[current.history.length-1];
    if(!last||last.departureReason!=='board-dismissal')return {ok:false,error:'not-dismissed'};
+   sourceStrength=Number(last.clubStrength);
   }
+  if(!Number.isFinite(sourceStrength)||sourceStrength<1||sourceStrength>100)
+   return {ok:false,error:'source-strength-unavailable'};
   const existing=current.offers.filter(item=>item.status==='pending'&&Date.parse(item.expiresAt)>Date.parse(at));
   const existingNames=new Set(existing.map(item=>item.clubName));
   const next=existing.slice(),used=new Set(existing.map(item=>item.id));
@@ -214,6 +221,8 @@
    if(!check.ok||check.leagueName!==league||check.remainingMatches===0)continue;
    const strength=Number(raw.teamStrength);
    if(!Number.isFinite(strength)||strength<1||strength>100)continue;
+   if(kind==='dismissal'&&strength>=sourceStrength)continue;
+   if(kind==='poaching'&&strength<sourceStrength+2)continue;
    const id='job:'+encodeURIComponent(clean(season.seasonId))+':'+Date.parse(at)+':'+kind+':'+encodeURIComponent(name);
    if(used.has(id))continue;
    const expiresAt=new Date(Date.parse(at)+30*24*60*60*1000).toISOString();
