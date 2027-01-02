@@ -84,7 +84,7 @@
   const fixtures=root.FOOTMOTManagerCareerFixtures;
   if(!fixtures||typeof fixtures.build!=='function'||typeof fixtures.inferCompletedRounds!=='function')
    return {ok:false,error:'fixture-module-unavailable'};
-  const schedule=season.sched&&season.sched[league];
+  const schedule=season.managerCareerSchedules&&season.managerCareerSchedules[league];
   const allUnplayed=played.every(value=>value===0);
   let teams=rowNames.slice(),needsSchedule=false;
   const realScheduleMatches=Boolean(schedule&&isRecord(schedule)&&
