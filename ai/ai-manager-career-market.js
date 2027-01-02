@@ -256,7 +256,8 @@
   const offeredAt=text(now)||new Date().toISOString();
   if(!dateValid(offeredAt))return {ok:false,error:'invalid-offer-date'};
   if(checked.state.outgoingOffers.some(item=>item.playerId===String(target.playerId)&&
-     ['accepted','countered','completed'].includes(item.status)))
+     (item.status==='accepted'||item.status==='completed'||
+      (item.status==='countered'&&Date.parse(item.expiresAt)>Date.parse(offeredAt)))))
    return {ok:false,error:'player-already-negotiated'};
   const id='mcm-buy:'+encodeURIComponent(checked.state.seasonId)+':'+encodeURIComponent(checked.state.clubName)+':'+
    encodeURIComponent(target.playerId)+':'+String(checked.state.outgoingOffers.length+1);
