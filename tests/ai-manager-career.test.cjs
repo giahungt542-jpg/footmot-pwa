@@ -29,37 +29,45 @@ function buildManagerRoundHarness(options={}){
  const begin=source.indexOf('async function managerCareerPlayRound(){');
  const end=source.indexOf('async function initializeManagerCareerCalendar(){',begin);
  assert.ok(begin>=0&&end>begin,'the round controller must be extractable for an integration test');
- const teams=Array.from({length:20},(_,index)=>'Round Club '+String(index+1).padStart(2,'0'));
- const realCount=Math.min(20,Math.max(2,Number(options.realCount)||20));
- const realTeams=teams.slice(0,realCount);
- const league='Premier League';
+ const realCount=Math.min(64,Math.max(2,Number(options.realCount??10)));
+ const realTeams=Array.from({length:realCount},(_,index)=>'Round Club '+String(index+1).padStart(2,'0'));
+ const teams=realTeams.slice(),league='Premier League';
  const calendar=Fixtures.build('2037/38',league,teams);
  assert.equal(calendar.ok,true);
  calendar.realTeams=realTeams.slice();
  const rows=realTeams.map(club=>({club,played:0,win:0,draw:0,loss:0,gf:0,ga:0,points:0}));
- const fill=teams.slice(realCount).map(club=>({club,played:0,win:0,draw:0,loss:0,gf:0,ga:0,points:0,form:[],str:72}));
+ const fill=[];
  const initialClubs=realTeams.map(name=>({name,h2h:[]}));
+ const sharedSchedule={season:'2037/38',teams:realTeams.slice(),fill:[],marker:'ordinary-world-untouched'};
  const season={
   seasonId:'2037/38',
   standings:{[league]:rows},
   managerCareerSchedules:{[league]:{season:'2037/38',teams:teams.slice(),realTeams:realTeams.slice(),fill,swing:{}}},
-  sched:{[league]:{season:'2037/38',teams:teams.slice(),realTeams:realTeams.slice(),fill:structuredClone(fill),swing:{}}},
+  sched:{[league]:structuredClone(sharedSchedule)},
   managerCareer:{active:{
    clubName:realTeams[0],leagueName:league,appointedSeasonId:'2037/38',calendar
   }},
   phaseByLeague:{},phaseSnap:{},matchHistory:[]
  };
- const initialSeason=structuredClone(season),clubs=structuredClone(initialClubs);
+ const initialSeason=structuredClone(season),initialClubs=structuredClone(initialClubs);
  let detailCalls=0,rollbackCalls=0,liveReplay=null,liveReplayCalls=0;
+ let roundPreview=null,byePreviewCalls=0;
  const alerts=[];
  const context={
   window:{FOOTMOTManagerCareerFixtures:Fixtures},
-  MANAGER_CAREER_ENGINE_SLOTS:20,MANAGER_CAREER_ENGINE_MATCHES:38,
-  SEASON:season,CLUBS:clubs,
+  MANAGER_CAREER_MAX_TEAMS:64,
+  managerCareerRoundPhase(round,roundCount){
+   const total=Number(roundCount);
+   const first=Math.min(total-1,Math.max(1,Math.round(total*7/38)));
+   const second=Math.min(total,Math.max(first+1,Math.round(total*24/38)));
+   return Number(round)<=first?1:Number(round)<=second?2:3;
+  },
+  SEASON:season,CLUBS:initialClubs,
   managerCareerApi:()=>({
    read:current=>({ok:true,active:current.managerCareer.active}),
    validateSubstitutionPlan:plan=>Manager.validateSubstitutionPlan(plan),
-   createBoardPlan:(seasonId,clubName,leagueName,strength)=>Manager.createBoardPlan(seasonId,clubName,leagueName,strength),
+   createBoardPlan:(seasonId,clubName,leagueName,strength,teamCount,totalMatches)=>
+    Manager.createBoardPlan(seasonId,clubName,leagueName,strength,teamCount,totalMatches),
    recordBoardMatch:(board,match)=>Manager.recordBoardMatch(board,match),
    authorize:(current,capability,clubName)=>({ok:true,allowed:options.denyMatchPermission!==true&&capability==='direct-managed-club-matches'&&clubName===current.managerCareer.active.clubName})
   }),
@@ -68,28 +76,10 @@ function buildManagerRoundHarness(options={}){
   beginSeasonMutation:async()=>true,
   endSeasonMutation:()=>{},
   alert:message=>alerts.push(String(message)),
-  showManagerRoundPreview:async()=>true,
+  showManagerRoundPreview:async(home,away)=>{roundPreview={home,away};return true;},
+  showManagerByePreview:async()=>{byePreviewCalls++;return true;},
   cloneFootmotValue:value=>structuredClone(value),
   teamStrength:()=>76,
-  roundPairs(input,round){
-   const size=input.length,m=size-1,r=round%m,rest=input.slice(1);
-   const order=[input[0],...rest.slice(r),...rest.slice(0,r)];
-   return Array.from({length:size/2},(_,index)=>{
-    let pair=[order[index],order[size-1-index]];
-    if(index===0&&r%2)pair.reverse();
-    return round>=m?pair.reverse():pair;
-   });
-  },
-  simulateScore(homeStrength,awayStrength){
-   return {goalsA:Math.max(0,Math.round((homeStrength-awayStrength)/35+1)),
-    goalsB:Math.max(0,Math.round((awayStrength-homeStrength)/40+0.5))};
-  },
-  addResult(row,goalsFor,goalsAgainst){
-   row.played++;row.gf+=goalsFor;row.ga+=goalsAgainst;
-   if(goalsFor>goalsAgainst){row.win++;row.points=(row.points||0)+3;}
-   else if(goalsFor<goalsAgainst)row.loss++;
-   else{row.draw++;row.points=(row.points||0)+1;}
-  },
   simulateMatchDetail(home,away,comp,phase,round){
    detailCalls++;
    if(options.failOnMatch===detailCalls)throw new Error('simulated match failure '+detailCalls);
@@ -116,7 +106,7 @@ function buildManagerRoundHarness(options={}){
   autoRankCurrentLeague:leagueName=>{
    assert.equal(leagueName,league);
    const realSet=new Set(context.SEASON.standings[league].map(row=>row.club));
-   const all=[...context.SEASON.standings[league],...(context.SEASON.sched?.[league]?.fill||[])];
+   const all=[...context.SEASON.standings[league],...(context.SEASON.managerCareerSchedules?.[league]?.fill||[])];
    const points=row=>Number(row.win||0)*3+Number(row.draw||0);
    const gd=row=>Number(row.gf||0)-Number(row.ga||0);
    all.sort((a,b)=>points(b)-points(a)||gd(b)-gd(a)||Number(b.gf||0)-Number(a.gf||0));
@@ -138,16 +128,17 @@ function buildManagerRoundHarness(options={}){
  vm.runInNewContext(source.slice(begin,end)+
   '\nthis.__runManagerCareerRound=managerCareerPlayRound;',context);
  return {
-  context,initialSeason,initialClubs,alerts,realTeams,teams,
+  context,initialSeason,initialClubs,alerts,realTeams,teams,sharedSchedule,
   get season(){return context.SEASON;},
   get clubs(){return context.CLUBS;},
   get detailCalls(){return detailCalls;},
   get rollbackCalls(){return rollbackCalls;},
   get liveReplay(){return liveReplay;},
-  get liveReplayCalls(){return liveReplayCalls;}
+  get liveReplayCalls(){return liveReplayCalls;},
+  get roundPreview(){return roundPreview;},
+  get byePreviewCalls(){return byePreviewCalls;}
  };
 }
-
 test('empty profile reads without mutating the season',()=>{
  const season=fixture(),before=structuredClone(season),r=Manager.read(season);
  assert.equal(r.ok,true);
@@ -419,51 +410,77 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'only a saved manager-controlled match is replayed');
 });
  
-test('10 real clubs use ten private Match Engine filler slots without creating catalogue clubs',async()=>{
+test('10 real clubs use an 18-round double round-robin without generated filler clubs',async()=>{
  const harness=buildManagerRoundHarness({realCount:10});
  await harness.context.__runManagerCareerRound();
  assert.equal(harness.alerts.length,1,'the round should complete with one success notice: '+harness.alerts.join(' | '));
- assert.ok(harness.alerts[0].includes('Đã hoàn tất Vòng 1/38'));
+ assert.ok(harness.alerts[0].includes('Đã hoàn tất Vòng 1/18'));
  assert.equal(harness.season.standings['Premier League'].length,10);
  assert.equal(harness.clubs.length,10);
- assert.equal(harness.season.managerCareerSchedules['Premier League'].fill.length,10);
- assert.equal(harness.season.sched['Premier League'].fill.length,10);
- assert.equal(harness.season.managerCareer.active.calendar.roundCount,38);
- assert.equal(harness.season.managerCareer.active.calendar.fixtures.length,380);
- assert.ok(harness.season.managerCareerSchedules['Premier League'].fill.every(row=>row.played===1));
- assert.ok(harness.season.managerCareerSchedules['Premier League'].fill.every(row=>
-  !harness.clubs.some(club=>club.name===row.club)));
- assert.ok(harness.detailCalls>=5&&harness.detailCalls<=10,
-  'real-vs-real and real-vs-filler use Match Engine; filler-vs-filler stays internal');
- assert.equal(harness.season.matchHistory.length,harness.detailCalls);
+ assert.equal(harness.season.managerCareerSchedules['Premier League'].fill.length,0);
+ assert.equal(harness.season.managerCareer.active.calendar.teamCount,10);
+ assert.equal(harness.season.managerCareer.active.calendar.roundCount,18);
+ assert.equal(harness.season.managerCareer.active.calendar.fixtures.length,90);
+ assert.equal(harness.season.managerCareer.active.calendar.fixturesPerClub,18);
+ assert.ok(harness.season.standings['Premier League'].every(row=>row.played===1));
+ assert.deepEqual(harness.season.sched['Premier League'],harness.sharedSchedule,
+  'Manager Career must not write its private schedule or results to the ordinary AI World schedule');
+ assert.equal(harness.detailCalls,5,'a 10-club round contains five real fixtures');
+ assert.equal(harness.season.matchHistory.length,5);
  assert.equal(harness.season.managerCareer.active.board.completedMatches,1);
- assert.equal(harness.season.managerCareer.active.board.teamCount,20);
+ assert.equal(harness.season.managerCareer.active.board.teamCount,10);
+ assert.equal(harness.season.managerCareer.active.board.totalMatches,18);
 });
 
-test('Manager Career round controller applies a complete ten-match round and replays the saved manager match',async()=>{
- const h=buildManagerRoundHarness();
+test('a seven-club league processes a bye without inventing a manager match',async()=>{
+ const harness=buildManagerRoundHarness({realCount:7});
+ assert.equal(harness.season.managerCareer.active.calendar.roundCount,14);
+ assert.equal(harness.season.managerCareer.active.calendar.fixtureCount,42);
+ assert.equal(Fixtures.roundPairs(harness.teams,0).length,3);
+ await harness.context.__runManagerCareerRound();
+ assert.equal(harness.alerts.length,1,'the bye round should complete: '+harness.alerts.join(' | '));
+ assert.ok(harness.alerts[0].includes('nghỉ lượt ở Vòng 1'));
+ assert.equal(harness.byePreviewCalls,1);
+ assert.equal(harness.roundPreview,null);
+ assert.equal(harness.detailCalls,3,'only the three real fixtures in the round are simulated');
+ assert.equal(harness.season.standings['Premier League'].find(row=>row.club===harness.realTeams[0]).played,0,
+  'the club with a bye does not gain a played match');
+ assert.ok(harness.season.standings['Premier League'].filter(row=>row.club!==harness.realTeams[0]).every(row=>row.played===1));
+ assert.equal(harness.season.matchHistory.length,3);
+ assert.equal(harness.season.managerCareer.active.board,undefined,
+  'a bye does not count as a manager-controlled match or update board confidence');
+ assert.equal(harness.liveReplayCalls,0,'there is no match replay on a bye');
+ assert.deepEqual(harness.season.sched['Premier League'],harness.sharedSchedule,
+  'the ordinary AI World schedule remains unchanged');
+ assert.equal(Fixtures.nextRound(harness.season.managerCareer.active.calendar).round,2);
+});
+
+test('Manager Career round controller applies all real fixtures and replays the saved manager match',async()=>{
+ const h=buildManagerRoundHarness({realCount:10});
  await h.context.__runManagerCareerRound();
  assert.equal(h.alerts.length,1,'the round should complete with one success notice: '+h.alerts.join(' | '));
- assert.ok(h.alerts[0].includes('Đã hoàn tất Vòng 1/38'));
- assert.equal(h.detailCalls,10,'all ten fixtures are simulated exactly once through the Match Engine');
+ assert.ok(h.alerts[0].includes('Đã hoàn tất Vòng 1/18'));
+ assert.equal(h.detailCalls,5,'all five fixtures are simulated exactly once through the Match Engine');
  assert.equal(h.season.managerCareer.active.clubName,'Round Club 01');
  assert.equal(h.season.managerCareer.active.board.completedMatches,1);
+ assert.equal(h.season.managerCareer.active.board.totalMatches,18);
+ assert.equal(h.season.managerCareer.active.board.teamCount,10);
  assert.equal(h.season.managerCareer.active.board.shortTerm.results.length,1);
  assert.equal(h.season.managerCareer.active.board.confidence,73);
- assert.equal(h.season.matchHistory.length,10);
+ assert.equal(h.season.matchHistory.length,5);
  assert.ok(h.season.matchHistory.every(detail=>detail.fixtureId&&detail.id));
  assert.equal(h.season.matchHistory.filter(detail=>detail.managerControlled).length,1);
  assert.equal(h.season.standings['Premier League'].every(row=>row.played===1),true);
- assert.equal(h.season.managerCareer.active.calendar.fixtures.filter(f=>f.status==='played').length,10);
+ assert.equal(h.season.managerCareer.active.calendar.fixtures.filter(f=>f.status==='played').length,5);
  assert.equal(Fixtures.validate(h.season.managerCareer.active.calendar).ok,true);
  assert.equal(Fixtures.nextRound(h.season.managerCareer.active.calendar).round,2);
  assert.equal(h.season.managerCareer.active.lastMatch.round,1);
  assert.equal(h.liveReplayCalls,1);
  assert.equal(h.liveReplay.managerControlled,true);
- assert.ok(h.alerts.some(message=>message.includes('Vòng 1/38 đã hoàn tất')));
+ assert.equal(h.roundPreview.home,'Round Club 01','the managed club is shown in its actual home/away position for the first fixture');
+ assert.equal(h.roundPreview.away,'Round Club 10');
  assert.equal(h.rollbackCalls,0);
 });
-
 
 test('Manager Career controls its knockout fixture with saved XI and substitution orders',()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
