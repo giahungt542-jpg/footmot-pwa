@@ -16,6 +16,11 @@ test('Manager Career exposes competition stats and the international youth devel
  assert.ok(html.includes('managerCareerSignYouthProspect'));
  assert.ok(html.includes('managerCareerLoanYouth'));
  assert.ok(html.includes('youthApi.rollover'));
+ assert.ok(html.includes('Giá CLB yêu cầu:'));
+ assert.ok(html.includes('traitChipHtml(target.trait,target.currentClub,player)'));
+ assert.ok(html.includes('Trong ngân sách hiện có'));
+ assert.ok(html.includes("api.transferWindow(SEASON,active)"));
+ assert.ok(html.includes("windowInfo.description"));
  assert.ok(sw.includes("footmot-v33"));
  assert.ok(sw.includes("'ai/ai-manager-career-stats.js'"));
  assert.ok(sw.includes("'ai/ai-manager-career-youth.js'"));
