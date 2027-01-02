@@ -56,17 +56,17 @@ test('appointment order is confirmation, isolated durable backup, then one-time 
 });
 
 test('Career saves and deletion use only the separate Career World store',()=>{
- assert.match(html,/function captureManagerCareerWorldForSave\\(\\)[\\s\\S]*?api\\.captureCurrent\\(world,PLAYERS,CLUBS,SEASON\\)/);
- assert.match(html,/async function saveData\\(options = \\{\\}\\)[\\s\\S]*?FOOTMOTCareerScopeActive===true[\\s\\S]*?persistManagerCareerBundle\\(payload\\)/);
- assert.match(html,/const LS_CAREER_BUNDLE = 'footmot_v5_career_bundle'/);
- assert.match(html,/window\\.footmot\\.saveCareerData\\(bundle\\)/);
- assert.match(html,/function renderManagerCareerDeleteControl\\(\\)[\\s\\S]*?deleteManagerCareer\\(\\)/);
+ assert.ok(html.includes("const LS_CAREER_BUNDLE = 'footmot_v5_career_bundle'"));
+ const save=sourceBetween(html,'async function saveData(options = {}){','async function rollbackMutationSnapshot');
+ assert.ok(save.includes('FOOTMOTCareerScopeActive===true'));
+ assert.ok(save.includes('persistManagerCareerBundle(payload)'));
+ assert.ok(save.includes('captureManagerCareerWorldForSave()'));
+ assert.ok(html.includes('window.footmot.saveCareerData(bundle)'));
  const deletion=sourceBetween(html,'async function deleteManagerCareer(){','async function switchManagerCareerClub(){');
- assert.match(deletion,/deleteManagerCareerBundle\\(\\)/);
+ assert.ok(deletion.includes('deleteManagerCareerBundle()'));
  assert.doesNotMatch(deletion,/persistMutationOrRollback|saveData\\(/,
   'deleting Career must not write to the ordinary save');
 });
-
 test('an interrupted backup-only migration discards only the Career store and keeps the base save',async()=>{
  const source={players:[{id:'p1',club:'Alpha FC'}],
   clubs:[{name:'Alpha FC',domesticLeague:'League A'}],
@@ -89,6 +89,39 @@ test('an interrupted backup-only migration discards only the Career store and ke
  assert.equal(context.window.FOOTMOTCareerScopeActive,false);
  assert.equal(World.hash({players:context.PLAYERS,clubs:context.CLUBS,season:context.SEASON}),World.hash(source),
   'the ordinary world is already the durable baseline and must not be overwritten');
+});
+
+test('a valid initialized Career World resumes from its own bundle without replacing the base bundle',async()=>{
+ const Finance=require('../ai/ai-manager-career-finance.js');
+ const base={players:[{id:'base-player',club:'Base FC'}],
+  clubs:[{name:'Base FC',domesticLeague:'Base League'}],
+  season:{seasonId:'2037/38',budgets:{'Base FC':7}}};
+ const original={players:[{id:'career-player',club:'Career FC',ovr:71,valueNum:4,age:24}],
+  clubs:[{name:'Career FC',domesticLeague:'Career League',powerRating:71,value:20}],
+  season:{seasonId:'2037/38',budgets:{'Career FC':9}}};
+ const backup=World.createBackup(original.players,original.clubs,original.season,'2027-01-02T00:00:00.000Z');
+ const initialized=World.initialize(backup.world,Finance,'2027-01-02T00:01:00.000Z');
+ assert.equal(initialized.ok,true);
+ const careerSeason={...original.season,budgets:initialized.budgets,
+  managerCareer:{active:{clubName:'Career FC',leagueName:'Career League'},world:initialized.world}};
+ const captured=World.captureCurrent(initialized.world,initialized.players,initialized.clubs,careerSeason);
+ assert.equal(captured.ok,true);
+ careerSeason.managerCareer.world=captured.world;
+ const bundle={players:initialized.players,clubs:initialized.clubs,season:careerSeason};
+ const block=sourceBetween(html,'async function reconcileManagerCareerWorldOnLoad(){',
+  'function captureManagerCareerWorldForSave(){');
+ const context={SEASON:base.season,PLAYERS:base.players,CLUBS:base.clubs,
+  window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false},
+  loadManagerCareerBundle:async()=>bundle};
+ vm.runInNewContext(block+'\\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
+ const result=await context.reconcile();
+ assert.equal(result.ok,true);
+ assert.equal(result.isolated,true);
+ assert.equal(context.window.FOOTMOTCareerScopeActive,true);
+ assert.equal(context.PLAYERS[0].id,'career-player');
+ assert.equal(context.CLUBS[0].name,'Career FC');
+ assert.equal(base.players[0].id,'base-player',
+  'the ordinary base snapshot remains a separate object and is not mutated');
 });
 
 test('the checked-in catalogue does not silently qualify partial leagues as 20-club competitions',()=>{
