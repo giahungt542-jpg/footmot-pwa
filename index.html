@@ -2233,9 +2233,11 @@ function managerCareerBlocksWorldMarket(action){
   }
   return false;
 }
+const MANAGER_CAREER_ENGINE_SLOTS=20;
+const MANAGER_CAREER_ENGINE_MATCHES=38;
 function managerCareerRealLeagueReadiness(league,rows){
  const name=String(league||'').trim();
- if(!name||!Array.isArray(rows)||rows.length<2)
+ if(!name||!Array.isArray(rows)||rows.length<2||rows.length>MANAGER_CAREER_ENGINE_SLOTS)
   return {ok:false,error:'real-club-list-invalid'};
  const teams=rows.map(row=>String(row?.club||'').trim());
  if(teams.some(team=>!team)||new Set(teams).size!==teams.length)
@@ -2246,63 +2248,80 @@ function managerCareerRealLeagueReadiness(league,rows){
    const clubName=String(club.name||'').trim();
    if(clubName)registrations.set(clubName,(registrations.get(clubName)||0)+1);
   });
- // The active standings define who is actually playing this league this season.
- // Extra catalogue entries are not silently added to the competition.
  if(teams.some(team=>registrations.get(team)!==1))
   return {ok:false,error:'real-club-list-mismatch'};
- return {ok:true,teams,teamCount:teams.length};
+ return {
+  ok:true,teams,realTeams:teams.slice(),realTeamCount:teams.length,
+  teamCount:teams.length,scheduleTeamCount:MANAGER_CAREER_ENGINE_SLOTS
+ };
 }
-function managerCareerRealLeagueSchedule(league,rows){
+function managerCareerRealLeagueSchedule(league,rows,targetSeason=SEASON){
  const name=String(league||'').trim();
- if(!name||!Array.isArray(rows)||rows.length<2)
-  return {ok:false,error:'real-club-list-invalid'};
- const teams=rows.map(row=>String(row?.club||'').trim());
- if(teams.some(team=>!team)||new Set(teams).size!==teams.length)
-  return {ok:false,error:'real-club-list-mismatch'};
- const registrations=new Map();
- CLUBS.filter(club=>club&&String(club.domesticLeague||'').trim()===name)
-  .forEach(club=>{
-   const clubName=String(club.name||'').trim();
-   if(clubName)registrations.set(clubName,(registrations.get(clubName)||0)+1);
-  });
- if(teams.some(team=>registrations.get(team)!==1))
-  return {ok:false,error:'real-club-list-mismatch'};
- SEASON.managerCareerSchedules=SEASON.managerCareerSchedules||{};
- const managerSchedule=SEASON.managerCareerSchedules[name];
- const activeCalendar=SEASON.managerCareer?.active?.leagueName===name
-  ? SEASON.managerCareer.active.calendar:null;
- const worldSchedule=SEASON.sched?.[name];
- const source=managerSchedule?.season===SEASON?.seasonId?managerSchedule:(
-  activeCalendar&&activeCalendar.seasonId===SEASON?.seasonId&&
-  Array.isArray(activeCalendar.teams)&&Array.isArray(activeCalendar.fixtures)
-   ? {season:activeCalendar.seasonId,teams:activeCalendar.teams,fill:[]}
-   : worldSchedule
- );
+ const readiness=managerCareerRealLeagueReadiness(name,rows);
+ if(!readiness.ok)return readiness;
+ if(!targetSeason||!String(targetSeason.seasonId||'').trim())
+  return {ok:false,error:'invalid-season'};
+ const realTeams=readiness.teams;
+ const expectedFillCount=MANAGER_CAREER_ENGINE_SLOTS-realTeams.length;
+ const schedules=targetSeason.managerCareerSchedules||(targetSeason.managerCareerSchedules={});
+ const managerSchedule=schedules[name];
+ const worldSchedule=targetSeason.sched?.[name];
+ const source=managerSchedule?.season===targetSeason.seasonId?managerSchedule:worldSchedule;
  const sourceTeams=Array.isArray(source?.teams)
   ? source.teams.map(team=>String(team||'').trim()):[];
- const validReal=Boolean(source&&source.season===SEASON?.seasonId&&
-  Array.isArray(source.fill)&&source.fill.length===0&&
-  sourceTeams.length===teams.length&&new Set(sourceTeams).size===teams.length&&
-  sourceTeams.every(team=>teams.includes(team)));
- if(validReal){
-  if(!managerSchedule){
-   const copied={season:SEASON.seasonId,teams:teams.slice(),fill:[]};
-   SEASON.managerCareerSchedules[name]=copied;
-   return {ok:true,schedule:copied,created:true,copiedFromExisting:true,teams:teams.slice(),teamCount:teams.length};
+ const sourceFill=Array.isArray(source?.fill)?source.fill:[];
+ const sourceFillNames=sourceFill.map(row=>String(row?.club||'').trim());
+ const validSource=Boolean(source&&source.season===targetSeason.seasonId&&
+  sourceTeams.length===MANAGER_CAREER_ENGINE_SLOTS&&
+  new Set(sourceTeams).size===MANAGER_CAREER_ENGINE_SLOTS&&
+  sourceFill.length===expectedFillCount&&
+  sourceFillNames.every(Boolean)&&new Set(sourceFillNames).size===sourceFillNames.length&&
+  realTeams.every(team=>sourceTeams.includes(team))&&
+  sourceFillNames.every(team=>sourceTeams.includes(team)&&!realTeams.includes(team))&&
+  sourceTeams.every(team=>realTeams.includes(team)||sourceFillNames.includes(team))&&
+  (!Array.isArray(source.realTeams)||(
+   source.realTeams.length===realTeams.length&&
+   source.realTeams.every((team,index)=>team===realTeams[index])
+  ))&&sourceFill.every(row=>
+   Number.isSafeInteger(Number(row.played||0))&&Number(row.played||0)>=0&&
+   Number(row.played||0)<=MANAGER_CAREER_ENGINE_MATCHES&&Number.isFinite(Number(row.str))
+  ));
+ let schedule;
+ if(validSource){
+  schedule=cloneFootmotValue(source);
+  schedule.realTeams=realTeams.slice();
+ }else{
+  const allUnplayed=rows.every(row=>Number(row?.played||0)===0);
+  const legacyFill=Array.isArray(source?.fill)?source.fill:[];
+  const safeToReplaceLegacy=source&&source.season===targetSeason.seasonId&&
+   allUnplayed&&legacyFill.every(row=>Number(row?.played||0)===0);
+  if(!allUnplayed||(source&&!safeToReplaceLegacy))
+   return {ok:false,error:'cannot-replace-started-real-league-schedule'};
+  const fill=[];
+  for(let index=1;realTeams.length+fill.length<MANAGER_CAREER_ENGINE_SLOTS;index++){
+   fill.push({
+    club:name+' · Đội '+index,played:0,win:0,draw:0,loss:0,
+    gf:0,ga:0,form:[],
+    str:Math.round((66+Math.random()*11)*10)/10
+   });
   }
-  return {ok:true,schedule:managerSchedule,created:false,teams:teams.slice(),teamCount:teams.length};
+  const teams=[...realTeams,...fill.map(row=>row.club)].sort(()=>Math.random()-.5);
+  schedule={
+   season:targetSeason.seasonId,teams,fill,realTeams:realTeams.slice()
+  };
  }
- const allUnplayed=rows.every(row=>Number(row?.played||0)===0);
- const sourceHasStartedFiller=Boolean(worldSchedule&&worldSchedule.season===SEASON?.seasonId&&
-  Array.isArray(worldSchedule.fill)&&
-  worldSchedule.fill.some(row=>Number(row?.played||0)>0));
- const managerHasStartedFiller=Boolean(managerSchedule&&Array.isArray(managerSchedule.fill)&&
-  managerSchedule.fill.some(row=>Number(row?.played||0)>0));
- if(!allUnplayed||sourceHasStartedFiller||managerHasStartedFiller)
-  return {ok:false,error:'cannot-replace-started-real-league-schedule'};
- const schedule={season:SEASON.seasonId,teams:teams.slice(),fill:[]};
- SEASON.managerCareerSchedules[name]=schedule;
- return {ok:true,schedule,created:true,teams:teams.slice(),teamCount:teams.length};
+ // This is a Career World copy, never the ordinary save. Expose the same
+ // schedule under the existing Match Engine path so ranking and simulation
+ // helpers use the identical 20-slot / 38-round model.
+ schedules[name]=schedule;
+ targetSeason.sched=targetSeason.sched||{};
+ targetSeason.sched[name]=schedule;
+ return {
+  ok:true,schedule,teams:schedule.teams.slice(),fill:schedule.fill,
+  realTeams:realTeams.slice(),realTeamCount:realTeams.length,
+  teamCount:schedule.teams.length,created:!validSource,
+  copiedFromExisting:validSource
+ };
 }
 function managerCareerErrorMessage(code){
  const messages={
