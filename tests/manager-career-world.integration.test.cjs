@@ -39,46 +39,56 @@ test('normal app boot and legacy finance helpers do not run initializeWorld',()=
  assert.equal(initializeCalls,0);
 });
 
-test('appointment order is explicit confirmation, durable backup, then one-time migration',()=>{
+test('appointment order is confirmation, isolated durable backup, then one-time migration',()=>{
  const block=sourceBetween(html,'async function startManagerCareer(name){',
-  'async function switchManagerCareerClub(){');
+  'function renderManagerCareerDeleteControl(){');
  const confirm=block.indexOf("askConfirm('Xác nhận trở thành HLV trưởng");
  const backup=block.indexOf('worldApi.createBackup(');
- const durableBackup=block.indexOf('persistMutationOrRollback(rollbackSnapshot,restoreSnapshot');
+ const durableBackup=block.indexOf('persistManagerCareerBundle(backupBundle)');
  const migration=block.indexOf('worldApi.initialize(');
  assert.ok(confirm>=0&&backup>confirm,'migration cannot start before the user confirms');
- assert.ok(durableBackup>backup,'backup must be committed before migration');
- assert.ok(migration>durableBackup,'finance initialization must run after the durable backup');
- assert.match(block,/calendar\.teamCount!==20/);
- assert.match(block,/calendar\.roundCount!==38/);
- assert.match(block,/calendar\.fixtures\.length!==380/);
+ assert.ok(durableBackup>backup,'Career backup must be stored separately before migration');
+ assert.ok(migration>durableBackup,'finance initialization must run after the durable isolated backup');
+ assert.match(block,/calendar\\.teamCount!==20/);
+ assert.match(block,/calendar\\.roundCount!==38/);
+ assert.match(block,/calendar\\.fixtures\\.length!==380/);
+ assert.match(block,/FOOTMOTCareerScopeActive=true/);
 });
 
-test('ordinary save persists Career World data while preserving a separate baseline copy',()=>{
- assert.match(html,/function captureManagerCareerWorldForSave\(\)[\s\S]*?api\.captureCurrent\(world,PLAYERS,CLUBS,SEASON\)/);
- assert.match(html,/async function saveData\(options = \{\}\)[\s\S]*?captureManagerCareerWorldForSave\(\)[\s\S]*?const payload = \{ players: PLAYERS, clubs: CLUBS, season: SEASON \}/);
- assert.match(html,/function renderManagerCareerDeleteControl\(\)[\s\S]*?deleteManagerCareer\(\)/);
- assert.match(html,/async function deleteManagerCareer\(\)[\s\S]*?worldApi\.restore\(world\)[\s\S]*?persistMutationOrRollback/);
+test('Career saves and deletion use only the separate Career World store',()=>{
+ assert.match(html,/function captureManagerCareerWorldForSave\\(\\)[\\s\\S]*?api\\.captureCurrent\\(world,PLAYERS,CLUBS,SEASON\\)/);
+ assert.match(html,/async function saveData\\(options = \\{\\}\\)[\\s\\S]*?FOOTMOTCareerScopeActive===true[\\s\\S]*?persistManagerCareerBundle\\(payload\\)/);
+ assert.match(html,/const LS_CAREER_BUNDLE = 'footmot_v5_career_bundle'/);
+ assert.match(html,/window\\.footmot\\.saveCareerData\\(bundle\\)/);
+ assert.match(html,/function renderManagerCareerDeleteControl\\(\\)[\\s\\S]*?deleteManagerCareer\\(\\)/);
+ const deletion=sourceBetween(html,'async function deleteManagerCareer(){','async function switchManagerCareerClub(){');
+ assert.match(deletion,/deleteManagerCareerBundle\\(\\)/);
+ assert.doesNotMatch(deletion,/persistMutationOrRollback|saveData\\(/,
+  'deleting Career must not write to the ordinary save');
 });
 
-test('an interrupted backup-only migration is restored before normal app migration proceeds',async()=>{
+test('an interrupted backup-only migration discards only the Career store and keeps the base save',async()=>{
  const source={players:[{id:'p1',club:'Alpha FC'}],
   clubs:[{name:'Alpha FC',domesticLeague:'League A'}],
   season:{seasonId:'2037/38',budgets:{'Alpha FC':12}}};
  const backup=World.createBackup(source.players,source.clubs,source.season,'2027-01-02T00:00:00.000Z');
  assert.equal(backup.ok,true);
+ const careerBundle={players:source.players,clubs:source.clubs,
+  season:{...source.season,managerCareer:{world:backup.world}}};
  const block=sourceBetween(html,'async function reconcileManagerCareerWorldOnLoad(){',
   'function captureManagerCareerWorldForSave(){');
- let durableWrites=0;
- const context={SEASON:{seasonId:'2037/38',managerCareer:{world:backup.world}},
-  PLAYERS:[{id:'partially-migrated'}],CLUBS:[],
-  window:{FOOTMOTManagerCareerWorld:World},
-  saveData:async options=>{assert.equal(options.strict,true);durableWrites++;}};
- vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
+ let deleted=0;
+ const context={SEASON:source.season,PLAYERS:source.players,CLUBS:source.clubs,
+  window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false},
+  loadManagerCareerBundle:async()=>careerBundle,
+  deleteManagerCareerBundle:async()=>{deleted++;}};
+ vm.runInNewContext(block+'\\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
  const result=await context.reconcile();
  assert.equal(result.recovered,true);
- assert.equal(durableWrites,1);
- assert.equal(World.hash({players:context.PLAYERS,clubs:context.CLUBS,season:context.SEASON}),World.hash(source));
+ assert.equal(deleted,1);
+ assert.equal(context.window.FOOTMOTCareerScopeActive,false);
+ assert.equal(World.hash({players:context.PLAYERS,clubs:context.CLUBS,season:context.SEASON}),World.hash(source),
+  'the ordinary world is already the durable baseline and must not be overwritten');
 });
 
 test('the checked-in catalogue does not silently qualify partial leagues as 20-club competitions',()=>{
