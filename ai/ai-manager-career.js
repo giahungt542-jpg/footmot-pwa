@@ -79,9 +79,6 @@
   if(!league)return {ok:false,error:'missing-league'};
   const rows=season.standings&&season.standings[league];
   if(!Array.isArray(rows)||rows.length<2)return {ok:false,error:'club-not-in-league'};
-  const registeredNames=(Array.isArray(clubs)?clubs:[])
-   .filter(club=>isRecord(club)&&clean(club.domesticLeague)===league)
-   .map(club=>clean(club.name)).filter(Boolean);
   // Standings are the active competition roster. A club listed in the
   // catalogue but absent from these standings is not added to the schedule.
   const rowNames=rows.map(row=>isRecord(row)?clean(row.club):'');
