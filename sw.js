@@ -1,4 +1,4 @@
-// FOOTMOT PWA cache - v27 includes Manager Career finance, contracts and board dismissal.
+// FOOTMOT PWA cache - v28 includes Manager Career transfer market and offline assets.
 const C='footmot-v28';
 const SHELL=[
   './',
