@@ -54,6 +54,67 @@
   if(phase!==1)return {ok:false,error:'league-already-started'};
   return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId)};
  }
+ function switchEligibility(season,clubs,clubName){
+  if(!isRecord(season)||!clean(season.seasonId))return {ok:false,error:'invalid-season'};
+  const name=clean(clubName);
+  const matching=Array.isArray(clubs)?clubs.filter(c=>isRecord(c)&&clean(c.name)===name):[];
+  if(!name||matching.length!==1)return {ok:false,error:matching.length>1?'duplicate-club':'unknown-club'};
+  const league=clean(matching[0].domesticLeague);
+  if(!league)return {ok:false,error:'missing-league'};
+  const rows=season.standings&&season.standings[league];
+  if(!Array.isArray(rows)||!rows.length)return {ok:false,error:'club-not-in-league'};
+  const seen=new Set();let clubRows=0;const progress=[];
+  for(const row of rows){
+   if(!isRecord(row)||!clean(row.club))return {ok:false,error:'invalid-season'};
+   const rowName=clean(row.club);
+   if(seen.has(rowName))return {ok:false,error:'invalid-season'};
+   seen.add(rowName);
+   if(rowName===name)clubRows++;
+   const played=row.played==null?0:Number(row.played);
+   if(!Number.isSafeInteger(played)||played<0||played>38)return {ok:false,error:'invalid-season'};
+   progress.push(played);
+  }
+  if(clubRows!==1)return {ok:false,error:'club-not-in-league'};
+  if(new Set(progress).size!==1)return {ok:false,error:'inconsistent-league-progress'};
+  const rawPhase=season.phaseByLeague&&season.phaseByLeague[league];
+  const phase=rawPhase==null?1:Number(rawPhase);
+  if(!Number.isSafeInteger(phase)||phase<1||phase>4)return {ok:false,error:'invalid-season'};
+  return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId),completedRounds:progress[0]||0};
+ }
+ function switchClub(season,clubs,clubName,timestamp){
+  const current=read(season);
+  if(!current.ok)return {ok:false,error:current.error};
+  if(!current.active)return {ok:false,error:'not-employed'};
+  const name=clean(clubName);
+  if(name===current.active.clubName)return {ok:false,error:'same-club'};
+  const check=switchEligibility(season,clubs,name);
+  if(!check.ok)return check;
+  const leftAt=clean(timestamp);
+  if(!validDate(leftAt)||Date.parse(leftAt)<Date.parse(current.active.appointedAt))
+   return {ok:false,error:'invalid-season'};
+  const previous=current.active,history=current.history.map(x=>({...x}));
+  const board=previous.board;
+  const startRound=Number.isSafeInteger(Number(previous.startRound))&&Number(previous.startRound)>=1
+   ? Number(previous.startRound):1;
+  const completedMatches=Number.isSafeInteger(Number(board?.completedMatches))
+   ? Number(board.completedMatches):check.completedRounds;
+  history.push({
+   clubName:previous.clubName,leagueName:previous.leagueName||'',
+   appointedSeasonId:previous.appointedSeasonId,appointedAt:previous.appointedAt,
+   leftSeasonId:clean(season.seasonId),leftAt,
+   seasonsManaged:seasonCount(previous.appointedSeasonId,season.seasonId),
+   departureReason:'club-change',newClubName:check.clubName,
+   matchesManaged:Math.max(0,Math.min(38,completedMatches-(startRound-1))),
+   boardConfidence:Number.isFinite(Number(board?.confidence))?Number(board.confidence):null
+  });
+  const active={
+   clubName:check.clubName,leagueName:check.leagueName,
+   appointedSeasonId:check.seasonId,appointedAt:leftAt,
+   status:'active',startRound:check.completedRounds+1
+  };
+  return {ok:true,previousActive:{...previous},completedRounds:check.completedRounds,
+   career:{version:VERSION,active,history:history.slice(-50)}};
+ }
  function takeOffice(season,clubs,clubName,timestamp){
   const current=read(season);
   if(!current.ok)return {ok:false,error:current.error};
@@ -283,7 +344,7 @@
   };
  }
  const api=Object.freeze({
-  version:VERSION,read,eligibility,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
+  version:VERSION,read,eligibility,switchEligibility,switchClub,takeOffice,resign,authorize,permissionsFor,validateSubstitutionPlan,
   createBoardPlan,validateBoardPlan,setPrestigeRival,recordBoardMatch,dismiss,
   allowedCapabilities:ALLOWED,deniedCapabilities:DENIED
  });
