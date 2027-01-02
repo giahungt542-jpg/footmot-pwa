@@ -49,9 +49,10 @@ test('appointment order is confirmation, isolated durable backup, then one-time 
  assert.ok(confirm>=0&&backup>confirm,'migration cannot start before the user confirms');
  assert.ok(durableBackup>backup,'Career backup must be stored separately before migration');
  assert.ok(migration>durableBackup,'finance initialization must run after the durable isolated backup');
- assert.match(block,/calendar\.teamCount!==20/);
- assert.match(block,/calendar\.roundCount!==38/);
- assert.match(block,/calendar\.fixtures\.length!==380/);
+ assert.match(block,/const teamCount=schedule\.teams\.length/);
+ assert.match(block,/expectedRoundCount=teamCount%2===0/);
+ assert.match(block,/calendar\.fixtures\.length!==teamCount\*\(teamCount-1\)/);
+ assert.doesNotMatch(block,/calendar\.teamCount!==20|calendar\.roundCount!==38|calendar\.fixtures\.length!==380/);
  assert.match(block,/FOOTMOTCareerScopeActive=true/);
 });
 
