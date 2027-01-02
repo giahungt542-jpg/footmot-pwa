@@ -147,40 +147,59 @@
   LWB:['Vua tốc độ','Cao thủ tắc bóng','Nỗ lực đến cùng'],
   RWB:['Vua tốc độ','Cao thủ tắc bóng','Nỗ lực đến cùng'],
   CDM:['Cao thủ tắc bóng','Áp đảo','Nỗ lực đến cùng','Nhạc trưởng','Thánh thoát pressing'],
-  CM:['Nhạc trưởng','Nỗ lực đến cùng','Thánh thoát pressing','Ảo thuật gia','Vua sút phạt'],
-  CAM:['Nhạc trưởng','Ảo thuật gia','Vua sút phạt','Thánh thoát pressing','Bậc thầy chạy chỗ'],
+  CM:['Nhạc trưởng','Nỗ lực đến cùng','Thánh thoát pressing','Ảo thuật gia','Vua sút phạt','Sút 1 chạm'],
+  CAM:['Nhạc trưởng','Ảo thuật gia','Vua sút phạt','Thánh thoát pressing','Bậc thầy chạy chỗ','Sút 1 chạm'],
   LM:['Vua tốc độ','Ảo thuật gia','Bậc thầy chạy chỗ','Nỗ lực đến cùng'],
-  RM:['Vua tốc độ','Ảo thuật gia','Bậc thầy chạy chỗ','Nỗ lực đến cùng'],
+  RM:['Vua tốc độ','Ảo thuật gia','Bậc thầy chạy chỗ','Nỗ lực đến cùng','Vua sút phạt'],
   LW:['Vua tốc độ','Ảo thuật gia','Bậc thầy chạy chỗ','Sát thủ vòng cấm','Sút 1 chạm'],
   RW:['Vua tốc độ','Ảo thuật gia','Bậc thầy chạy chỗ','Sát thủ vòng cấm','Sút 1 chạm'],
   ST:['Sát thủ vòng cấm','Bậc thầy chạy chỗ','Sút 1 chạm','Vua tốc độ','Bậc thầy không chiến','Thánh penalty'],
-  CF:['Sát thủ vòng cấm','Bậc thầy chạy chỗ','Sút 1 chạm','Bậc thầy không chiến','Thánh penalty'],
-  SS:['Sát thủ vòng cấm','Bậc thầy chạy chỗ','Sút 1 chạm','Ảo thuật gia']
+  CF:['Sát thủ vòng cấm','Bậc thầy chạy chỗ','Sút 1 chạm','Bậc thầy không chiến','Thánh penalty','Nhạc trưởng'],
+  SS:['Sát thủ vòng cấm','Bậc thầy chạy chỗ','Sút 1 chạm','Ảo thuật gia','Nhạc trưởng']
  });
+ function positionsOf(player){
+  return [...new Set(text(player?.position).split(/[\\/;,]/)
+   .map(position=>position.trim().toUpperCase()).filter(Boolean))];
+ }
+ function traitsForPlayer(player){
+  return [...new Set(positionsOf(player).flatMap(position=>TRAIT_POOLS[position]||[]))];
+ }
  function assignEliteTraits(players,seasonId){
-  if(!Array.isArray(players)||!text(seasonId))return {ok:false,error:'invalid-trait-assignment-input',players:[],assigned:[]};
+  if(!Array.isArray(players)||!text(seasonId))
+   return {ok:false,error:'invalid-trait-assignment-input',players:[],assigned:[]};
   const eligible=players.filter(player=>isRecord(player)&&number(player.ovr,0)>=86);
   if(!eligible.length)return {ok:true,players:players.slice(),assigned:[],targetShare:0};
   const share=0.40+(stableHash('elite-trait-share:'+text(seasonId))%16)/100;
   const targetCount=Math.ceil(eligible.length*share);
+  const compatible=eligible.filter(player=>text(player.trait)&&traitsForPlayer(player).includes(text(player.trait)));
   const already=eligible.filter(player=>text(player.trait)).length;
-  const needed=Math.max(0,targetCount-already);
-  const candidates=eligible.filter(player=>!text(player.trait)&&
-   Array.isArray(TRAIT_POOLS[text(player.position).split('/')[0].trim().toUpperCase()]));
+  const needed=Math.max(0,targetCount-compatible.length);
+  // Reassign an existing but position-incompatible trait instead of silently
+  // preserving a trait that does not fit any of the player's listed positions.
+  const candidates=eligible.filter(player=>traitsForPlayer(player).length&&
+   !compatible.some(item=>String(item.id)===String(player.id)));
   candidates.sort((a,b)=>stableHash(String(a.id)+'|'+seasonId)-stableHash(String(b.id)+'|'+seasonId)||
    String(a.id).localeCompare(String(b.id)));
   const assign=new Map();
   candidates.slice(0,needed).forEach(player=>{
-   const pos=text(player.position).split('/')[0].trim().toUpperCase();
-   const pool=TRAIT_POOLS[pos],trait=pool[stableHash(String(player.id)+'|'+seasonId+'|trait')%pool.length];
+   const pool=traitsForPlayer(player);
+   const trait=pool[stableHash(String(player.id)+'|'+seasonId+'|trait')%pool.length];
    assign.set(String(player.id),trait);
   });
   const next=players.map(player=>{
    const trait=assign.get(String(player?.id??''));
-   return trait?{...player,trait,traitAssignment:{source:'elite-ovr-season',seasonId:text(seasonId),position:text(player.position).split('/')[0].trim().toUpperCase()}}:player;
+   if(!trait)return player;
+   return {...player,trait,traitAssignment:{
+    source:'elite-ovr-season',seasonId:text(seasonId),
+    positions:positionsOf(player)
+   }};
   });
+  const traitedAfter=next.filter(player=>isRecord(player)&&number(player.ovr,0)>=86&&text(player.trait)).length;
+  const compatibleAfter=next.filter(player=>isRecord(player)&&number(player.ovr,0)>=86&&
+   text(player.trait)&&traitsForPlayer(player).includes(text(player.trait))).length;
   return {ok:true,players:next,assigned:[...assign.entries()].map(([playerId,trait])=>({playerId,trait})),
-   targetShare:share,eligibleCount:eligible.length,traitedBefore:already,traitedAfter:already+assign.size};
+   targetShare:share,eligibleCount:eligible.length,traitedBefore:already,traitedAfter,
+   compatibleBefore:compatible.length,compatibleAfter};
  }
  function askingFeeM(player){
   if(!isRecord(player))return 0;
