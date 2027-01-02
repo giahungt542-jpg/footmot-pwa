@@ -171,6 +171,26 @@ test('eligibility requires a registered domestic-league club and the first leagu
  assert.equal(Manager.eligibility(season,clubs,'North FC').error,'league-already-started');
 });
 
+test('current season participants may be a valid subset of the wider club catalogue',()=>{
+ const data=JSON.parse(fs.readFileSync(path.join(__dirname,'..','footmot-data.json'),'utf8'));
+ let hasLeagueWithNonParticipants=false;
+ for(const [league,rows] of Object.entries(data.season?.standings||{})){
+  const registered=data.clubs.filter(club=>String(club.domesticLeague||'').trim()===league);
+  assert.ok(Array.isArray(rows)&&rows.length>=2,league+' must have a real participant list');
+  if(registered.length>rows.length)hasLeagueWithNonParticipants=true;
+  const season={
+   ...data.season,
+   phaseByLeague:{...(data.season.phaseByLeague||{}),[league]:1},
+   standings:{...(data.season.standings||{}),[league]:rows.map(row=>({...row,played:0}))}
+  };
+  const result=Manager.eligibility(season,data.clubs,rows[0].club);
+  assert.equal(result.ok,true,league+' must accept its actual participant subset');
+  assert.equal(result.teamCount,rows.length);
+ }
+ assert.equal(hasLeagueWithNonParticipants,true,
+  'the current catalogue includes clubs that are not participants in every league season');
+});
+
 test('appointment succeeds only before the domestic league begins and remains read-only',()=>{
  const season=fixture(),before=structuredClone(season);
  const r=Manager.takeOffice(season,clubs,'North FC',timestamp);
