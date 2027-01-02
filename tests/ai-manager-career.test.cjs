@@ -49,6 +49,8 @@ function buildManagerRoundHarness(options={}){
   }},
   phaseByLeague:{},phaseSnap:{},matchHistory:[]
  };
+ const playerState=[{id:'career-test-player',matches:0}];
+ const initialPlayers=structuredClone(playerState);
  const initialSeason=structuredClone(season),initialClubs=structuredClone(clubRoster);
  let detailCalls=0,rollbackCalls=0,liveReplay=null,liveReplayCalls=0;
  let roundPreview=null,byePreviewCalls=0;
@@ -68,7 +70,7 @@ function buildManagerRoundHarness(options={}){
    const marks=this.managerCareerRoundMilestones(roundCount);
    return Number(round)<=marks.first?1:Number(round)<=marks.second?2:3;
   },
-  SEASON:season,CLUBS:clubRoster,
+  SEASON:season,CLUBS:clubRoster,PLAYERS:playerState,
   managerCareerApi:()=>({
    read:current=>({ok:true,active:current.managerCareer.active}),
    validateSubstitutionPlan:plan=>Manager.validateSubstitutionPlan(plan),
@@ -104,7 +106,7 @@ function buildManagerRoundHarness(options={}){
    else if(detail.scoreHome<detail.scoreAway){awayRow.win++;awayRow.points+=3;homeRow.loss++;}
    else{homeRow.draw++;awayRow.draw++;homeRow.points++;awayRow.points++;}
   },
-  applyDetailToPlayerStats:()=>true,
+  applyDetailToPlayerStats:()=>{context.PLAYERS[0].matches++;return true;},
   recordH2H(detail){
    context.CLUBS.find(club=>club.name===detail.home).h2h.push({opponent:detail.away});
    context.CLUBS.find(club=>club.name===detail.away).h2h.push({opponent:detail.home});
@@ -134,7 +136,7 @@ function buildManagerRoundHarness(options={}){
  vm.runInNewContext(source.slice(begin,end)+
   '\nthis.__runManagerCareerRound=managerCareerPlayRound;',context);
  return {
-  context,initialSeason,initialClubs,alerts,realTeams,teams,sharedSchedule,
+  context,initialSeason,initialClubs,initialPlayers,alerts,realTeams,teams,sharedSchedule,
   get season(){return context.SEASON;},
   get clubs(){return context.CLUBS;},
   get detailCalls(){return detailCalls;},
@@ -405,7 +407,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'fixture IDs already in match history cannot be simulated a second time');
  assert.ok(html.includes("detail.fixtureId=fixture.id;"),
   'each match result is linked to its real fixture');
- assert.ok(html.includes("rollbackSnapshot={season:cloneFootmotValue(SEASON),clubs:cloneFootmotValue(CLUBS)}"),
+ assert.ok(html.includes("rollbackSnapshot={players:cloneFootmotValue(PLAYERS),season:cloneFootmotValue(SEASON),clubs:cloneFootmotValue(CLUBS)}"),
   'the full league round has a rollback snapshot');
  assert.ok(html.includes("for(const fixture of roundFixtures)"),
   'the whole dynamic round is processed fixture by fixture');
@@ -532,6 +534,8 @@ test('Manager Career rolls the entire round and club H2H back when a match fails
   'partial table/fixture/history mutations must not remain after a mid-round error');
  assert.deepEqual(h.clubs,h.initialClubs,
   'club H2H records must be restored together with the league save');
+ assert.deepEqual(h.context.PLAYERS,h.initialPlayers,
+  'player statistics changed by earlier fixtures must also roll back when a later fixture fails');
  assert.equal(h.liveReplayCalls,0,
   'a failed round must never show a replay for an uncommitted result');
 });
@@ -539,12 +543,14 @@ test('Manager Career rolls the entire round and club H2H back when a match fails
 test('Manager Career does not show the match replay or retain results when durable save fails',async()=>{
  const h=buildManagerRoundHarness({persistSuccess:false});
  await h.context.__runManagerCareerRound();
- assert.equal(h.detailCalls,10);
+ assert.equal(h.detailCalls,5);
  assert.equal(h.rollbackCalls,1);
  assert.deepEqual(h.season,h.initialSeason,
   'a failed persistence acknowledgement must restore the entire season snapshot');
  assert.deepEqual(h.clubs,h.initialClubs,
   'club H2H must roll back if the save cannot be committed');
+ assert.deepEqual(h.context.PLAYERS,h.initialPlayers,
+  'player statistics must roll back if durable save fails');
  assert.equal(h.liveReplayCalls,0,
   'the manager must not be shown a result that the save did not commit');
 });
