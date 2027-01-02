@@ -29,7 +29,7 @@
  function validOffer(offer,kind){
   const statuses=kind==='incoming'
    ? ['pending','accepted','rejected','stale','expired']
-   : ['countered','rejected','completed','stale','expired'];
+   : ['accepted','countered','rejected','completed','stale','expired'];
   return isRecord(offer)&&text(offer.id)&&text(offer.playerId)&&text(offer.playerName)&&
    text(offer.fromClub)&&text(offer.toClub)&&
    Number.isFinite(Number(offer.feeM))&&Number(offer.feeM)>=0&&
@@ -148,6 +148,8 @@
     playerId:id,playerName:text(player.name)||id,age,ovr,position,
     currentClub:seller,marketValueM:round(value,2),askingFeeM:ask,
     contractStatus:text(player.contract?.status)||'unknown',
+    status:text(player.status)||'',
+    contract:player.contract&&isRecord(player.contract)?{...player.contract}:null,
     annualWageM:null,contractYears:null,
     sourceClubStrength:number(input.teamStrengths?.[seller],70),
     managedClubStrength:managerStrength,
@@ -254,6 +256,9 @@
   if(!Number.isFinite(bid)||bid<0)return {ok:false,error:'invalid-bid'};
   const offeredAt=text(now)||new Date().toISOString();
   if(!dateValid(offeredAt))return {ok:false,error:'invalid-offer-date'};
+  if(checked.state.outgoingOffers.some(item=>item.playerId===String(target.playerId)&&
+     ['accepted','countered','completed'].includes(item.status)))
+   return {ok:false,error:'player-already-negotiated'};
   const id='mcm-buy:'+encodeURIComponent(checked.state.seasonId)+':'+encodeURIComponent(checked.state.clubName)+':'+
    encodeURIComponent(target.playerId)+':'+String(checked.state.outgoingOffers.length+1);
   if([...checked.state.incomingOffers,...checked.state.outgoingOffers,...checked.state.deals].some(item=>item.id===id))
