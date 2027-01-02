@@ -185,11 +185,13 @@
   }
   if((squads.get(managedClub)||[]).length<=8)return {ok:true,offers:[]};
   const managedStrength=number(input.teamStrengths?.[managedClub],70);
-  const existingIds=new Set((Array.isArray(input.existingOffers)?input.existingOffers:[]).map(offer=>String(offer?.id||'')));
-  const existingPendingPlayers=new Set((Array.isArray(input.existingOffers)?input.existingOffers:[])
-   .filter(offer=>offer?.status==='pending').map(offer=>String(offer.playerId)));
   const now=Date.parse(input.now||new Date().toISOString());
   if(!Number.isFinite(now))return {ok:false,error:'invalid-offer-date',offers:[]};
+  const priorOffers=Array.isArray(input.existingOffers)?input.existingOffers:[];
+  const existingIds=new Set(priorOffers.map(offer=>String(offer?.id||'')));
+  const existingPendingPlayers=new Set(priorOffers
+   .filter(offer=>offer?.status==='pending'&&Date.parse(offer.expiresAt)>now)
+   .map(offer=>String(offer.playerId)));
   const offers=[];
   const candidates=players.slice().sort((a,b)=>number(b.ovr)-number(a.ovr)||
    number(b.valueNum)-number(a.valueNum)||String(a.name).localeCompare(String(b.name)));
