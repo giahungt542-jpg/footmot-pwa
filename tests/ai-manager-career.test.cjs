@@ -685,6 +685,8 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'a missing target schedule is considered only for a not-yet-started destination league');
  assert.match(html,/await askConfirm\([\s\S]*?rollbackSnapshot=cloneFootmotValue\(SEASON\)[\s\S]*?if\(target\.needsSchedule\)[\s\S]*?leagueSchedule\(target\.leagueName,targetRows\)/,
   'a new destination schedule is created only after explicit confirmation and inside a rollback snapshot');
+ assert.match(html,/if\(committed\)[\s\S]*?Đã lưu quyết định chuyển CLB nhưng không thể làm mới giao diện/,
+  'a post-save rendering error is reported as a UI refresh issue, not as a failed club switch');
  assert.match(html,/committed=true;[\s\S]*?if\(rollbackSnapshot&&!committed\)SEASON=rollbackSnapshot/,
   'a post-commit rendering failure cannot revert only the in-memory career state');
  const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
