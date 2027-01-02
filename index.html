@@ -2913,6 +2913,9 @@ function managerCareerMarketRead(active){
 function managerCareerMarketStore(active,state){
  const api=managerCareerMarketApi();
  if(!api||!active||!state)return {ok:false,error:'market-module-unavailable'};
+ const verified=api.readState(state,SEASON?.seasonId,active.clubName);
+ if(!verified.ok)return verified;
+ state=verified.state;
  const raw=SEASON?.managerCareerMarket;
  if(raw&&(raw.seasonId!==SEASON?.seasonId||raw.clubName!==active.clubName)){
   const archived=api.readState(raw,raw.seasonId,raw.clubName);
