@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v28 adds the isolated Manager Career world store.
-const C='footmot-v28';
+// FOOTMOT PWA cache - v29 adds the Career-scoped transfer market.
+const C='footmot-v29';
 const SHELL=[
   './',
   'index.html',
@@ -23,6 +23,7 @@ const SHELL=[
   'ai/ai-squad-match-engine.js',
   'ai/ai-roster-depth.js',
   'ai/ai-manager-career-finance.js',
+  'ai/ai-manager-career-market.js',
   'ai/ai-manager-career-world.js',
   'ai/ai-manager-career.js',
   'ai/ai-manager-career-fixtures.js',
