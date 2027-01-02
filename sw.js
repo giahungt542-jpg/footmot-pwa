@@ -1,5 +1,5 @@
 // FOOTMOT PWA cache - v33 adds Career competition stats and youth scouting.
-const C='footmot-v33';
+const C='footmot-v34';
 const SHELL=[
   './',
   'index.html',
