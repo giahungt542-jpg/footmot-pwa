@@ -1,0 +1,204 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const Market=require('../ai/ai-manager-career-market.js');
+const Finance=require('../ai/ai-manager-career-finance.js');
+
+const seasonId='2037/38';
+function squads(){
+ const players=[];
+ for(let i=0;i<9;i++)players.push({
+  id:'manager-'+i,name:'Manager Player '+i,club:'Manager FC',
+  ovr:i===0?83:68,valueNum:i===0?12:1,status:i===0?'Trụ cột':'Dự bị',
+  age:i===0?23:27,position:['ST','CB','LB','RB','GK','CM','CAM','LW','RW'][i]
+ });
+ for(let i=0;i<12;i++)players.push({
+  id:'buyer-'+i,name:'Buyer Player '+i,club:'Buyer FC',
+  ovr:70,valueNum:3,status:'Dự bị',age:25,
+  position:['GK','CB','LB','RB','CDM','CM','CAM','LW','RW','ST','CF','CB'][i]
+ });
+ for(let i=0;i<10;i++)players.push({
+  id:'seller-'+i,name:'Seller Player '+i,club:'Seller FC',
+  ovr:i===0?82:67,valueNum:i===0?10:1,status:i===0?'Trụ cột':'Dự bị',
+  age:i===0?20:27,position:['ST','CB','LB','RB','GK','CM','CAM','LW','RW','CDM'][i]
+ });
+ return players;
+}
+function world(){
+ const players=squads();
+ const clubs=[
+  {name:'Manager FC',value:3.5,powerRating:86,domesticLeague:'Premier League'},
+  {name:'Buyer FC',value:4.5,powerRating:89,domesticLeague:'La Liga'},
+  {name:'Seller FC',value:1.5,powerRating:72,domesticLeague:'Ligue 1'}
+ ];
+ const initialized=Finance.initializeWorld(players,clubs,seasonId);
+ assert.equal(initialized.ok,true);
+ return {players:initialized.players,clubs:initialized.clubs};
+}
+const teamStrengths={'Manager FC':86,'Buyer FC':89,'Seller FC':72};
+function market(){
+ return Market.createState(seasonId,'Manager FC').state;
+}
+
+test('market state is save-scoped and rejects malformed or mismatched state',()=>{
+ const created=Market.createState(seasonId,'Manager FC');
+ assert.equal(created.ok,true);
+ assert.equal(created.state.seasonId,seasonId);
+ assert.equal(created.state.clubName,'Manager FC');
+ assert.equal(Market.readState(created.state,seasonId,'Manager FC').ok,true);
+ assert.equal(Market.readState(created.state,seasonId,'Buyer FC').error,'invalid-market-state');
+ assert.equal(Market.readState({...created.state,version:99},seasonId,'Manager FC').error,'invalid-market-state');
+});
+
+test('transfer window opens only before every domestic league has started',()=>{
+ const open={seasonId,standings:{
+  A:[{club:'A1',played:0},{club:'A2',played:0}],
+  B:[{club:'B1',played:0}]
+ }};
+ assert.equal(Market.isWindowOpen(open),true);
+ open.standings.B[0].played=1;
+ assert.equal(Market.isWindowOpen(open),false);
+ assert.equal(Market.isWindowOpen({seasonId,standings:{}}),false);
+ assert.equal(Market.isWindowOpen(null),false);
+});
+
+test('transfer prices distinguish free agents and premium players',()=>{
+ assert.equal(Market.askingFeeM({valueNum:40,ovr:90,status:'Siêu sao',contract:{status:'active'}}),52);
+ assert.equal(Market.askingFeeM({valueNum:40,ovr:82,status:'Trụ cột',contract:{status:'active'}}),46.4);
+ assert.equal(Market.askingFeeM({valueNum:40,ovr:82,contract:{status:'expired'}}),0);
+});
+
+test('AI incoming bids only target roster-safe transfers affordable under buyer FFP',()=>{
+ const {players,clubs}=world();
+ const result=Market.generateIncomingOffers({
+  seasonId,managedClub:'Manager FC',players,clubs,teamStrengths,
+  financeApi:Finance,now:'2027-01-02T10:00:00.000Z',limit:5
+ });
+ assert.equal(result.ok,true);
+ assert.ok(result.offers.length>0);
+ assert.ok(result.offers.length<=5);
+ for(const offer of result.offers){
+  assert.equal(offer.fromClub,'Manager FC');
+  assert.notEqual(offer.toClub,'Manager FC');
+  assert.equal(offer.status,'pending');
+  assert.ok(offer.expiresAt>offer.offeredAt);
+  const buyer=clubs.find(club=>club.name===offer.toClub);
+  const checked=Finance.canRegisterTransfer(buyer.finance,{
+   id:'test-'+offer.id,playerId:offer.playerId,feeM:offer.feeM,
+   annualWageM:offer.annualWageM,contractYears:offer.contractYears,
+   agentFeeRate:offer.agentFeeRate,signedSeasonId:seasonId
+  });
+  assert.equal(checked.ok,true);
+ }
+});
+
+test('incoming bids cannot be generated when the seller would fall below eight players',()=>{
+ const {players,clubs}=world();
+ const result=Market.generateIncomingOffers({
+  seasonId,managedClub:'Manager FC',players:players.filter(player=>player.id!=='manager-8'),
+  clubs,teamStrengths,financeApi:Finance,now:'2027-01-02T10:00:00.000Z'
+ });
+ assert.equal(result.ok,true);
+ assert.deepEqual(result.offers,[]);
+});
+
+test('a powerful manager club receives a stronger target ranking advantage',()=>{
+ const {players,clubs}=world();
+ const scout=[{
+  playerId:'seller-0',targetClub:'Manager FC',recruitmentPriority:90,
+  ratingAverage:8.1,ratingSampleSize:8,goals:5,assists:3
+ }];
+ const result=Market.rankTargets({
+  players,clubs,managedClub:'Manager FC',managerClubStrength:86,
+  teamStrengths,scoutTargets:scout,limit:20
+ });
+ assert.equal(result.ok,true);
+ const target=result.targets.find(item=>item.playerId==='seller-0');
+ assert.ok(target);
+ assert.equal(target.recruitmentTier,'ELITE_85_PLUS');
+ assert.equal(target.advantage,'Lợi thế tuyển mộ rất mạnh (CLB OVR trên 84)');
+ assert.equal(target.scoutEvidence.ratingSampleSize,8);
+ assert.ok(target.recruitmentPriority>0);
+});
+
+test('a target list excludes the manager club and sellers left with fewer than eight players',()=>{
+ const {players,clubs}=world();
+ const result=Market.rankTargets({
+  players,clubs,managedClub:'Manager FC',managerClubStrength:76,
+  teamStrengths,limit:30
+ });
+ assert.equal(result.ok,true);
+ assert.ok(result.targets.every(target=>target.currentClub!=='Manager FC'));
+ assert.ok(result.targets.every(target=>players.filter(player=>player.club===target.currentClub).length>8));
+});
+
+test('seller responses accept fair bids, counter near-ask bids and reject low bids',()=>{
+ const player={valueNum:10,ovr:82,status:'Trụ cột',contract:{status:'active'}};
+ assert.equal(Market.evaluateBid(player,11.6).status,'accepted');
+ assert.equal(Market.evaluateBid(player,10.2).status,'countered');
+ assert.equal(Market.evaluateBid(player,5).status,'rejected');
+ assert.equal(Market.evaluateBid({valueNum:20,contract:{status:'expired'}},0).status,'accepted');
+});
+
+test('sending an offer records the seller response without moving any player',()=>{
+ const state=market();
+ const target={
+  playerId:'seller-0',playerName:'Seller Player 0',currentClub:'Seller FC',
+  marketValueM:10,ovr:82,status:'Trụ cột',
+  contract:{status:'active'},annualWageM:1.2,contractYears:3
+ };
+ const counter=Market.createOutgoingOffer(state,target,10.2,'2027-01-02T10:00:00.000Z');
+ assert.equal(counter.ok,true);
+ assert.equal(counter.offer.status,'countered');
+ assert.equal(counter.offer.counterFeeM,11.6);
+ assert.equal(counter.state.outgoingOffers.length,1);
+ const full=Market.createOutgoingOffer(state,target,11.6,'2027-01-02T10:00:00.000Z');
+ assert.equal(full.offer.status,'accepted');
+ assert.equal(state.outgoingOffers.length,0,'pure market decisions never mutate the source save');
+});
+
+test('one player cannot have repeated live buying negotiations in the same window',()=>{
+ const state=market();
+ const target={playerId:'seller-0',playerName:'Seller Player 0',currentClub:'Seller FC',
+  marketValueM:10,ovr:82,status:'Trụ cột',contract:{status:'active'},annualWageM:1,contractYears:3};
+ const first=Market.createOutgoingOffer(state,target,10.2,'2027-01-02T10:00:00.000Z');
+ assert.equal(first.ok,true);
+ assert.equal(Market.createOutgoingOffer(first.state,target,11.6,'2027-01-02T11:00:00.000Z').error,'player-already-negotiated');
+});
+
+test('incoming offers can be accepted or rejected, and offer IDs cannot be replayed',()=>{
+ const state=market();
+ const offer={
+  id:'incoming-1',playerId:'manager-0',playerName:'Manager Player 0',
+  fromClub:'Manager FC',toClub:'Buyer FC',feeM:12,annualWageM:2,
+  contractYears:3,agentFeeRate:0.05,offeredAt:'2027-01-02T00:00:00.000Z',
+  expiresAt:'2027-01-16T00:00:00.000Z',status:'pending'
+ };
+ const withOffer={...state,incomingOffers:[offer]};
+ const accepted=Market.updateOffer(withOffer,'incoming',offer.id,'accepted');
+ assert.equal(accepted.ok,true);
+ assert.equal(accepted.state.incomingOffers[0].status,'accepted');
+ assert.equal(Market.updateOffer(accepted.state,'incoming',offer.id,'rejected').error,'offer-already-processed');
+ assert.equal(Market.readState({...withOffer,outgoingOffers:[offer]},seasonId,'Manager FC').error,'duplicate-market-id');
+});
+
+test('transfer window has five completed deals and does not count unaccepted offers',()=>{
+ let state=market();
+ const offerCount=Market.canCompleteDeal({
+  deals:[],incomingOffers:[{status:'pending'}],outgoingOffers:[{status:'countered'}]
+ });
+ assert.equal(offerCount.ok,true);
+ for(let i=0;i<5;i++){
+  const recorded=Market.recordDeal(state,{
+   id:'deal-'+i,playerId:'p-'+i,playerName:'Player '+i,
+   fromClub:'Seller FC',toClub:'Manager FC',feeM:i,
+   completedAt:'2027-01-02T10:00:00.000Z'
+  });
+  assert.equal(recorded.ok,true);state=recorded.state;
+ }
+ assert.equal(Market.canCompleteDeal(state).ok,false);
+ assert.equal(Market.recordDeal(state,{
+  id:'deal-6',playerId:'p-6',playerName:'Player 6',fromClub:'Seller FC',
+  toClub:'Manager FC',feeM:2,completedAt:'2027-01-02T10:00:00.000Z'
+ }).error,'window-deal-limit');
+});
