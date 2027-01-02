@@ -45,8 +45,13 @@ test('Career World receives position-aware elite traits at appointment and each 
  assert.ok(start.indexOf('assignEliteTraits(')<start.indexOf('worldApi\.captureCurrent('),
   'initial traits must be captured in the Career World before it is committed');
  assert.match(close,/assignEliteTraits\(PLAYERS,oldId\)/);
+ assert.match(close,/youthLoanedIds=new Set\(PLAYERS\.filter/);
+ assert.match(close,/developmentSnapshot\.players=developmentSnapshot\.players\.filter/);
+ assert.match(close,/postLoanTraits=managerCareerMarketApi\(\)\?\.assignEliteTraits\(transition\.players,oldId\)/);
  assert.match(close,/Math\.pow\(1\.045,delta\)/,
   'seasonal OVR rises and drops must directly alter player market value');
+ assert.ok(close.indexOf('postLoanTraits=')>close.indexOf('youthApi.rollover('),
+  'loanee OVR changes and traits must be processed after loan development returns');
 });
 
 test('the market card labels prime-form and experienced targets separately',()=>{
