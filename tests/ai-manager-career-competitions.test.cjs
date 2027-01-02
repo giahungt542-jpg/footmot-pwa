@@ -120,8 +120,8 @@ test('the three group-stage schedules use separate midweek slots and no same-day
   assert.equal(keySet.has(reverse),false);
   keySet.add(key);keySet.add(reverse);
  }
- assert.deepEqual(result.championsLeagueWeeks,[2,6,10,14,18,22,26,30]);
- assert.deepEqual(result.globalClubWCWeeks,[4,12,20]);
+ assert.deepEqual(result.schedule.championsLeagueWeeks,[2,6,10,14,18,22,26,30]);
+ assert.deepEqual(result.schedule.globalClubWCWeeks,[4,12,20]);
 });
 
 test('fixture completion is immutable, guarded and validates score/time',()=>{
@@ -184,7 +184,7 @@ test('GWC group stage sends only the top two from each group to its round of 16'
  assert.equal(standings.completed,true);
  const knockout=Competitions.buildGWCFinal16(stage,'2037/38');
  assert.equal(knockout.ok,true);
- assert.equal(knockout.fixtures.length,16);
+ assert.equal(knockout.fixtures.length,8);
  assert.equal(new Set(knockout.qualified).size,16);
  assert.ok(knockout.fixtures.every(fixture=>fixture.week===24&&fixture.slot==='gwc-midweek'));
 });
