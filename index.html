@@ -2930,11 +2930,8 @@ function managerCareerMarketRead(active){
  const scope=managerCareerMarketScope(active);
  if(!scope.ok)return scope;
  const raw=SEASON?.managerCareerMarket;
- if(raw&&!managerCareerMarketScopeMatches(raw,scope)){
-  const archived=managerCareerMarketArchive(raw);
-  if(!archived.ok)return archived;
+ if(raw&&!managerCareerMarketScopeMatches(raw,scope))
   return api.createState(scope.seasonId,scope.clubName,scope.careerId,scope.appointmentId);
- }
  return api.readState(raw,scope.seasonId,scope.clubName,scope.careerId,scope.appointmentId);
 }
 function managerCareerMarketStore(active,state){
