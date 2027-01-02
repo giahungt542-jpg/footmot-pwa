@@ -2902,15 +2902,16 @@ async function showManagerRoundPreview(home,away,round,roundCount,otherMatchCoun
   '<b style="font-size:18px">⚽ Vòng '+round+'/'+roundCount+' · Trận của bạn</b>'+
   renderPreMatchLineupHtml(home,away)+
   '<div style="margin-top:12px;padding:10px;border:1px solid rgba(150,170,200,.18);border-radius:10px;text-align:left">'+
-  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận còn lại giữa CLB thật sẽ được mô phỏng bằng Match Engine trong cùng vòng. Đội của bạn dùng đội hình và chiến thuật đã lưu.</p>'+
+  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận còn lại giữa CLB thật sẽ được mô phỏng bằng Match Engine trong cùng vòng. Trận của bạn cũng dùng chính Match Engine, chỉ khác việc phát lại hay hiển thị kết quả ngay.</p>'+
   '<p style="font-size:12px;color:var(--muted);margin-top:6px">Các lệnh thay người đã lưu sẽ được áp dụng đúng phút; thay người do chấn thương/thẻ đỏ vẫn do Match Engine xử lý.</p></div>'+
   managerSubstitutionPreviewHtml(substitutionPlan)+
-  '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px">'+
+  '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px">'+
   '<button class="btn" data-v="cancel">Quay lại</button>'+
-  '<button class="btn primary" data-v="start">Bắt đầu vòng đấu</button></div>',
+  '<button class="btn" data-v="quick">Mô phỏng nhanh</button>'+
+  '<button class="btn primary" data-v="live">Xem trận trực tiếp</button></div>',
   '#17314a'
  );
- return result?.v==='start';
+ return result?.v==='live'||result?.v==='quick'?result.v:null;
 }
 async function showManagerByePreview(club,round,roundCount,matchCount){
  const result=await popCard(
@@ -2999,11 +3000,11 @@ async function managerCareerPlayRound(){
    if(substitutionPlan.orders.some(order=>!starterIds.has(order.playerOffId)||!benchIds.has(order.playerOnId)))
     return alert('Kế hoạch thay người không còn khớp với đội hình xuất phát/dự bị hiện tại. Hãy kiểm tra lại rồi lưu trước khi đá.');
   }
-  const confirmed=isBye
-   ? await showManagerByePreview(club,roundState.round,calendar.roundCount,roundFixtures.length)
+  const playbackMode=isBye
+   ? (await showManagerByePreview(club,roundState.round,calendar.roundCount,roundFixtures.length)?'quick':null)
    : await showManagerRoundPreview(managerFixture.home,managerFixture.away,
       roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
-  if(!confirmed)return;
+  if(!playbackMode)return;
   if(managedCupFixture){
    const cupNote='Bạn cũng có trận '+managerCareerCupRoundName(managedCupFixture)+' trong tuần này. Đội hình và kế hoạch thay người đã lưu sẽ được dùng cho trận cúp.';
    if(!await showPreMatchLineup(managedCupFixture.home,managedCupFixture.away,cupNote,substitutionPlan))return;
@@ -3191,8 +3192,9 @@ async function managerCareerPlayRound(){
   alert('Đã hoàn tất Vòng '+roundState.round+'/'+calendar.roundCount+
    ': '+resultText+'.'+cupResultText+changed+dismissalText+
    (nextLabel?'\nVòng tiếp theo: '+nextLabel.round+'.':'\nBạn đã hoàn tất lịch mùa giải.'));
-  if(managedDetail)playLive(managedDetail,()=>{if(managedCupDetail)playLive(managedCupDetail,()=>{});});
-  else if(managedCupDetail)playLive(managedCupDetail,()=>{});
+  if(playbackMode==='live'&&managedDetail)
+   playLive(managedDetail,()=>{if(managedCupDetail)playLive(managedCupDetail,()=>{});});
+  else if(playbackMode==='live'&&managedCupDetail)playLive(managedCupDetail,()=>{});
  }catch(error){
   if(rollbackSnapshot){
    await rollbackMutationSnapshot(
@@ -4237,6 +4239,84 @@ function managerCareerStatsHtml(active){
    :'<p style="color:var(--muted);font-size:12px;margin-top:12px">Chưa có dữ liệu trận đấu trong phạm vi thống kê này. Bảng sẽ tự cập nhật sau mỗi vòng.</p>')+
   '</div>';
 }
+function managerCareerTacticsApi(){return window.FOOTMOTManagerCareerTactics||null;}
+function managerCareerTacticsRead(active){
+ const api=managerCareerTacticsApi();
+ if(!api)return {ok:false,error:'career-tactics-module-unavailable'};
+ return {ok:true,tactics:api.normalize(active?.tactics)};
+}
+function managerCareerTacticContext(clubName,lineup,opponentPlayers=[]){
+ const state=managerCareerApi()?.read(SEASON);
+ if(!state?.ok||!state.active||state.active.clubName!==clubName)return null;
+ const api=managerCareerTacticsApi();
+ if(!api)return null;
+ const tactics=api.normalize(state.active.tactics);
+ const opponentId=getTactic(clubName);
+ const opponentProfile={
+  mentality:opponentId==='total'?'attacking':opponentId==='counter'?'defensive':'balanced',
+  pressing:opponentId==='press'?'high':opponentId==='counter'?'low':'medium'
+ };
+ const impact=api.deriveImpact(tactics,lineup?.starters||[],opponentProfile);
+ const assessed=api.effectiveLineup(lineup||{});
+ const preset=impact.enginePreset;
+ return {tactics,impact,enginePreset:preset,
+  definition:api.applyToDefinition(TACTICS[preset]||TACTICS.balanced,impact),
+  powerPlayers:assessed.players,positionAssessment:assessed.summary};
+}
+function managerCareerTacticsHtml(active){
+ const api=managerCareerTacticsApi();
+ if(!api)return '<div class="dsection"><h3>Chiến thuật Manager Career</h3><p style="color:var(--danger)">Không tải được mô-đun chiến thuật Career.</p></div>';
+ const tactics=api.normalize(active?.tactics);
+ const roster=PLAYERS.filter(player=>player.club===active.clubName);
+ const impact=api.deriveImpact(tactics,roster);
+ const options=(values,selected,labels)=>values.map(value=>
+  '<option value="'+escapeAttr(value)+'" '+(value===selected?'selected':'')+'>'+escapeAttr(labels[value]||value)+'</option>'
+ ).join('');
+ const formationNames={'4-3-3':'4-3-3','4-4-2':'4-4-2','4-2-3-1':'4-2-3-1','3-5-2':'3-5-2'};
+ const mentalityNames={attacking:'Tấn công',balanced:'Cân bằng',defensive:'Phòng ngự'};
+ const pressingNames={high:'Cao',medium:'Vừa',low:'Thấp'};
+ const channelNames={wide:'Đánh biên',central:'Trung lộ'};
+ return '<div class="dsection"><h3>Chiến thuật Manager Career</h3>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:5px;line-height:1.55">Thiết lập riêng cho sự nghiệp HLV, không ghi đè chiến thuật gốc của CLB. Sơ đồ được dùng khi Match Engine chọn đội hình; các lựa chọn khác tác động đến hệ số tấn công, phòng ngự và tải vận động.</p>'+
+  '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px">'+
+  '<label style="font-size:12px">Sơ đồ<select class="input" id="mgr-tactic-formation" style="margin-top:5px">'+options(Object.keys(api.FORMATIONS),tactics.formation,formationNames)+'</select></label>'+
+  '<label style="font-size:12px">Tư duy<select class="input" id="mgr-tactic-mentality" style="margin-top:5px">'+options(api.MENTALITIES,tactics.mentality,mentalityNames)+'</select></label>'+
+  '<label style="font-size:12px">Pressing<select class="input" id="mgr-tactic-pressing" style="margin-top:5px">'+options(api.PRESSING,tactics.pressing,pressingNames)+'</select></label>'+
+  '<label style="font-size:12px">Hướng tấn công<select class="input" id="mgr-tactic-channel" style="margin-top:5px">'+options(api.CHANNELS,tactics.attackChannel,channelNames)+'</select></label></div>'+
+  '<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-top:11px"><input id="mgr-tactic-counter" type="checkbox" '+(tactics.counterAttack?'checked':'')+'> Bật phản công</label>'+
+  '<div style="padding:9px;border-radius:9px;background:var(--panel);margin-top:10px;font-size:11.5px;line-height:1.55">'+
+  '<b>Ảnh hưởng dự kiến</b><div style="margin-top:5px">'+escapeAttr(impact.effects.attacking)+' · '+escapeAttr(impact.effects.defending)+' · '+escapeAttr(impact.effects.stamina)+
+  '</div><div style="color:var(--muted);margin-top:4px">Hệ số tấn công '+Math.round(impact.attackMultiplier*100)+'% · hệ số cơ hội đối thủ '+Math.round(impact.concedingMultiplier*100)+'% · tải vận động '+Math.round(impact.staminaCost*100)+'%.</div></div>'+
+  '<button class="btn sm primary" style="margin-top:10px" onclick="managerCareerSaveTactics()">Lưu chiến thuật</button>'+
+  '<p style="font-size:11px;color:var(--muted);margin-top:7px">Đá sai vai trò bị giảm OVR hiệu dụng trong tính sức mạnh đội hình; OVR gốc của cầu thủ không bị thay đổi.</p></div>';
+}
+async function managerCareerSaveTactics(){
+ if(!await beginSeasonMutation('manager-career-tactics','Đang lưu chiến thuật Career…'))return;
+ const snapshot=cloneFootmotValue(SEASON);
+ try{
+  const state=managerCareerApi()?.read(SEASON),api=managerCareerTacticsApi();
+  if(!state?.ok||!state.active||!api)return alert('Không có hồ sơ HLV hoặc mô-đun chiến thuật hợp lệ.');
+  const proposed={
+   version:api.VERSION,
+   formation:document.getElementById('mgr-tactic-formation')?.value||'',
+   mentality:document.getElementById('mgr-tactic-mentality')?.value||'',
+   pressing:document.getElementById('mgr-tactic-pressing')?.value||'',
+   attackChannel:document.getElementById('mgr-tactic-channel')?.value||'',
+   counterAttack:Boolean(document.getElementById('mgr-tactic-counter')?.checked)
+  };
+  const checked=api.validate(proposed);
+  if(!checked.ok)return alert('Thiết lập chiến thuật không hợp lệ; dữ liệu cũ được giữ nguyên.');
+  SEASON.managerCareer={...SEASON.managerCareer,
+   active:{...state.active,tactics:checked.tactics}};
+  if(!await persistMutationOrRollback({season:snapshot},saved=>{SEASON=saved.season;},
+   'Không thể lưu chiến thuật Manager Career'))return;
+  renderManagerCareer();
+ }catch(error){
+  await rollbackMutationSnapshot({season:snapshot},saved=>{SEASON=saved.season;},
+   'Không thể lưu chiến thuật Career',error);
+ }finally{endSeasonMutation('manager-career-tactics');}
+}
+
 function managerCareerYouthApi(){return window.FOOTMOTManagerCareerYouth||null;}
 function managerCareerYouthRead(active){
  const api=managerCareerYouthApi(),careerId=String(SEASON?.managerCareer?.world?.careerId||'').trim();
@@ -4516,11 +4596,7 @@ function renderManagerCareer(){
   managerCareerCompetitionsHtml(active)+
   managerCareerStatsHtml(active)+
   managerCareerYouthHtml(active)+
-  '<div class="dsection"><h3>Chiến thuật đội bóng</h3>'+
-  '<select class="input" style="margin-top:8px" onchange="setTactic(\''+escapeJsStr(active.clubName)+'\',this)">'+
-  Object.entries(TACTICS).map(([key,item])=>'<option value="'+escapeAttr(key)+'" '+(key===managerTactic?'selected':'')+'>'+escapeAttr(item.name)+'</option>').join('')+
-  '</select><div class="lore-box" style="margin-top:8px">'+tacticDesc(managerTactic)+'</div>'+
-  '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chiến thuật áp dụng cho các trận tiếp theo; sơ đồ và 11 cầu thủ xuất phát được lưu trong trình xếp đội hình.</p></div>'+
+  managerCareerTacticsHtml(active)+
   managerSubstitutionPlanHtml(active)+
   managerCareerOffersPanelHtml(result.offers,active)+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
@@ -7848,9 +7924,13 @@ function tacticDesc(key) {
 
 // Hệ số bàn thắng của đội dùng chiến thuật a khi gặp b
 const TACTIC_COUNTERS = { press: { possession: 1.22 }, possession: { counter: 1.15 }, counter: { press: 1.24, total: 1.2 }, total: { three: 1.14 }, three: { press: 1.12 } };
-function tacticFactor(a, b) {
+function tacticFactor(a, b, definitionA = null, definitionB = null) {
   if (!a || !b) return 1;
-  return TACTICS[a].atk * TACTICS[b].con * (TACTIC_COUNTERS[a]?.[b] || 1);
+  const own = definitionA && Number.isFinite(Number(definitionA.atk))
+    ? Number(definitionA.atk) : Number(TACTICS[a]?.atk || 1);
+  const opposition = definitionB && Number.isFinite(Number(definitionB.con))
+    ? Number(definitionB.con) : Number(TACTICS[b]?.con || 1);
+  return own * opposition * (TACTIC_COUNTERS[a]?.[b] || 1);
 }
 
 function tacticMinute(minute, own, opp) {
@@ -7872,8 +7952,10 @@ function simulateScore(tprA, tprB, opts = {}) {
   const lambdaB = clampGoals(baseLambda * Math.exp(-0.37 * d) * defence(tprA));
 
   return {
-    goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB) * starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB)),
-    goalsB: samplePoisson(lambdaB * tacticFactor(opts.tacticB, opts.tacticA) * starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA)),
+    goalsA: samplePoisson(lambdaA * tacticFactor(opts.tacticA, opts.tacticB,
+      opts.tacticDefinitionA, opts.tacticDefinitionB) * starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB)),
+    goalsB: samplePoisson(lambdaB * tacticFactor(opts.tacticB, opts.tacticA,
+      opts.tacticDefinitionB, opts.tacticDefinitionA) * starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA)),
   };
 }
 
@@ -8575,7 +8657,10 @@ function getClubMatchLineup(clubName, eligiblePlayers, options = {}) {
   const tactic = options.readOnly === true
     ? (club && TACTICS[club.tactic] ? club.tactic : suggestTactic(clubName))
     : getTactic(clubName);
-  const preferredFormation = plan && typeof plan.form === 'string' ? plan.form : '';
+  const careerTactics = careerState?.ok && careerState.active?.clubName === clubName
+    ? window.FOOTMOTManagerCareerTactics?.normalize(careerState.active.tactics) : null;
+  const preferredFormation = careerTactics?.formation ||
+    (plan && typeof plan.form === 'string' ? plan.form : '');
   const tacticFormation = TACTICS[tactic]?.shape || '4-3-3';
   const formation = engine.FORMATIONS[preferredFormation]
     ? preferredFormation
@@ -8672,8 +8757,16 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   const awayPlayers = awayLineup.starters;
   const homeBench = homeLineup.bench;
   const awayBench = awayLineup.bench;
-  const baseH = matchPowerWithExistingAdjustments(homeClub, homePlayers, overrideStrH);
-  const baseA = matchPowerWithExistingAdjustments(awayClub, awayPlayers, overrideStrA);
+  const homeCareerTactics = managerCareerTacticContext(homeClub,homeLineup,awayPlayers);
+  const awayCareerTactics = managerCareerTacticContext(awayClub,awayLineup,homePlayers);
+  const homePowerPlayers = homeCareerTactics?.powerPlayers || homePlayers;
+  const awayPowerPlayers = awayCareerTactics?.powerPlayers || awayPlayers;
+  const homeEngineTactic = homeCareerTactics?.enginePreset || getTactic(homeClub);
+  const awayEngineTactic = awayCareerTactics?.enginePreset || getTactic(awayClub);
+  const homeTacticDefinition = homeCareerTactics?.definition || TACTICS[getTactic(homeClub)];
+  const awayTacticDefinition = awayCareerTactics?.definition || TACTICS[getTactic(awayClub)];
+  const baseH = matchPowerWithExistingAdjustments(homeClub, homePowerPlayers, overrideStrH);
+  const baseA = matchPowerWithExistingAdjustments(awayClub, awayPowerPlayers, overrideStrA);
 
   // Chỉ trait của cầu thủ thực sự sẵn sàng ra sân mới buff/khắc chế trong trận.
   const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
@@ -8691,7 +8784,8 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   // SỬA LỢI THẾ SÂN NHÀ: truyền biến homeAdvantage thay vì ép cứng false
   let { goalsA, goalsB } = simulateScore(effH, effA, {
     homeAdvantage, clubA: homeClub, clubB: awayClub,
-    tacticA: getTactic(homeClub), tacticB: getTactic(awayClub),
+    tacticA: homeEngineTactic, tacticB: awayEngineTactic,
+    tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
     playersA: homePlayers, playersB: awayPlayers
   });
   let events = [];
@@ -8706,7 +8800,9 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     ? pickSpread(() => pickScorerWeighted(assistPool, 'assist', oppHasPress, oppHasTackle), events)
     : null;
   events.push({
-    team: club, type:'goal', minute: tacticMinute(Math.floor(Math.random()*90)+1, getTactic(club), getTactic(club === homeClub ? awayClub : homeClub)),
+    team: club, type:'goal', minute: tacticMinute(Math.floor(Math.random()*90)+1,
+      club===homeClub?homeEngineTactic:awayEngineTactic,
+      club===homeClub?awayEngineTactic:homeEngineTactic),
     scorer: scorer.name, scorerId: scorer.id,
     assist: assister ? assister.name : null, assistId: assister ? assister.id : null,
     scoringSource: 'initial_open_play'
@@ -11277,8 +11373,16 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const awayPlayers = awayLineup.starters;
   const homeBench = homeLineup.bench;
   const awayBench = awayLineup.bench;
-  const baseH = computeMatchPowerRating(homeClub, homePlayers);
-  const baseA = computeMatchPowerRating(awayClub, awayPlayers);
+  const homeCareerTactics = managerCareerTacticContext(homeClub,homeLineup,awayPlayers);
+  const awayCareerTactics = managerCareerTacticContext(awayClub,awayLineup,homePlayers);
+  const homePowerPlayers = homeCareerTactics?.powerPlayers || homePlayers;
+  const awayPowerPlayers = awayCareerTactics?.powerPlayers || awayPlayers;
+  const homeEngineTactic = homeCareerTactics?.enginePreset || getTactic(homeClub);
+  const awayEngineTactic = awayCareerTactics?.enginePreset || getTactic(awayClub);
+  const homeTacticDefinition = homeCareerTactics?.definition || TACTICS[getTactic(homeClub)];
+  const awayTacticDefinition = awayCareerTactics?.definition || TACTICS[getTactic(awayClub)];
+  const baseH = computeMatchPowerRating(homeClub, homePowerPlayers);
+  const baseA = computeMatchPowerRating(awayClub, awayPowerPlayers);
 
   // Knock-out dùng trait đúng trên XI được chọn, không tính cầu thủ dự bị/vắng mặt.
   const tH = getTeamTraitProfile(homeClub, awayClub, homePlayers, awayPlayers);
@@ -11297,10 +11401,11 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const effH = baseH + clampDelta((hGoal * 0.25) + (hWin * 0.45) + (hPress * 0.10) - (aPrev * 0.25));
   const effA = baseA + clampDelta((aGoal * 0.25) + (aWin * 0.45) + (aPress * 0.10) - (hPrev * 0.25));
 
-  const initialTactics = { home: getTactic(homeClub), away: getTactic(awayClub) };
+  const initialTactics = { home: homeEngineTactic, away: awayEngineTactic };
   const baseScore = simulateScore(effH, effA, {
     isKnockout: true, homeAdvantage: false, clubA: homeClub, clubB: awayClub,
     tacticA: initialTactics.home, tacticB: initialTactics.away,
+    tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
     playersA: homePlayers, playersB: awayPlayers
   });
 
@@ -12230,6 +12335,20 @@ function discardBracketNodeEffects(competition, node) {
   clearBracketNodeResult(node);
 }
 
+async function showManagerCareerPlaybackChoice(home,away,roundLabel){
+ const result=await popCard(
+  '<b style="font-size:18px">⚽ '+escapeAttr(roundLabel)+'</b>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:8px">'+escapeAttr(home)+' vs '+escapeAttr(away)+
+  '. Kết quả vẫn được tính bằng Match Engine hiện tại.</p>'+
+  '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px">'+
+  '<button class="btn" data-v="cancel">Quay lại</button>'+
+  '<button class="btn" data-v="quick">Mô phỏng nhanh</button>'+
+  '<button class="btn primary" data-v="live">Xem trận trực tiếp</button></div>',
+  '#17314a'
+ );
+ return result?.v==='live'||result?.v==='quick'?result.v:null;
+}
+
 let bracketSimulationBusy = false;
 async function simulateBracketMatch(round, idx) {
   if(managerCareerBlockManagedKnockoutMatch(round,idx))return;
@@ -12257,6 +12376,11 @@ async function simulateBracketMatch(round, idx) {
   const managerActive = managerState?.active || null;
   const isManagedFixture = Boolean(managerActive &&
     [node.teamA,node.teamB].includes(managerActive.clubName));
+  let managerPlaybackMode='live';
+  if(isManagedFixture){
+    managerPlaybackMode=await showManagerCareerPlaybackChoice(node.teamA,node.teamB,roundLabel);
+    if(!managerPlaybackMode)return;
+  }
   let managerSubstitutionPlan = null;
   if (isManagedFixture) {
     const permission = managerCareerApi()?.authorize(
@@ -12400,22 +12524,27 @@ async function simulateBracketMatch(round, idx) {
   }
 
   renderBracket();
-  playLive(detail, () => {
-    openBracketMatchDetail(round, idx);
-    if (managerActive) renderManagerCareer();
-    if (isManagedFixture) {
-      const planned = Array.isArray(detail.managerSubstitutionResults)
-        ? detail.managerSubstitutionResults : [];
-      const applied = planned.filter(item => item.status === 'applied').length;
-      const skipped = planned.length - applied;
-      const feedback = planned.length
-        ? ' Kế hoạch thay người: '+applied+'/'+planned.length+' lệnh đã thực hiện'+
-          (skipped?' ('+skipped+' lệnh không thể thực hiện do diễn biến trận hoặc giới hạn thay người).':'.')
-        : '';
-      alert('Đã lưu kết quả trận knock-out của '+managerActive.clubName+'.'+feedback);
-    }
-    if (guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
-  });
+  const planned = Array.isArray(detail.managerSubstitutionResults)
+    ? detail.managerSubstitutionResults : [];
+  const applied = planned.filter(item => item.status === 'applied').length;
+  const skipped = planned.length - applied;
+  const feedback = planned.length
+    ? ' Kế hoạch thay người: '+applied+'/'+planned.length+' lệnh đã thực hiện'+
+      (skipped?' ('+skipped+' lệnh không thể thực hiện do diễn biến trận hoặc giới hạn thay người).':'.')
+    : '';
+  if(isManagedFixture&&managerPlaybackMode==='quick'){
+    openBracketMatchDetail(round,idx);
+    renderManagerCareer();
+    alert('Đã mô phỏng nhanh trận knock-out của '+managerActive.clubName+'.'+feedback);
+    if(guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
+  }else{
+    playLive(detail, () => {
+      openBracketMatchDetail(round, idx);
+      if (managerActive) renderManagerCareer();
+      if (isManagedFixture) alert('Đã lưu kết quả trận knock-out của '+managerActive.clubName+'.'+feedback);
+      if (guess && (!two || leg === 1)) showGuessResult(guess, detail.winner);
+    });
+  }
   } finally {
     bracketSimulationBusy = false;
     endSeasonMutation('knockout-match');
@@ -14279,6 +14408,7 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-manager-career-finance.js"></script>
 <script src="ai/ai-manager-career-market.js"></script>
 <script src="ai/ai-manager-career-stats.js"></script>
+<script src="ai/ai-manager-career-tactics.js"></script>
 <script src="ai/ai-manager-career-youth.js"></script>
 <script src="ai/ai-manager-career-world.js"></script>
 <script src="ai/ai-manager-career.js"></script>
