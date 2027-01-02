@@ -37,7 +37,7 @@ function buildManagerRoundHarness(options={}){
  calendar.realTeams=realTeams.slice();
  const rows=realTeams.map(club=>({club,played:0,win:0,draw:0,loss:0,gf:0,ga:0,points:0}));
  const fill=[];
- const initialClubs=realTeams.map(name=>({name,h2h:[]}));
+ const clubRoster=realTeams.map(name=>({name,h2h:[]}));
  const sharedSchedule={season:'2037/38',teams:realTeams.slice(),fill:[],marker:'ordinary-world-untouched'};
  const season={
   seasonId:'2037/38',
@@ -49,20 +49,26 @@ function buildManagerRoundHarness(options={}){
   }},
   phaseByLeague:{},phaseSnap:{},matchHistory:[]
  };
- const initialSeason=structuredClone(season),initialClubs=structuredClone(initialClubs);
+ const initialSeason=structuredClone(season),initialClubs=structuredClone(clubRoster);
  let detailCalls=0,rollbackCalls=0,liveReplay=null,liveReplayCalls=0;
  let roundPreview=null,byePreviewCalls=0;
  const alerts=[];
  const context={
   window:{FOOTMOTManagerCareerFixtures:Fixtures},
   MANAGER_CAREER_MAX_TEAMS:64,
-  managerCareerRoundPhase(round,roundCount){
+  managerCareerRoundMilestones(roundCount){
    const total=Number(roundCount);
+   if(!Number.isSafeInteger(total)||total<1)return null;
+   if(total===1)return {first:1,second:1,final:1};
    const first=Math.min(total-1,Math.max(1,Math.round(total*7/38)));
    const second=Math.min(total,Math.max(first+1,Math.round(total*24/38)));
-   return Number(round)<=first?1:Number(round)<=second?2:3;
+   return {first,second,final:total};
   },
-  SEASON:season,CLUBS:initialClubs,
+  managerCareerRoundPhase(round,roundCount){
+   const marks=this.managerCareerRoundMilestones(roundCount);
+   return Number(round)<=marks.first?1:Number(round)<=marks.second?2:3;
+  },
+  SEASON:season,CLUBS:clubRoster,
   managerCareerApi:()=>({
    read:current=>({ok:true,active:current.managerCareer.active}),
    validateSubstitutionPlan:plan=>Manager.validateSubstitutionPlan(plan),
