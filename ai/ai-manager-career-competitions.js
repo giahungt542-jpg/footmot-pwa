@@ -526,9 +526,6 @@
   if(phase==='playoff'){
    const next=buildC1RoundOf16({...c1,phase:'league'},c1.fixtures,seasonId);
    if(!next.ok)return next;
-   const nextRound=buildTwoLegRound(next.fixtures.filter(f=>f.leg===1).map(f=>f.away),
-    seasonId,'Champions League','round-of-16','c1-r16',36,38);
-   if(!nextRound.ok)return nextRound;
    const r16=next.fixtures;
    history.push({phase,fixtures:c1.fixtures.slice()});
    return {ok:true,competition:{...c1,phase:'round-of-16',fixtures:r16,
