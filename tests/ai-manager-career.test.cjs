@@ -726,3 +726,33 @@ test('mid-season club switching fails closed when the target league is not at a 
  assert.equal(Manager.switchEligibility(season,extendedClubs,'Team 02').error,'inconsistent-league-progress');
  assert.equal(Manager.switchClub(season,extendedClubs,'Team 02','2027-01-02T10:00:00.000Z').error,'inconsistent-league-progress');
 });
+
+
+test('mid-season club switching requires a matching saved 20-team schedule for both current and target leagues',()=>{
+ const season=fixture();
+ const teams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
+ const extendedClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
+ season.standings['Premier League']=teams.map(club=>({club,played:7}));
+ season.sched={'Premier League':{season:'2037/38',teams,fill:[]}};
+ assert.equal(Manager.switchEligibility(season,extendedClubs,'Team 02').ok,true);
+ const noSchedule={...season};delete noSchedule.sched;
+ assert.equal(Manager.switchEligibility(noSchedule,extendedClubs,'Team 02').error,'inconsistent-league-schedule');
+ const wrongSchedule={...season,sched:{'Premier League':{season:'2036/37',teams,fill:[]}}};
+ assert.equal(Manager.switchEligibility(wrongSchedule,extendedClubs,'Team 02').error,'inconsistent-league-schedule');
+ const duplicateSchedule={...season,sched:{'Premier League':{season:'2037/38',teams:[...teams.slice(1),'Team 02'],fill:[]}}};
+ assert.equal(Manager.switchEligibility(duplicateSchedule,extendedClubs,'Team 02').error,'inconsistent-league-schedule');
+});
+
+test('club switch rejects a stale manager board counter instead of recording a false managed-match total',()=>{
+ const season=fixture();
+ const teams=Array.from({length:20},(_,index)=>'Team '+String(index+1).padStart(2,'0'));
+ season.standings['Premier League']=teams.map(club=>({club,played:7}));
+ season.sched={'Premier League':{season:'2037/38',teams,fill:[]}};
+ const extendedClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
+ const first=Manager.takeOffice({...season,standings:{'Premier League':teams.map(club=>({club,played:0}))}},
+  extendedClubs,'Team 01',timestamp);
+ const board=Manager.createBoardPlan('2037/38','Team 01','Premier League',80).board;
+ board.completedMatches=6;
+ season.managerCareer={...first.career,active:{...first.career.active,startRound:1,board}};
+ assert.equal(Manager.switchClub(season,extendedClubs,'Team 02','2027-01-02T10:00:00.000Z').error,'manager-progress-mismatch');
+});
