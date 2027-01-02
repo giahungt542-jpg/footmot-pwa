@@ -445,7 +445,7 @@ test('Electron Career World storage is durable and never overwrites the ordinary
   assert.deepEqual(JSON.parse(JSON.stringify(await handlers.get('load-career-data')({}))), career);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8')), base);
   assert.equal(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8'), baseBefore);
-  await assert.rejects(handlers.get('save-career-data')({}, {
+  assert.throws(() => handlers.get('save-career-data')({}, {
     ...career, season: { seasonId: '2037/38', managerCareer: { world: { status: 'broken' } } }
   }), /Career World bundle không hợp lệ/);
   assert.deepEqual(await handlers.get('load-career-data')({}), career);
