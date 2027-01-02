@@ -227,3 +227,46 @@ test('the same transfer ledger ID cannot be charged twice',()=>{
  assert.equal(duplicate.error,'duplicate-transfer');
  assert.equal(first.finance.transferLedger.length,1);
 });
+
+test('recordTransferSale credits cash and transfer budget, relieves wage bill and records an auditable sale',()=>{
+ const initial=Finance.initializeWorld(players,clubs,season);
+ const alpha=initial.clubs.find(club=>club.name==='Alpha FC').finance;
+ const result=Finance.recordTransferSale(alpha,{
+  id:'sale-alpha-1',playerId:'star-1',feeM:25,annualWageM:3.5,
+  seasonId:season,buyerClubName:'Gamma FC',recordedAt:'2027-01-02T10:00:00.000Z'
+ });
+ assert.equal(result.ok,true);
+ const round3=value=>Math.round(Number(value)*1000)/1000;
+ assert.equal(result.finance.transferBudgetM,round3(alpha.transferBudgetM+25));
+ assert.equal(result.finance.cashM,round3(alpha.cashM+25));
+ assert.equal(result.finance.annualWageBillM,round3(alpha.annualWageBillM-3.5));
+ assert.equal(result.finance.saleLedger.length,1);
+ assert.equal(result.ledgerEntry.id,'sale-alpha-1');
+ assert.equal(result.finance.ffp.status,'compliant');
+});
+
+test('sale ledger prevents the same incoming fee from being credited twice',()=>{
+ const initial=Finance.initializeWorld(players,clubs,season);
+ const alpha=initial.clubs.find(club=>club.name==='Alpha FC').finance;
+ const deal={id:'sale-idempotent',playerId:'core-1',feeM:12,annualWageM:1,seasonId:season};
+ const first=Finance.recordTransferSale(alpha,deal);
+ assert.equal(first.ok,true);
+ const duplicate=Finance.recordTransferSale(first.finance,deal);
+ assert.equal(duplicate.ok,false);
+ assert.equal(duplicate.error,'duplicate-sale');
+ assert.equal(first.finance.saleLedger.length,1);
+});
+
+test('sale ledger remains auditable when same-season finance is reconstructed',()=>{
+ const initial=Finance.initializeWorld(players,clubs,season);
+ const alpha=initial.clubs.find(club=>club.name==='Alpha FC').finance;
+ const sale=Finance.recordTransferSale(alpha,{
+  id:'sale-preserve',playerId:'star-1',feeM:10,annualWageM:2,seasonId:season
+ });
+ const club={...clubs[0],finance:sale.finance};
+ const reconstructed=Finance.createClubFinance(club,season,club.finance);
+ assert.equal(reconstructed.saleLedger.length,1);
+ assert.equal(reconstructed.saleLedger[0].id,'sale-preserve');
+ assert.equal(reconstructed.transferBudgetM,sale.finance.transferBudgetM);
+});
+
