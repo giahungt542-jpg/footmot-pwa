@@ -341,3 +341,28 @@ test('the transaction refuses to operate after the transfer window closes',()=>{
  assert.equal(result.error,'transfer-window-closed');
  assert.equal(JSON.stringify(h.context.PLAYERS),before);
 });
+
+test('expired inbound offers can be regenerated with a fresh offer identity',()=>{
+ const {players,clubs}=world();
+ const first=Market.generateIncomingOffers({
+  seasonId,managedClub:'Manager FC',players,clubs,teamStrengths,
+  financeApi:Finance,now:'2027-01-02T10:00:00.000Z',limit:5
+ });
+ assert.ok(first.offers.length>0);
+ const renewed=Market.generateIncomingOffers({
+  seasonId,managedClub:'Manager FC',players,clubs,teamStrengths,
+  financeApi:Finance,now:'2027-01-17T10:00:00.000Z',
+  existingOffers:first.offers,limit:5
+ });
+ assert.ok(renewed.offers.length>0);
+ assert.notEqual(renewed.offers[0].id,first.offers[0].id);
+});
+
+test('expired counteroffers no longer block a new negotiation for the same player',()=>{
+ const state=market();
+ const target={playerId:'seller-0',playerName:'Seller Player 0',currentClub:'Seller FC',
+  marketValueM:10,ovr:82,status:'Trụ cột',contract:{status:'active'},annualWageM:1,contractYears:3};
+ const first=Market.createOutgoingOffer(state,target,10.2,'2027-01-02T10:00:00.000Z');
+ assert.equal(first.offer.status,'countered');
+ assert.equal(Market.createOutgoingOffer(first.state,target,11.6,'2027-01-17T10:00:00.000Z').ok,true);
+});
