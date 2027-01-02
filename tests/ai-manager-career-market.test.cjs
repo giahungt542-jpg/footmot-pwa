@@ -431,3 +431,117 @@ test('market records cannot contain offers or completed deals for two unrelated 
  };
  assert.equal(Market.recordDeal(state,externalDeal).error,'invalid-deal');
 });
+
+function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={}){
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const extract=(start,end)=>{
+  const a=html.indexOf(start),b=html.indexOf(end,a);
+  assert.ok(a>=0&&b>a,'handler block should be extractable: '+start);
+  return html.slice(a,b);
+ };
+ const readStore=extract('function managerCareerMarketRead(active){','function managerCareerMarketTargets(active){');
+ const snapshots=extract('function managerCareerMarketSnapshot(){','function managerCareerApplyTransfer(input){');
+ const transfer=extract('function managerCareerApplyTransfer(input){','async function managerCareerGenerateIncomingBids(){');
+ const handler=extract('async function managerCareerAcceptIncomingOffer(offerId){','async function managerCareerSendTransferBid(playerId){');
+ const basePlayers=[],baseClubs=[
+  {name:'Manager FC',value:4,powerRating:80,domesticLeague:'Premier League'},
+  {name:'Buyer FC',value:4,powerRating:79,domesticLeague:'La Liga'},
+  {name:'Seller FC',value:3,powerRating:75,domesticLeague:'Ligue 1'}
+ ];
+ for(const club of baseClubs)for(let i=0;i<9;i++)basePlayers.push({
+  id:club.name.toLowerCase().replaceAll(' ','-')+'-'+i,
+  name:club.name+' Player '+i,club:club.name,ovr:i===0?78:67,
+  valueNum:i===0?8:1,status:i===0?'Trụ cột':'Dự bị',
+  age:i===0?23:27,position:['ST','CB','LB','RB','GK','CM','CAM','LW','RW'][i]
+ });
+ const initialized=Finance.initializeWorld(basePlayers,baseClubs,seasonId);
+ assert.equal(initialized.ok,true);
+ const player=initialized.players.find(item=>item.id==='manager-fc-0');
+ const contract=Finance.createContract(player,seasonId).contract;
+ const offer={
+  id:'incoming-integration-1',playerId:player.id,playerName:player.name,
+  fromClub:'Manager FC',toClub:'Buyer FC',feeM:2.5,
+  annualWageM:contract.annualWageM,contractYears:contract.contractYears,
+  agentFeeRate:0.05,offeredAt:'2027-01-02T00:00:00.000Z',
+  expiresAt:'2027-01-16T00:00:00.000Z',status:'pending'
+ };
+ const createdState=Market.createState(seasonId,'Manager FC').state;
+ const initialMarket={...createdState,incomingOffers:[offer]};
+ const season={
+  seasonId,standings:{
+   'Premier League':[{club:'Manager FC',played:0},{club:'Manager Rival',played:0}],
+   'La Liga':[{club:'Buyer FC',played:0},{club:'Buyer Rival',played:0}],
+   'Ligue 1':[{club:'Seller FC',played:0},{club:'Seller Rival',played:0}]
+  },
+  budgets:Object.fromEntries(initialized.clubs.map(club=>[club.name,club.finance.transferBudgetM])),
+  managerCareer:{active:{clubName:'Manager FC',status:'active'}},
+  managerCareerMarket:initialMarket
+ };
+ const alerts=[];
+ const context={
+  Finance,Market,SEASON:season,PLAYERS:initialized.players,CLUBS:initialized.clubs,
+  managerCareerFinanceApi:()=>Finance,managerCareerMarketApi:()=>Market,
+  managerCareerApi:()=>({read:current=>({ok:true,active:current.managerCareer.active})}),
+  managerCareerMarketMessage:code=>'market-error:'+code,
+  financeMoneyM:value=>Number(value).toFixed(2)+'M €',
+  cloneFootmotValue:value=>JSON.parse(JSON.stringify(value)),
+  managerCareerMarketSnapshot:undefined,
+  managerCareerMarketRestore:undefined,
+  managerCareerTransferMarketWindowOpen:()=>true,
+  beginSeasonMutation:async()=>true,endSeasonMutation:()=>{},
+  askConfirm:async()=>confirm,alert:message=>alerts.push(String(message)),
+  persistMutationOrRollback:async(snapshot,restore)=>{
+   if(!persistSuccess){restore(snapshot);return false;}
+   return true;
+  },
+  rollbackMutationSnapshot:async(snapshot,restore)=>{restore(snapshot);return false;},
+  renderManagerCareer:()=>{},renderSeason:()=>{},
+  managerCareerMarketErrorMessage:code=>'market-error:'+code,
+  mkStartYear:()=>2037,roundFinanceValue:value=>Math.round(Number(value)*1000)/1000
+ };
+ vm.createContext(context);
+ vm.runInNewContext(readStore+'\n'+snapshots+'\n'+transfer+'\n'+handler+
+  '\nthis.__acceptOffer=managerCareerAcceptIncomingOffer;',context);
+ return {context,alerts,offer};
+}
+
+test('accepting an incoming club bid persists player, contract, finance and market deal together',async()=>{
+ const h=buildIncomingOfferHandlerHarness();
+ const beforeSeller=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
+ await h.context.__acceptOffer(h.offer.id);
+ const player=h.context.PLAYERS.find(item=>item.id===h.offer.playerId);
+ const seller=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
+ const buyer=h.context.CLUBS.find(club=>club.name==='Buyer FC').finance;
+ assert.equal(player.club,'Buyer FC');
+ assert.equal(player.contract.clubName,'Buyer FC');
+ assert.equal(h.context.SEASON.managerCareerMarket.incomingOffers[0].status,'accepted');
+ assert.equal(h.context.SEASON.managerCareerMarket.deals.length,1);
+ assert.equal(seller.saleLedger.length,1);
+ assert.equal(buyer.transferLedger.length,1);
+ assert.ok(seller.transferBudgetM>beforeSeller.transferBudgetM);
+ assert.ok(h.alerts.some(message=>message.includes('Đã bán')));
+});
+
+test('failed persistence rolls back accepted offer, player, contracts and both club ledgers',async()=>{
+ const h=buildIncomingOfferHandlerHarness({persistSuccess:false});
+ const playersBefore=JSON.stringify(h.context.PLAYERS);
+ const clubsBefore=JSON.stringify(h.context.CLUBS);
+ const marketBefore=JSON.stringify(h.context.SEASON.managerCareerMarket);
+ const budgetsBefore=JSON.stringify(h.context.SEASON.budgets);
+ await h.context.__acceptOffer(h.offer.id);
+ assert.equal(JSON.stringify(h.context.PLAYERS),playersBefore);
+ assert.equal(JSON.stringify(h.context.CLUBS),clubsBefore);
+ assert.equal(JSON.stringify(h.context.SEASON.managerCareerMarket),marketBefore);
+ assert.equal(JSON.stringify(h.context.SEASON.budgets),budgetsBefore);
+});
+
+test('canceling an incoming bid confirmation makes no player or finance changes',async()=>{
+ const h=buildIncomingOfferHandlerHarness({confirm:false});
+ const playersBefore=JSON.stringify(h.context.PLAYERS);
+ const clubsBefore=JSON.stringify(h.context.CLUBS);
+ const marketBefore=JSON.stringify(h.context.SEASON.managerCareerMarket);
+ await h.context.__acceptOffer(h.offer.id);
+ assert.equal(JSON.stringify(h.context.PLAYERS),playersBefore);
+ assert.equal(JSON.stringify(h.context.CLUBS),clubsBefore);
+ assert.equal(JSON.stringify(h.context.SEASON.managerCareerMarket),marketBefore);
+});
