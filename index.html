@@ -2201,15 +2201,23 @@ function renderManagerClubActions(name){
 }
 function renderManagerHistory(history){
  if(!Array.isArray(history)||!history.length)return '';
- const rows=history.slice(-5).reverse().map(item=>
-  '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>'+
-  escapeAttr(item.clubName||'CLB không xác định')+'</b><div style="color:var(--muted);font-size:12px;margin-top:3px">'+
-  'Mùa '+escapeAttr(item.appointedSeasonId||'—')+' · Rời nhiệm sở: '+
-  escapeAttr(item.leftSeasonId||'—')+' · '+Number(item.seasonsManaged||1)+' mùa'+
-  (item.departureReason==='board-dismissal'?' · <b style="color:var(--danger)">Bị sa thải bởi ban lãnh đạo</b>':
-   item.departureReason==='resignation'?' · Tự từ chức':
-   item.departureReason==='club-change'?' · Chuyển sang '+escapeAttr(item.newClubName||'CLB khác'):'')+'</div></div>'
- ).join('');
+ const rows=history.slice(-5).reverse().map(item=>{
+  const managedMatches=Number(item.matchesManaged);
+  const matchSummary=Number.isSafeInteger(managedMatches)&&managedMatches>=0
+   ? ' · '+managedMatches+' trận được chỉ đạo'
+   : '';
+  const confidence=Number(item.boardConfidence);
+  const confidenceSummary=item.boardConfidence!=null&&Number.isFinite(confidence)
+   ? ' · Độ tin cậy khi rời '+Math.round(confidence)+'/100'
+   : '';
+  return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>'+
+   escapeAttr(item.clubName||'CLB không xác định')+'</b><div style="color:var(--muted);font-size:12px;margin-top:3px">'+
+   'Mùa '+escapeAttr(item.appointedSeasonId||'—')+' · Rời nhiệm sở: '+
+   escapeAttr(item.leftSeasonId||'—')+' · '+Number(item.seasonsManaged||1)+' mùa'+matchSummary+confidenceSummary+
+   (item.departureReason==='board-dismissal'?' · <b style="color:var(--danger)">Bị sa thải bởi ban lãnh đạo</b>':
+    item.departureReason==='resignation'?' · Tự từ chức':
+    item.departureReason==='club-change'?' · Chuyển sang '+escapeAttr(item.newClubName||'CLB khác'):'')+'</div></div>';
+ }).join('');
  return '<div class="dsection"><h3>Lịch sử cầm quân</h3>'+rows+'</div>';
 }
 function managerCareerCalendarHtml(active){
