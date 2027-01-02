@@ -387,7 +387,7 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'saving substitution orders requires the appointed club substitution capability');
  assert.match(html,/function simulateMatchDetail\([^)]*opts = \{\}[\s\S]*?managerPlannedSubs = \{home:\[\],away:\[\]\}[\s\S]*?plannedSubstitutions: managerPlannedSubs/,
   'the saved substitution plan is passed into the existing Match Engine rather than only displayed');
- assert.ok(html.includes("const isManagerFixture=Boolean(managerFixture&&managerFixture.id===fixture.id)"),
+ assert.ok(html.includes("const isManagerFixture=fixture.id===managerFixture.id"),
   'only the appointed club fixture is manager-controlled');
  assert.ok(html.includes("managerSubstitutionResults:")||html.includes("plannedSubstitutionResults"),
   'the Match Engine exposes whether each planned order was applied or skipped');
