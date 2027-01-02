@@ -53,7 +53,8 @@ test('appointment order is confirmation, isolated durable backup, then one-time 
  assert.ok(migration>durableBackup,'finance initialization must run after the durable isolated backup');
  assert.match(block,/const careerSeason=cloneFootmotValue\(rollbackSnapshot\.season\)/);
  assert.match(block,/managerCareerRealLeagueSchedule\(careerLeagueName,careerRows,careerSeason\)/);
- assert.match(block,/calendar\.teamCount!==schedule\.realTeamCount/);
+ assert.match(block,/calendar\.teamCount!==20/);
+ assert.match(block,/calendar\.roundCount!==38/);
  assert.match(block,/calendar\.fixtures\.length!==calendar\.fixtureCount/);
  assert.match(block,/schedule\.fill\.length!==0/);
  assert.match(block,/calendar\.fixturesPerClub/);
@@ -100,6 +101,7 @@ function buildAppointmentHarness(options={}){
  const alerts=[];
  const context={
   PLAYERS:players,CLUBS:clubs,SEASON:season,
+  MANAGER_CAREER_LEAGUE_NAME:'Manager Career League',
   window:{FOOTMOTCareerScopeActive:false,FOOTMOTDataContext:{kind:'ordinary'},
    FOOTMOTManagerCareerFixtures:Fixtures},
   managerCareerApi:()=>managerApi,

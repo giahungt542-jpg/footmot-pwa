@@ -2275,7 +2275,9 @@ function managerCareerBlocksWorldMarket(action){
 }
 const MANAGER_CAREER_MAX_TEAMS=64;
 const MANAGER_CAREER_LEAGUE_NAME='Manager Career League';
-function String(active?.careerLeagueName||active?.leagueName||'').trim(){
+function managerCareerCompetitionName(active){
+ return String(active?.careerLeagueName||active?.leagueName||'').trim();
+}
  return String(active?.careerLeagueName||active?.leagueName||'').trim();
 }
 function managerCareerBuildCompetitionTeams(selectedClub){

@@ -1057,6 +1057,7 @@ test('Manager Career offer acceptance creates a complete 20-club schedule and ro
   const context={
    SEASON:season,CLUBS:clubs,window:{FOOTMOTManagerCareerFixtures:Fixtures},
    MANAGER_CAREER_MAX_TEAMS:64,
+   MANAGER_CAREER_LEAGUE_NAME:'Manager Career League',
    managerCareerApi:()=>Manager,
    beginSeasonMutation:async()=>true,endSeasonMutation:()=>{},
    alert:message=>alerts.push(String(message)),

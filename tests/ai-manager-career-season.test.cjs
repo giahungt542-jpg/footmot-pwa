@@ -242,10 +242,12 @@ test('dedicated 20-club Career League rollover keeps the domestic board identity
   ...teams.map((name,index)=>({name,domesticLeague:'League A',powerRating:74+index%12,value:20})),
   ...otherTeams.map((name,index)=>({name,domesticLeague:'League A',powerRating:70+index,value:12}))
  ];
- const players=clubs.map((club,index)=>({
-  id:'mcl-player-'+index,name:'MCL Player '+index,club:club.name,position:'CM',
-  age:22+index%10,ovr:70+index%20,valueNum:12,status:'Trụ cột'
- }));
+ const players=clubs.flatMap((club,index)=>Array.from({length:club.domesticLeague==='League A'&&
+   teams.includes(club.name)?11:1},(_,squadIndex)=>({
+  id:'mcl-player-'+index+'-'+squadIndex,name:'MCL Player '+index+'-'+squadIndex,
+  club:club.name,position:'CM',age:22+(index+squadIndex)%10,
+  ovr:70+(index+squadIndex)%20,valueNum:12,status:'Trụ cột'
+ })));
  const baseSeason={
   seasonId,phaseByLeague:{'League A':4},
   standings:{'League A':otherTeams.map((club,index)=>({
