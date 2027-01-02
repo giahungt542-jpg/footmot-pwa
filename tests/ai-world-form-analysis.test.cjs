@@ -169,5 +169,5 @@ test('application shell and service worker include and precache the World Form A
  assert.match(sw,/'ai\/ai-world-form-analysis\.js'/);
  assert.match(sw,/footmot-v30/);
  assert.match(sw,/'ai\/ai-roster-depth\.js'/);
- assert.match(sw,/'ai\\/ai-manager-career-season\\.js'/);
+ assert.match(sw,/'ai\/ai-manager-career-season\.js'/);
 });
