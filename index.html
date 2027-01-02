@@ -3229,19 +3229,21 @@ async function startManagerCareer(name){
   if(!fixturesApi)throw new Error('Không tải được mô-đun lịch thi đấu HLV.');
   const leagueName=check.career.active.leagueName;
   const leagueRows=rollbackSnapshot.season.standings?.[leagueName];
-  const schedule=managerCareerRealLeagueSchedule(leagueName,leagueRows);
+  const careerSeason=cloneFootmotValue(rollbackSnapshot.season);
+  const schedule=managerCareerRealLeagueSchedule(leagueName,leagueRows,careerSeason);
   if(!schedule.ok)throw new Error(managerCareerErrorMessage(schedule.error));
-  const calendar=fixturesApi.build(rollbackSnapshot.season.seasonId,leagueName,schedule.teams);
-  const teamCount=schedule.teams.length;
-  const expectedRoundCount=teamCount%2===0?(teamCount-1)*2:teamCount*2;
-  if(!calendar.ok||calendar.teamCount!==teamCount||
-     calendar.roundCount!==expectedRoundCount||
-     calendar.fixtures.length!==teamCount*(teamCount-1)||
+  const calendar=fixturesApi.build(careerSeason.seasonId,leagueName,schedule.teams);
+  if(calendar.ok)calendar.realTeams=schedule.realTeams.slice();
+  if(!calendar.ok||calendar.teamCount!==MANAGER_CAREER_ENGINE_SLOTS||
+     calendar.roundCount!==MANAGER_CAREER_ENGINE_MATCHES||
+     calendar.fixtures.length!==MANAGER_CAREER_ENGINE_SLOTS*MANAGER_CAREER_ENGINE_MATCHES/2||
+     schedule.fill.length!==MANAGER_CAREER_ENGINE_SLOTS-schedule.realTeamCount||
      calendar.fixtures.some(fixture=>
       !schedule.teams.includes(fixture.home)||!schedule.teams.includes(fixture.away)))
-   throw new Error('Lịch HLV không khớp số CLB thật và thể thức vòng tròn hai lượt của giải.');
+   throw new Error('Lịch HLV không khớp lịch 20 suất/38 vòng của Match Engine.');
   const boardPlan=api.createBoardPlan(
-   rollbackSnapshot.season.seasonId,name,leagueName,teamStrength(name),teamCount
+   careerSeason.seasonId,name,leagueName,teamStrength(name),schedule.realTeamCount,
+   MANAGER_CAREER_ENGINE_MATCHES
   );
   if(!boardPlan?.ok)throw new Error('Không thể xác lập mục tiêu ban lãnh đạo.');
 
@@ -3254,7 +3256,6 @@ async function startManagerCareer(name){
   if(!decision.ok)throw new Error(managerCareerErrorMessage(decision.error));
   decision.career.active.calendar=calendar;
   decision.career.active.board=boardPlan.board;
-  const careerSeason=cloneFootmotValue(SEASON);
   careerSeason.managerCareer={...decision.career,world:backup.world};
   const backupBundle={
    players:cloneFootmotValue(rollbackSnapshot.players),
