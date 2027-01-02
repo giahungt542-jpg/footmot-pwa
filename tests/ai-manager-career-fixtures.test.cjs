@@ -169,3 +169,20 @@ test('fixture results must advance in order and cannot skip earlier rounds',()=>
  assert.equal(completed.ok,true,
   'round two becomes available only after all participating clubs finish round one');
 });
+
+
+test('manager calendar can archive completed pre-appointment rounds without inventing scores',()=>{
+ const teams=Array.from({length:20},(_,index)=>'Historical FC '+String(index+1).padStart(2,'0'));
+ const built=Fixtures.build('2037/38','Premier League',teams);
+ assert.equal(built.ok,true);
+ const archived=Fixtures.markPriorRounds(built,7);
+ assert.equal(archived.ok,true);
+ assert.equal(archived.calendar.fixtures.filter(row=>row.status==='historical').length,70);
+ assert.ok(archived.calendar.fixtures.filter(row=>row.status==='historical').every(row=>row.result===null));
+ assert.equal(Fixtures.validate(archived.calendar).ok,true);
+ assert.equal(Fixtures.nextRound(archived.calendar).round,8);
+ const full=Fixtures.markPriorRounds(built,38);
+ assert.equal(full.ok,true);
+ assert.equal(Fixtures.nextRound(full.calendar).round,null);
+ assert.equal(Fixtures.markPriorRounds(built,39).error,'invalid-completed-rounds');
+});
