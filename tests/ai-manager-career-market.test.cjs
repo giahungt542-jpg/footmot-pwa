@@ -179,7 +179,7 @@ test('a target list excludes the manager club and sellers left with fewer than e
  assert.ok(result.targets.every(target=>players.filter(player=>player.club===target.currentClub).length>8));
 });
 
-test('the recommended transfer shortlist only includes players with a defined trait',()=>{
+test('the shortlist includes suitable players with and without traits',()=>{
  const {players,clubs}=world();
  const result=Market.rankTargets({
   players,clubs,managedClub:'Manager FC',managerClubStrength:86,
@@ -187,7 +187,8 @@ test('the recommended transfer shortlist only includes players with a defined tr
  });
  assert.equal(result.ok,true);
  assert.ok(result.targets.length>0);
- assert.ok(result.targets.every(target=>target.hasTrait&&target.trait));
+ assert.ok(result.targets.some(target=>target.hasTrait&&target.trait));
+ assert.ok(result.targets.some(target=>!target.hasTrait&&!target.trait));
 });
 test('recommended targets expose their real player trait, market value and club asking price',()=>{
  const {players,clubs}=world();
@@ -201,9 +202,104 @@ test('recommended targets expose their real player trait, market value and club 
  assert.equal(target.trait,'Sát thủ vòng cấm');
  assert.equal(target.hasTrait,true);
  assert.equal(target.marketValueM,10);
- assert.equal(target.askingFeeM,11.6);
+ assert.equal(target.askingFeeM,13.5);
  assert.equal(target.position,'ST');
 });
+test('OVR progression changes the asking price and a trait adds a clear premium',()=>{
+ const base={valueNum:50,status:'Trụ cột',age:26,contract:{status:'active'}};
+ const before=Market.askingFeeM({...base,ovr:82});
+ const after=Market.askingFeeM({...base,ovr:87});
+ const traited=Market.askingFeeM({...base,ovr:87,trait:'Sát thủ vòng cấm'});
+ assert.ok(after>before,'a player rising from OVR 82 to 87 should become more expensive');
+ assert.ok(traited>after,'a player with a defined trait must cost more than an equivalent player without one');
+ assert.ok(traited>=after*1.15&&traited<=after*1.17,'trait premium should be approximately 16%');
+});
+
+test('elite trait assignment targets 40–55% of OVR 86+ players and respects positions',()=>{
+ const positions=['GK','CB','LB','RB','CDM','CM','CAM','LM','RM','LW','RW','ST','CF','SS','LWB','RWB'];
+ const players=Array.from({length:40},(_,index)=>({
+  id:'elite-'+index,name:'Elite '+index,club:'Elite FC',
+  ovr:86+(index%8),position:positions[index%positions.length],trait:''
+ }));
+ const result=Market.assignEliteTraits(players,'2037/38');
+ assert.equal(result.ok,true);
+ assert.ok(result.targetShare>=0.40&&result.targetShare<=0.55);
+ const traited=result.players.filter(player=>player.ovr>=86&&player.trait);
+ const share=traited.length/40;
+ assert.ok(share>=0.40&&share<=0.55,'actual high-OVR trait share should stay within the requested band');
+ for(const player of traited){
+  const position=player.position;
+  assert.ok(Market.TRAIT_POOLS[position].includes(player.trait),
+   player.position+' must receive a position-compatible trait');
+ }
+ const again=Market.assignEliteTraits(players,'2037/38');
+ assert.deepEqual(result.assigned,again.assigned,'trait assignment must be deterministic for a season');
+});
+
+test('prime-form and experienced players receive explicit market profiles',()=>{
+ const {players,clubs}=world();
+ players.push(
+  {id:'prime-form',name:'Prime Form',club:'Seller FC',ovr:84,valueNum:28,
+   age:26,position:'CM',status:'Trụ cột',trait:'Nhạc trưởng'},
+  {id:'experienced',name:'Experienced',club:'Seller FC',ovr:81,valueNum:18,
+   age:33,position:'CB',status:'Trụ cột',trait:'Cao thủ tắc bóng'}
+ );
+ const playerStats=[
+  {playerId:'prime-form',matches:20,averageRating:7.8,goals:8,assists:9},
+  {playerId:'experienced',matches:18,averageRating:7.1,goals:1,assists:2}
+ ];
+ const result=Market.rankTargets({
+  players,clubs,managedClub:'Manager FC',managerClubStrength:86,
+  teamStrengths,playerStats,limit:30
+ });
+ assert.equal(result.ok,true);
+ const prime=result.targets.find(item=>item.playerId==='prime-form');
+ const veteran=result.targets.find(item=>item.playerId==='experienced');
+ assert.equal(prime.marketProfile,'Phong độ cao');
+ assert.equal(prime.scoutEvidence.ratingAverage,7.8);
+ assert.equal(veteran.marketProfile,'Cầu thủ giàu kinh nghiệm');
+});
+
+test('blockbuster offers have a deterministic 20% window roll and exceed EUR 90M',()=>{
+ const players=Array.from({length:9},(_,index)=>({
+  id:'manager-'+index,name:'Manager '+index,club:'Manager FC',
+  ovr:index===0?91:68,valueNum:index===0?70:1,age:index===0?25:27,
+  position:index===0?'ST':['GK','CB','LB','RB','CDM','CM','CAM','RW'][index-1],
+  status:index===0?'Siêu sao':'Dự bị',
+  trait:index===0?'Sát thủ vòng cấm':'',
+  contract:{status:'active'}
+ }));
+ const buyers=Array.from({length:10},(_,index)=>({
+  id:'buyer-'+index,name:'Buyer '+index,club:'Buyer FC',ovr:70,
+  age:26,position:['GK','CB','LB','RB','CDM','CM','CAM','RW','LW','ST'][index],
+  valueNum:2,contract:{status:'active'}
+ }));
+ const clubs=[
+  {name:'Manager FC',finance:{seasonId,transferBudgetM:40}},
+  {name:'Buyer FC',finance:{seasonId,transferBudgetM:150}}
+ ];
+ const financeApi={
+  createContract:()=>({ok:true,contract:{annualWageM:2,contractYears:3}}),
+  canRegisterTransfer:()=>({ok:true})
+ };
+ const input={
+  seasonId,windowId:'blockbuster-test-1',managedClub:'Manager FC',
+  players:[...players,...buyers],clubs,
+  teamStrengths:{'Manager FC':80,'Buyer FC':82},
+  budgets:{'Manager FC':40,'Buyer FC':150},financeApi,
+  now:'2027-01-02T10:00:00.000Z',limit:5
+ };
+ const result=Market.generateIncomingOffers(input);
+ assert.equal(result.ok,true);
+ assert.equal(result.blockbusterRoll,2);
+ assert.equal(result.blockbusterTriggered,true);
+ const offer=result.offers.find(item=>item.isBlockbuster);
+ assert.ok(offer);
+ assert.ok(offer.feeM>90);
+ assert.equal(offer.fromClub,'Manager FC');
+ assert.equal(offer.toClub,'Buyer FC');
+});
+ 
 test('seller responses accept fair bids, counter near-ask bids and reject low bids',()=>{
  const player={valueNum:10,ovr:82,status:'Trụ cột',contract:{status:'active'}};
  assert.equal(Market.evaluateBid(player,11.6).status,'accepted');
