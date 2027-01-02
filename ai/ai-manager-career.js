@@ -48,6 +48,9 @@
    if(rawPlayed>0)return {ok:false,error:'league-already-started'};
   }
   if(clubRows!==1)return {ok:false,error:'club-not-in-league'};
+  const rawPhase=season.phaseByLeague&&season.phaseByLeague[league];
+  const phase=rawPhase==null?1:Number(rawPhase);
+  if(!Number.isSafeInteger(phase)||phase<1||phase>4)return {ok:false,error:'invalid-season'};
   if(phase!==1)return {ok:false,error:'league-already-started'};
   return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId)};
  }
@@ -99,9 +102,6 @@
      allRows.some(row=>!Number.isSafeInteger(Number(row.played??0))||
       Number(row.played??0)!==completedRounds))
    return {ok:false,error:'inconsistent-league-schedule'};
-  const rawPhase=season.phaseByLeague&&season.phaseByLeague[league];
-  const phase=rawPhase==null?1:Number(rawPhase);
-  if(!Number.isSafeInteger(phase)||phase<1||phase>4)return {ok:false,error:'invalid-season'};
   return {ok:true,clubName:name,leagueName:league,seasonId:clean(season.seasonId),completedRounds};
  }
  function switchClub(season,clubs,clubName,timestamp){
