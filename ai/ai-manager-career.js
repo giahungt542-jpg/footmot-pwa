@@ -75,6 +75,17 @@
    if(!Number.isSafeInteger(played)||played<0)return {ok:false,error:'invalid-season'};
    if(played>0)return {ok:false,error:'league-already-started'};
   }
+  // Every club shown in the participant table must resolve to exactly one
+  // registered club in this league. Other registered clubs may be outside
+  // this season's participant list (for example, promotion/relegation pools).
+  const registeredCounts=new Map();
+  clubs.forEach(candidate=>{
+   if(!isRecord(candidate)||clean(candidate.domesticLeague)!==league)return;
+   const registeredName=clean(candidate.name);
+   if(registeredName)registeredCounts.set(registeredName,(registeredCounts.get(registeredName)||0)+1);
+  });
+  if([...seen].some(team=>registeredCounts.get(team)!==1))
+   return {ok:false,error:'real-club-list-mismatch'};
   if(clubRows!==1)return {ok:false,error:'club-not-in-league'};
   const rawPhase=season.phaseByLeague&&season.phaseByLeague[league];
   const phase=rawPhase==null?1:Number(rawPhase);
