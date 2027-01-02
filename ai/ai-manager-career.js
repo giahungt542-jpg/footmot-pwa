@@ -99,9 +99,6 @@
   const played=rows.map(row=>isRecord(row)?Number(row.played??0):NaN);
   if(played.some(value=>!Number.isSafeInteger(value)||value<0))
    return {ok:false,error:'invalid-season'};
-  if(rowNames.some(item=>!registeredNames.includes(item))||
-     registeredNames.some(item=>!rowNames.includes(item)))
-   return {ok:false,error:'real-club-list-mismatch'};
   if(!rowNames.includes(name))return {ok:false,error:'club-not-in-league'};
   const fixtures=root.FOOTMOTManagerCareerFixtures;
   if(!fixtures||typeof fixtures.build!=='function'||typeof fixtures.inferCompletedRounds!=='function')
