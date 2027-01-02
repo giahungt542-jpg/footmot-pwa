@@ -17,7 +17,12 @@ test('season archive snapshots preserve league, cup and match data as independen
     ghostHistory: [{ id: 'ghost-1', score: [2, 1] }],
     playerSeasonStats: { p1: { matches: 3, goals: 2, ratings: [7.8, 8.2] } },
     cupStats: { Cup: { p1: { matches: 1, goals: 1, ratings: [8.5] } } },
-    cupStatLedger: { Cup: { 'cup-1': { p1: { matches: 1, goals: 1, ratings: [8.5] } } } }
+    cupStatLedger: { Cup: { 'cup-1': { p1: { matches: 1, goals: 1, ratings: [8.5] } } } },
+    managerCareerStats: { version: 1, seasonId: '2035/36', careerId: 'career-1',
+      ledger: { 'Career League': { 'fixture-1': { p1: {
+        matches: 1, minutes: 90, goals: 1, assists: 0,
+        yellowCards: 0, redCards: 0, ratings: [8.5], name: 'Player One', club: 'North FC'
+      } } } } }
   };
   const players = [
     { id: 'p1', name: 'Player One', club: 'North FC', nationality: 'VN', position: 'ST', age: 24, ovr: 83 },
@@ -37,6 +42,7 @@ test('season archive snapshots preserve league, cup and match data as independen
   assert.deepEqual(archive.playerSeasonStats, season.playerSeasonStats);
   assert.deepEqual(archive.cupStats, season.cupStats);
   assert.deepEqual(archive.cupStatLedger, season.cupStatLedger);
+  assert.deepEqual(archive.managerCareerStats, season.managerCareerStats);
   assert.deepEqual(archive.playerSnapshots, [
     {
       id: 'p1', name: 'Player One', clubAtSeasonEnd: 'North FC',
@@ -68,7 +74,7 @@ test('season archive keeps older optional history domains absent instead of inve
   assert.deepEqual(archive.matchHistory, []);
   assert.deepEqual(archive.ghostHistory, []);
   assert.deepEqual(archive.playerSnapshots, []);
-  for (const field of ['standings', 'playerSeasonStats', 'cupStats', 'cupStatLedger']) {
+  for (const field of ['standings', 'playerSeasonStats', 'cupStats', 'cupStatLedger', 'managerCareerStats']) {
     assert.equal(Object.hasOwn(archive, field), false, field + ' should remain absent for legacy input');
   }
 });
