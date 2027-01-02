@@ -1,5 +1,5 @@
 // FOOTMOT PWA cache - v27 includes Manager Career finance, contracts and board dismissal.
-const C='footmot-v27';
+const C='footmot-v28';
 const SHELL=[
   './',
   'index.html',
@@ -23,6 +23,7 @@ const SHELL=[
   'ai/ai-squad-match-engine.js',
   'ai/ai-roster-depth.js',
   'ai/ai-manager-career-finance.js',
+  'ai/ai-manager-career-market.js',
   'ai/ai-manager-career.js',
   'ai/ai-manager-career-fixtures.js',
   'ai/ai-operations-tasks.js',
