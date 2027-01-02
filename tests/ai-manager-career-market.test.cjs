@@ -237,7 +237,7 @@ test('elite trait assignment targets 40–55% of OVR 86+ players and respects po
  assert.deepEqual(result.assigned,again.assigned,'trait assignment must be deterministic for a season');
 });
 
-test('existing elite traits are corrected when none of a player\'s listed positions supports them',()=>{
+test('existing elite traits are preserved when at least one listed position supports them',()=>{
  const players=[
   {id:'beckham',ovr:88,position:'RM/CM/RW',trait:'Vua sút phạt'},
   {id:'szobo',ovr:87,position:'CDM/CM',trait:'Vua sút phạt'},
@@ -247,12 +247,26 @@ test('existing elite traits are corrected when none of a player\'s listed positi
  ];
  const result=Market.assignEliteTraits(players,'2037/38');
  assert.equal(result.ok,true);
+ assert.equal(result.assigned.length,0,'compatible traits should not be replaced');
+ assert.deepEqual(result.players.map(player=>player.trait),players.map(player=>player.trait));
+});
+
+test('existing elite traits are corrected when none of a player\'s listed positions supports them',()=>{
+ const players=[
+  {id:'wrong-gk-trait',ovr:88,position:'CB',trait:'Siêu phản xạ'},
+  {id:'wrong-vision-trait',ovr:87,position:'ST',trait:'Nhãn quang'},
+  {id:'wrong-defender-trait',ovr:87,position:'LW/RW',trait:'Cao thủ tắc bóng'},
+  {id:'wrong-penalty-trait',ovr:87,position:'CDM',trait:'Thánh penalty'},
+  {id:'wrong-striker-trait',ovr:88,position:'RB',trait:'Sát thủ vòng cấm'}
+ ];
+ const result=Market.assignEliteTraits(players,'2037/38');
+ assert.equal(result.ok,true);
+ assert.equal(result.assigned.length,5,'all incompatible traits must be corrected');
  for(const player of result.players){
   const positions=String(player.position).split(/[\\/;,]/).map(value=>value.trim().toUpperCase());
   assert.ok(positions.some(position=>Market.TRAIT_POOLS[position]?.includes(player.trait)),
-   player.id+' must have a trait compatible with at least one listed position');
+   player.id+' must receive a compatible trait');
  }
- assert.equal(result.assigned.length,5,'all five mismatched existing traits must be corrected');
 });
 
 test('prime-form and experienced players receive explicit market profiles',()=>{
