@@ -2902,7 +2902,28 @@ function managerCareerMarketStrengths(){
 function managerCareerMarketRead(active){
  const api=managerCareerMarketApi();
  if(!api||!active)return {ok:false,error:'market-module-unavailable'};
- return api.readState(SEASON?.managerCareerMarket,SEASON?.seasonId,active.clubName);
+ const raw=SEASON?.managerCareerMarket;
+ if(raw&&(raw.seasonId!==SEASON?.seasonId||raw.clubName!==active.clubName)){
+  const archived=api.readState(raw,raw.seasonId,raw.clubName);
+  if(!archived.ok)return archived;
+  return api.createState(SEASON.seasonId,active.clubName);
+ }
+ return api.readState(raw,SEASON?.seasonId,active.clubName);
+}
+function managerCareerMarketStore(active,state){
+ const api=managerCareerMarketApi();
+ if(!api||!active||!state)return {ok:false,error:'market-module-unavailable'};
+ const raw=SEASON?.managerCareerMarket;
+ if(raw&&(raw.seasonId!==SEASON?.seasonId||raw.clubName!==active.clubName)){
+  const archived=api.readState(raw,raw.seasonId,raw.clubName);
+  if(!archived.ok)return archived;
+  const history=Array.isArray(SEASON.managerCareerMarketHistory)
+   ? SEASON.managerCareerMarketHistory.slice():[];
+  history.push(archived.state);
+  SEASON.managerCareerMarketHistory=history.slice(-12);
+ }
+ SEASON.managerCareerMarket=state;
+ return {ok:true};
 }
 function managerCareerMarketTargets(active){
  const marketApi=managerCareerMarketApi(),financeApi=managerCareerFinanceApi();
@@ -3138,7 +3159,7 @@ async function managerCareerGenerateIncomingBids(){
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hoặc mô-đun thị trường hợp lệ.');
   if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
-  const read=api.readState(SEASON.managerCareerMarket,SEASON.seasonId,career.active.clubName);
+  const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const limit=api.canCompleteDeal(read.state);
   if(!limit.ok)return alert(managerCareerMarketMessage(limit.error));
@@ -3157,7 +3178,8 @@ async function managerCareerGenerateIncomingBids(){
    incomingOffers:[...read.state.incomingOffers,...offers.offers],
    incomingGeneratedAt:new Date().toISOString()
   };
-  SEASON.managerCareerMarket=next;
+  const stored=managerCareerMarketStore(career.active,next);
+  if(!stored.ok)throw new Error(managerCareerMarketMessage(stored.error));
   if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,
    'Không thể lưu đề nghị chuyển nhượng từ các CLB'))return;
   renderManagerCareer();
@@ -3175,14 +3197,15 @@ async function managerCareerRejectIncomingOffer(offerId){
  try{
   const api=managerCareerMarketApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
-  const read=api.readState(SEASON.managerCareerMarket,SEASON.seasonId,career.active.clubName);
+  const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const offer=read.state.incomingOffers.find(item=>item.id===String(offerId));
   if(!offer||offer.status!=='pending')return alert('Đề nghị không còn chờ phản hồi.');
   const status=Date.parse(offer.expiresAt)<=Date.now()?'expired':'rejected';
   const updated=api.updateOffer(read.state,'incoming',offer.id,status);
   if(!updated.ok)return alert(managerCareerMarketMessage(updated.error));
-  SEASON.managerCareerMarket=updated.state;
+  const stored=managerCareerMarketStore(career.active,updated.state);
+  if(!stored.ok)throw new Error(managerCareerMarketMessage(stored.error));
   if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,
    'Không thể lưu quyết định từ chối đề nghị'))return;
   renderManagerCareer();
@@ -3197,7 +3220,7 @@ async function managerCareerAcceptIncomingOffer(offerId){
   const api=managerCareerMarketApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
   if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
-  const read=api.readState(SEASON.managerCareerMarket,SEASON.seasonId,career.active.clubName);
+  const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const offer=read.state.incomingOffers.find(item=>item.id===String(offerId));
   if(!offer||offer.status!=='pending')return alert('Đề nghị không còn chờ phản hồi.');
@@ -3227,7 +3250,8 @@ async function managerCareerAcceptIncomingOffer(offerId){
    ...moved.deal,id:'market-deal:'+offer.id
   });
   if(!recorded.ok)throw new Error(managerCareerMarketMessage(recorded.error));
-  SEASON.managerCareerMarket=recorded.state;
+  const stored=managerCareerMarketStore(career.active,recorded.state);
+  if(!stored.ok)throw new Error(managerCareerMarketMessage(stored.error));
   if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,
    'Không thể lưu thương vụ bán cầu thủ'))return;
   renderManagerCareer();renderSeason();
@@ -3243,7 +3267,7 @@ async function managerCareerSendTransferBid(playerId){
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
   if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
-  const read=api.readState(SEASON.managerCareerMarket,SEASON.seasonId,career.active.clubName);
+  const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const limit=api.canCompleteDeal(read.state);
   if(!limit.ok)return alert(managerCareerMarketMessage(limit.error));
@@ -3281,7 +3305,8 @@ async function managerCareerSendTransferBid(playerId){
    if(!recorded.ok)throw new Error(managerCareerMarketMessage(recorded.error));
    next=recorded.state;dealMessage=' CLB bán đã chấp nhận; cầu thủ đã gia nhập đội của bạn.';
   }
-  SEASON.managerCareerMarket=next;
+  const stored=managerCareerMarketStore(career.active,next);
+  if(!stored.ok)throw new Error(managerCareerMarketMessage(stored.error));
   if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,
    'Không thể lưu đề nghị mua cầu thủ'))return;
   renderManagerCareer();renderSeason();
@@ -3301,7 +3326,7 @@ async function managerCareerAcceptCounterOffer(offerId){
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
   if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
-  const read=api.readState(SEASON.managerCareerMarket,SEASON.seasonId,career.active.clubName);
+  const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const offer=read.state.outgoingOffers.find(item=>item.id===String(offerId)&&item.status==='countered');
   if(!offer)return alert('Giá đối ứng không còn chờ phản hồi.');
@@ -3320,7 +3345,8 @@ async function managerCareerAcceptCounterOffer(offerId){
   if(!marked.ok)throw new Error(managerCareerMarketMessage(marked.error));
   const recorded=api.recordDeal(marked.state,{...moved.deal,id:'market-deal:'+offer.id});
   if(!recorded.ok)throw new Error(managerCareerMarketMessage(recorded.error));
-  SEASON.managerCareerMarket=recorded.state;
+  const stored=managerCareerMarketStore(career.active,recorded.state);
+  if(!stored.ok)throw new Error(managerCareerMarketMessage(stored.error));
   if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,
    'Không thể lưu thương vụ mua cầu thủ theo giá đối ứng'))return;
   renderManagerCareer();renderSeason();
@@ -3335,11 +3361,12 @@ async function managerCareerRejectCounterOffer(offerId){
  try{
   const api=managerCareerMarketApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
-  const read=api.readState(SEASON.managerCareerMarket,SEASON.seasonId,career.active.clubName);
+  const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const updated=api.updateOffer(read.state,'outgoing',offerId,'rejected');
   if(!updated.ok)return alert(managerCareerMarketMessage(updated.error));
-  SEASON.managerCareerMarket=updated.state;
+  const stored=managerCareerMarketStore(career.active,updated.state);
+  if(!stored.ok)throw new Error(managerCareerMarketMessage(stored.error));
   if(!await persistMutationOrRollback(snapshot,managerCareerMarketRestore,
    'Không thể lưu quyết định từ chối giá đối ứng'))return;
   renderManagerCareer();
