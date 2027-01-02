@@ -125,7 +125,7 @@ test('a valid initialized Career World resumes from its own bundle without repla
   'the ordinary base snapshot remains a separate object and is not mutated');
 });
 
-test('checked-in league standings use their real participants without adding catalogue-only clubs',()=>{
+test('checked-in league standings use only registered real participants and reset seasons get adaptive calendars',()=>{
  const leagues=Object.entries(data.season?.standings||{});
  assert.ok(leagues.length>0);
  for(const [league,rows] of leagues){
@@ -136,15 +136,25 @@ test('checked-in league standings use their real participants without adding cat
   assert.ok(teams.length>=2,league+' must contain at least two actual participants');
   assert.ok(teams.every(team=>registered.filter(club=>String(club.name||'').trim()===team).length===1),
    league+' standings participants must resolve to exactly one real catalogue club');
-  const state=runLeagueHelpers(data.clubs,data.season);
-  const ready=state.readiness(league,rows);
-  assert.equal(ready.ok,true,league+' must use the active standings roster');
+  const current=runLeagueHelpers(data.clubs,data.season);
+  const ready=current.readiness(league,rows);
+  assert.equal(ready.ok,true,league+' must recognize its current standings roster');
   assert.equal(ready.teamCount,teams.length);
-  const scheduled=state.schedule(league,rows);
-  assert.equal(scheduled.ok,true,league+' should create a dedicated real-club calendar');
-  assert.deepEqual(scheduled.teams,teams,
+  const historical=current.schedule(league,rows);
+  assert.equal(historical.ok,false,
+   'a completed legacy season without an exact real-team calendar must not be silently rewritten');
+  assert.equal(historical.error,'cannot-replace-started-real-league-schedule');
+
+  const freshSeason={...data.season,seasonId:'2036/37',
+   phaseByLeague:{...(data.season.phaseByLeague||{}),[league]:1},
+   standings:{...data.season.standings,[league]:rows.map(row=>({...row,played:0}))},
+   managerCareerSchedules:{},sched:{}};
+  const fresh=runLeagueHelpers(data.clubs,freshSeason);
+  const scheduled=fresh.schedule(league,freshSeason.standings[league]);
+  assert.equal(scheduled.ok,true,league+' should create a clean calendar for the next unplayed season');
+  assert.deepEqual(Array.from(scheduled.teams),teams,
    'catalogue-only clubs must not be injected into the active competition');
-  const calendar=Fixtures.build(data.season.seasonId,league,scheduled.teams);
+  const calendar=Fixtures.build(freshSeason.seasonId,league,scheduled.teams);
   const expectedRounds=teams.length%2===0?(teams.length-1)*2:teams.length*2;
   assert.equal(calendar.teamCount,teams.length);
   assert.equal(calendar.roundCount,expectedRounds);
