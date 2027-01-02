@@ -637,7 +637,7 @@ test('PWA manifest and service worker install the shell for offline use', {
     'ai/ai-operations-core.js', 'ai/ai-world-events.js', 'ai/ai-world-form-analysis.js', 'ai/ai-world-intelligence.js', 'ai/ai-world-news.js', 'ai/ai-world-news-storage.js',
     'ai/ai-assistant-context.js', 'ai/ai-analytics-engine.js', 'ai/ai-scout-tactical-analyst.js',
     'ai/ai-match-integrity.js', 'ai/ai-match-event-engine.js', 'ai/ai-squad-match-engine.js',
-    'ai/ai-roster-depth.js', 'ai/ai-manager-career-finance.js', 'ai/ai-manager-career-world.js', 'ai/ai-manager-career.js', 'ai/ai-manager-career-fixtures.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
+    'ai/ai-roster-depth.js', 'ai/ai-manager-career-finance.js', 'ai/ai-manager-career-market.js', 'ai/ai-manager-career-world.js', 'ai/ai-manager-career.js', 'ai/ai-manager-career-fixtures.js', 'ai/ai-operations-tasks.js', 'ai/ai-operations-ui.js'
   ];
   for (const asset of shellAssets) {
     assert.ok(installed.cachedPaths.some(pathname => pathname.endsWith('/' + asset)), asset + ' should be in the app-shell cache');
@@ -649,7 +649,7 @@ test('PWA manifest and service worker install the shell for offline use', {
 
   await context.setOffline(true);
   const offline = await page.evaluate(async () => {
-    const [pageResponse, coreResponse, syncResponse, eventEngineResponse, newsStorageResponse, worldIntelligenceResponse, worldFormResponse, managerFinanceResponse, managerWorldResponse, managerCareerResponse, managerFixturesResponse] = await Promise.all([
+    const [pageResponse, coreResponse, syncResponse, eventEngineResponse, newsStorageResponse, worldIntelligenceResponse, worldFormResponse, managerFinanceResponse, managerMarketResponse, managerWorldResponse, managerCareerResponse, managerFixturesResponse] = await Promise.all([
       fetch('./index.html'),
       fetch('./ai/ai-operations-core.js'),
       fetch('./footmot-sync.js'),
@@ -658,12 +658,13 @@ test('PWA manifest and service worker install the shell for offline use', {
       fetch('./ai/ai-world-intelligence.js'),
       fetch('./ai/ai-world-form-analysis.js'),
       fetch('./ai/ai-manager-career-finance.js'),
+      fetch('./ai/ai-manager-career-market.js'),
       fetch('./ai/ai-manager-career-world.js'),
       fetch('./ai/ai-manager-career.js'),
       fetch('./ai/ai-manager-career-fixtures.js')
     ]);
-    const [html, core, sync, eventEngine, newsStorage, worldIntelligence, worldForm, managerFinance, managerWorld, managerCareer, managerFixtures] = await Promise.all([
-      pageResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text(), newsStorageResponse.text(), worldIntelligenceResponse.text(), worldFormResponse.text(), managerFinanceResponse.text(), managerWorldResponse.text(), managerCareerResponse.text(), managerFixturesResponse.text()
+    const [html, core, sync, eventEngine, newsStorage, worldIntelligence, worldForm, managerFinance, managerMarket, managerWorld, managerCareer, managerFixtures] = await Promise.all([
+      pageResponse.text(), coreResponse.text(), syncResponse.text(), eventEngineResponse.text(), newsStorageResponse.text(), worldIntelligenceResponse.text(), worldFormResponse.text(), managerFinanceResponse.text(), managerMarketResponse.text(), managerWorldResponse.text(), managerCareerResponse.text(), managerFixturesResponse.text()
     ]);
     return {
       pageOk: pageResponse.ok,
@@ -675,13 +676,14 @@ test('PWA manifest and service worker install the shell for offline use', {
       worldIntelligenceOk: worldIntelligenceResponse.ok && worldIntelligence.includes('FOOTMOTWorldIntelligence'),
       worldFormOk: worldFormResponse.ok && worldForm.includes('FOOTMOTWorldFormAnalysis'),
       managerFinanceOk: managerFinanceResponse.ok && managerFinance.includes('calculateFFP'),
+      managerMarketOk: managerMarketResponse.ok && managerMarket.includes('FOOTMOTManagerCareerMarket'),
       managerWorldOk: managerWorldResponse.ok && managerWorld.includes('FOOTMOTManagerCareerWorld'),
       managerCareerOk: managerCareerResponse.ok && managerCareer.includes('FOOTMOTManagerCareer'),
       managerFixturesOk: managerFixturesResponse.ok && managerFixtures.includes('FOOTMOTManagerCareerFixtures')
     };
   });
   assert.deepEqual(offline, {
-    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true, eventEngineOk: true, newsStorageOk: true, worldIntelligenceOk: true, worldFormOk: true, managerFinanceOk: true, managerWorldOk: true, managerCareerOk: true, managerFixturesOk: true
+    pageOk: true, hasFootmotTitle: true, coreOk: true, syncOk: true, eventEngineOk: true, newsStorageOk: true, worldIntelligenceOk: true, worldFormOk: true, managerFinanceOk: true, managerMarketOk: true, managerWorldOk: true, managerCareerOk: true, managerFixturesOk: true
   });
 
   // Verify the entire app can cold-start from its cached shell with the
