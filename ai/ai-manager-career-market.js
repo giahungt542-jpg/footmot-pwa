@@ -290,7 +290,7 @@
    return {ok:false,error:'invalid-offer-update'};
   const offer=checked.state[key].find(item=>item.id===String(offerId));
   if(!offer)return {ok:false,error:'offer-not-found'};
-  if(offer.status!=='pending'&&offer.status!=='countered')return {ok:false,error:'offer-already-processed'};
+  if(!['pending','countered','accepted'].includes(offer.status))return {ok:false,error:'offer-already-processed'};
   const nextOffer={...offer,...(isRecord(patch)?patch:{}),status};
   const next={...checked.state,[key]:checked.state[key].map(item=>item.id===offer.id?nextOffer:item)};
   const verified=readState(next,next.seasonId,next.clubName);
