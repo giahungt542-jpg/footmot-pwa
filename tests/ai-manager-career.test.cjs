@@ -756,31 +756,33 @@ test('manager cannot switch clubs without an offer and an accepted offer archive
 });
 
 test('manager job offers expire and cannot be accepted after the expiry time',()=>{
- const season=fixture();
- const appointment=Manager.takeOffice(season,clubs,'North FC',timestamp);
- const sourceTeams=['North FC','South FC'];
- season.standings['Premier League']=sourceTeams.map(club=>({club,played:0}));
- season.managerCareerSchedules={'Premier League':{season:season.seasonId,teams:sourceTeams,fill:[]}};
+ const sourceTeams=Array.from({length:20},(_,index)=>index===0?'North FC':index===1?'South FC':'North League '+(index+1));
+ const allClubs=sourceTeams.map(name=>({name,domesticLeague:'Premier League'}));
+ const season={seasonId:'2037/38',
+  standings:{'Premier League':sourceTeams.map(club=>({club,played:0}))},
+  managerCareerSchedules:{'Premier League':{season:'2037/38',teams:sourceTeams.slice(),fill:[]}}};
+ const appointment=Manager.takeOffice(season,allClubs,'North FC',timestamp);
+ const board=Manager.createBoardPlan(season.seasonId,'North FC','Premier League',80,20).board;
  season.managerCareer={...appointment.career,active:{
-  ...appointment.career.active,calendar:Fixtures.build(season.seasonId,'Premier League',sourceTeams),
-  board:Manager.createBoardPlan(season.seasonId,'North FC','Premier League',80,2).board
+  ...appointment.career.active,calendar:Fixtures.build(season.seasonId,'Premier League',sourceTeams),board
  }};
- const issued=Manager.issueOffers(season,clubs.filter(club=>club.domesticLeague==='Premier League'),[
+ const issued=Manager.issueOffers(season,allClubs,[
   {clubName:'South FC',leagueName:'Premier League',teamStrength:82}
  ],timestamp,'poaching');
  assert.equal(issued.ok,true);
+ assert.equal(issued.created,1);
  const invited={...season,managerCareer:issued.career};
  const expiry=issued.career.offers[0].expiresAt;
- assert.equal(Manager.switchClub(invited,clubs,issued.career.offers[0].id,expiry).error,'offer-expired');
+ assert.equal(Manager.switchClub(invited,allClubs,issued.career.offers[0].id,expiry).error,'offer-expired');
 });
 
 test('dismissal invites are available only after a board dismissal and target weaker real clubs',()=>{
- const teams=['Elite FC','Mid FC','Small FC','Tiny FC'];
+ const teams=Array.from({length:20},(_,index)=>index===0?'Elite FC':index===1?'Mid FC':index===2?'Small FC':index===3?'Tiny FC':'League Club '+(index+1));
  const allClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
  const season={seasonId:'2037/38',standings:{'Premier League':teams.map(club=>({club,played:0}))},
   managerCareerSchedules:{'Premier League':{season:'2037/38',teams,fill:[]}}};
  const appointed=Manager.takeOffice(season,allClubs,'Elite FC',timestamp);
- const board=Manager.createBoardPlan('2037/38','Elite FC','Premier League',90,4).board;
+ const board=Manager.createBoardPlan('2037/38','Elite FC','Premier League',90,20).board;
  const career={...appointed.career,active:{...appointed.career.active,board,
   calendar:Fixtures.build('2037/38','Premier League',teams)}};
  const before={...season,managerCareer:career};
