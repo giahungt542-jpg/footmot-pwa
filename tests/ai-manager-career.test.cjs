@@ -135,6 +135,8 @@ function buildManagerRoundHarness(options={}){
   playLive:(detail,done)=>{liveReplay=detail;liveReplayCalls++;if(done)done();},
   askConfirm:async()=>true
  };
+ context.window.managerCareerRoundMilestones=context.managerCareerRoundMilestones;
+ context.window.managerCareerRoundPhase=context.managerCareerRoundPhase;
  vm.runInNewContext(source.slice(begin,end)+
   '\nthis.__runManagerCareerRound=managerCareerPlayRound;',context);
  return {
