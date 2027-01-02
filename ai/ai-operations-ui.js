@@ -93,7 +93,7 @@
    if(source==='clubs.domesticLeague/season.standings')return 'Nguồn: Danh mục CLB và bảng xếp hạng mùa';
    return 'Nguồn: Dữ liệu mùa giải';
   };
-  const intelligenceEvidenceDetails=e=>{
+  function intelligenceEvidenceDetails(e){
    const evidence=e?.evidence||{};
    if(e.type==='squad_roster_gaps'&&Array.isArray(evidence.clubs)){
     return evidence.clubs.slice(0,12).map(row=>
@@ -115,7 +115,7 @@
     ):[]).slice(0,12).join('<br>');
    }
    return '';
-  };
+  }
   const intelligenceFeed=intelligenceInsights.length?intelligenceInsights.slice(0,20).map(e=>
    '<div class="ao-issue"><span class="ao-pill '+(e.priority==='high'?'high':'')+'">'+esc(intelligenceTypeLabels[e.type]||e.type)+'</span><div style="min-width:0;flex:1"><b>'+esc(e.title)+'</b><div class="ao-muted">'+esc(e.summary)+'</div><div class="ao-muted">'+esc([e.competition,e.club,e.playerName].filter(Boolean).join(' · '))+' · '+esc(evidenceSource(e))+'</div>'+(intelligenceEvidenceDetails(e)?'<div class="ao-muted">'+intelligenceEvidenceDetails(e)+'</div>':'')+'</div></div>'
   ).join(''):'<div class="ao-empty">Chưa đủ dữ liệu để phát hiện biến động đáng tin cậy. Cần có lịch sử trận, bảng xếp hạng hoặc tối thiểu 10 lần chấm rating liên tiếp.</div>';
