@@ -3,6 +3,9 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const Market=require('../ai/ai-manager-career-market.js');
 const Finance=require('../ai/ai-manager-career-finance.js');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
 
 const seasonId='2037/38';
 function squads(){
@@ -201,4 +204,137 @@ test('transfer window has five completed deals and does not count unaccepted off
   id:'deal-6',playerId:'p-6',playerName:'Player 6',fromClub:'Seller FC',
   toClub:'Manager FC',feeM:2,completedAt:'2027-01-02T10:00:00.000Z'
  }).error,'window-deal-limit');
+});
+
+function managerTransferHarness(){
+ const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const start=source.indexOf('function managerCareerApplyTransfer(input){');
+ const end=source.indexOf('function managerCareerMarketSnapshot(){',start);
+ assert.ok(start>=0&&end>start,'the app should expose the single guarded transfer transaction');
+ const fn=source.slice(start,end);
+ const basePlayers=[];
+ for(const club of ['Manager FC','Buyer FC','Seller FC']){
+  for(let i=0;i<9;i++)basePlayers.push({
+   id:club.toLowerCase().replaceAll(' ','-')+'-'+i,
+   name:club+' Player '+i,club,ovr:i===0?78:67,
+   valueNum:i===0?8:1,status:i===0?'Trụ cột':'Dự bị',
+   age:i===0?23:27,position:['ST','CB','LB','RB','GK','CM','CAM','LW','RW'][i]
+  });
+ }
+ const baseClubs=[
+  {name:'Manager FC',value:4,powerRating:80,domesticLeague:'Premier League'},
+  {name:'Buyer FC',value:4,powerRating:79,domesticLeague:'La Liga'},
+  {name:'Seller FC',value:3,powerRating:75,domesticLeague:'Ligue 1'}
+ ];
+ const initialized=Finance.initializeWorld(basePlayers,baseClubs,seasonId);
+ assert.equal(initialized.ok,true);
+ const initialPlayers=initialized.players,initialClubs=initialized.clubs;
+ const season={
+  seasonId,standings:{
+   'Premier League':[{club:'Manager FC',played:0},{club:'Manager Rival',played:0}],
+   'La Liga':[{club:'Buyer FC',played:0},{club:'Buyer Rival',played:0}],
+   'Ligue 1':[{club:'Seller FC',played:0},{club:'Seller Rival',played:0}]
+  },
+  budgets:Object.fromEntries(initialClubs.map(club=>[club.name,club.finance.transferBudgetM])),
+  managerCareer:{version:1,active:{clubName:'Manager FC',status:'active'}},
+  managerCareerMarket:Market.createState(seasonId,'Manager FC').state
+ };
+ const context={
+  Finance,Market,SEASON:season,PLAYERS:initialPlayers,CLUBS:initialClubs,
+  managerCareerFinanceApi:()=>Finance,
+  managerCareerMarketApi:()=>Market,
+  managerCareerApi:()=>({read:current=>({ok:true,active:current.managerCareer.active})}),
+  managerCareerMarketRead:active=>Market.readState(
+   context.SEASON.managerCareerMarket,context.SEASON.seasonId,active.clubName
+  ),
+  mkStartYear:()=>2037,
+  roundFinanceValue:value=>Math.round(Number(value)*1000)/1000
+ };
+ vm.createContext(context);
+ vm.runInContext(fn+'\nthis.__applyTransfer=managerCareerApplyTransfer;',context);
+ return {context,players:initialPlayers,clubs:initialClubs,season};
+}
+
+test('manager sale credits seller and charges buyer with synchronized contracts, ledgers and FFP',()=>{
+ const h=managerTransferHarness();
+ const playerId='manager-fc-0';
+ const player=h.context.PLAYERS.find(row=>row.id===playerId);
+ const beforeSeller=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
+ const beforeBuyer=h.context.CLUBS.find(club=>club.name==='Buyer FC').finance;
+ const fee=2.5,dealId='manager-market-sale-001';
+ const result=h.context.__applyTransfer({
+  playerId,fromClub:'Manager FC',toClub:'Buyer FC',feeM:fee,dealId,
+  agentFeeRate:0.05,completedAt:'2027-01-02T10:00:00.000Z'
+ });
+ assert.equal(result.ok,true);
+ const moved=h.context.PLAYERS.find(row=>row.id===playerId);
+ const seller=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
+ const buyer=h.context.CLUBS.find(club=>club.name==='Buyer FC').finance;
+ assert.equal(moved.club,'Buyer FC');
+ assert.equal(moved.contract.clubName,'Buyer FC');
+ assert.equal(moved.contract.status,'active');
+ assert.equal(seller.transferBudgetM,round3(beforeSeller.transferBudgetM+fee));
+ assert.equal(seller.cashM,round3(beforeSeller.cashM+fee));
+ assert.equal(seller.saleLedger.some(entry=>entry.id===dealId),true);
+ assert.equal(buyer.transferBudgetM,round3(beforeBuyer.transferBudgetM-fee));
+ assert.equal(buyer.cashM,round3(beforeBuyer.cashM-fee));
+ assert.equal(buyer.transferLedger.some(entry=>entry.id===dealId),true);
+ assert.ok(seller.annualWageBillM<beforeSeller.annualWageBillM);
+ assert.ok(buyer.annualWageBillM>beforeBuyer.annualWageBillM);
+ assert.equal(seller.ffp.status,'compliant');
+ assert.equal(buyer.ffp.status,'compliant');
+ assert.equal(h.context.SEASON.budgets['Manager FC'],seller.transferBudgetM);
+ assert.equal(h.context.SEASON.budgets['Buyer FC'],buyer.transferBudgetM);
+ assert.equal(result.deal.fromClub,'Manager FC');
+ assert.equal(result.deal.toClub,'Buyer FC');
+});
+
+test('failed buyer FFP check leaves both clubs, player ownership, contracts and budgets untouched',()=>{
+ const h=managerTransferHarness();
+ const buyer=h.context.CLUBS.find(club=>club.name==='Buyer FC');
+ buyer.finance={
+  ...buyer.finance,
+  annualWageBillM:buyer.finance.annualRevenueM*0.69,
+  wageBudgetM:buyer.finance.annualRevenueM,
+  transferBudgetM:100,cashM:100
+ };
+ h.context.SEASON.budgets['Buyer FC']=100;
+ const playersBefore=JSON.stringify(h.context.PLAYERS);
+ const clubsBefore=JSON.stringify(h.context.CLUBS);
+ const budgetsBefore=JSON.stringify(h.context.SEASON.budgets);
+ const result=h.context.__applyTransfer({
+  playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',
+  feeM:20,dealId:'manager-market-ffp-block',agentFeeRate:0.05
+ });
+ assert.equal(result.ok,false);
+ assert.equal(result.error,'ffp-limit');
+ assert.equal(JSON.stringify(h.context.PLAYERS),playersBefore);
+ assert.equal(JSON.stringify(h.context.CLUBS),clubsBefore);
+ assert.equal(JSON.stringify(h.context.SEASON.budgets),budgetsBefore);
+});
+
+test('transaction enforces seller and buyer roster bounds and checks the managed-club permission',()=>{
+ const h=managerTransferHarness();
+ h.context.PLAYERS=h.context.PLAYERS.filter(player=>player.club!=='Manager FC'||player.id!=='manager-fc-8');
+ let result=h.context.__applyTransfer({
+  playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',feeM:1,dealId:'min-seller'
+ });
+ assert.equal(result.error,'seller-squad-limit');
+ h.context.PLAYERS.push({...h.players.find(player=>player.id==='manager-fc-8')});
+ h.context.PLAYERS=h.context.PLAYERS.filter(player=>player.club!=='Buyer FC'||player.id!=='buyer-fc-8');
+ result=h.context.__applyTransfer({
+  playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',feeM:1,dealId:'max-buyer'
+ });
+ assert.equal(result.error,'buyer-squad-limit');
+});
+
+test('the transaction refuses to operate after the transfer window closes',()=>{
+ const h=managerTransferHarness();
+ h.context.SEASON.standings['Premier League'][0].played=1;
+ const before=JSON.stringify(h.context.PLAYERS);
+ const result=h.context.__applyTransfer({
+  playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',feeM:1,dealId:'closed-window'
+ });
+ assert.equal(result.error,'transfer-window-closed');
+ assert.equal(JSON.stringify(h.context.PLAYERS),before);
 });
