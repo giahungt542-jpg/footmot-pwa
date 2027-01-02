@@ -2756,6 +2756,14 @@ async function managerCareerPlayRound(){
   alert('Đã hoàn tất Vòng '+roundState.round+'/'+calendar.roundCount+
    ': '+resultText+'.'+changed+dismissalText+
    (nextLabel?'\nVòng tiếp theo: '+nextLabel.round+'.':'\nBạn đã hoàn tất lịch mùa giải.'));
+  if(managedDetail){
+   const replayDetail={
+    ...managedDetail,
+    home:fillRow(managedDetail.home)?'Đối thủ mô phỏng':managedDetail.home,
+    away:fillRow(managedDetail.away)?'Đối thủ mô phỏng':managedDetail.away
+   };
+   playLive(replayDetail,()=>{});
+  }
  }catch(error){
   if(rollbackSnapshot){
    await rollbackMutationSnapshot(
