@@ -179,6 +179,16 @@ test('a target list excludes the manager club and sellers left with fewer than e
  assert.ok(result.targets.every(target=>players.filter(player=>player.club===target.currentClub).length>8));
 });
 
+test('the recommended transfer shortlist only includes players with a defined trait',()=>{
+ const {players,clubs}=world();
+ const result=Market.rankTargets({
+  players,clubs,managedClub:'Manager FC',managerClubStrength:86,
+  teamStrengths,limit:30
+ });
+ assert.equal(result.ok,true);
+ assert.ok(result.targets.length>0);
+ assert.ok(result.targets.every(target=>target.hasTrait&&target.trait));
+});
 test('recommended targets expose their real player trait, market value and club asking price',()=>{
  const {players,clubs}=world();
  const result=Market.rankTargets({
