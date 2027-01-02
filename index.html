@@ -4245,13 +4245,13 @@ function managerCareerTacticsRead(active){
  if(!api)return {ok:false,error:'career-tactics-module-unavailable'};
  return {ok:true,tactics:api.normalize(active?.tactics)};
 }
-function managerCareerTacticContext(clubName,lineup,opponentPlayers=[]){
+function managerCareerTacticContext(clubName,lineup,opponentPlayers=[],opponentClubName=null){
  const state=managerCareerApi()?.read(SEASON);
  if(!state?.ok||!state.active||state.active.clubName!==clubName)return null;
  const api=managerCareerTacticsApi();
  if(!api)return null;
  const tactics=api.normalize(state.active.tactics);
- const opponentId=getTactic(clubName);
+ const opponentId=opponentClubName?getTactic(opponentClubName):'balanced';
  const opponentProfile={
   mentality:opponentId==='total'?'attacking':opponentId==='counter'?'defensive':'balanced',
   pressing:opponentId==='press'?'high':opponentId==='counter'?'low':'medium'
@@ -8757,8 +8757,8 @@ function simulateMatchDetail(homeClub, awayClub, league, phase, roundLabel, over
   const awayPlayers = awayLineup.starters;
   const homeBench = homeLineup.bench;
   const awayBench = awayLineup.bench;
-  const homeCareerTactics = managerCareerTacticContext(homeClub,homeLineup,awayPlayers);
-  const awayCareerTactics = managerCareerTacticContext(awayClub,awayLineup,homePlayers);
+  const homeCareerTactics = managerCareerTacticContext(homeClub,homeLineup,awayPlayers,awayClub);
+  const awayCareerTactics = managerCareerTacticContext(awayClub,awayLineup,homePlayers,homeClub);
   const homePowerPlayers = homeCareerTactics?.powerPlayers || homePlayers;
   const awayPowerPlayers = awayCareerTactics?.powerPlayers || awayPlayers;
   const homeEngineTactic = homeCareerTactics?.enginePreset || getTactic(homeClub);
