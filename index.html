@@ -3589,9 +3589,9 @@ async function acceptManagerCareerOffer(offerId){
  }finally{endSeasonMutation('manager-career');}
 }
 function managerCareerMarketApi(){return window.FOOTMOTManagerCareerMarket||null;}
-function managerCareerMarketWindowOpen(){
+function managerCareerMarketWindowOpen(active){
  const api=managerCareerMarketApi();
- return Boolean(api?.isWindowOpen(SEASON));
+ return Boolean(api?.transferWindow(SEASON,active).open);
 }
 function managerCareerMarketStrengths(){
  const strengths={};
@@ -3666,21 +3666,29 @@ function managerCareerMarketTargets(active){
  const result=marketApi.rankTargets({
   players:PLAYERS,clubs:CLUBS,managedClub:active.clubName,
   managerClubStrength:strengths[active.clubName]??70,
-  teamStrengths:strengths,scoutTargets,limit:10
+  teamStrengths:strengths,scoutTargets,limit:30
  });
  if(!result.ok)return result;
+ const club=CLUBS.find(item=>item.name===active.clubName);
+ const budgetValue=Number(club?.finance?.transferBudgetM??SEASON?.budgets?.[active.clubName]??0);
+ const budgetM=Number.isFinite(budgetValue)&&budgetValue>=0?budgetValue:0;
  const targets=result.targets.map(target=>{
   const player=PLAYERS.find(item=>String(item.id)===String(target.playerId));
   const contract=player?financeApi.createContract(player,SEASON.seasonId):null;
   if(!contract?.ok)return null;
   const currentWage=player.contract?.status==='active'?Number(player.contract.annualWageM)||0:0;
   return {
-   ...target,
+   ...target,trait:String(player.trait||'').trim(),
+   hasTrait:Boolean(String(player.trait||'').trim()),
+   nationality:String(player.nationality||''),
+   budgetM,withinBudget:Number(target.askingFeeM)<=budgetM,
    annualWageM:Math.max(contract.contract.annualWageM,currentWage),
    contractYears:contract.contract.contractYears
   };
  }).filter(Boolean);
- return {ok:true,targets};
+ targets.sort((a,b)=>Number(b.withinBudget)-Number(a.withinBudget)||
+  b.recruitmentPriority-a.recruitmentPriority||b.ovr-a.ovr||a.age-b.age);
+ return {ok:true,budgetM,targets:targets.slice(0,10)};
 }
 function managerCareerMarketMessage(code){
  const messages={
@@ -3699,7 +3707,7 @@ function managerCareerMarketMessage(code){
   'finance-module-unavailable':'Không tải được mô hình tài chính và FFP.',
   'buyer-finance-unavailable':'CLB mua thiếu hồ sơ tài chính hợp lệ.',
   'seller-finance-unavailable':'CLB bán thiếu hồ sơ tài chính hợp lệ.',
-  'transfer-window-closed':'Kỳ chuyển nhượng đã đóng vì mùa giải bắt đầu.',
+  'transfer-window-closed':'Kỳ chuyển nhượng hiện đang đóng. Kỳ chính mở sau khi hoàn tất mùa trước; kỳ giữa mùa mở sau 3 vòng đầu (vòng 4–6).',
   'wage-budget':'CLB mua không đủ quỹ lương cho hợp đồng mới.',
   'transfer-budget':'CLB mua không đủ ngân sách chuyển nhượng hoặc tiền mặt.',
   'ffp-limit':'Thương vụ bị từ chối vì vượt ngưỡng FFP 70%.',
@@ -3711,17 +3719,20 @@ function managerCareerMarketMessage(code){
  };
  return messages[code]||managerCareerErrorMessage(code);
 }
-function managerCareerTransferWindowNote(open){
- return open
-  ? '<span style="color:var(--success);font-weight:800">KỲ CHUYỂN NHƯỢNG ĐANG MỞ</span><p style="font-size:12px;color:var(--muted);margin-top:4px">Cửa sổ mở trước vòng đấu đầu tiên của các giải quốc nội. Khi một giải bắt đầu, mọi thương vụ mới sẽ bị khóa đến kỳ tiếp theo.</p>'
-  : '<span style="color:var(--danger);font-weight:800">KỲ CHUYỂN NHƯỢNG ĐÃ ĐÓNG</span><p style="font-size:12px;color:var(--muted);margin-top:4px">Ít nhất một giải quốc nội đã bắt đầu. Bạn vẫn xem được lịch sử nhưng không thể gửi hoặc chấp nhận giao dịch mới.</p>';
+function managerCareerTransferWindowNote(windowInfo){
+ const info=windowInfo||{open:false,label:'Ngoài kỳ chuyển nhượng',description:'Lịch Career chưa sẵn sàng.'};
+ return info.open
+  ? '<span style="color:var(--success);font-weight:800">'+escapeAttr(info.label.toUpperCase())+'</span>'+
+   '<p style="font-size:12px;color:var(--muted);margin-top:4px">'+escapeAttr(info.description)+'</p>'
+  : '<span style="color:var(--danger);font-weight:800">THỊ TRƯỜNG ĐANG ĐÓNG</span>'+
+   '<p style="font-size:12px;color:var(--muted);margin-top:4px">'+escapeAttr(info.description)+'</p>';
 }
 function managerCareerTransferMarketHtml(active){
  const api=managerCareerMarketApi(),financeApi=managerCareerFinanceApi();
  if(!api||!financeApi)return '<div class="dsection"><h3>Thị trường chuyển nhượng HLV</h3><p style="color:var(--danger)">Không tải được mô-đun thị trường/tài chính.</p></div>';
  const stateResult=managerCareerMarketRead(active);
  if(!stateResult.ok)return '<div class="dsection"><h3>Thị trường chuyển nhượng HLV</h3><p style="color:var(--danger)">'+escapeAttr(managerCareerMarketMessage(stateResult.error))+'</p></div>';
- const state=stateResult.state,open=managerCareerMarketWindowOpen();
+ const state=stateResult.state,windowInfo=api.transferWindow(SEASON,active),open=windowInfo.open;
  const limit=api.canCompleteDeal(state),completed=api.dealCount(state);
  const pendingIncoming=state.incomingOffers.filter(offer=>offer.status==='pending'&&Date.parse(offer.expiresAt)>Date.now());
  const counters=state.outgoingOffers.filter(offer=>offer.status==='countered'&&Date.parse(offer.expiresAt)>Date.now());
@@ -3740,6 +3751,15 @@ function managerCareerTransferMarketHtml(active){
  ).join(''):'<p style="font-size:12px;color:var(--muted)">Chưa có đề nghị mua cầu thủ nào đang chờ.</p>';
  const targetHtml=targets.ok&&targets.targets.length?targets.targets.map(target=>{
   const inputId='mgr-market-fee-'+encodeURIComponent(target.playerId);
+  const player=PLAYERS.find(item=>String(item.id)===String(target.playerId));
+  const traitHtml=target.hasTrait&&TRAITS?.[target.trait]
+   ? traitChipHtml(target.trait,target.currentClub,player)
+   : '<span style="font-size:11px;color:var(--muted)">Chưa được gán trait</span>';
+  const budgetStatus=target.withinBudget
+   ? '<span style="color:var(--success)">Trong ngân sách hiện có</span>'
+   : '<span style="color:var(--danger)">Vượt ngân sách hiện có '+financeMoneyM(target.askingFeeM-target.budgetM)+'</span>';
+  const defaultBid=Math.min(Number(target.askingFeeM)||0,Number(target.budgetM)||0);
+  const disabled=!open||!limit.ok||(target.askingFeeM>0&&target.budgetM<=0);
   const evidence=target.scoutEvidence
    ? 'Rating '+Number(target.scoutEvidence.ratingAverage).toFixed(1)+'/10 qua '+target.scoutEvidence.ratingSampleSize+' trận · '+target.scoutEvidence.goals+' bàn · '+target.scoutEvidence.assists+' kiến tạo'
    : 'Chưa đủ dữ liệu phong độ để có báo cáo tuyển trạch chuyên sâu';
@@ -3747,13 +3767,16 @@ function managerCareerTransferMarketHtml(active){
    '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">'+
    '<b>'+escapeAttr(target.playerName)+'</b><span style="font-size:12px;font-weight:800">OVR '+target.ovr+'</span></div>'+
    '<div style="font-size:12px;color:var(--muted);margin-top:3px">'+escapeAttr(target.position)+' · '+target.age+' tuổi · '+escapeAttr(target.currentClub)+
-   ' · Giá trị '+financeMoneyM(target.marketValueM)+'</div>'+
+   ' · Giá trị thị trường '+financeMoneyM(target.marketValueM)+'</div>'+
+   '<div style="font-size:12px;margin-top:5px">Trait: '+(target.hasTrait&&TRAITS?.[target.trait]?traitHtml:'<span style="color:var(--muted)">Chưa có trait</span>')+'</div>'+
+   '<div style="font-size:12px;margin-top:5px"><b>Giá CLB yêu cầu: '+financeMoneyM(target.askingFeeM)+'</b> · '+budgetStatus+'</div>'+
+   (target.askingFeeM>target.budgetM?'<div style="font-size:11px;color:var(--muted);margin-top:5px">Mức đề nghị mặc định không vượt ngân sách; CLB bán có thể từ chối mức giá thấp hơn.</div>':'')+
    '<div style="font-size:11px;color:var(--accent);margin-top:5px">'+escapeAttr(target.advantage)+'</div>'+
    '<div style="font-size:11px;color:var(--muted);margin-top:3px">'+escapeAttr(evidence)+'</div>'+
    '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px">'+
    '<label for="'+escapeAttr(inputId)+'" style="font-size:11px;color:var(--muted)">Phí đề nghị (M €)</label>'+
-   '<input id="'+escapeAttr(inputId)+'" class="input" type="number" min="0" step="0.1" value="'+Number(target.askingFeeM).toFixed(1)+'" style="width:105px" '+(!open||!limit.ok?'disabled':'')+'>'+
-   '<button class="btn sm primary" '+(!open||!limit.ok?'disabled':'')+' onclick="managerCareerSendTransferBid(\''+escapeJsStr(target.playerId)+'\')">Gửi đề nghị</button></div>'+
+   '<input id="'+escapeAttr(inputId)+'" class="input" type="number" min="0" max="'+Number(target.budgetM).toFixed(1)+'" step="0.1" value="'+defaultBid.toFixed(1)+'" style="width:105px" '+(!open||!limit.ok?'disabled':'')+'>'+
+   '<button class="btn sm primary" '+(disabled?'disabled':'')+' onclick="managerCareerSendTransferBid(\''+escapeJsStr(target.playerId)+'\')">Gửi đề nghị</button></div>'+
   '</div>';
  }).join(''):'<p style="font-size:12px;color:var(--muted)">'+
   (targets.ok?'Chưa tìm được cầu thủ phù hợp với quy mô đội hình và dữ liệu hiện tại.':escapeAttr(managerCareerMarketMessage(targets.error)))+
@@ -3771,15 +3794,15 @@ function managerCareerTransferMarketHtml(active){
  ).join('')||'<p style="font-size:12px;color:var(--muted)">Chưa có giao dịch hoàn tất trong kỳ này.</p>';
  return '<div class="dsection"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">'+
   '<h3>Thị trường chuyển nhượng HLV</h3><b>'+completed+'/'+api.MAX_DEALS+' thương vụ</b></div>'+
-  '<div style="margin-top:8px">'+managerCareerTransferWindowNote(open)+'</div>'+
+  '<div style="margin-top:8px">'+managerCareerTransferWindowNote(windowInfo)+'</div>'+
   '<div style="height:7px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:9px"><div style="height:100%;width:'+Math.min(100,completed/api.MAX_DEALS*100)+'%;background:var(--accent)"></div></div>'+
   (!limit.ok?'<p style="color:var(--danger);font-size:12px;margin-top:8px">Đã đạt giới hạn 5 thương vụ trong kỳ này.</p>':'')+
   '<div style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>Đề nghị CLB khác gửi đến</b>'+
   '<button class="btn sm" '+(!open||!limit.ok?'disabled':'')+' onclick="managerCareerGenerateIncomingBids()">Tìm đề nghị từ CLB</button></div>'+
   '<p style="font-size:11px;color:var(--muted);margin:5px 0">AI chỉ tạo lời đề nghị khi CLB mua đủ ngân sách, tiền mặt, quỹ lương và FFP. Cầu thủ không tự rời đội.</p>'+
   incomingHtml+'</div>'+
-  '<div style="margin-top:16px"><b>Đề nghị mua cầu thủ từ CLB khác</b>'+
-  '<p style="font-size:11px;color:var(--muted);margin:5px 0">Bạn chọn mức phí gửi đi. CLB bán có thể chấp nhận, từ chối hoặc đưa giá đối ứng.</p>'+
+  '<div style="margin-top:16px"><b>Danh sách cầu thủ được đề xuất · tối đa 10 mục tiêu</b>'+
+  '<p style="font-size:11px;color:var(--muted);margin:5px 0">Danh sách ưu tiên cầu thủ phù hợp vị trí và ngân sách; từng hồ sơ hiển thị OVR, trait (nếu có), giá trị thị trường và mức phí CLB yêu cầu. Ngân sách CLB hiện có: '+financeMoneyM(targets.budgetM??0)+'.</p>'+
   targetHtml+'</div>'+
   (counters.length?'<div style="margin-top:16px"><b>Giá đối ứng từ CLB bán</b>'+counterHtml+'</div>':'')+
   '<div style="margin-top:16px"><b>Giao dịch hoàn tất</b>'+history+'</div>'+
@@ -3794,7 +3817,7 @@ function managerCareerApplyTransfer(input){
     !String(SEASON?.managerCareer?.world?.careerId||'').trim()||
     !String(career.active.appointmentId||'').trim())
   return {ok:false,error:'career-scope-required'};
- if(!marketApi.isWindowOpen(SEASON))return {ok:false,error:'transfer-window-closed'};
+ if(!marketApi.isWindowOpen(SEASON,career.active))return {ok:false,error:'transfer-window-closed'};
  const owner=career.active.clubName;
  const from=String(input?.fromClub||''),to=String(input?.toClub||'');
  const fee=Number(input?.feeM),dealId=String(input?.dealId||'').trim();
@@ -3918,7 +3941,7 @@ async function managerCareerGenerateIncomingBids(){
  try{
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hoặc mô-đun thị trường hợp lệ.');
-  if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
+  if(!api.isWindowOpen(SEASON,career.active))return alert(managerCareerMarketMessage('transfer-window-closed'));
   const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const limit=api.canCompleteDeal(read.state);
@@ -3980,7 +4003,7 @@ async function managerCareerAcceptIncomingOffer(offerId){
  try{
   const api=managerCareerMarketApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
-  if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
+  if(!api.isWindowOpen(SEASON,career.active))return alert(managerCareerMarketMessage('transfer-window-closed'));
   const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const offer=read.state.incomingOffers.find(item=>item.id===String(offerId));
@@ -4027,7 +4050,7 @@ async function managerCareerSendTransferBid(playerId){
  try{
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
-  if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
+  if(!api.isWindowOpen(SEASON,career.active))return alert(managerCareerMarketMessage('transfer-window-closed'));
   const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const limit=api.canCompleteDeal(read.state);
@@ -4038,7 +4061,11 @@ async function managerCareerSendTransferBid(playerId){
   if(!target||!player||player.club!==target.currentClub)return alert(managerCareerMarketMessage('player-stale'));
   const inputId='mgr-market-fee-'+encodeURIComponent(String(playerId));
   const fee=Number(document.getElementById(inputId)?.value);
+  const managedClub=CLUBS.find(item=>item.name===career.active.clubName);
+  const availableBudget=Number(managedClub?.finance?.transferBudgetM??0);
   if(!Number.isFinite(fee)||fee<0)return alert(managerCareerMarketMessage('invalid-bid'));
+  if(!Number.isFinite(availableBudget)||fee>availableBudget+0.0001)
+   return alert('Phí đề nghị vượt ngân sách chuyển nhượng còn lại của CLB ('+financeMoneyM(availableBudget)+').');
   if(!await askConfirm('Gửi đề nghị '+financeMoneyM(fee)+' cho '+player.name+' của '+player.club+'? CLB bán có thể chấp nhận, từ chối hoặc đưa giá đối ứng.'))return;
   const synced=syncManagerCareerFinanceBudgetSeason();
   if(!synced.ok)return alert(managerCareerMarketMessage('finance-module-unavailable'));
@@ -4089,7 +4116,7 @@ async function managerCareerAcceptCounterOffer(offerId){
  try{
   const api=managerCareerMarketApi(),finance=managerCareerFinanceApi(),career=managerCareerApi()?.read(SEASON);
   if(!api||!finance||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ.');
-  if(!api.isWindowOpen(SEASON))return alert(managerCareerMarketMessage('transfer-window-closed'));
+  if(!api.isWindowOpen(SEASON,career.active))return alert(managerCareerMarketMessage('transfer-window-closed'));
   const read=managerCareerMarketRead(career.active);
   if(!read.ok)return alert(managerCareerMarketMessage(read.error));
   const offer=read.state.outgoingOffers.find(item=>item.id===String(offerId)&&item.status==='countered');
