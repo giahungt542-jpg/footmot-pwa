@@ -201,8 +201,8 @@ test('ordinary saves stay untouched while Career World exposes contract and fina
  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  assert.doesNotMatch(source,/api\.initializeWorld\(PLAYERS,CLUBS,SEASON\.seasonId\)/,
   'ordinary app startup must not initialize or mutate global contracts and club finance');
- assert.match(source,/syncManagerCareerFinanceBudgetSeason[\s\S]*?SEASON\.financeBudgetModelV1[\s\S]*?SEASON\.financeBudgetSeasonId=SEASON\.seasonId/,
-  'legacy transfer budgets are seeded once per season without resetting completed deals');
+ assert.match(source,/function syncManagerCareerFinanceBudgetSeason\(\)[\s\S]*?Career budgets are stored in the Career World and are never copied back[\s\S]*?return \{ok:true,skipped:true/,
+  'ordinary season budgets are not rewritten by Career World finance initialization');
  assert.match(source,/window\.fmYouth=async function\(\)[\s\S]*?mkManagerCareerBlocksWorldMarket/,
   'youth creation is blocked while the user is appointed as a manager');
  assert.match(source,/playerContractHtml\(p\)/,
