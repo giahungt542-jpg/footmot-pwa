@@ -62,7 +62,8 @@
    version:VERSION,seasonId:season,leagueName:league,
    teamCount:d.teamCount,roundCount:d.roundCount,
    roundsPerLeg:d.roundsPerLeg,matchesPerRound:d.matchesPerRound,
-   fixturesPerClub:d.fixturesPerClub,teams:names.slice(),fixtures
+   fixturesPerClub:d.fixturesPerClub,fixtureCount:d.fixtureCount,
+   teams:names.slice(),fixtures
   };
   const check=validate(calendar);
   return check.ok?{ok:true,...calendar}:{ok:false,error:check.error};
@@ -78,6 +79,7 @@
      (calendar.roundsPerLeg!=null&&calendar.roundsPerLeg!==d.roundsPerLeg)||
      (calendar.matchesPerRound!=null&&calendar.matchesPerRound!==d.matchesPerRound)||
      (calendar.fixturesPerClub!=null&&calendar.fixturesPerClub!==d.fixturesPerClub)||
+     (calendar.fixtureCount!=null&&calendar.fixtureCount!==d.fixtureCount)||
      !Array.isArray(calendar.fixtures)||calendar.fixtures.length!==d.fixtureCount)
    return {ok:false,error:'invalid-calendar'};
   const teams=new Set(calendar.teams.map(clean));
