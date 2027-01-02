@@ -196,7 +196,10 @@
   const formMarkup=age>=25&&age<=27&&form>=7.2?1.10:
    age>=30&&form>=7.2?1.06:1;
   const base=value>0?value:Math.max(0.5,(ovr-50)*0.25);
-  return round(base*markup*traitMarkup*ageMarkup*formMarkup,1);
+  // Fine-grained OVR premium prevents a five-point upgrade from being
+  // invisible inside the same broad status/OVR price band.
+  const ratingMarkup=1+Math.max(0,ovr-82)*0.01;
+  return round(base*markup*traitMarkup*ageMarkup*formMarkup*ratingMarkup,1);
  }
  function evaluateBid(player,bidM,askingM=null){
   const bid=Number(bidM),ask=askingM==null?askingFeeM(player):Number(askingM);
