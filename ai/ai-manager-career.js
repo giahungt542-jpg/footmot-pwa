@@ -88,10 +88,11 @@
   const worldSchedule=season.sched&&season.sched[league];
   const activeCalendar=season.managerCareer?.active?.leagueName===league
    ? season.managerCareer.active.calendar:null;
-  const schedule=managerSchedule||
-   (activeCalendar&&Array.isArray(activeCalendar.teams)&&Array.isArray(activeCalendar.fixtures)
-    ? {season:activeCalendar.seasonId,teams:activeCalendar.teams,fill:[]}
-    : worldSchedule);
+  const schedule=managerSchedule?.season===clean(season.seasonId)?managerSchedule:
+   (activeCalendar&&activeCalendar.seasonId===clean(season.seasonId)&&
+    Array.isArray(activeCalendar.teams)&&Array.isArray(activeCalendar.fixtures)
+     ? {season:activeCalendar.seasonId,teams:activeCalendar.teams,fill:[]}
+     : worldSchedule);
   const allUnplayed=played.every(value=>value===0);
   let teams=rowNames.slice(),needsSchedule=false;
   const realScheduleMatches=Boolean(schedule&&isRecord(schedule)&&
