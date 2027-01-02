@@ -9,7 +9,7 @@
  const C1_SIZE=36;
  const C1_MATCHES_PER_TEAM=8;
  const GWC_SIZE=32;
- const C1_WEEKS=[2,6,10,14,18,22,26,30];
+ const C1_WEEKS=[1,3,5,7,9,11,13,15];
  const GWC_WEEKS=[4,12,20];
  const clean=value=>typeof value==='string'?value.trim():'';
  const isRecord=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
@@ -547,7 +547,7 @@
   const playoffs=resolveTwoLegTies(playoffFixtures,8);
   if(!playoffs.ok)return playoffs;
   const teams=[...league.direct,...playoffs.winners];
-  return buildTwoLegRound(seasonId,'Champions League','round-of-16',teams,36,37);
+  return buildTwoLegRound(seasonId,'Champions League','round-of-16',teams,19,21);
  }
  function advanceTwoLegRound(fixtures,roundName,seasonId,competition,firstWeek,secondWeek){
   const stage=String(roundName);
@@ -558,16 +558,16 @@
   return buildTwoLegRound(seasonId,competition,stage,resolved.winners,firstWeek,secondWeek);
  }
  function buildC1QuarterFinals(roundOf16,seasonId){
-  return advanceTwoLegRound(roundOf16,'quarter-final',seasonId,'Champions League',39,40);
+  return advanceTwoLegRound(roundOf16,'quarter-final',seasonId,'Champions League',22,23);
  }
  function buildC1SemiFinals(quarterFinals,seasonId){
-  return advanceTwoLegRound(quarterFinals,'semi-final',seasonId,'Champions League',42,43);
+  return advanceTwoLegRound(quarterFinals,'semi-final',seasonId,'Champions League',25,26);
  }
  function buildC1Final(semiFinals,seasonId){
   const resolved=resolveTwoLegTies(semiFinals,2);
   if(!resolved.ok)return resolved;
   return buildSingleLegRound(seasonId,'Champions League','final',
-   [resolved.winners[0],resolved.winners[1]],44);
+   [resolved.winners[0],resolved.winners[1]],28);
  }
  function buildGWCQuarterFinals(roundOf16,seasonId){
   const resolved=resolveSingleLegTies(roundOf16,8);
