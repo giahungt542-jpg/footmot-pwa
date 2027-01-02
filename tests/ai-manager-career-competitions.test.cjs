@@ -402,3 +402,34 @@ test('shared cup week query rejects collisions rather than silently double-booki
  assert.equal(audit.ok,false);
  assert.equal(audit.error,'career-competition-week-collision');
 });
+
+
+test('annual GWC qualification gives 16 Career League places and 16 external places without privileging the managed club',()=>{
+ const all=Array.from({length:36},(_,index)=>'Club '+String(index+1));
+ const career=all.slice(0,20);
+ const rankedCareer=career.slice();
+ const external=all.slice(20);
+ const ordinary=Competitions.selectAnnualGWCParticipants(
+  all,career,rankedCareer,external,{selectedClub:'Club 20'}
+ );
+ assert.equal(ordinary.ok,true);
+ assert.equal(ordinary.teams.length,32);
+ assert.equal(ordinary.careerLeaguePlaces.length,16);
+ assert.equal(ordinary.externalPlaces.length,16);
+ assert.equal(ordinary.teams.includes('Club 20'),false);
+ assert.equal(ordinary.selectedClubQualified,false);
+ assert.equal(ordinary.selectedClubCareerRank,20);
+ assert.equal(ordinary.rule,'top-16-career-league-plus-16-external-real-clubs');
+ const titleholder=Competitions.selectAnnualGWCParticipants(
+  all,career,rankedCareer,external,{selectedClub:'Club 20',titleholders:['Club 20']}
+ );
+ assert.equal(titleholder.ok,true);
+ assert.equal(titleholder.teams.includes('Club 20'),true);
+ assert.equal(titleholder.selectedClubQualified,true);
+ assert.equal(titleholder.usedTitleholderPlaces,1);
+ const invalid=Competitions.selectAnnualGWCParticipants(
+  all,career,rankedCareer,['Club 20',...external.slice(0,15)],{selectedClub:'Club 20'}
+ );
+ assert.equal(invalid.ok,false);
+ assert.equal(invalid.error,'invalid-annual-gwc-qualification-input');
+});
