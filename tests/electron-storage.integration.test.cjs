@@ -94,7 +94,7 @@ function bundle(name, round = 1) {
   };
 }
 
-test('Electron preload exposes only the three data IPC methods', async () => {
+test('Electron preload exposes narrow ordinary and isolated Career World storage methods', async () => {
   const calls = [];
   const exposed = new Map();
   const electron = {
@@ -122,16 +122,30 @@ test('Electron preload exposes only the three data IPC methods', async () => {
 
   assert.deepEqual([...exposed.keys()].sort(), ['footmot', 'footmotAuth']);
   const exposedApi = exposed.get('footmot');
-  assert.deepEqual(Object.keys(exposedApi).sort(), ['loadData', 'resetData', 'saveData']);
+  assert.deepEqual(Object.keys(exposedApi).sort(), [
+    'deleteCareerData', 'loadCareerData', 'loadData', 'resetData', 'saveCareerData', 'saveData'
+  ]);
   const sample = bundle('renderer');
+  const careerSample = {
+    ...bundle('career-renderer', 2),
+    season: { seasonId: '2037/38', managerCareer: { world: {
+      version: 1, status: 'backup-created', careerId: 'mc-renderer-test', seasonId: '2037/38'
+    } } }
+  };
   await exposedApi.loadData();
   await exposedApi.saveData(sample);
   await exposedApi.resetData(sample);
+  await exposedApi.loadCareerData();
+  await exposedApi.saveCareerData(careerSample);
+  await exposedApi.deleteCareerData();
 
   assert.deepEqual(calls, [
     { channel: 'load-data', args: [] },
     { channel: 'save-data', args: [sample] },
-    { channel: 'reset-data', args: [sample] }
+    { channel: 'reset-data', args: [sample] },
+    { channel: 'load-career-data', args: [] },
+    { channel: 'save-career-data', args: [careerSample] },
+    { channel: 'delete-career-data', args: [] }
   ]);
   assert.equal(Object.hasOwn(exposedApi, 'send'), false);
   assert.equal(Object.hasOwn(exposedApi, 'invoke'), false);
@@ -407,6 +421,36 @@ test('Electron save-data writes a complete atomic bundle and keeps legacy mirror
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'clubs.json'), 'utf8')), data.clubs);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'season.json'), 'utf8')), data.season);
   assert.equal(fs.readdirSync(dataDir).some(name => name.endsWith('.tmp')), false);
+});
+
+test('Electron Career World storage is durable and never overwrites the ordinary bundle', async t => {
+  const root = makeTempRoot(t);
+  const { handlers } = makeMainHarness(root);
+  const base = bundle('ordinary-save', 11);
+  const career = {
+    ...bundle('career-save', 2),
+    season: { seasonId: '2037/38', managerCareer: { world: {
+      version: 1, status: 'initialized', careerId: 'mc-isolated', seasonId: '2037/38'
+    } } }
+  };
+  assert.deepEqual(await handlers.get('save-data')({}, base), { ok: true });
+  assert.deepEqual(await handlers.get('save-career-data')({}, career), { ok: true });
+  const directory = path.join(root, 'data');
+  const baseBefore = fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8');
+  const careerPath = path.join(directory, 'career-bundle.json');
+  assert.deepEqual(JSON.parse(fs.readFileSync(careerPath, 'utf8')), career);
+  assert.deepEqual(await handlers.get('load-data')({}), base);
+  assert.deepEqual(await handlers.get('load-career-data')({}), career);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8')), base);
+  assert.equal(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8'), baseBefore);
+  await assert.rejects(handlers.get('save-career-data')({}, {
+    ...career, season: { seasonId: '2037/38', managerCareer: { world: { status: 'broken' } } }
+  }), /Career World bundle không hợp lệ/);
+  assert.deepEqual(await handlers.get('load-career-data')({}), career);
+  assert.deepEqual(await handlers.get('delete-career-data')({}), { ok: true });
+  assert.equal(await handlers.get('load-career-data')({}), null);
+  assert.deepEqual(await handlers.get('load-data')({}), base);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8')), base);
 });
 
 test('Electron load-data prefers the bundle over stale legacy mirrors', t => {
