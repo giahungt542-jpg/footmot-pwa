@@ -336,8 +336,10 @@ function installAcceptedOutgoingOffer(h,playerId,feeM){
  const state=h.context.SEASON.managerCareerMarket;
  const created=Market.createOutgoingOffer(state,{
   playerId:player.id,playerName:player.name,currentClub:player.club,
-  marketValueM:Number(player.valueNum)||1,ovr:player.ovr,status:player.status,
-  contract:player.contract||null,annualWageM:contract.annualWageM,
+  // Keep this transaction fixture's accepted bid deterministic; separate
+  // negotiation tests exercise realistic asking-price/counteroffer behavior.
+  marketValueM:1,ovr:60,status:'Dự bị',
+  contract:null,annualWageM:contract.annualWageM,
   contractYears:contract.contractYears
  },feeM,'2027-01-02T10:00:00.000Z');
  assert.equal(created.ok,true);
