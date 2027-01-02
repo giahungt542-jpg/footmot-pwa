@@ -2174,7 +2174,10 @@ function managerCareerBlockManagedLeagueSimulation(){
   return SEASON?.managerCareer!=null;
  }
  if(!result.active||!result.active.leagueName||result.active.leagueName!==state.league)return false;
- const rounds=Number(result.active.calendar?.roundCount||38);
+ const leagueRows=SEASON?.standings?.[result.active.leagueName]||[];
+ const teamCount=Number(result.active.calendar?.teamCount||leagueRows.length||0);
+ const rounds=Number(result.active.calendar?.roundCount||
+  (teamCount>=2?(teamCount%2===0?(teamCount-1)*2:teamCount*2):0));
  alert('Bạn đang quản lý '+result.active.clubName+'. Mô phỏng theo giai đoạn sẽ bỏ qua quyền chỉ đạo từng trận nên giải này đang bị khóa. Hãy mở Manager Career và dùng nút Chỉ đạo trận để xử lý tuần tự đủ '+rounds+' vòng; dữ liệu giải chưa được thay đổi.');
  return true;
 }
@@ -2251,9 +2254,19 @@ function managerCareerRealLeagueReadiness(league,rows){
 }
 function managerCareerRealLeagueSchedule(league,rows){
  const name=String(league||'').trim();
- const readiness=managerCareerRealLeagueReadiness(name,rows);
- if(!readiness.ok)return readiness;
- const teams=readiness.teams;
+ if(!name||!Array.isArray(rows)||rows.length<2)
+  return {ok:false,error:'real-club-list-invalid'};
+ const teams=rows.map(row=>String(row?.club||'').trim());
+ if(teams.some(team=>!team)||new Set(teams).size!==teams.length)
+  return {ok:false,error:'real-club-list-mismatch'};
+ const registrations=new Map();
+ CLUBS.filter(club=>club&&String(club.domesticLeague||'').trim()===name)
+  .forEach(club=>{
+   const clubName=String(club.name||'').trim();
+   if(clubName)registrations.set(clubName,(registrations.get(clubName)||0)+1);
+  });
+ if(teams.some(team=>registrations.get(team)!==1))
+  return {ok:false,error:'real-club-list-mismatch'};
  SEASON.managerCareerSchedules=SEASON.managerCareerSchedules||{};
  const managerSchedule=SEASON.managerCareerSchedules[name];
  const activeCalendar=SEASON.managerCareer?.active?.leagueName===name
@@ -2308,16 +2321,13 @@ function managerCareerErrorMessage(code){
   'same-club':'Bạn đang là HLV của CLB này rồi.',
   'inconsistent-league-progress':'Giải đấu chưa hoàn tất cùng một vòng cho tất cả CLB. Không thể chuyển CLB an toàn vào thời điểm này.',
   'inconsistent-league-schedule':'Lịch giải không khớp với bảng xếp hạng hoặc danh sách CLB thật. FOOTMOT không thay đổi dữ liệu.',
+  'cannot-replace-started-real-league-schedule':'Lịch giải đã bắt đầu nhưng không khớp dữ liệu CLB thật. FOOTMOT không tự thay thế lịch đang diễn ra.',
   'manager-progress-mismatch':'Tiến độ nhiệm kỳ HLV không khớp với số vòng đã lưu. FOOTMOT dừng chuyển CLB để bảo vệ lịch sử.',
   'offer-required':'Bạn chỉ được chuyển CLB khi có lời mời chính thức từ CLB khác.',
   'offer-expired':'Lời mời làm HLV đã hết hạn. Bạn không thể nhận lời mời này nữa.',
   'offer-no-longer-valid':'CLB gửi lời mời không còn đủ điều kiện để tiếp nhận HLV.',
   'not-dismissed':'Lời mời sau sa thải chỉ có thể xuất hiện sau khi ban lãnh đạo chấm dứt hợp đồng.',
-  'fixture-module-unavailable':'Không tải được mô-đun lịch Manager Career.',
-  'real-club-list-invalid':'Giải đấu cần ít nhất hai CLB thật trong bảng xếp hạng.','real-club-list-mismatch':'Danh sách CLB trong bảng đấu không khớp với danh mục CLB thật.' /* rút ngắn mùa giải.',
-  'real-club-list-mismatch':'Bảng xếp hạng không khớp chính xác danh mục 20 CLB thật. Không thể tạo lịch HLV an toàn.',
-  'inconsistent-league-schedule':'Lịch giải không khớp với danh sách CLB thật hoặc bảng xếp hạng. FOOTMOT không thay đổi dữ liệu.',
-  'inconsistent-league-schedule':'Lịch giải không khớp với danh sách CLB thật hoặc bảng xếp hạng. FOOTMOT không thay đổi dữ liệu.'
+  'fixture-module-unavailable':'Không tải được mô-đun lịch Manager Career.'
  };
  return messages[code]||'Không thể thực hiện thao tác HLV. Dữ liệu chưa được thay đổi.';
 }
@@ -2921,7 +2931,7 @@ async function initializeManagerCareerBoard(){
   }
   const built=api.createBoardPlan(SEASON.seasonId,career.active.clubName,
    career.active.leagueName,teamStrength(career.active.clubName),
-   Number(career.active.calendar?.teamCount||20));
+   Number(career.active.calendar?.teamCount||SEASON.standings?.[career.active.leagueName]?.length||0));
   if(!built?.ok)return alert('Không thể xác lập mục tiêu từ sức mạnh đội hình hiện tại.');
   const currentRow=(SEASON.standings?.[career.active.leagueName]||[])
    .find(row=>row.club===career.active.clubName);
@@ -3115,8 +3125,8 @@ function renderManagerCareer(){
     (canStart?'':' · '+escapeAttr(managerCareerErrorMessage(readiness.error)))+'</option>';
   }).join('');
   const eligibilityMessage=available.length
-   ? 'Chỉ nhận chức lần đầu trước vòng 1 ở giải có đúng 20 CLB thật (38 vòng, 380 trận).'
-   : 'Chưa có giải nào đáp ứng đủ 20 CLB thật và điều kiện bắt đầu trước vòng 1. FOOTMOT không thêm đội ảo hoặc rút ngắn mùa giải.';
+   ? 'Chỉ nhận chức lần đầu trước vòng 1. Lịch đấu tự dùng đúng số CLB thật đang có trong bảng giải.'
+   : 'Chưa có giải nào đủ dữ liệu CLB thật hoặc đã bắt đầu mùa. FOOTMOT không thêm đội ảo.';
   host.innerHTML='<div class="dsection">'+
    '<h2 style="margin-bottom:8px">Chưa có hồ sơ HLV</h2>'+
    '<p style="color:var(--muted);line-height:1.6">Chọn CLB để nhận chức lần đầu. Sau khi rời nhiệm sở, bạn chỉ có thể trở lại bằng lời mời từ CLB khác.</p>'+
@@ -3125,7 +3135,7 @@ function renderManagerCareer(){
    '<button class="btn primary" '+(available.length?'':'disabled')+' onclick="startManagerCareerFromSelect()">Nhận chức HLV</button></div>'+
    '<p style="color:var(--muted);font-size:12px;margin-top:10px">'+escapeAttr(eligibilityMessage)+'</p></div>'+
    '<div class="dsection"><h3>Phạm vi Manager Career</h3>'+
-   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Manager Career giữ chuẩn 20 CLB thật, 38 vòng và 380 trận. Chế độ này chỉ mở khi danh mục và bảng xếp hạng có đủ đúng 20 CLB thật; không thêm đội ảo và không rút ngắn mùa giải. Hợp đồng/tài chính chỉ được tạo sau khi bạn xác nhận nhận chức, trong Career World riêng.</p></div>';
+   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Manager Career sử dụng đúng các CLB thật đang có tên trong bảng xếp hạng của giải. Số vòng và số trận được tính theo số đội thực tế; không thêm đội ảo. Hợp đồng và tài chính chỉ được tạo sau khi bạn xác nhận nhận chức, trong Career World riêng.</p></div>';
   return;
  }
  const club=CLUBS.find(item=>item.name===active.clubName);
@@ -3136,7 +3146,8 @@ function renderManagerCareer(){
  const avgOvr=roster.length?(roster.reduce((sum,player)=>sum+Number(player.ovr||0),0)/roster.length).toFixed(1):'—';
  const managerTactic=getTactic(active.clubName);
  const played=Number(row?.played||0);
- const totalClubMatches=Number(active.calendar?.fixturesPerClub||((Number(active.calendar?.teamCount||20)-1)*2));
+ const teamCount=Number(active.calendar?.teamCount||table.length||0);
+ const totalClubMatches=Number(active.calendar?.fixturesPerClub||(teamCount>=2?(teamCount-1)*2:0));
  const status=row?(played===0?'Chưa bắt đầu mùa giải':played+'/'+totalClubMatches+' trận đã đấu'):'Chưa có dữ liệu BXH';
  host.innerHTML='<div class="dsection">'+
   '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">'+
