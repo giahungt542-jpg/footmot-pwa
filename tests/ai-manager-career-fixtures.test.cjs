@@ -56,9 +56,10 @@ test('fixture IDs and order are deterministic and input teams are not mutated',(
  assert.notEqual(first.fixtures[0].id,Fixtures.build('2037/38','Serie A',input).fixtures[0].id);
 });
 
-test('rejects missing, duplicate and malformed team lists',()=>{
- assert.equal(Fixtures.build('2037/38','Premier League',teams.slice(0,19)).error,'requires-20-unique-teams');
- assert.equal(Fixtures.build('2037/38','Premier League',[...teams.slice(0,19),teams[0]]).error,'requires-20-unique-teams');
+test('rejects missing, duplicate and malformed real-club lists',()=>{
+ assert.equal(Fixtures.build('2037/38','Premier League',teams.slice(0,1)).error,'requires-2-or-more-unique-real-teams');
+ assert.equal(Fixtures.build('2037/38','Premier League',[...teams.slice(0,19),teams[0]]).error,'requires-2-or-more-unique-real-teams');
+ assert.equal(Fixtures.build('2037/38','Premier League',['Club 1','  ']).error,'requires-2-or-more-unique-real-teams');
  assert.equal(Fixtures.build('','Premier League',teams).error,'invalid-input');
 });
 
