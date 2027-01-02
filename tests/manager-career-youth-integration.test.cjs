@@ -21,7 +21,7 @@ test('Manager Career exposes competition stats and the international youth devel
  assert.ok(html.includes('Trong ngân sách hiện có'));
  assert.ok(html.includes("api.transferWindow(SEASON,active)"));
  assert.ok(html.includes("windowInfo.description"));
- assert.ok(sw.includes("footmot-v33"));
+ assert.ok(sw.includes("footmot-v34"));
  assert.ok(sw.includes("'ai/ai-manager-career-stats.js'"));
  assert.ok(sw.includes("'ai/ai-manager-career-youth.js'"));
 });
