@@ -26,7 +26,8 @@ function squads(){
  for(let i=0;i<10;i++)players.push({
   id:'seller-'+i,name:'Seller Player '+i,club:'Seller FC',
   ovr:i===0?82:67,valueNum:i===0?10:1,status:i===0?'Trụ cột':'Dự bị',
-  age:i===0?20:27,position:['ST','CB','LB','RB','GK','CM','CAM','LW','RW','CDM'][i]
+  age:i===0?20:27,position:['ST','CB','LB','RB','GK','CM','CAM','LW','RW','CDM'][i],
+  trait:i===0?'Sát thủ vòng cấm':''
  });
  return players;
 }
@@ -62,16 +63,50 @@ test('market state is save-scoped and rejects malformed or mismatched state',()=
  assert.equal(Market.readState({...created.state,version:99},...managerScope).error,'invalid-market-state');
 });
 
-test('transfer window opens only before every domestic league has started',()=>{
- const open={seasonId,standings:{
-  A:[{club:'A1',played:0},{club:'A2',played:0}],
-  B:[{club:'B1',played:0}]
+function windowFixture(completedRounds,priorSeason=false){
+ const rounds=Array.from({length:8},(_,index)=>({
+  id:'career-round-'+(index+1),round:index+1,
+  status:index<completedRounds?'played':'scheduled'
+ }));
+ const active={
+  clubName:'Manager FC',careerLeagueName:'Manager Career League',
+  calendar:{leagueName:'Manager Career League',seasonId,fixtures:rounds},
+  seasonRecords:priorSeason?[{seasonId:'2036/37',clubName:'Manager FC'}]:[]
+ };
+ const season={seasonId,standings:{
+  'Manager Career League':[{club:'Manager FC',played:completedRounds}]
  }};
- assert.equal(Market.isWindowOpen(open),true);
- open.standings.B[0].played=1;
- assert.equal(Market.isWindowOpen(open),false);
+ return {season,active};
+}
+test('the main transfer window opens only after a previous Career season has been completed',()=>{
+ const initial=windowFixture(0,false);
+ assert.equal(Market.transferWindow(initial.season,initial.active).open,false,
+  'the first Career season must not begin with a free transfer window');
+ const summer=windowFixture(0,true);
+ const window=Market.transferWindow(summer.season,summer.active);
+ assert.equal(window.open,true);
+ assert.equal(window.kind,'summer');
+ assert.equal(window.label,'Kỳ chuyển nhượng chính');
+ assert.equal(Market.isWindowOpen(summer.season,summer.active),true);
+ const afterOpeningRound=windowFixture(1,true);
+ assert.equal(Market.transferWindow(afterOpeningRound.season,afterOpeningRound.active).open,false,
+  'the main window closes once the new domestic season has started');
+});
+test('the fallback January window opens after three rounds and stays open for rounds 4–6 only',()=>{
+ const afterThree=windowFixture(3,false);
+ const january=Market.transferWindow(afterThree.season,afterThree.active);
+ assert.equal(january.open,true);
+ assert.equal(january.kind,'january');
+ assert.match(january.description,/vòng 4–6/);
+ assert.equal(Market.isWindowOpen(afterThree.season,afterThree.active),true);
+ assert.equal(Market.transferWindow(windowFixture(5,false).season,windowFixture(5,false).active).open,true);
+ assert.equal(Market.transferWindow(windowFixture(6,false).season,windowFixture(6,false).active).open,false);
+});
+test('transfer windows fail closed when the Career club or calendar is unavailable',()=>{
  assert.equal(Market.isWindowOpen({seasonId,standings:{}}),false);
  assert.equal(Market.isWindowOpen(null),false);
+ const incomplete={seasonId,standings:{'Manager Career League':[{club:'Manager FC',played:0}]}};
+ assert.equal(Market.isWindowOpen(incomplete),false);
 });
 
 test('transfer prices distinguish free agents and premium players',()=>{
@@ -144,6 +179,21 @@ test('a target list excludes the manager club and sellers left with fewer than e
  assert.ok(result.targets.every(target=>players.filter(player=>player.club===target.currentClub).length>8));
 });
 
+test('recommended targets expose their real player trait, market value and club asking price',()=>{
+ const {players,clubs}=world();
+ const result=Market.rankTargets({
+  players,clubs,managedClub:'Manager FC',managerClubStrength:86,
+  teamStrengths,limit:30
+ });
+ assert.equal(result.ok,true);
+ const target=result.targets.find(item=>item.playerId==='seller-0');
+ assert.ok(target);
+ assert.equal(target.trait,'Sát thủ vòng cấm');
+ assert.equal(target.hasTrait,true);
+ assert.equal(target.marketValueM,10);
+ assert.equal(target.askingFeeM,11.6);
+ assert.equal(target.position,'ST');
+});
 test('seller responses accept fair bids, counter near-ask bids and reject low bids',()=>{
  const player={valueNum:10,ovr:82,status:'Trụ cột',contract:{status:'active'}};
  assert.equal(Market.evaluateBid(player,11.6).status,'accepted');
