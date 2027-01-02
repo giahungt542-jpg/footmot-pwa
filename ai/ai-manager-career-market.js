@@ -17,11 +17,13 @@
   for(const char of String(value??'')){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}
   return hash>>>0;
  }
- function createState(seasonId,clubName){
+ function createState(seasonId,clubName,careerId,appointmentId){
   const season=text(seasonId),club=text(clubName);
-  if(!season||!club)return {ok:false,error:'invalid-market-owner'};
+  const career=text(careerId),appointment=text(appointmentId);
+  if(!season||!club||!career||!appointment)return {ok:false,error:'invalid-market-owner'};
   return {ok:true,state:{
-   version:VERSION,seasonId:season,clubName:club,
+   version:VERSION,careerId:career,appointmentId:appointment,
+   seasonId:season,clubName:club,
    incomingOffers:[],outgoingOffers:[],deals:[],
    incomingGeneratedAt:null,targetsScoutedAt:null
   }};
@@ -39,10 +41,11 @@
    dateValid(offer.offeredAt)&&dateValid(offer.expiresAt)&&Date.parse(offer.expiresAt)>Date.parse(offer.offeredAt)&&
    statuses.includes(offer.status);
  }
- function readState(raw,seasonId,clubName){
-  if(raw==null)return createState(seasonId,clubName);
-  if(!isRecord(raw)||raw.version!==VERSION||raw.seasonId!==text(seasonId)||
-     raw.clubName!==text(clubName)||!Array.isArray(raw.incomingOffers)||
+ function readState(raw,seasonId,clubName,careerId,appointmentId){
+  if(raw==null)return createState(seasonId,clubName,careerId,appointmentId);
+  if(!isRecord(raw)||raw.version!==VERSION||
+     raw.careerId!==text(careerId)||raw.appointmentId!==text(appointmentId)||
+     raw.seasonId!==text(seasonId)||raw.clubName!==text(clubName)||!Array.isArray(raw.incomingOffers)||
      !Array.isArray(raw.outgoingOffers)||!Array.isArray(raw.deals))
    return {ok:false,error:'invalid-market-state'};
   if(raw.incomingOffers.some(offer=>!validOffer(offer,'incoming')||
@@ -63,7 +66,8 @@
   ];
   if(new Set(ids).size!==ids.length)return {ok:false,error:'duplicate-market-id'};
   return {ok:true,state:{
-   version:VERSION,seasonId:raw.seasonId,clubName:raw.clubName,
+   version:VERSION,careerId:raw.careerId,appointmentId:raw.appointmentId,
+   seasonId:raw.seasonId,clubName:raw.clubName,
    incomingOffers:raw.incomingOffers.map(item=>({...item})),
    outgoingOffers:raw.outgoingOffers.map(item=>({...item})),
    deals:raw.deals.map(item=>({...item})),
@@ -251,7 +255,7 @@
   return {ok:true,offers};
  }
  function createOutgoingOffer(state,target,bidM,now){
-  const checked=readState(state,state?.seasonId,state?.clubName);
+  const checked=readState(state,state?.seasonId,state?.clubName,state?.careerId,state?.appointmentId);
   if(!checked.ok)return checked;
   const limit=canCompleteDeal(checked.state);
   if(!limit.ok)return {ok:false,error:limit.error};
@@ -289,7 +293,7 @@
   return {ok:true,state:next,offer};
  }
  function updateOffer(state,kind,offerId,status,patch={}){
-  const checked=readState(state,state?.seasonId,state?.clubName);
+  const checked=readState(state,state?.seasonId,state?.clubName,state?.careerId,state?.appointmentId);
   if(!checked.ok)return checked;
   const key=kind==='incoming'?'incomingOffers':kind==='outgoing'?'outgoingOffers':null;
   if(!key||!['accepted','rejected','stale','expired','completed'].includes(status))
@@ -302,11 +306,11 @@
   if(!canUpdate)return {ok:false,error:'offer-already-processed'};
   const nextOffer={...offer,...(isRecord(patch)?patch:{}),status};
   const next={...checked.state,[key]:checked.state[key].map(item=>item.id===offer.id?nextOffer:item)};
-  const verified=readState(next,next.seasonId,next.clubName);
+  const verified=readState(next,next.seasonId,next.clubName,next.careerId,next.appointmentId);
   return verified.ok?{ok:true,state:verified.state,offer:nextOffer}:verified;
  }
  function recordDeal(state,deal){
-  const checked=readState(state,state?.seasonId,state?.clubName);
+  const checked=readState(state,state?.seasonId,state?.clubName,state?.careerId,state?.appointmentId);
   if(!checked.ok)return checked;
   const limit=canCompleteDeal(checked.state);
   if(!limit.ok)return {ok:false,error:limit.error};
@@ -319,7 +323,7 @@
    return {ok:false,error:'duplicate-market-id'};
   const entry={...deal,status:'completed'};
   const next={...checked.state,deals:[...checked.state.deals,entry]};
-  const verified=readState(next,next.seasonId,next.clubName);
+  const verified=readState(next,next.seasonId,next.clubName,next.careerId,next.appointmentId);
   return verified.ok?{ok:true,state:verified.state,deal:entry}:verified;
  }
  const api=Object.freeze({
