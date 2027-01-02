@@ -934,7 +934,7 @@ test('Manager Career supports real league sizes and rejects mismatched real-club
 
 test('Manager Career offer acceptance creates a complete 20-club schedule and rolls back safely',async()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
- const helperStart=html.indexOf('function managerCareerRealLeagueSchedule(league,rows){');
+ const helperStart=html.indexOf('function managerCareerRealLeagueSchedule(league,rows,targetSeason=SEASON){');
  const helperEnd=html.indexOf('function managerCareerErrorMessage(code){',helperStart);
  const offersStart=html.indexOf('function managerCareerOfferCandidates(reason,active=null,historyRecord=null){');
  const offersEnd=html.indexOf('function renderManagerCareer(){',offersStart);
