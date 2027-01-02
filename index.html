@@ -2149,7 +2149,7 @@ function managerCareerRealLeagueSchedule(league,rows){
  const teams=rows.map(row=>String(row?.club||'').trim());
  if(teams.some(team=>!team)||new Set(teams).size!==teams.length)
   return {ok:false,error:'real-club-list-invalid'};
- const existing=SEASON?.sched?.[name];
+ const existing=SEASON?.managerCareerSchedules?.[name];
  const validReal=Boolean(existing&&existing.season===SEASON?.seasonId&&
   Array.isArray(existing.teams)&&Array.isArray(existing.fill)&&existing.fill.length===0&&
   existing.teams.length===teams.length&&teams.every(team=>existing.teams.includes(team))&&
@@ -2161,8 +2161,8 @@ function managerCareerRealLeagueSchedule(league,rows){
  if(!allUnplayed||!fillerUnplayed)
   return {ok:false,error:'cannot-replace-started-real-league-schedule'};
  const schedule={season:SEASON.seasonId,teams:teams.slice(),fill:[]};
- SEASON.sched=SEASON.sched||{};
- SEASON.sched[name]=schedule;
+ SEASON.managerCareerSchedules=SEASON.managerCareerSchedules||{};
+ SEASON.managerCareerSchedules[name]=schedule;
  return {ok:true,schedule,created:true,teams:teams.slice()};
 }
 function managerCareerErrorMessage(code){
@@ -2391,7 +2391,7 @@ async function managerCareerPlayRound(){
   if(!isBye&&managerFixtures.length!==1)
    return alert('Lịch không xác định đúng trận đấu hoặc lượt nghỉ của CLB bạn. Không có trận nào được mô phỏng.');
   const managerFixture=isBye?null:managerFixtures[0];
-  const rows=SEASON.standings?.[league],schedule=SEASON.sched?.[league];
+  const rows=SEASON.standings?.[league],schedule=SEASON.managerCareerSchedules?.[league];
   if(!Array.isArray(rows)||rows.length!==calendar.teamCount||!schedule||
      schedule.season!==SEASON.seasonId||!Array.isArray(schedule.teams)||
      !Array.isArray(schedule.fill)||schedule.fill.length!==0||
