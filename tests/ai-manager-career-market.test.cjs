@@ -216,7 +216,7 @@ test('transfer window has five completed deals and does not count unaccepted off
  }).error,'window-deal-limit');
 });
 
-function managerTransferHarness(){
+function managerTransferHarness({careerScopeActive=true}={}){
  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  const start=source.indexOf('function managerCareerApplyTransfer(input){');
  const end=source.indexOf('function managerCareerMarketSnapshot(){',start);
@@ -251,6 +251,7 @@ function managerTransferHarness(){
  };
  const context={
   Finance,Market,SEASON:season,PLAYERS:initialPlayers,CLUBS:initialClubs,
+  window:{FOOTMOTCareerScopeActive:careerScopeActive},
   managerCareerFinanceApi:()=>Finance,
   managerCareerMarketApi:()=>Market,
   managerCareerApi:()=>({read:current=>({ok:true,active:current.managerCareer.active})}),
@@ -265,6 +266,20 @@ function managerTransferHarness(){
  vm.runInContext(fn+'\nthis.__applyTransfer=managerCareerApplyTransfer;',context);
  return {context,players:initialPlayers,clubs:initialClubs,season};
 }
+
+test('career transfer transaction refuses to run in the ordinary AI World scope',()=>{
+ const h=managerTransferHarness({careerScopeActive:false});
+ const before={players:structuredClone(h.context.PLAYERS),clubs:structuredClone(h.context.CLUBS),
+  season:structuredClone(h.context.SEASON)};
+ const result=h.context.__applyTransfer({
+  playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',
+  feeM:2.5,dealId:'ordinary-world-forbidden'
+ });
+ assert.deepEqual(result,{ok:false,error:'career-scope-required'});
+ assert.deepEqual(h.context.PLAYERS,before.players);
+ assert.deepEqual(h.context.CLUBS,before.clubs);
+ assert.deepEqual(h.context.SEASON,before.season);
+});
 
 test('manager sale credits seller and charges buyer with synchronized contracts, ledgers and FFP',()=>{
  const h=managerTransferHarness();
