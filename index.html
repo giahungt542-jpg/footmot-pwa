@@ -3275,7 +3275,9 @@ function managerCareerMarketMessage(code){
   'ffp-limit':'Thương vụ bị từ chối vì vượt ngưỡng FFP 70%.',
   'duplicate-transfer':'Phí chuyển nhượng này đã được ghi nhận.',
   'duplicate-sale':'Tiền bán cầu thủ đã được ghi nhận trước đó.',
-  'invalid-deal':'Thông tin thương vụ không hợp lệ.'
+  'invalid-deal':'Thông tin thương vụ không hợp lệ.',
+  'offer-required':'Chỉ có thể chuyển nhượng sau khi có lời đề nghị hợp lệ từ CLB đối tác.',
+  'offer-mismatch':'Điều khoản thương vụ không khớp với lời đề nghị đã được ghi nhận.'
  };
  return messages[code]||managerCareerErrorMessage(code);
 }
@@ -3379,6 +3381,23 @@ function managerCareerApplyTransfer(input){
  if(!marketLimit.ok)return marketLimit;
  if(marketRead.state.deals.some(deal=>String(deal.playerId)===String(input.playerId)))
   return {ok:false,error:'duplicate-market-id'};
+ const offerId=dealId.startsWith('mcm-deal:')?dealId.slice(9):'';
+ if(!offerId)return {ok:false,error:'offer-required'};
+ const incomingOffer=marketRead.state.incomingOffers.find(offer=>offer.id===offerId);
+ const outgoingOffer=marketRead.state.outgoingOffers.find(offer=>offer.id===offerId);
+ const incomingAuthorized=Boolean(incomingOffer&&incomingOffer.status==='pending'&&
+  incomingOffer.playerId===String(input.playerId)&&incomingOffer.fromClub===from&&
+  incomingOffer.toClub===to&&Number(incomingOffer.feeM)===fee&&
+  Date.parse(incomingOffer.expiresAt)>Date.now());
+ const outgoingFee=outgoingOffer?.status==='countered'
+  ?Number(outgoingOffer.counterFeeM):Number(outgoingOffer?.feeM);
+ const outgoingAuthorized=Boolean(outgoingOffer&&
+  ['accepted','countered'].includes(outgoingOffer.status)&&
+  outgoingOffer.playerId===String(input.playerId)&&outgoingOffer.fromClub===from&&
+  outgoingOffer.toClub===to&&outgoingFee===fee&&
+  Date.parse(outgoingOffer.expiresAt)>Date.now());
+ if(!incomingAuthorized&&!outgoingAuthorized)
+  return {ok:false,error:'offer-required'};
  const player=playerMatches[0],seller=sellerMatches[0],buyer=buyerMatches[0];
  if(player.club!==from)return {ok:false,error:'player-stale'};
  const sellerRoster=PLAYERS.filter(item=>item.club===from).length;
@@ -3598,13 +3617,16 @@ async function managerCareerSendTransferBid(playerId){
   if(!bid.ok)return alert(managerCareerMarketMessage(bid.error));
   let next=bid.state,dealMessage='';
   if(bid.offer.status==='accepted'){
+   // The seller has accepted immediately; expose this validated offer to the
+   // single transfer guard before applying the financial transaction.
+   SEASON.managerCareerMarket=bid.state;
    const moved=managerCareerApplyTransfer({
     playerId:player.id,fromClub:player.club,toClub:career.active.clubName,
     feeM:bid.offer.feeM,dealId:'mcm-deal:'+bid.offer.id,
     annualWageM,contractYears:created.contract.contractYears,
     agentFeeRate:bid.offer.agentFeeRate,completedAt:new Date().toISOString()
    });
-   if(!moved.ok)return alert(managerCareerMarketMessage(moved.error));
+   if(!moved.ok){managerCareerMarketRestore(snapshot);return alert(managerCareerMarketMessage(moved.error));}
    const marked=api.updateOffer(next,'outgoing',bid.offer.id,'completed');
    if(!marked.ok)throw new Error(managerCareerMarketMessage(marked.error));
    const recorded=api.recordDeal(marked.state,{...moved.deal,id:'market-deal:'+bid.offer.id});
