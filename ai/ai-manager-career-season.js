@@ -5,7 +5,7 @@
  const clean=value=>typeof value==='string'?value.trim():'';
  const clone=value=>JSON.parse(JSON.stringify(value));
  function nextSeasonId(value){
-  const match=clean(value).match(/^(\\d{4})\\/(\\d{2})$/);
+  const match=clean(value).match(/^(\d{4})\/(\d{2})$/);
   if(!match)return null;
   const year=Number(match[1])+1;
   return String(year)+'/'+String((year+1)%100).padStart(2,'0');
@@ -74,6 +74,7 @@
   const otherLeagues=Object.entries(season.standings||{}).filter(([name])=>name!==league);
   const unfinished=otherLeagues.filter(([,leagueRows])=>
    !Array.isArray(leagueRows)||!leagueRows.length||
+   Number(season.phaseByLeague?.[name]||1)<4||
    leagueRows.some(row=>!Number.isSafeInteger(Number(row?.played))||Number(row.played)<38)
   ).map(([name])=>name);
   if(unfinished.length)
@@ -97,7 +98,8 @@
      typeof financeApi.rolloverWorld!=='function')
    return {ok:false,error:'invalid-rollover-input'};
   const {league,club,calendar,rows,board,nextSeasonId:newId}=check;
-  const finance=financeApi.rolloverWorld(players,clubs,newId);
+  const agedPlayers=players.map(player=>({...player,age:Number(player.age||0)+1}));
+  const finance=financeApi.rolloverWorld(agedPlayers,clubs,newId);
   if(!finance?.ok)return {ok:false,error:'career-finance-rollover-failed',detail:finance?.error};
   if(!Array.isArray(finance.players)||!Array.isArray(finance.clubs)||
      finance.players.length!==players.length||finance.clubs.length!==clubs.length||
@@ -127,7 +129,7 @@
    objective:{title:board.seasonObjective.title,targetRank:Number(board.seasonObjective.targetRank),
     status:board.seasonObjective.status,finalRank:board.seasonObjective.finalRank}
   };
-  const seasonRecords=[...(Array.isArray(active.seasonRecords)?active.seasonRecords:[]),summary].slice(-20);
+  const seasonRecords=[...(Array.isArray(active.seasonRecords)?active.seasonRecords:[]),summary];
   const nextActive={
    ...active,currentSeasonId:newId,
    calendar:nextCalendar,board:nextBoard.board,
@@ -137,7 +139,7 @@
   };
   const nextSeason=clone(season);
   nextSeason.seasonId=newId;
-  nextSeason.history=[...(Array.isArray(nextSeason.history)?nextSeason.history:[]),clone(input.archive)].slice(-30);
+  nextSeason.history=[...(Array.isArray(nextSeason.history)?nextSeason.history:[]),clone(input.archive)];
   nextSeason.matchHistory=[];
   nextSeason.appliedMatchStatIds={};
   nextSeason.ghostHistory=[];
