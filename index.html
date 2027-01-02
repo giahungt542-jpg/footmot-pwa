@@ -4373,10 +4373,39 @@ async function managerCareerCloseSeason(){
    competitionName:String(state.active?.careerLeagueName||state.active?.leagueName||'').trim(),
    finalRank:Number(managedRow?.rank||0),matchesManaged:Number(board?.matchesManaged||0),
    boardConfidence:Number(board?.confidence||0),
+   championsLeagueChampion:state.active.competitions?.championsLeague?.champion||'',
+   globalClubWCChampion:state.active.competitions?.globalClubWC?.champion||'',
    objective:cloneFootmotValue(board?.seasonObjective||{})
   };
   const archive=createSeasonArchive(oldId,SEASON.brackets,SEASON.matchHistory,
    SEASON.ghostHistory,{excludeCareerRuntime:true,managerCareerSummary:careerSummary});
+  if(state.active.competitions){
+   const summarizeFixtures=fixtures=>(Array.isArray(fixtures)?fixtures:[]).map(fixture=>({
+    id:fixture.id,competition:fixture.competition,phase:fixture.phase,round:fixture.round,
+    group:fixture.group||null,leg:fixture.leg||null,home:fixture.home,away:fixture.away,
+    status:fixture.status,homeGoals:fixture.result?.homeGoals??null,
+    awayGoals:fixture.result?.awayGoals??null,penaltyWinner:fixture.result?.penaltyWinner||null,
+    playedAt:fixture.result?.playedAt||null
+   }));
+   const competitionSummary=state.active.competitions;
+   archive.competitions={
+    seasonId:oldId,
+    championsLeague:{
+     champion:competitionSummary.championsLeague.champion||'',
+     leaguePhase:summarizeFixtures(competitionSummary.championsLeague.fixtures),
+     knockout:Object.fromEntries(Object.entries(competitionSummary.championsLeague.stages||{})
+      .map(([name,fixtures])=>[name,summarizeFixtures(fixtures)]))
+    },
+    globalClubWC:{
+     champion:competitionSummary.globalClubWC.champion||'',
+     groups:cloneFootmotValue(competitionSummary.globalClubWC.groups||{}),
+     groupPhase:summarizeFixtures(competitionSummary.globalClubWC.fixtures),
+     knockout:Object.fromEntries(Object.entries(competitionSummary.globalClubWC.stages||{})
+      .map(([name,fixtures])=>[name,summarizeFixtures(fixtures)]))
+    },
+    qualification:cloneFootmotValue(competitionSummary.qualification||{})
+   };
+  }
 
   Object.entries(SEASON.playerSeasonStats||{}).forEach(([pid,stats])=>{
    const player=findFootmotPlayerById(pid);
@@ -4411,11 +4440,28 @@ async function managerCareerCloseSeason(){
   });
 
   const bracketsBefore=cloneFootmotValue(SEASON.brackets||{});
-  awardC1();
+  if(!state.active.competitions){
+   awardC1();
+  }else{
+   const c1Winner=String(state.active.competitions.championsLeague?.champion||'');
+   const gwcWinner=String(state.active.competitions.globalClubWC?.champion||'');
+   if(c1Winner){
+    addClubHonour(c1Winner,'Champions League',koSeason);
+    PLAYERS.filter(player=>player.club===c1Winner).forEach(player=>
+     addPlayerTrophy(player,'Vô địch C1 '+koSeason));
+   }
+   if(gwcWinner){
+    SEASON.gwcWinner=gwcWinner;
+    addClubHonour(gwcWinner,'Global Club WC',koSeason);
+    PLAYERS.filter(player=>player.club===gwcWinner).forEach(player=>
+     addPlayerTrophy(player,'Vô địch Global Club WC '+koSeason));
+   }
+  }
   [
    {key:'Global Club WC',trophy:'Vô địch Global Club WC '+koSeason,isNation:false},
    {key:'World Cup',trophy:'Vô địch World Cup '+oldId,isNation:true}
   ].forEach(item=>{
+   if(state.active.competitions&&item.key==='Global Club WC')return;
    const winner=bracketsBefore[item.key]?.final?.winner;
    if(!winner)return;
    if(item.isNation){
@@ -4451,6 +4497,15 @@ async function managerCareerCloseSeason(){
   }
 
   const nextBrackets=buildNextBracketsFromStandings();
+  let nextCompetitions=null;
+  if(state.active.competitions){
+   const nextId=seasonApi.nextSeasonId(oldId);
+   const prepared=managerCareerBuildAnnualCompetitionState(
+    SEASON,state.active.careerTeams,state.active.clubName,nextId
+   );
+   if(!prepared.ok)throw new Error('Không thể lập C1/Global Club WC mùa '+nextId+': '+prepared.error);
+   nextCompetitions=prepared.competitions;
+  }
   if(SEASON.managerCareerMarket){
    const marketArchived=managerCareerMarketArchive(SEASON.managerCareerMarket);
    if(!marketArchived.ok)throw new Error('Không thể lưu lịch sử thị trường chuyển nhượng mùa cũ: '+marketArchived.error);
@@ -4458,6 +4513,7 @@ async function managerCareerCloseSeason(){
   const transition=seasonApi.rollover({
    players:PLAYERS,clubs:CLUBS,season:SEASON,active:state.active,
    fixturesApi,managerApi:careerApi,financeApi,archive,nextBrackets,
+   competitionsApi:window.FOOTMOTManagerCareerCompetitions,nextCompetitions,
    nextClubStrength:teamStrength(state.active.clubName)
   });
   if(!transition.ok)
