@@ -856,19 +856,16 @@ test('same-league offers preserve the existing active calendar and mid-season sw
 });
 
 
-test('Manager Career creates an untouched destination schedule only after confirmation and rolls it back on save failure',async()=>{
+test('Manager Career offer acceptance creates a real-only odd-team schedule and rolls back safely',async()=>{
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
- const scheduleStart=html.indexOf('function leagueSchedule(');
- const scheduleEnd=html.indexOf('function addResult(',scheduleStart);
- const targetsStart=html.indexOf('function managerCareerSwitchTargets(');
- const targetsEnd=html.indexOf('function managerCareerSwitchPanelHtml(',targetsStart);
- const switchStart=html.indexOf('async function switchManagerCareerClub(){');
- const switchEnd=html.indexOf('async function resignManagerCareer(){',switchStart);
- assert.ok(scheduleStart>=0&&scheduleEnd>scheduleStart);
- assert.ok(targetsStart>=0&&targetsEnd>targetsStart);
- assert.ok(switchStart>=0&&switchEnd>switchStart);
- const alpha=Array.from({length:20},(_,index)=>'Alpha '+String(index+1).padStart(2,'0'));
- const beta=Array.from({length:10},(_,index)=>'Beta '+String(index+1).padStart(2,'0'));
+ const helperStart=html.indexOf('function managerCareerRealLeagueSchedule(league,rows){');
+ const helperEnd=html.indexOf('function managerCareerErrorMessage(code){',helperStart);
+ const offersStart=html.indexOf('function managerCareerOfferCandidates(reason,active=null,historyRecord=null){');
+ const offersEnd=html.indexOf('function renderManagerCareer(){',offersStart);
+ assert.ok(helperStart>=0&&helperEnd>helperStart);
+ assert.ok(offersStart>=0&&offersEnd>offersStart);
+ const alpha=Array.from({length:8},(_,index)=>'Alpha '+(index+1));
+ const beta=Array.from({length:7},(_,index)=>'Beta '+(index+1));
  const clubs=[
   ...alpha.map(name=>({name,domesticLeague:'League One'})),
   ...beta.map(name=>({name,domesticLeague:'League Two'}))
@@ -876,7 +873,6 @@ test('Manager Career creates an untouched destination schedule only after confir
  async function runCase({confirm=true,persistSuccess=true}={}){
   const season={
    seasonId:'2037/38',
-   phaseByLeague:{'League One':1,'League Two':1},
    standings:{
     'League One':alpha.map(club=>({club,played:0,points:0,gf:0,ga:0})),
     'League Two':beta.map(club=>({club,played:0,points:0,gf:0,ga:0}))
@@ -885,56 +881,59 @@ test('Manager Career creates an untouched destination schedule only after confir
   };
   const appointment=Manager.takeOffice(season,clubs,alpha[0],'2000-01-01T00:00:00.000Z');
   assert.equal(appointment.ok,true);
-  const board=Manager.createBoardPlan('2037/38',alpha[0],'League One',82).board;
+  const board=Manager.createBoardPlan('2037/38',alpha[0],'League One',80,alpha.length).board;
   season.managerCareer={...appointment.career,active:{
-   ...appointment.career.active,calendar:Fixtures.build('2037/38','League One',alpha),board
+   ...appointment.career.active,calendar:Fixtures.build('2037/38','League One',alpha),
+   board,substitutionPlan:{version:1,orders:[]}
   }};
+  const issued=Manager.issueOffers(season,clubs,[{
+   clubName:beta[0],leagueName:'League Two',teamStrength:84
+  }],'2027-01-02T00:00:00.000Z','poaching');
+  assert.equal(issued.ok,true);
+  season.managerCareer=issued.career;
   const alerts=[];
   const context={
-   SEASON:season,CLUBS:clubs,
-   window:{FOOTMOTManagerCareerFixtures:Fixtures},
-   LEAGUE_SIZE:20,
-   blankRow:club=>({club,played:0,win:0,draw:0,loss:0,gf:0,ga:0,form:[]}),
-   simulateScore:()=>({gf:0,ga:0}),
-   addResult:()=>{},
+   SEASON:season,CLUBS:clubs,window:{FOOTMOTManagerCareerFixtures:Fixtures},
    managerCareerApi:()=>Manager,
-   beginSeasonMutation:async()=>true,
-   endSeasonMutation:()=>{},
-   document:{getElementById:id=>id==='mgr-switch-club'?{value:beta[0]}:null},
+   beginSeasonMutation:async()=>true,endSeasonMutation:()=>{},
    alert:message=>alerts.push(String(message)),
    askConfirm:async()=>confirm,
    cloneFootmotValue:value=>structuredClone(value),
-   teamStrength:()=>80,
    persistMutationOrRollback:async(snapshot,restore)=>{
     if(!persistSuccess){restore(snapshot);return false;}
     return true;
    },
-   renderManagerCareer:()=>{},
-   syncManagerCareerUiControls:()=>{},
-   managerCareerErrorMessage:code=>'Manager Career error: '+code
+   renderManagerCareer:()=>{},syncManagerCareerUiControls:()=>{},
+   managerCareerErrorMessage:code=>'Manager Career error: '+code,
+   teamStrength:name=>name===beta[0]?84:80
   };
-  const source=html.slice(scheduleStart,scheduleEnd)+'\n'+
-   html.slice(targetsStart,targetsEnd)+'\n'+html.slice(switchStart,switchEnd)+
-   '\nthis.__runManagerCareerSwitch=switchManagerCareerClub;';
+  const source=html.slice(helperStart,helperEnd)+'\n'+
+   html.slice(offersStart,offersEnd)+'\nthis.__acceptOffer=acceptManagerCareerOffer;';
   vm.runInNewContext(source,context);
-  await context.__runManagerCareerSwitch();
+  await context.__acceptOffer(issued.career.offers[0].id);
   return {season:context.SEASON,alerts};
  }
  const success=await runCase();
  assert.equal(success.season.managerCareer.active.clubName,beta[0]);
- assert.equal(success.season.managerCareer.active.calendar.fixtures.length,380);
- assert.equal(success.season.sched['League Two'].teams.length,20);
- assert.equal(success.season.sched['League Two'].fill.length,10);
+ assert.equal(success.season.managerCareer.active.calendar.teamCount,7);
+ assert.equal(success.season.managerCareer.active.calendar.roundCount,14);
+ assert.equal(success.season.managerCareer.active.calendar.fixtureCount,42);
+ assert.equal(success.season.managerCareer.active.calendar.fixtures.length,42);
+ assert.equal(success.season.managerCareer.active.calendar.fixtures.every(row=>
+  beta.includes(row.home)&&beta.includes(row.away)),true);
+ assert.equal(success.season.sched['League Two'].teams.length,7);
+ assert.deepEqual(success.season.sched['League Two'].fill,[]);
  assert.equal(success.season.managerCareer.active.calendar.fixtures.filter(row=>row.status==='historical').length,0);
+ assert.equal(success.season.managerCareer.history.length,1);
 
  const failed=await runCase({persistSuccess:false});
  assert.equal(failed.season.managerCareer.active.clubName,alpha[0],
-  'a failed durable save must restore the old appointment');
+  'a failed save restores the original manager appointment');
  assert.equal(failed.season.sched['League Two'],undefined,
-  'a failed durable save must also remove the newly generated destination schedule');
+  'a failed save removes the newly generated real-club schedule');
 
  const cancelled=await runCase({confirm:false});
  assert.equal(cancelled.season.managerCareer.active.clubName,alpha[0]);
  assert.equal(cancelled.season.sched['League Two'],undefined,
-  'declining the confirmation must not create or persist a destination schedule');
+  'canceling the invitation acceptance must not create or persist the destination schedule');
 });
