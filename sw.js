@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v30 adds the isolated Manager Career season rollover.
-const C='footmot-v30';
+// FOOTMOT PWA cache - v31 adds the isolated Manager Career parallel competition scheduler.
+const C='footmot-v31';
 const SHELL=[
   './',
   'index.html',
@@ -27,6 +27,7 @@ const SHELL=[
   'ai/ai-manager-career-world.js',
   'ai/ai-manager-career.js',
   'ai/ai-manager-career-fixtures.js',
+  'ai/ai-manager-career-competitions.js',
   'ai/ai-manager-career-season.js',
   'ai/ai-operations-tasks.js',
   'ai/ai-operations-ui.js'
