@@ -55,7 +55,16 @@
   }
   rated.sort((a,b)=>b.rating-a.rating||a.name.localeCompare(b.name));
   const selectedRow=rated.find(item=>item.name===selected);
-  const chosen=[selectedRow,...rated.filter(item=>item.name!==selected).slice(0,CAREER_LEAGUE_SIZE-1)];
+  // Preserve Rhinewald FC as a Career League participant, matching the
+  // existing Manager Career product rule, while keeping the selected club.
+  const protectedNames=[selected];
+  if(selected!=='Rhinewald FC'&&rated.some(item=>item.name==='Rhinewald FC'))
+   protectedNames.push('Rhinewald FC');
+  const chosen=[
+   selectedRow,
+   ...protectedNames.slice(1).map(name=>rated.find(item=>item.name===name)),
+   ...rated.filter(item=>!protectedNames.includes(item.name)).slice(0,CAREER_LEAGUE_SIZE-protectedNames.length)
+  ];
   chosen.sort((a,b)=>b.rating-a.rating||a.name.localeCompare(b.name));
   return {ok:true,teams:chosen.map(item=>item.name),teamCount:chosen.length,
    selectedClub:selected,selectedClubIncluded:true,
@@ -252,17 +261,27 @@
      gwc.teamsPerGroup!==4||!Array.isArray(gwc.fixtures)||gwc.fixtures.length!==48||
      !isRecord(gwc.groups))return {ok:false,error:'invalid-cup-calendar'};
   const ids=new Set(),c1Counts=new Map(c1Teams.map(name=>[name,{played:0,home:0,away:0,opponents:new Set()}]));
+  const c1Rounds=new Map();
   for(const fixture of c1.fixtures){
    if(!validateFixture(fixture,calendar.seasonId,'Champions League',c1Teams)||
       fixture.phase!=='league'||fixture.round<1||fixture.round>8||
       fixture.week!==C1_WEEKS[fixture.round-1]||fixture.slot!=='c1-midweek'||ids.has(fixture.id))
     return {ok:false,error:'invalid-c1-fixture'};
    ids.add(fixture.id);
+   if(!c1Rounds.has(fixture.round))c1Rounds.set(fixture.round,new Set());
+   const roundTeams=c1Rounds.get(fixture.round);
+   if(roundTeams.has(fixture.home)||roundTeams.has(fixture.away))
+    return {ok:false,error:'duplicate-team-in-c1-round'};
+   roundTeams.add(fixture.home);roundTeams.add(fixture.away);
    const home=c1Counts.get(fixture.home),away=c1Counts.get(fixture.away);
    if(home.played>=8||away.played>=8||home.opponents.has(fixture.away)||away.opponents.has(fixture.home))
     return {ok:false,error:'invalid-c1-opponent-balance'};
    home.played++;home.home++;home.opponents.add(fixture.away);
    away.played++;away.away++;away.opponents.add(fixture.home);
+  }
+  for(let round=1;round<=8;round++){
+   if(c1Rounds.get(round)?.size!==36)
+    return {ok:false,error:'invalid-c1-round-balance'};
   }
   for(const counts of c1Counts.values()){
    if(counts.played!==8||counts.home!==4||counts.away!==4)
