@@ -706,7 +706,7 @@ test('Manager Career and legacy squad manager use separate navigation and view I
  assert.match(html,/const MANAGER_CAREER_ENGINE_SLOTS=20/);
  assert.match(html,/const expectedFillCount=MANAGER_CAREER_ENGINE_SLOTS-realTeams\.length/);
  assert.match(html,/schedule\.realTeams=realTeams\.slice\(\)/);
- assert.match(html,/schedule\.fill=fill/);
+ assert.match(html,/season:targetSeason\.seasonId,teams,fill,realTeams:realTeams\.slice\(\)/);
  assert.match(html,/targetSeason\.sched\[name\]=schedule/);
  assert.match(html,/function managerCareerOfferCandidates\(reason,active=null,historyRecord=null\)/,
   'career invitations are generated from club strength and the manager history');
@@ -720,12 +720,12 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'dismissal can trigger invitations from lower-strength clubs');
  assert.match(html,/issueOffers\([^;]*'poaching'\)/,
   'a strong career can attract approaches from stronger clubs');
- assert.match(html,/roundState\.byeTeams\.includes\(club\)/,
-  'odd-sized leagues support bye rounds without fictitious teams');
+ assert.match(html,/roundFixtures\.length!==MANAGER_CAREER_ENGINE_SLOTS\/2/,
+  'Manager Career follows the Match Engine ten-match round format');
  assert.match(html,/expectedPlayedCounts\(calendar,roundState\.round-1\)/,
-  'played match counts are validated per club, accounting for byes');
- assert.match(html,/showManagerByePreview\(/,
-  'a manager can continue a round in which their club has a bye');
+  'played match counts are validated for all twenty schedule slots');
+ assert.doesNotMatch(html,/showManagerByePreview|roundState\.byeTeams\.includes/,
+  'the fixed twenty-slot Match Engine calendar does not introduce byes');
  assert.match(html,/calendar\.roundCount/,
   'manager career labels use the calendar dynamic round count');
  assert.match(html,/f\.status==='historical'\?'Trước khi nhận chức'/,
