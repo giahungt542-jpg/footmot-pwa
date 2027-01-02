@@ -355,8 +355,7 @@ test('shared Career cup calendar advances stages automatically and resolves ever
   competitions={...competitions,[key]:result.competition};
   return result.created;
  };
- advance('Champions League',complete(competitions.championsLeague.fixtures,()=>[1,0]));
- assert.equal(advance('Champions League',competitions.championsLeague.fixtures),'playoff');
+ assert.equal(advance('Champions League',complete(competitions.championsLeague.fixtures,()=>[1,0])),'playoff');
  const playoff=competitions.championsLeague.stages.playoff;
  assert.equal(playoff.length,16);
  assert.equal(advance('Champions League',complete(playoff,f=>[1,0,f.leg===2?f.home:null])),'round-of-16');
