@@ -3070,7 +3070,11 @@ async function switchManagerCareerClub(){
   alert('Đã chuyển sang '+target.clubName+'. Các vòng đã đấu và lịch sử CLB cũ được giữ nguyên.');
  }catch(error){
   if(rollbackSnapshot&&!committed)SEASON=rollbackSnapshot;
-  alert('Không thể chuyển CLB: '+(error?.message||'Lỗi không xác định.'));
+  if(committed){
+   alert('Đã lưu quyết định chuyển CLB nhưng không thể làm mới giao diện. Hãy tải lại ứng dụng để xem trạng thái mới. Chi tiết: '+(error?.message||'Lỗi không xác định.'));
+  }else{
+   alert('Không thể chuyển CLB: '+(error?.message||'Lỗi không xác định.'));
+  }
  }finally{
   endSeasonMutation('manager-career');
  }
