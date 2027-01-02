@@ -8803,8 +8803,9 @@ function createSeasonArchive(seasonId, brackets, matchHistory, ghostHistory, opt
   });
   if (!archive) throw new Error('Season History module chưa sẵn sàng; từ chối chốt mùa để tránh mất thống kê lịch sử.');
   archive.leagues = {};
-  if(isRecord(options?.managerCareerSummary))
-    archive.managerCareerSummary=cloneFootmotValue(options.managerCareerSummary);
+  const careerSummary=options?.managerCareerSummary;
+  if(careerSummary&&typeof careerSummary==='object'&&!Array.isArray(careerSummary))
+    archive.managerCareerSummary=cloneFootmotValue(careerSummary);
   return archive;
 }
 
