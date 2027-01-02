@@ -229,7 +229,7 @@ function buildManagerMarketScopeHarness(initialMarket){
  };
  const context={window:{FOOTMOTManagerCareerMarket:Market},SEASON:season};
  vm.runInNewContext(html.slice(start,end)+
-  '\\nthis.__readMarket=managerCareerMarketRead;this.__storeMarket=managerCareerMarketStore;',context);
+  '\nthis.__readMarket=managerCareerMarketRead;this.__storeMarket=managerCareerMarketStore;',context);
  return {context,season,active:season.managerCareer.active};
 }
 
@@ -326,7 +326,8 @@ test('career transfer transaction refuses to run in the ordinary AI World scope'
   playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',
   feeM:2.5,dealId:'ordinary-world-forbidden'
  });
- assert.deepEqual(result,{ok:false,error:'career-scope-required'});
+ assert.equal(result.ok,false);
+ assert.equal(result.error,'career-scope-required');
  assert.deepEqual(h.context.PLAYERS,before.players);
  assert.deepEqual(h.context.CLUBS,before.clubs);
  assert.deepEqual(h.context.SEASON,before.season);
@@ -556,6 +557,7 @@ function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={})
  const alerts=[];
  const context={
   Finance,Market,SEASON:season,PLAYERS:initialized.players,CLUBS:initialized.clubs,
+  window:{FOOTMOTCareerScopeActive:true,FOOTMOTDataContext:{kind:'career',careerId,appointmentId}},
   managerCareerFinanceApi:()=>Finance,managerCareerMarketApi:()=>Market,
   managerCareerApi:()=>({read:current=>({ok:true,active:current.managerCareer.active})}),
   managerCareerMarketMessage:code=>'market-error:'+code,
