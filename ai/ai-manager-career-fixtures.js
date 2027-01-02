@@ -71,9 +71,11 @@
       !teams.has(clean(fixture.home))||!teams.has(clean(fixture.away))||
       fixture.home===fixture.away||
       fixture.id!==fixtureId(calendar.seasonId,calendar.leagueName,fixture.round,fixture.home,fixture.away)||
-      !['scheduled','played'].includes(fixture.status))
+      !['scheduled','played','historical'].includes(fixture.status))
     return {ok:false,error:'invalid-fixture'};
    if(fixture.status==='scheduled'&&fixture.result!==null)
+    return {ok:false,error:'invalid-fixture-result'};
+   if(fixture.status==='historical'&&fixture.result!==null)
     return {ok:false,error:'invalid-fixture-result'};
    if(fixture.status==='played'&&(!isRecord(fixture.result)||
       !validScore(fixture.result.homeGoals)||!validScore(fixture.result.awayGoals)||
@@ -128,9 +130,28 @@
    .filter(fixture=>fixture.status==='scheduled').map(fixture=>fixture.round);
   const earliestPendingRound=pendingRounds.length?Math.min(...pendingRounds):null;
   if(earliestPendingRound!==null&&calendar.fixtures.some(fixture=>
-    fixture.status==='played'&&fixture.round>earliestPendingRound))
+    fixture.status!=='scheduled'&&fixture.round>earliestPendingRound))
    return {ok:false,error:'fixture-out-of-order'};
   return {ok:true,fixtureCount:FIXTURE_COUNT};
+ }
+ function markPriorRounds(calendar,completedRounds){
+  const check=validate(calendar);
+  if(!check.ok)return {ok:false,error:check.error};
+  const completed=Number(completedRounds);
+  if(!Number.isSafeInteger(completed)||completed<0||completed>ROUNDS)
+   return {ok:false,error:'invalid-completed-rounds'};
+  if(calendar.fixtures.some(fixture=>fixture.status!=='scheduled'))
+   return {ok:false,error:'calendar-already-progressed'};
+  const next={
+   ...calendar,teams:calendar.teams.slice(),
+   fixtures:calendar.fixtures.map(fixture=>fixture.round<=completed
+    ? {...fixture,status:'historical',result:null}
+    : {...fixture})
+  };
+  const validated=validate(next);
+  return validated.ok
+   ? {ok:true,calendar:next,completedRounds:completed}
+   : {ok:false,error:validated.error};
  }
  function nextRound(calendar){
   const check=validate(calendar);
@@ -181,7 +202,7 @@
  }
  const api=Object.freeze({
   version:VERSION,teamCount:TEAM_COUNT,roundCount:ROUNDS,
-  build,validate,fixtureId,nextFixture,nextRound,complete
+  build,validate,fixtureId,nextFixture,nextRound,markPriorRounds,complete
  });
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.FOOTMOTManagerCareerFixtures=api;
