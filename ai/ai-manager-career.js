@@ -222,7 +222,7 @@
    if(!check.ok||check.leagueName!==league||check.remainingMatches===0)continue;
    const strength=Number(raw.teamStrength);
    if(!Number.isFinite(strength)||strength<1||strength>100)continue;
-   if(kind==='dismissal'&&strength>=sourceStrength)continue;
+   if(kind==='dismissal'&&strength>sourceStrength-5)continue;
    if(kind==='poaching'&&strength<sourceStrength+2)continue;
    const id='job:'+encodeURIComponent(clean(season.seasonId))+':'+Date.parse(at)+':'+kind+':'+encodeURIComponent(name);
    if(used.has(id))continue;
