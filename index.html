@@ -2299,6 +2299,94 @@ function managerCareerBuildCompetitionTeams(selectedClub){
  if(teams.length!==20)return {ok:false,error:'career-needs-20-real-clubs',teamCount:teams.length};
  return {ok:true,teams,teamCount:20,selectedClub:selected,realTeams:teams.slice(),fill:[]};
 }
+
+function managerCareerBuildAnnualCompetitionState(baseSeason,careerTeams,selectedClub,targetSeasonId=null){
+ const api=window.FOOTMOTManagerCareerCompetitions;
+ const fixturesApi=window.FOOTMOTManagerCareerFixtures;
+ if(!api||!fixturesApi)return {ok:false,error:'career-competition-unavailable'};
+ const counts=new Map();
+ (Array.isArray(CLUBS)?CLUBS:[]).forEach(club=>{
+  const name=String(club?.name||'').trim();if(name)counts.set(name,(counts.get(name)||0)+1);
+ });
+ const catalog=(Array.isArray(CLUBS)?CLUBS:[])
+  .filter(club=>{
+   const name=String(club?.name||'').trim();
+   return name&&counts.get(name)===1&&Array.isArray(PLAYERS)&&
+    PLAYERS.filter(player=>player?.club===name).length>=11;
+  })
+  .map(club=>String(club.name).trim())
+  .sort((a,b)=>a.localeCompare(b));
+ if(catalog.length!==api.C1_SIZE)
+  return {ok:false,error:'career-competition-real-club-count-mismatch',
+   required:api.C1_SIZE,available:catalog.length};
+ const career=Array.isArray(careerTeams)?careerTeams.map(name=>String(name||'').trim()):[];
+ if(career.length!==20||new Set(career).size!==20||career.some(name=>!catalog.includes(name)))
+  return {ok:false,error:'career-competition-roster-mismatch'};
+ const positionScore=(clubName,rows)=>{
+  if(!Array.isArray(rows)||!rows.length)return Number(teamStrength(clubName)||0);
+  const valid=rows.filter(row=>row&&typeof row.club==='string'&&row.club.trim());
+  if(!valid.length)return Number(teamStrength(clubName)||0);
+  const hasResults=valid.some(row=>Number(row.played||0)>0);
+  if(!hasResults)return Number(teamStrength(clubName)||0);
+  const sorted=valid.slice().sort((a,b)=>
+   Number(b.points??(Number(b.win||0)*3+Number(b.draw||0)))-
+    Number(a.points??(Number(a.win||0)*3+Number(a.draw||0)))||
+   (Number(b.gf||0)-Number(b.ga||0))-(Number(a.gf||0)-Number(a.ga||0))||
+   Number(b.gf||0)-Number(a.gf||0)||Number(b.win||0)-Number(a.win||0)||
+   Number(a.rank||999)-Number(b.rank||999)||String(a.club).localeCompare(String(b.club))
+  );
+  const rank=sorted.findIndex(row=>row.club===clubName);
+  if(rank<0)return Number(teamStrength(clubName)||0);
+  const row=sorted[rank],played=Math.max(0,Number(row.played||0));
+  const points=Number(row.points??(Number(row.win||0)*3+Number(row.draw||0)));
+  const gd=Number(row.gf||0)-Number(row.ga||0);
+  const percentile=(valid.length-rank)/Math.max(1,valid.length);
+  return 10000+percentile*1000+(played?points/played*10:0)+(played?gd/played:0);
+ };
+ const byDomestic=clubName=>{
+  const club=CLUBS.find(item=>item?.name===clubName);
+  const league=String(club?.domesticLeague||'').trim();
+  return positionScore(clubName,baseSeason?.standings?.[league]);
+ };
+ const careerTable=baseSeason?.standings?.[MANAGER_CAREER_LEAGUE_NAME];
+ const hasCareerResults=Array.isArray(careerTable)&&careerTable.some(row=>Number(row?.played||0)>0);
+ const rankCareer=clubName=>hasCareerResults
+  ? positionScore(clubName,careerTable):byDomestic(clubName);
+ const rankedCareer=career.slice().sort((a,b)=>rankCareer(b)-rankCareer(a)||
+  Number(teamStrength(b))-Number(teamStrength(a))||a.localeCompare(b));
+ const outside=catalog.filter(name=>!career.includes(name));
+ const rankedOutside=outside.slice().sort((a,b)=>byDomestic(b)-byDomestic(a)||
+  Number(teamStrength(b))-Number(teamStrength(a))||a.localeCompare(b));
+ const titleholder=String(
+  baseSeason?.managerCareer?.active?.competitions?.globalClubWC?.champion||
+  baseSeason?.gwcWinner||baseSeason?.brackets?.['Global Club WC']?.final?.winner||''
+ ).trim();
+ const qualification=api.selectAnnualGWCParticipants(
+  catalog,career,rankedCareer,rankedOutside,
+  {selectedClub,titleholders:titleholder?[titleholder]:[]}
+ );
+ if(!qualification.ok)return {ok:false,error:qualification.error};
+ const seasonId=String(targetSeasonId||baseSeason?.seasonId||SEASON?.seasonId||'').trim();
+ const built=api.build({
+  seasonId,realClubNames:catalog,careerLeagueTeams:career,
+  championsLeagueTeams:catalog,globalClubWCTeams:qualification.teams
+ },fixturesApi);
+ if(!built.ok)return {ok:false,error:built.error||'career-competition-calendar-invalid'};
+ return {ok:true,competitions:{
+  version:api.VERSION,seasonId:built.seasonId,frequency:'annual',
+  schedule:built.schedule,
+  championsLeague:{...built.championsLeague,stages:{}},
+  globalClubWC:{...built.globalClubWC,stages:{}},
+  qualification:{globalClubWC:{
+   rule:qualification.rule,careerLeaguePlaces:qualification.careerLeaguePlaces,
+   externalPlaces:qualification.externalPlaces,selectedClub:String(selectedClub||''),
+   selectedClubQualified:qualification.selectedClubQualified,
+   selectedClubCareerRank:qualification.selectedClubCareerRank,
+   titleholderPlaces:qualification.usedTitleholderPlaces
+  }}
+ }};
+}
+
 function managerCareerRoundMilestones(roundCount){
  const total=Number(roundCount);
  if(!Number.isSafeInteger(total)||total<1)return null;
@@ -4143,6 +4231,12 @@ async function startManagerCareer(name){
    calendar.fixturesPerClub
   );
   if(!boardPlan?.ok)throw new Error('Không thể xác lập mục tiêu ban lãnh đạo.');
+  const competitionState=managerCareerBuildAnnualCompetitionState(
+   rollbackSnapshot.season,participantSet.teams,name,careerSeason.seasonId
+  );
+  if(!competitionState.ok)throw new Error('Không thể lập C1/Global Club WC Career: '+competitionState.error+
+   (competitionState.available!=null?' ('+competitionState.available+'/'+competitionState.required+' CLB thật)':''));
+
 
   // Back up the untouched base universe into a separate Career file. The
   // ordinary bundle is never written by the appointment/migration workflow.
@@ -4155,6 +4249,7 @@ async function startManagerCareer(name){
   decision.career.active.careerTeams=participantSet.teams.slice();
   decision.career.active.calendar=calendar;
   decision.career.active.board=boardPlan.board;
+  decision.career.active.competitions=competitionState.competitions;
   careerSeason.managerCareer={...decision.career,world:backup.world};
   const backupBundle={
    players:cloneFootmotValue(rollbackSnapshot.players),
@@ -13503,6 +13598,7 @@ body[data-view="his"] header,body[data-view="mgr"] header,body[data-view="mkt"] 
 <script src="ai/ai-manager-career-world.js"></script>
 <script src="ai/ai-manager-career.js"></script>
 <script src="ai/ai-manager-career-fixtures.js"></script>
+<script src="ai/ai-manager-career-competitions.js"></script>
 <script src="ai/ai-manager-career-season.js"></script>
 <script src="ai/ai-season-history.js"></script>
 <script src="ai/ai-operations-core.js"></script>
