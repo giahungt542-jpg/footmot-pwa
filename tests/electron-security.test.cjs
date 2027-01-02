@@ -62,7 +62,7 @@ test('external navigation helper opens HTTPS only and rejects credentials or uns
 });
 
 test('all privileged Electron IPC handlers reject untrusted renderer documents', () => {
-  for (const channel of ['load-data', 'save-data', 'reset-data', 'github-login']) {
+  for (const channel of ['load-data', 'save-data', 'reset-data', 'load-career-data', 'save-career-data', 'delete-career-data', 'github-login']) {
     const start = mainSource.indexOf(`ipcMain.handle('${channel}'`);
     assert.ok(start >= 0, channel + ' handler must exist');
     const next = mainSource.indexOf('\nipcMain.handle(', start + 1);
