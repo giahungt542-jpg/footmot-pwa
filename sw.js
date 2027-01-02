@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v29 adds the Career-scoped transfer market.
-const C='footmot-v29';
+// FOOTMOT PWA cache - v30 adds the isolated Manager Career season rollover.
+const C='footmot-v30';
 const SHELL=[
   './',
   'index.html',
@@ -27,6 +27,7 @@ const SHELL=[
   'ai/ai-manager-career-world.js',
   'ai/ai-manager-career.js',
   'ai/ai-manager-career-fixtures.js',
+  'ai/ai-manager-career-season.js',
   'ai/ai-operations-tasks.js',
   'ai/ai-operations-ui.js'
 ];
