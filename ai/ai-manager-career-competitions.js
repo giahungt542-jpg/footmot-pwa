@@ -193,6 +193,34 @@
   return {ok:true,teams:teams.slice(),frequency:'annual',groupCount:8,
    teamsPerGroup:4,groups,fixtures,phase:'groups',knockoutPlaces:16};
  }
+
+ function selectAnnualGWCParticipants(realClubNames,careerLeagueTeams,careerRanked,externalRanked,options={}){
+  const catalog=namesOf(realClubNames,CAREER_LEAGUE_SIZE,128);
+  const career=namesOf(careerLeagueTeams,CAREER_LEAGUE_SIZE,CAREER_LEAGUE_SIZE);
+  const rankedCareer=namesOf(careerRanked,CAREER_LEAGUE_SIZE,CAREER_LEAGUE_SIZE);
+  const rankedExternal=Array.isArray(externalRanked)?externalRanked.map(clean):null;
+  if(!catalog||!career||!rankedCareer||!rankedExternal||
+     [...career,...rankedCareer].some(name=>!catalog.includes(name))||
+     career.some(name=>!rankedCareer.includes(name))||
+     rankedExternal.some(name=>!name||!catalog.includes(name)||career.includes(name))||
+     new Set(rankedExternal).size!==rankedExternal.length)
+   return {ok:false,error:'invalid-annual-gwc-qualification-input'};
+  const outside=catalog.filter(name=>!career.includes(name));
+  if(outside.length<GWC_SIZE-16)return {ok:false,error:'not-enough-external-gwc-clubs'};
+  if(rankedExternal.length< GWC_SIZE-16)return {ok:false,error:'not-enough-external-gwc-ranked-clubs'};
+  const merit=[...rankedCareer.slice(0,16),...rankedExternal.slice(0,GWC_SIZE-16)];
+  const qualified=selectQualifiedTeams(
+   catalog.map(name=>({name})),merit,GWC_SIZE,
+   {titleholders:Array.isArray(options.titleholders)?options.titleholders:[],
+    selectedClub:options.selectedClub}
+  );
+  if(!qualified.ok)return qualified;
+  return {...qualified,rule:'top-16-career-league-plus-16-external-real-clubs',
+   careerLeaguePlaces:career.slice().sort((a,b)=>rankedCareer.indexOf(a)-rankedCareer.indexOf(b)).slice(0,16),
+   externalPlaces:rankedExternal.slice(0,GWC_SIZE-16),
+   selectedClubCareerRank:options.selectedClub?rankedCareer.indexOf(clean(options.selectedClub))+1:null};
+ }
+
  function build(input,fixturesApi){
   const seasonId=clean(input?.seasonId);
   const careerTeams=namesOf(input?.careerLeagueTeams,CAREER_LEAGUE_SIZE,CAREER_LEAGUE_SIZE);
@@ -689,7 +717,7 @@
  }
 
  const api=Object.freeze({VERSION,CAREER_LEAGUE_SIZE,C1_SIZE,C1_MATCHES_PER_TEAM,GWC_SIZE,
-  selectCareerLeagueTeams,selectQualifiedTeams,build,validate,completeFixture,standings,
+  selectCareerLeagueTeams,selectQualifiedTeams,selectAnnualGWCParticipants,build,validate,completeFixture,standings,
   c1LeagueStandings,resolveC1LeaguePhase,buildC1Playoffs,gwcGroupStandings,buildGWCFinal16,
   resolveSingleLegTies,resolveTwoLegTies,buildC1RoundOf16,buildC1QuarterFinals,
   buildC1SemiFinals,buildC1Final,buildGWCQuarterFinals,buildGWCSemiFinals,buildGWCFinal,
