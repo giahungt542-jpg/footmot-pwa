@@ -267,6 +267,50 @@ test('a valid initialized Career World resumes from its own bundle without repla
   'the ordinary base snapshot remains a separate object and is not mutated');
 });
 
+test('a tampered Career bundle is rejected before it can replace the ordinary in-memory world',async()=>{
+ const Finance=require('../ai/ai-manager-career-finance.js');
+ const base={players:[{id:'base-player',club:'Base FC'}],
+  clubs:[{name:'Base FC',domesticLeague:'Base League'}],
+  season:{seasonId:'2037/38',budgets:{'Base FC':7}}};
+ const original={players:[{id:'career-player',club:'Career FC',ovr:71,valueNum:4,age:24}],
+  clubs:[{name:'Career FC',domesticLeague:'Career League',powerRating:71,value:20}],
+  season:{seasonId:'2037/38',budgets:{'Career FC':9}}};
+ const backup=World.createBackup(original.players,original.clubs,original.season,'2027-01-02T00:00:00.000Z');
+ const initialized=World.initialize(backup.world,Finance,'2027-01-02T00:01:00.000Z');
+ assert.equal(initialized.ok,true);
+ const careerSeason={...original.season,budgets:initialized.budgets,
+  managerCareer:{active:{clubName:'Career FC',leagueName:'Career League'},world:initialized.world}};
+ const captured=World.captureCurrent(initialized.world,initialized.players,initialized.clubs,careerSeason);
+ assert.equal(captured.ok,true);
+ careerSeason.managerCareer.world=captured.world;
+ const bundle={players:structuredClone(initialized.players),clubs:structuredClone(initialized.clubs),season:careerSeason};
+ bundle.players[0].name='Tampered after the durable Career commit';
+ const ordinary={players:base.players,clubs:base.clubs,season:base.season};
+ const block=sourceBetween(html,'async function reconcileManagerCareerWorldOnLoad(){',
+  'function captureManagerCareerWorldForSave(){');
+ const context={...ordinary,
+  window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false,FOOTMOTDataContext:{kind:'ordinary'}},
+  loadManagerCareerBundle:async()=>bundle};
+ context.setFootmotDataContext=scope=>{
+  if(scope?.kind==='career'){
+   context.window.FOOTMOTDataContext={kind:'career',careerId:scope.careerId,
+    baselineHash:scope.baselineHash,seasonId:scope.seasonId};
+   context.window.FOOTMOTCareerScopeActive=true;
+  }else{
+   context.window.FOOTMOTDataContext={kind:'ordinary'};
+   context.window.FOOTMOTCareerScopeActive=false;
+  }
+ };
+ vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
+ await assert.rejects(()=>context.reconcile(),/không khớp bản lưu đã xác nhận/i);
+ assert.equal(context.PLAYERS,ordinary.players);
+ assert.equal(context.CLUBS,ordinary.clubs);
+ assert.equal(context.SEASON,ordinary.season);
+ assert.equal(context.window.FOOTMOTDataContext.kind,'ordinary');
+ assert.equal(context.window.FOOTMOTCareerScopeActive,false);
+ assert.equal(base.players[0].id,'base-player');
+});
+
 test('checked-in league standings build private calendars from real catalogue clubs only',()=>{
  const leagues=Object.entries(data.season?.standings||{});
  assert.ok(leagues.length>0);
