@@ -240,11 +240,11 @@
    return {...club,finance};
   });
   const budgets={};
-  nextClubs.forEach(club=>{
+  for(const club of nextClubs){
    const budget=Number(club.finance?.transferBudgetM);
-   if(!Number.isFinite(budget)||budget<0)throw new Error('invalid-rollover-budget');
+   if(!Number.isFinite(budget)||budget<0)return {ok:false,error:'invalid-rollover-budget'};
    budgets[club.name]=budget;
-  });
+  }
   const nextPlayers=initialized.players;
   return {
    ok:true,players:nextPlayers,clubs:nextClubs,budgets,
