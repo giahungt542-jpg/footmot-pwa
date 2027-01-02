@@ -159,7 +159,8 @@ test('complete Manager Career season rolls forward privately with a fresh real-c
  assert.equal(World.matchesCurrent(captured.world,result.players,result.clubs,result.season).matches,true);
  const restored=World.restore(captured.world);
  assert.equal(restored.ok,true);
- assert.equal(World.hash(restored),World.hash(scenario.originalBaseline),
+ const restoredSnapshot={players:restored.players,clubs:restored.clubs,season:restored.season};
+ assert.equal(World.hash(restoredSnapshot),World.hash(scenario.originalBaseline),
   'the original universe backup remains byte-for-byte restorable after rollover');
 });
 
