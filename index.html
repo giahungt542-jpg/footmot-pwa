@@ -1575,6 +1575,7 @@ const state = { view:'home', q:'', club:'all', pos:'all', status:'all', sort:'ov
 const LS_BUNDLE = 'footmot_v5_bundle';
 const LS_CAREER_BUNDLE = 'footmot_v5_career_bundle';
 window.FOOTMOTCareerScopeActive = false;
+window.FOOTMOTDataReady = false;
 function isFootmotBundleShapeValid(data) {
   return Boolean(
     data && typeof data === 'object' && !Array.isArray(data) &&
@@ -1754,6 +1755,7 @@ async function loadData(){
         await applyRosterDepthMigration();
         if (!d.season) await saveData({ strict:true });
         await reconcileManagerCareerWorldOnLoad();
+        window.FOOTMOTDataReady = true;
         return;
       }
     }
@@ -1786,6 +1788,7 @@ async function loadData(){
     migrateData();
     await applyRosterDepthMigration();
     await reconcileManagerCareerWorldOnLoad();
+    window.FOOTMOTDataReady = true;
     return;
   }
 
@@ -1796,6 +1799,7 @@ async function loadData(){
   await applyRosterDepthMigration();
   await saveData({ strict:true });
   await reconcileManagerCareerWorldOnLoad();
+  window.FOOTMOTDataReady = true;
 }
 
 async function saveData(options = {}){
