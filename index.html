@@ -2954,6 +2954,22 @@ function renderManagerCareer(){
  }
  const active=result.active,history=result.history||[];
  if(!active){
+  if(history.length){
+   const latest=history[history.length-1];
+   host.innerHTML='<div class="dsection">'+
+    '<span class="status-badge" style="background:rgba(251,191,36,.12);color:#fbbf24">CHƯA CÓ CLB DẪN DẮT</span>'+
+    '<h2 style="margin-top:10px">Đang tìm nhiệm vụ mới</h2>'+
+    '<p style="color:var(--muted);line-height:1.6;margin-top:7px">'+
+    (latest.departureReason==='board-dismissal'
+     ? 'Ban lãnh đạo đã chấm dứt hợp đồng tại '+escapeAttr(latest.clubName)+'. Các CLB có sức mạnh thấp hơn có thể gửi lời mời; bạn không thể tự chọn đội bóng.'
+     : latest.departureReason==='resignation'
+      ? 'Bạn đã tự từ chức tại '+escapeAttr(latest.clubName)+'. Bạn cần chờ một CLB gửi lời mời mới; không thể tự chọn đội bóng.'
+      : 'Bạn hiện chưa có nhiệm vụ HLV. Hãy xem các lời mời chính thức được gửi đến.')+
+    '</p></div>'+
+    managerCareerOffersPanelHtml(result.offers,false)+
+    renderManagerHistory(history);
+   return;
+  }
   const clubs=[...CLUBS].sort((a,b)=>a.name.localeCompare(b.name));
   const eligible=clubs.map(club=>({club,check:api.eligibility(SEASON,CLUBS,club.name)}));
   const available=eligible.filter(item=>item.check.ok);
@@ -2963,18 +2979,17 @@ function renderManagerCareer(){
    (check.ok?'':' · Chưa thể nhận chức')+'</option>'
   ).join('');
   const eligibilityMessage=available.length
-   ? 'Chỉ nhận chức ở CLB có giải quốc nội chưa bắt đầu (vòng 1).'
-   : 'Tất cả các giải quốc nội trong mùa hiện tại đã bắt đầu hoặc hoàn tất. Bạn có thể chọn CLB khi lịch mùa mới được mở; dữ liệu mùa cũ sẽ không bị đặt lại.';
+   ? 'Chỉ nhận chức lần đầu ở CLB có giải quốc nội chưa bắt đầu (vòng 1).'
+   : 'Tất cả giải quốc nội đã bắt đầu hoặc hoàn tất. Dữ liệu mùa cũ sẽ không bị đặt lại.';
   host.innerHTML='<div class="dsection">'+
-   '<h2 style="margin-bottom:8px">Chưa có hợp đồng HLV</h2>'+
-   '<p style="color:var(--muted);line-height:1.6">Chọn một CLB để lập hồ sơ nhận chức. FOOTMOT chỉ cho nhận nhiệm vụ trước vòng 1 của giải quốc nội, để bạn có thể dẫn dắt đội bóng từ đầu mùa và không làm thay đổi kết quả cũ.</p>'+
+   '<h2 style="margin-bottom:8px">Chưa có hồ sơ HLV</h2>'+
+   '<p style="color:var(--muted);line-height:1.6">Chọn CLB để nhận chức lần đầu. Sau khi rời nhiệm sở, bạn chỉ có thể trở lại bằng lời mời từ CLB khác.</p>'+
    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'+
    '<select id="mgr-club-select" class="input" style="flex:1;min-width:220px"><option value="">Chọn CLB muốn dẫn dắt</option>'+options+'</select>'+
    '<button class="btn primary" '+(available.length?'':'disabled')+' onclick="startManagerCareerFromSelect()">Nhận chức HLV</button></div>'+
    '<p style="color:var(--muted);font-size:12px;margin-top:10px">'+escapeAttr(eligibilityMessage)+'</p></div>'+
-   '<div class="dsection"><h3>Phạm vi Manager Career hiện tại</h3>'+
-   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Quyền quản trị dữ liệu toàn cục đã bị khóa trong sự nghiệp HLV. Lịch 38 vòng được tạo theo lịch xoay vòng của Match Engine và sẽ được giữ nguyên trong bản lưu. Bạn có thể chỉ đạo từng vòng VĐQG, dùng đội hình/chiến thuật đã lưu, lập kế hoạch thay người và quản lý mục tiêu ban lãnh đạo. Trận knock-out của CLB cũng dùng XI và kế hoạch thay người của HLV. Hợp đồng, lương, ngân sách và thị trường chuyển nhượng riêng là các phần tiếp theo.</p></div>'+
-   renderManagerHistory(history);
+   '<div class="dsection"><h3>Phạm vi Manager Career</h3>'+
+   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Lịch VĐQG chỉ dùng CLB thật trong giải. Số vòng được tính theo số CLB; nếu số đội lẻ, mỗi vòng sẽ có một CLB nghỉ lượt. Bạn chỉ có thể chuyển việc khi nhận lời mời từ CLB khác.</p></div>';
   return;
  }
  const club=CLUBS.find(item=>item.name===active.clubName);
@@ -2985,7 +3000,8 @@ function renderManagerCareer(){
  const avgOvr=roster.length?(roster.reduce((sum,player)=>sum+Number(player.ovr||0),0)/roster.length).toFixed(1):'—';
  const managerTactic=getTactic(active.clubName);
  const played=Number(row?.played||0);
- const status=row?(played===0?'Chưa bắt đầu mùa giải':played+'/38 trận đã đấu'):'Chưa có dữ liệu BXH';
+ const totalClubMatches=Number(active.calendar?.fixturesPerClub||((Number(active.calendar?.teamCount||20)-1)*2));
+ const status=row?(played===0?'Chưa bắt đầu mùa giải':played+'/'+totalClubMatches+' trận đã đấu'):'Chưa có dữ liệu BXH';
  host.innerHTML='<div class="dsection">'+
   '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">'+
   '<div><span class="status-badge" style="background:rgba(46,230,107,.12);color:#54e58a">ĐANG ĐƯƠNG NHIỆM</span>'+
@@ -3008,7 +3024,7 @@ function renderManagerCareer(){
   '</select><div class="lore-box" style="margin-top:8px">'+tacticDesc(managerTactic)+'</div>'+
   '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chiến thuật áp dụng cho các trận tiếp theo; sơ đồ và 11 cầu thủ xuất phát được lưu trong trình xếp đội hình.</p></div>'+
   managerSubstitutionPlanHtml(active)+
-  managerCareerSwitchPanelHtml(active,api)+
+  managerCareerOffersPanelHtml(result.offers,active)+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
   '<button class="btn primary" onclick="switchView(\'mgr\')">Xếp đội hình & chiến thuật</button>'+
   (club?'<button class="btn" onclick="openClub(\''+escapeJsStr(active.clubName)+'\')">Xem hồ sơ CLB</button>':'')+
