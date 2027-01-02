@@ -347,7 +347,13 @@ function managerTransferHarness({careerScopeActive=true}={}){
    'Ligue 1':[{club:'Seller FC',played:0},{club:'Seller Rival',played:0}]
   },
   budgets:Object.fromEntries(initialClubs.map(club=>[club.name,club.finance.transferBudgetM])),
-  managerCareer:{version:1,world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active'}},
+  managerCareer:{version:1,world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active',calendar:{
+    version:1,seasonId,leagueName:'Premier League',
+    fixtures:Array.from({length:38},(_,index)=>({
+     id:'manager-test-round-'+(index+1),round:index+1,
+     status:index<3?'played':'scheduled',home:'Manager FC',away:'Manager Rival'
+    }))
+   },careerLeagueName:'Premier League',seasonRecords:[]}},
   managerCareerMarket:Market.createState(seasonId,'Manager FC',careerId,appointmentId).state
  };
  const context={
@@ -497,6 +503,9 @@ test('transaction enforces seller and buyer roster bounds and checks the managed
 test('the transaction refuses to operate after the transfer window closes',()=>{
  const h=managerTransferHarness();
  h.context.SEASON.standings['Premier League'][0].played=1;
+ h.context.SEASON.managerCareer.active.calendar.fixtures.forEach(fixture=>{
+  if(fixture.round>1)fixture.status='scheduled';
+ });
  const before=JSON.stringify(h.context.PLAYERS);
  const result=h.context.__applyTransfer({
   playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',feeM:1,dealId:'closed-window'
@@ -672,7 +681,13 @@ function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={})
    'Ligue 1':[{club:'Seller FC',played:0},{club:'Seller Rival',played:0}]
   },
   budgets:Object.fromEntries(initialized.clubs.map(club=>[club.name,club.finance.transferBudgetM])),
-  managerCareer:{world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active'}},
+  managerCareer:{world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active',calendar:{
+    version:1,seasonId,leagueName:'Premier League',
+    fixtures:Array.from({length:38},(_,index)=>({
+     id:'manager-test-round-'+(index+1),round:index+1,
+     status:index<3?'played':'scheduled',home:'Manager FC',away:'Manager Rival'
+    }))
+   },careerLeagueName:'Premier League',seasonRecords:[]}},
   managerCareerMarket:initialMarket
  };
  const alerts=[];
