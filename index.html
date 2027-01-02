@@ -4609,15 +4609,17 @@ async function managerCareerCloseSeason(){
      if(!matches)return;
      const id=String(row.playerId),prior=cup[id]||{matches:0,goals:0,assists:0,ratings:[]};
      const priorRatings=Array.isArray(prior.ratings)?prior.ratings.map(Number).filter(Number.isFinite):[];
-     const priorMatches=Math.max(priorRatings.length,Number(prior.matches)||0),total=priorMatches+matches;
+     const priorMatches=Math.max(priorRatings.length,Number(prior.matches)||0);
      const priorAverage=priorRatings.length
       ? priorRatings.reduce((sum,value)=>sum+value,0)/priorRatings.length
       : Number(prior.averageRating)||0;
-     const weightedAverage=priorAverage*priorMatches+(Number(row.averageRating)||0)*matches;
+     const normalizedPriorRatings=priorRatings.length===priorMatches
+      ? priorRatings:[...priorRatings,...Array(priorMatches-priorRatings.length).fill(priorAverage)];
      cup[id]={
-      matches:total,goals:Number(prior.goals||0)+Number(row.goals||0),
+      matches:priorMatches+matches,
+      goals:Number(prior.goals||0)+Number(row.goals||0),
       assists:Number(prior.assists||0)+Number(row.assists||0),
-      ratings:[...priorRatings,...Array(matches).fill(total?weightedAverage/total:0)]
+      ratings:[...normalizedPriorRatings,...Array(matches).fill(Number(row.averageRating)||0)]
      };
     });
    });
