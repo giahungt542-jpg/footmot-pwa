@@ -182,7 +182,8 @@ test('incoming offers can be accepted or rejected, and offer IDs cannot be repla
  assert.equal(accepted.ok,true);
  assert.equal(accepted.state.incomingOffers[0].status,'accepted');
  assert.equal(Market.updateOffer(accepted.state,'incoming',offer.id,'rejected').error,'offer-already-processed');
- assert.equal(Market.readState({...withOffer,outgoingOffers:[offer]},seasonId,'Manager FC').error,'duplicate-market-id');
+ const duplicateSide={...offer,fromClub:'Buyer FC',toClub:'Manager FC'};
+ assert.equal(Market.readState({...withOffer,outgoingOffers:[duplicateSide]},seasonId,'Manager FC').error,'duplicate-market-id');
 });
 
 test('transfer window has five completed deals and does not count unaccepted offers',()=>{
@@ -414,4 +415,19 @@ test('Manager Career market is scoped to the managed club while the global marke
  assert.ok(html.includes('<script src="ai/ai-manager-career-market.js"></script>'));
  assert.ok(sw.includes("'ai/ai-manager-career-market.js'"),
   'the new market module is cached for offline use');
+});
+
+test('market records cannot contain offers or completed deals for two unrelated clubs',()=>{
+ const state=market();
+ const badIncoming={
+  id:'bad-incoming',playerId:'p1',playerName:'P1',fromClub:'Other A',toClub:'Other B',
+  feeM:2,annualWageM:1,contractYears:3,agentFeeRate:0.05,
+  offeredAt:'2027-01-02T00:00:00.000Z',expiresAt:'2027-01-16T00:00:00.000Z',status:'pending'
+ };
+ assert.equal(Market.readState({...state,incomingOffers:[badIncoming]},seasonId,'Manager FC').error,'invalid-market-state');
+ const externalDeal={
+  id:'bad-deal',playerId:'p2',playerName:'P2',fromClub:'Other A',toClub:'Other B',
+  feeM:2,completedAt:'2027-01-02T10:00:00.000Z',status:'completed'
+ };
+ assert.equal(Market.recordDeal(state,externalDeal).error,'invalid-deal');
 });
