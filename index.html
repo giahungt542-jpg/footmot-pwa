@@ -8048,9 +8048,11 @@ function expectedScoreLambdas(tprA, tprB, opts = {}) {
   // established full-match baseline while live substitutions still alter phase strength.
   const phaseScoringCalibration = 0.92;
   return {
-    lambdaA: lambdaA * tacticFactor(opts.tacticA, opts.tacticB) *
+    lambdaA: lambdaA * tacticFactor(opts.tacticA, opts.tacticB,
+      opts.tacticDefinitionA,opts.tacticDefinitionB) *
       starFactor(opts.clubA, opts.clubB, opts.playersA, opts.playersB) * phaseScoringCalibration,
-    lambdaB: lambdaB * tacticFactor(opts.tacticB, opts.tacticA) *
+    lambdaB: lambdaB * tacticFactor(opts.tacticB, opts.tacticA,
+      opts.tacticDefinitionB,opts.tacticDefinitionA) *
       starFactor(opts.clubB, opts.clubA, opts.playersB, opts.playersA) * phaseScoringCalibration
   };
 }
@@ -8219,6 +8221,8 @@ function createPhasedOpenPlayGoals(options = {}) {
       clubB: awayClub,
       tacticA: homeTactic,
       tacticB: awayTactic,
+      tacticDefinitionA:options.tacticDefinitionA,
+      tacticDefinitionB:options.tacticDefinitionB,
       playersA: homePool,
       playersB: awayPool
     });
@@ -8904,8 +8908,8 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     awayTeam: awayClub,
     homePlayers,
     awayPlayers,
-    homeTactic: getTactic(homeClub),
-    awayTactic: getTactic(awayClub),
+    homeTactic: homeEngineTactic,
+    awayTactic: awayEngineTactic,
     maxMinute: 90,
     deferScoringToTimeline: true,
     pickScorer: pool => pickScorerWeighted(pool, 'goal'),
@@ -8928,11 +8932,11 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
       plannedSubstitutions: managerPlannedSubs,
       home: {
         sideKey: 'home', eventKey: homeClub, teamName: homeClub,
-        tactic: getTactic(homeClub), starters: homePlayers, bench: homeBench
+        tactic: homeEngineTactic, starters: homePlayers, bench: homeBench
       },
       away: {
         sideKey: 'away', eventKey: awayClub, teamName: awayClub,
-        tactic: getTactic(awayClub), starters: awayPlayers, bench: awayBench
+        tactic: awayEngineTactic, starters: awayPlayers, bench: awayBench
       },
       duration: 90,
       maxSubstitutions: 5,
@@ -8958,8 +8962,9 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
       duration: 90,
       initialHomePower: baseH,
       initialAwayPower: baseA,
-      tacticHome: getTactic(homeClub),
-      tacticAway: getTactic(awayClub),
+      tacticHome: homeEngineTactic,
+      tacticAway: awayEngineTactic,
+      tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
       homeAdvantage,
       isKnockout: false
     });
@@ -8979,8 +8984,9 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
         duration: 90,
         initialHomePower: baseH,
         initialAwayPower: baseA,
-        tacticHome: getTactic(homeClub),
-        tacticAway: getTactic(awayClub),
+        tacticHome: homeEngineTactic,
+        tacticAway: awayEngineTactic,
+        tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
         homeAdvantage,
         isKnockout: false
       });
@@ -9026,7 +9032,8 @@ const pushGoal = (club, pool, oppHasPress, oppHasTackle) => {
     id: createUniqueMatchId('m'),
     competition: league, phase, round: roundLabel,
     home: homeClub, away: awayClub,
-    tactics: { home: getTactic(homeClub), away: getTactic(awayClub) },
+    tactics: { home: homeEngineTactic, away: awayEngineTactic },
+    managerTacticalEffects:{home:homeCareerTactics?.impact||null,away:awayCareerTactics?.impact||null},
     formation: { home: homeLineup.formation, away: awayLineup.formation },
     tacticalShifts: redTacticalState.tacticalShifts,
     positions: rollPositions([...homeParticipants, ...awayParticipants].map(p => p.id)),
@@ -11373,8 +11380,8 @@ function simulateKnockoutMatch(homeClub, awayClub, competition, roundLabel, opts
   const awayPlayers = awayLineup.starters;
   const homeBench = homeLineup.bench;
   const awayBench = awayLineup.bench;
-  const homeCareerTactics = managerCareerTacticContext(homeClub,homeLineup,awayPlayers);
-  const awayCareerTactics = managerCareerTacticContext(awayClub,awayLineup,homePlayers);
+  const homeCareerTactics = managerCareerTacticContext(homeClub,homeLineup,awayPlayers,awayClub);
+  const awayCareerTactics = managerCareerTacticContext(awayClub,awayLineup,homePlayers,homeClub);
   const homePowerPlayers = homeCareerTactics?.powerPlayers || homePlayers;
   const awayPowerPlayers = awayCareerTactics?.powerPlayers || awayPlayers;
   const homeEngineTactic = homeCareerTactics?.enginePreset || getTactic(homeClub);
@@ -11599,7 +11606,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
 
   // Kiểm soát bóng / tổng lực tạo thêm 1 cơ hội
   ['home', 'away'].forEach(side => {
-    if (!['possession', 'total'].includes(getTactic(side === 'home' ? homeClub : awayClub))) return;
+    if (!['possession', 'total','press'].includes(side==='home'?initialTactics.home:initialTactics.away)) return;
     const p = pickScorerWeighted(side === 'home' ? homePlayers : awayPlayers, 'goal');
     events.push({ minute: 1 + Math.floor(Math.random() * 90), team: side, type: 'chance', player: p.name, playerId: p.id, note: 'dứt điểm sau pha phối hợp' });
   });
@@ -11708,6 +11715,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
       initialAwayPower: baseA,
       tacticHome: initialTactics.home,
       tacticAway: initialTactics.away,
+      tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
       homeAdvantage: false,
       isKnockout: true,
       includeTraitMetadata: true
@@ -11730,6 +11738,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
         initialAwayPower: baseA,
         tacticHome: initialTactics.home,
         tacticAway: initialTactics.away,
+        tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
         homeAdvantage: false,
         isKnockout: true,
         includeTraitMetadata: true
@@ -11767,6 +11776,7 @@ const addGoal = (team, pool, oppHasPress, isExtraTime, forcedScorer, forcedAssis
           initialAwayPower: baseA,
           tacticHome: initialTactics.home,
           tacticAway: initialTactics.away,
+          tacticDefinitionA:homeTacticDefinition,tacticDefinitionB:awayTacticDefinition,
           homeAdvantage: false,
           isKnockout: true,
           includeTraitMetadata: true
