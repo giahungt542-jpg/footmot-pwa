@@ -2438,7 +2438,7 @@ function managerCareerCalendarHtml(active){
  const checked=api.validate(calendar);
  if(!checked.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch HLV không hợp lệ ('+escapeAttr(checked.error)+'). Trận đấu bị khóa.</p></div>';
  const realTeams=Array.isArray(calendar.realTeams)?calendar.realTeams:rows.map(row=>row.club);
- if(realTeams.length!==rows.length||realTeams.some((name,index)=>name!==rows[index]?.club))
+ if(realTeams.length!==rows.length||realTeams.some(name=>!rows.some(row=>row.club===name)))
   return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Danh sách CLB thật không khớp lịch. Trận đấu bị khóa để bảo vệ save.</p></div>';
  const fillNames=new Set((schedule?.fill||[]).map(row=>row.club));
  const displayClub=name=>fillNames.has(name)?'Đối thủ mô phỏng':name;
@@ -2544,10 +2544,10 @@ async function managerCareerPlayRound(){
      !Array.isArray(schedule.teams)||schedule.teams.length!==MANAGER_CAREER_ENGINE_SLOTS||
      !Array.isArray(schedule.fill)||schedule.fill.length!==MANAGER_CAREER_ENGINE_SLOTS-rows.length||
      !Array.isArray(schedule.realTeams)||schedule.realTeams.length!==rows.length||
-     schedule.realTeams.some((name,index)=>name!==rows[index]?.club)||
+     schedule.realTeams.some(name=>!rows.some(row=>row.club===name))||
      schedule.teams.some((name,index)=>name!==calendar.teams[index])||
      !Array.isArray(calendar.realTeams)||calendar.realTeams.length!==rows.length||
-     calendar.realTeams.some((name,index)=>name!==schedule.realTeams[index]))
+     calendar.realTeams.some(name=>!schedule.realTeams.includes(name)))
    return alert('Lịch HLV phải có đủ 20 suất, trong đó các CLB thật khớp bảng xếp hạng và suất mô phỏng nằm riêng. Dữ liệu được giữ nguyên.');
   const names=rows.map(row=>row?.club);
   const fillerNames=schedule.fill.map(row=>row?.club);
@@ -3266,7 +3266,7 @@ async function startManagerCareer(name){
       !schedule.teams.includes(fixture.home)||!schedule.teams.includes(fixture.away)))
    throw new Error('Lịch HLV không khớp lịch 20 suất/38 vòng của Match Engine.');
   const boardPlan=api.createBoardPlan(
-   careerSeason.seasonId,name,leagueName,teamStrength(name),schedule.realTeamCount,
+   careerSeason.seasonId,name,leagueName,teamStrength(name),schedule.scheduleTeamCount,
    MANAGER_CAREER_ENGINE_MATCHES
   );
   if(!boardPlan?.ok)throw new Error('Không thể xác lập mục tiêu ban lãnh đạo.');
