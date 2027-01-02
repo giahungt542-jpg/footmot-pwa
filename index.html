@@ -2154,7 +2154,9 @@ function managerCareerErrorMessage(code){
   'league-already-started':'Giải quốc nội đã bắt đầu. Để chỉ đạo đủ 38 vòng từ đầu, bạn chỉ có thể nhận chức trước vòng 1 mùa mới.',
   'not-employed':'Hiện tại bạn chưa nhận chức HLV.',
   'same-club':'Bạn đang là HLV của CLB này rồi.',
-  'inconsistent-league-progress':'Giải đấu chưa hoàn tất cùng một vòng cho tất cả CLB. Không thể chuyển CLB an toàn vào thời điểm này.'
+  'inconsistent-league-progress':'Giải đấu chưa hoàn tất cùng một vòng cho tất cả CLB. Không thể chuyển CLB an toàn vào thời điểm này.',
+  'inconsistent-league-schedule':'Lịch giải không khớp với bảng xếp hạng hoặc danh sách 20 đội. FOOTMOT không thay đổi dữ liệu.',
+  'manager-progress-mismatch':'Tiến độ nhiệm kỳ HLV không khớp với số vòng đã lưu. FOOTMOT dừng chuyển CLB để bảo vệ lịch sử.'
  };
  return messages[code]||'Không thể thực hiện thao tác HLV. Dữ liệu chưa được thay đổi.';
 }
@@ -2810,6 +2812,8 @@ async function saveManagerPrestigeRival(){
 function managerCareerSwitchTargets(active,api=managerCareerApi()){
  const fixtures=window.FOOTMOTManagerCareerFixtures;
  if(!active||!api||!fixtures||!Array.isArray(CLUBS))return [];
+ const sourceCheck=api.switchEligibility(SEASON,CLUBS,active.clubName);
+ if(!sourceCheck?.ok)return [];
  return CLUBS.filter(club=>club&&club.name&&club.name!==active.clubName).flatMap(club=>{
   const check=api.switchEligibility(SEASON,CLUBS,club.name);
   if(!check?.ok)return [];
