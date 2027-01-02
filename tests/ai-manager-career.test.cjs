@@ -38,7 +38,7 @@ function buildManagerRoundHarness(options={}){
  const season={
   seasonId:'2037/38',
   standings:{[league]:rows},
-  sched:{[league]:{teams:teams.slice(),fill:[],swing:{}}},
+  managerCareerSchedules:{[league]:{teams:teams.slice(),fill:[],swing:{}}},
   managerCareer:{active:{
    clubName:teams[0],leagueName:league,appointedSeasonId:'2037/38',calendar
   }},
@@ -719,7 +719,7 @@ test('manager cannot switch clubs without an offer and an accepted offer archive
   ...targetTeams.map(name=>({name,domesticLeague:'League Two'}))
  ];
  const season={seasonId,standings:{'League One':sourceRows,'League Two':targetRows},
-  sched:{
+  managerCareerSchedules:{
    'League One':{season:seasonId,teams:sourceTeams.slice(),fill:[]},
    'League Two':{season:seasonId,teams:targetTeams.slice(),fill:[]}
   }};
@@ -760,7 +760,7 @@ test('manager job offers expire and cannot be accepted after the expiry time',()
  const appointment=Manager.takeOffice(season,clubs,'North FC',timestamp);
  const sourceTeams=['North FC','South FC'];
  season.standings['Premier League']=sourceTeams.map(club=>({club,played:0}));
- season.sched={'Premier League':{season:season.seasonId,teams:sourceTeams,fill:[]}};
+ season.managerCareerSchedules={'Premier League':{season:season.seasonId,teams:sourceTeams,fill:[]}};
  season.managerCareer={...appointment.career,active:{
   ...appointment.career.active,calendar:Fixtures.build(season.seasonId,'Premier League',sourceTeams),
   board:Manager.createBoardPlan(season.seasonId,'North FC','Premier League',80,2).board
@@ -778,7 +778,7 @@ test('dismissal invites are available only after a board dismissal and target we
  const teams=['Elite FC','Mid FC','Small FC','Tiny FC'];
  const allClubs=teams.map(name=>({name,domesticLeague:'Premier League'}));
  const season={seasonId:'2037/38',standings:{'Premier League':teams.map(club=>({club,played:0}))},
-  sched:{'Premier League':{season:'2037/38',teams,fill:[]}}};
+  managerCareerSchedules:{'Premier League':{season:'2037/38',teams,fill:[]}}};
  const appointed=Manager.takeOffice(season,allClubs,'Elite FC',timestamp);
  const board=Manager.createBoardPlan('2037/38','Elite FC','Premier League',90,4).board;
  const career={...appointed.career,active:{...appointed.career.active,board,
@@ -837,7 +837,7 @@ test('same-league offers preserve the existing active calendar and mid-season sw
  const rows=teams.map(club=>({club,played:progress.counts[club]}));
  const allClubs=teams.map(name=>({name,domesticLeague:'League Odd'}));
  const season={seasonId:'2037/38',standings:{'League Odd':rows},
-  sched:{'League Odd':{season:'2037/38',teams,fill:[]}}};
+  managerCareerSchedules:{'League Odd':{season:'2037/38',teams,fill:[]}}};
  const appointment=Manager.takeOffice({...season,standings:{'League Odd':teams.map(club=>({club,played:0}))}},
   allClubs,teams[0],timestamp);
  const board=Manager.createBoardPlan('2037/38',teams[0],'League Odd',80,teams.length).board;
@@ -877,7 +877,7 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
     'League One':alpha.map(club=>({club,played:0,points:0,gf:0,ga:0})),
     'League Two':beta.map(club=>({club,played:0,points:0,gf:0,ga:0}))
    },
-   sched:{'League One':{season:'2037/38',teams:alpha.slice(),fill:[]}}
+   managerCareerSchedules:{'League One':{season:'2037/38',teams:alpha.slice(),fill:[]}}
   };
   const appointment=Manager.takeOffice(season,clubs,alpha[0],'2000-01-01T00:00:00.000Z');
   assert.equal(appointment.ok,true);
@@ -921,19 +921,19 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
  assert.equal(success.season.managerCareer.active.calendar.fixtures.length,42);
  assert.equal(success.season.managerCareer.active.calendar.fixtures.every(row=>
   beta.includes(row.home)&&beta.includes(row.away)),true);
- assert.equal(success.season.sched['League Two'].teams.length,7);
- assert.deepEqual(success.season.sched['League Two'].fill,[]);
+ assert.equal(success.season.managerCareerSchedules['League Two'].teams.length,7);
+ assert.deepEqual(success.season.managerCareerSchedules['League Two'].fill,[]);
  assert.equal(success.season.managerCareer.active.calendar.fixtures.filter(row=>row.status==='historical').length,0);
  assert.equal(success.season.managerCareer.history.length,1);
 
  const failed=await runCase({persistSuccess:false});
  assert.equal(failed.season.managerCareer.active.clubName,alpha[0],
   'a failed save restores the original manager appointment');
- assert.equal(failed.season.sched['League Two'],undefined,
+ assert.equal(failed.season.managerCareerSchedules['League Two'],undefined,
   'a failed save removes the newly generated real-club schedule');
 
  const cancelled=await runCase({confirm:false});
  assert.equal(cancelled.season.managerCareer.active.clubName,alpha[0]);
- assert.equal(cancelled.season.sched['League Two'],undefined,
+ assert.equal(cancelled.season.managerCareerSchedules['League Two'],undefined,
   'canceling the invitation acceptance must not create or persist the destination schedule');
 });
