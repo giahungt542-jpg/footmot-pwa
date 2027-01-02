@@ -189,7 +189,7 @@
    const id=String(player.id??'').trim(),seller=text(player.club);
    const age=number(player.age,NaN),ovr=number(player.ovr,NaN);
    if(!id||seen.has(id)||seller===managedClub||!clubNames.has(seller)||
-      player.youthLoan?.status==='active'||
+      player.youthLoan?.status==='active'||!text(player.trait)||
       !Number.isFinite(age)||age<16||age>36||!Number.isFinite(ovr)||ovr<60||
       (rosterByClub.get(seller)||[]).length<=8)continue;
    seen.add(id);
