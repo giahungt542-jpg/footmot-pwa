@@ -489,7 +489,7 @@
   const fixtures=[];
   for(let index=0;index<list.length/2;index++){
    const home=list[index],away=list[list.length-1-index];
-   fixtures.push({id:fixtureId('ko-'+phase,seasonId,index+1,home,away),
+   fixtures.push({id:fixtureId('ko-'+String(competition).toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+phase,seasonId,index+1,home,away),
     competition,seasonId,phase,tie:index+1,round:phase,week,slot:'cup-midweek',
     home,away,status:'scheduled',result:null});
   }
@@ -503,10 +503,11 @@
   const fixtures=[];
   for(let index=0;index<list.length/2;index++){
    const high=list[index],low=list[list.length-1-index],tie=index+1;
-   fixtures.push({id:fixtureId('ko-'+phase,seasonId,tie,low,high,1),
+   const prefix='ko-'+String(competition).toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+phase;
+   fixtures.push({id:fixtureId(prefix,seasonId,tie,low,high,1),
     competition,seasonId,phase,tie,round:phase,leg:1,week:firstWeek,slot:'cup-midweek',
     home:low,away:high,status:'scheduled',result:null});
-   fixtures.push({id:fixtureId('ko-'+phase,seasonId,tie,high,low,2),
+   fixtures.push({id:fixtureId(prefix,seasonId,tie,high,low,2),
     competition,seasonId,phase,tie,round:phase,leg:2,week:secondWeek,slot:'cup-midweek',
     home:high,away:low,status:'scheduled',result:null});
   }
