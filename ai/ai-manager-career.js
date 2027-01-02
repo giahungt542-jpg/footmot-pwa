@@ -82,15 +82,22 @@
   const registeredNames=(Array.isArray(clubs)?clubs:[])
    .filter(club=>isRecord(club)&&clean(club.domesticLeague)===league)
    .map(club=>clean(club.name)).filter(Boolean);
-  // Career job changes must never create a shortened league. The target
-  // must have exactly 20 distinct registered clubs and 20 matching rows.
-  if(rows.length!==20||registeredNames.length!==20||
-     new Set(registeredNames).size!==20)
-   return {ok:false,error:'requires-20-real-clubs'};
+  // Standings are the active competition roster. A club listed in the
+  // catalogue but absent from these standings is not added to the schedule.
   const rowNames=rows.map(row=>isRecord(row)?clean(row.club):'');
+  if(rowNames.length<2||rowNames.some(item=>!item)||
+     new Set(rowNames).size!==rowNames.length)
+   return {ok:false,error:'invalid-season'};
+  const registeredCounts=new Map();
+  (Array.isArray(clubs)?clubs:[]).forEach(club=>{
+   if(!isRecord(club)||clean(club.domesticLeague)!==league)return;
+   const clubName=clean(club.name);
+   if(clubName)registeredCounts.set(clubName,(registeredCounts.get(clubName)||0)+1);
+  });
+  if(rowNames.some(item=>registeredCounts.get(item)!==1))
+   return {ok:false,error:'real-club-list-mismatch'};
   const played=rows.map(row=>isRecord(row)?Number(row.played??0):NaN);
-  if(rowNames.some(item=>!item)||new Set(rowNames).size!==rowNames.length||
-     played.some(value=>!Number.isSafeInteger(value)||value<0))
+  if(played.some(value=>!Number.isSafeInteger(value)||value<0))
    return {ok:false,error:'invalid-season'};
   if(rowNames.some(item=>!registeredNames.includes(item))||
      registeredNames.some(item=>!rowNames.includes(item)))
