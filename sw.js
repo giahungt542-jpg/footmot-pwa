@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v34 preserves last-season form for Career transfer scouting.
-const C='footmot-v34';
+// FOOTMOT PWA cache - v35 includes Manager Career tactics and scouting.
+const C='footmot-v35';
 const SHELL=[
   './',
   'index.html',
@@ -25,6 +25,7 @@ const SHELL=[
   'ai/ai-manager-career-finance.js',
   'ai/ai-manager-career-market.js',
   'ai/ai-manager-career-stats.js',
+  'ai/ai-manager-career-tactics.js',
   'ai/ai-manager-career-youth.js',
   'ai/ai-manager-career-world.js',
   'ai/ai-manager-career.js',
