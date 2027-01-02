@@ -3381,6 +3381,16 @@ function managerCareerApplyTransfer(input){
  if(!marketLimit.ok)return marketLimit;
  if(marketRead.state.deals.some(deal=>String(deal.playerId)===String(input.playerId)))
   return {ok:false,error:'duplicate-market-id'};
+ const player=playerMatches[0],seller=sellerMatches[0],buyer=buyerMatches[0];
+ if(player.club!==from)return {ok:false,error:'player-stale'};
+ const sellerRoster=PLAYERS.filter(item=>item.club===from).length;
+ const buyerRoster=PLAYERS.filter(item=>item.club===to).length;
+ if(sellerRoster<=8)return {ok:false,error:'seller-squad-limit'};
+ if(buyerRoster>=24)return {ok:false,error:'buyer-squad-limit'};
+ if(!seller.finance||seller.finance.seasonId!==SEASON.seasonId)
+  return {ok:false,error:'seller-finance-unavailable'};
+ if(!buyer.finance||buyer.finance.seasonId!==SEASON.seasonId)
+  return {ok:false,error:'buyer-finance-unavailable'};
  const offerId=dealId.startsWith('mcm-deal:')?dealId.slice(9):'';
  if(!offerId)return {ok:false,error:'offer-required'};
  const incomingOffer=marketRead.state.incomingOffers.find(offer=>offer.id===offerId);
@@ -3398,16 +3408,6 @@ function managerCareerApplyTransfer(input){
   Date.parse(outgoingOffer.expiresAt)>Date.now());
  if(!incomingAuthorized&&!outgoingAuthorized)
   return {ok:false,error:'offer-required'};
- const player=playerMatches[0],seller=sellerMatches[0],buyer=buyerMatches[0];
- if(player.club!==from)return {ok:false,error:'player-stale'};
- const sellerRoster=PLAYERS.filter(item=>item.club===from).length;
- const buyerRoster=PLAYERS.filter(item=>item.club===to).length;
- if(sellerRoster<=8)return {ok:false,error:'seller-squad-limit'};
- if(buyerRoster>=24)return {ok:false,error:'buyer-squad-limit'};
- if(!seller.finance||seller.finance.seasonId!==SEASON.seasonId)
-  return {ok:false,error:'seller-finance-unavailable'};
- if(!buyer.finance||buyer.finance.seasonId!==SEASON.seasonId)
-  return {ok:false,error:'buyer-finance-unavailable'};
  const created=financeApi.createContract(player,SEASON.seasonId);
  if(!created?.ok)return {ok:false,error:'invalid-contract'};
  const years=Number(created.contract.contractYears);
