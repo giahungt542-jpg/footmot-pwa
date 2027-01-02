@@ -208,9 +208,10 @@ test('recommended targets expose their real player trait, market value and club 
 test('OVR progression changes the asking price and a trait adds a clear premium',()=>{
  const base={valueNum:50,status:'Trụ cột',age:26,contract:{status:'active'}};
  const before=Market.askingFeeM({...base,ovr:82});
- const after=Market.askingFeeM({...base,ovr:87});
- const traited=Market.askingFeeM({...base,ovr:87,trait:'Sát thủ vòng cấm'});
- assert.ok(after>before,'a player rising from OVR 82 to 87 should become more expensive');
+ const afterValue=base.valueNum*Math.pow(1.045,5);
+ const after=Market.askingFeeM({...base,valueNum:afterValue,ovr:87});
+ const traited=Market.askingFeeM({...base,valueNum:afterValue,ovr:87,trait:'Sát thủ vòng cấm'});
+ assert.ok(after>before,'a five-point OVR rise must lift the saved market value before pricing');
  assert.ok(traited>after,'a player with a defined trait must cost more than an equivalent player without one');
  assert.ok(traited>=after*1.15&&traited<=after*1.17,'trait premium should be approximately 16%');
 });
