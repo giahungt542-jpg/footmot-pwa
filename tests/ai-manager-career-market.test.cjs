@@ -317,6 +317,35 @@ function managerTransferHarness({careerScopeActive=true}={}){
  vm.runInContext(fn+'\nthis.__applyTransfer=managerCareerApplyTransfer;',context);
  return {context,players:initialPlayers,clubs:initialClubs,season};
 }
+function installIncomingOffer(h,playerId,feeM,id){
+ const player=h.context.PLAYERS.find(item=>item.id===playerId);
+ const contract=Finance.createContract(player,seasonId).contract;
+ const offer={
+  id,playerId,playerName:player.name,fromClub:'Manager FC',toClub:'Buyer FC',
+  feeM,annualWageM:contract.annualWageM,contractYears:contract.contractYears,
+  agentFeeRate:0.05,offeredAt:'2027-01-02T10:00:00.000Z',
+  expiresAt:'2027-01-16T10:00:00.000Z',status:'pending'
+ };
+ const state=h.context.SEASON.managerCareerMarket;
+ h.context.SEASON.managerCareerMarket={...state,incomingOffers:[...state.incomingOffers,offer]};
+ return offer;
+}
+function installAcceptedOutgoingOffer(h,playerId,feeM){
+ const player=h.context.PLAYERS.find(item=>item.id===playerId);
+ const contract=Finance.createContract(player,seasonId).contract;
+ const state=h.context.SEASON.managerCareerMarket;
+ const created=Market.createOutgoingOffer(state,{
+  playerId:player.id,playerName:player.name,currentClub:player.club,
+  marketValueM:Number(player.valueNum)||1,ovr:player.ovr,status:player.status,
+  contract:player.contract||null,annualWageM:contract.annualWageM,
+  contractYears:contract.contractYears
+ },feeM,'2027-01-02T10:00:00.000Z');
+ assert.equal(created.ok,true);
+ const accepted=Market.updateOffer(created.state,'outgoing',created.offer.id,'accepted');
+ assert.equal(accepted.ok,true);
+ h.context.SEASON.managerCareerMarket=accepted.state;
+ return accepted.offer;
+}
 
 test('career transfer transaction refuses to run in the ordinary AI World scope',()=>{
  const h=managerTransferHarness({careerScopeActive:false});
@@ -339,7 +368,8 @@ test('manager sale credits seller and charges buyer with synchronized contracts,
  const player=h.context.PLAYERS.find(row=>row.id===playerId);
  const beforeSeller=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
  const beforeBuyer=h.context.CLUBS.find(club=>club.name==='Buyer FC').finance;
- const fee=2.5,dealId='manager-market-sale-001';
+ const fee=2.5,offer=installIncomingOffer(h,playerId,fee,'manager-sale-offer');
+ const dealId='mcm-deal:'+offer.id;
  const result=h.context.__applyTransfer({
   playerId,fromClub:'Manager FC',toClub:'Buyer FC',feeM:fee,dealId,
   agentFeeRate:0.05,completedAt:'2027-01-02T10:00:00.000Z'
@@ -380,9 +410,10 @@ test('failed buyer FFP check leaves both clubs, player ownership, contracts and 
  const playersBefore=JSON.stringify(h.context.PLAYERS);
  const clubsBefore=JSON.stringify(h.context.CLUBS);
  const budgetsBefore=JSON.stringify(h.context.SEASON.budgets);
+ const offer=installIncomingOffer(h,'manager-fc-0',20,'manager-market-ffp-offer');
  const result=h.context.__applyTransfer({
   playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',
-  feeM:20,dealId:'manager-market-ffp-block',agentFeeRate:0.05
+  feeM:20,dealId:'mcm-deal:'+offer.id,agentFeeRate:0.05
  });
  assert.equal(result.ok,false);
  assert.equal(result.error,'ffp-limit');
@@ -449,9 +480,10 @@ test('manager purchase moves a real player in and credits the selling club',()=>
  const h=managerTransferHarness();
  const sellerBefore=h.context.CLUBS.find(club=>club.name==='Seller FC').finance;
  const managerBefore=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
+ const offer=installAcceptedOutgoingOffer(h,'seller-fc-0',3.25);
  const result=h.context.__applyTransfer({
   playerId:'seller-fc-0',fromClub:'Seller FC',toClub:'Manager FC',
-  feeM:3.25,dealId:'manager-market-buy-001',agentFeeRate:0.05
+  feeM:3.25,dealId:'mcm-deal:'+offer.id,agentFeeRate:0.05
  });
  assert.equal(result.ok,true);
  assert.equal(h.context.PLAYERS.find(player=>player.id==='seller-fc-0').club,'Manager FC');
@@ -462,6 +494,21 @@ test('manager purchase moves a real player in and credits the selling club',()=>
  assert.equal(manager.transferBudgetM,round3(managerBefore.transferBudgetM-3.25));
  assert.equal(manager.transferLedger.some(entry=>entry.id==='manager-market-buy-001'),true);
  assert.equal(manager.ffp.status,'compliant');
+});
+
+test('a manager cannot bypass the offer process with a direct transfer call',()=>{
+ const h=managerTransferHarness();
+ const before={players:JSON.stringify(h.context.PLAYERS),clubs:JSON.stringify(h.context.CLUBS),
+  season:JSON.stringify(h.context.SEASON)};
+ const result=h.context.__applyTransfer({
+  playerId:'manager-fc-0',fromClub:'Manager FC',toClub:'Buyer FC',
+  feeM:1,dealId:'mcm-deal:unapproved-direct-transfer'
+ });
+ assert.equal(result.ok,false);
+ assert.equal(result.error,'offer-required');
+ assert.equal(JSON.stringify(h.context.PLAYERS),before.players);
+ assert.equal(JSON.stringify(h.context.CLUBS),before.clubs);
+ assert.equal(JSON.stringify(h.context.SEASON),before.season);
 });
 
 test('a manager cannot move players between two unrelated clubs',()=>{
