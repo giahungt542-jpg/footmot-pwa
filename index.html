@@ -2086,7 +2086,8 @@ function managerCareerBlockManagedLeagueSimulation(){
   return SEASON?.managerCareer!=null;
  }
  if(!result.active||!result.active.leagueName||result.active.leagueName!==state.league)return false;
- alert('Bạn đang quản lý '+result.active.clubName+'. Mô phỏng theo giai đoạn sẽ bỏ qua quyền chỉ đạo từng trận nên giải này đang bị khóa. Hãy mở Manager Career và dùng nút Chỉ đạo trận để xử lý tuần tự đủ 38 vòng; dữ liệu giải chưa được thay đổi.');
+ const rounds=Number(result.active.calendar?.roundCount||38);
+ alert('Bạn đang quản lý '+result.active.clubName+'. Mô phỏng theo giai đoạn sẽ bỏ qua quyền chỉ đạo từng trận nên giải này đang bị khóa. Hãy mở Manager Career và dùng nút Chỉ đạo trận để xử lý tuần tự đủ '+rounds+' vòng; dữ liệu giải chưa được thay đổi.');
  return true;
 }
 function managerCareerBlockManagedKnockoutMatch(round,idx){
@@ -2141,6 +2142,29 @@ function managerCareerBlocksWorldMarket(action){
   }
   return false;
 }
+function managerCareerRealLeagueSchedule(league,rows){
+ const name=String(league||'').trim();
+ if(!name||!Array.isArray(rows)||rows.length<2)
+  return {ok:false,error:'real-club-list-invalid'};
+ const teams=rows.map(row=>String(row?.club||'').trim());
+ if(teams.some(team=>!team)||new Set(teams).size!==teams.length)
+  return {ok:false,error:'real-club-list-invalid'};
+ const existing=SEASON?.sched?.[name];
+ const validReal=Boolean(existing&&existing.season===SEASON?.seasonId&&
+  Array.isArray(existing.teams)&&Array.isArray(existing.fill)&&existing.fill.length===0&&
+  existing.teams.length===teams.length&&teams.every(team=>existing.teams.includes(team))&&
+  existing.teams.every(team=>teams.includes(team)));
+ if(validReal)return {ok:true,schedule:existing,created:false,teams:teams.slice()};
+ const allUnplayed=rows.every(row=>Number(row?.played||0)===0);
+ const fillerUnplayed=!existing||!Array.isArray(existing.fill)||
+  existing.fill.every(row=>Number(row?.played||0)===0);
+ if(!allUnplayed||!fillerUnplayed)
+  return {ok:false,error:'cannot-replace-started-real-league-schedule'};
+ const schedule={season:SEASON.seasonId,teams:teams.slice(),fill:[]};
+ SEASON.sched=SEASON.sched||{};
+ SEASON.sched[name]=schedule;
+ return {ok:true,schedule,created:true,teams:teams.slice()};
+}
 function managerCareerErrorMessage(code){
  const messages={
   'invalid-season':'Dữ liệu mùa giải hiện tại không hợp lệ.',
@@ -2156,7 +2180,13 @@ function managerCareerErrorMessage(code){
   'same-club':'Bạn đang là HLV của CLB này rồi.',
   'inconsistent-league-progress':'Giải đấu chưa hoàn tất cùng một vòng cho tất cả CLB. Không thể chuyển CLB an toàn vào thời điểm này.',
   'inconsistent-league-schedule':'Lịch giải không khớp với bảng xếp hạng hoặc danh sách 20 đội. FOOTMOT không thay đổi dữ liệu.',
-  'manager-progress-mismatch':'Tiến độ nhiệm kỳ HLV không khớp với số vòng đã lưu. FOOTMOT dừng chuyển CLB để bảo vệ lịch sử.'
+  'manager-progress-mismatch':'Tiến độ nhiệm kỳ HLV không khớp với số vòng đã lưu. FOOTMOT dừng chuyển CLB để bảo vệ lịch sử.',
+  'offer-required':'Bạn chỉ được chuyển CLB khi có lời mời chính thức từ CLB khác.',
+  'offer-expired':'Lời mời làm HLV đã hết hạn. Bạn không thể nhận lời mời này nữa.',
+  'offer-no-longer-valid':'CLB gửi lời mời không còn đủ điều kiện để tiếp nhận HLV.',
+  'not-dismissed':'Lời mời sau sa thải chỉ có thể xuất hiện sau khi ban lãnh đạo chấm dứt hợp đồng.',
+  'fixture-module-unavailable':'Không tải được mô-đun lịch Manager Career.',
+  'inconsistent-league-schedule':'Lịch giải không khớp với danh sách CLB thật hoặc bảng xếp hạng. FOOTMOT không thay đổi dữ liệu.'
  };
  return messages[code]||'Không thể thực hiện thao tác HLV. Dữ liệu chưa được thay đổi.';
 }
@@ -7211,13 +7241,18 @@ function addResult(r, gf, ga) {
 }
 // Vòng n (0..37): xếp lịch xoay vòng, lượt về đảo sân
 function roundPairs(teams, n) {
-  const size = teams.length, m = size - 1, r = n % m, rest = teams.slice(1);
-  const order = [teams[0], ...rest.slice(r), ...rest.slice(0, r)];
-  return Array.from({ length: size / 2 }, (_, i) => {
-    let p = [order[i], order[size - 1 - i]];
-    if (i === 0 && r % 2) p.reverse();
-    return n >= m ? p.reverse() : p;
-  });
+  const ring = teams.length % 2 === 0 ? teams.slice() : [...teams, null];
+  const size = ring.length, m = size - 1, leg = Math.floor(n / m), r = n % m, rest = ring.slice(1);
+  const order = [ring[0], ...rest.slice(r), ...rest.slice(0, r)];
+  const pairs = [];
+  for (let i = 0; i < size / 2; i++) {
+    let pair = [order[i], order[size - 1 - i]];
+    if (pair.includes(null)) continue;
+    if (i === 0 && r % 2) pair.reverse();
+    if (leg === 1) pair.reverse();
+    pairs.push(pair);
+  }
+  return pairs;
 }
 
 // One admission lock for destructive season workflows. The overlay keeps
