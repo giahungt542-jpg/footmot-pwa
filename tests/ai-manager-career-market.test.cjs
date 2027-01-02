@@ -8,6 +8,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 
 const seasonId='2037/38';
+const round3=value=>Math.round(Number(value)*1000)/1000;
 function squads(){
  const players=[];
  for(let i=0;i<9;i++)players.push({
@@ -182,7 +183,7 @@ test('incoming offers can be accepted or rejected, and offer IDs cannot be repla
  assert.equal(accepted.ok,true);
  assert.equal(accepted.state.incomingOffers[0].status,'accepted');
  assert.equal(Market.updateOffer(accepted.state,'incoming',offer.id,'rejected').error,'offer-already-processed');
- const duplicateSide={...offer,fromClub:'Buyer FC',toClub:'Manager FC'};
+ const duplicateSide={...offer,fromClub:'Buyer FC',toClub:'Manager FC',status:'countered'};
  assert.equal(Market.readState({...withOffer,outgoingOffers:[duplicateSide]},seasonId,'Manager FC').error,'duplicate-market-id');
 });
 
@@ -440,8 +441,8 @@ function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={})
   return html.slice(a,b);
  };
  const readStore=extract('function managerCareerMarketRead(active){','function managerCareerMarketTargets(active){');
- const snapshots=extract('function managerCareerMarketSnapshot(){','function managerCareerApplyTransfer(input){');
- const transfer=extract('function managerCareerApplyTransfer(input){','async function managerCareerGenerateIncomingBids(){');
+ const snapshots=extract('function managerCareerMarketSnapshot(){','async function managerCareerGenerateIncomingBids(){');
+ const transfer=extract('function managerCareerApplyTransfer(input){','function managerCareerMarketSnapshot(){');
  const handler=extract('async function managerCareerAcceptIncomingOffer(offerId){','async function managerCareerSendTransferBid(playerId){');
  const basePlayers=[],baseClubs=[
   {name:'Manager FC',value:4,powerRating:80,domesticLeague:'Premier League'},
