@@ -11,6 +11,7 @@
   'Primeira Liga':0.90
  });
  const isRecord=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
+ const clean=value=>typeof value==='string'?value.trim():'';
  const round=(value,digits=3)=>Math.round((Number(value)||0)*10**digits)/10**digits;
  const positive=(value,fallback=0)=>{
   if(value===null||value===undefined||value==='')return fallback;
