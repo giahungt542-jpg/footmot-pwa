@@ -35,8 +35,12 @@
   if(new Set(offers.map(x=>x.id)).size!==offers.length||
      new Set(offers.map(x=>x.clubName)).size!==offers.length)
    return {ok:false,error:'invalid-career-state'};
+  if(raw.world!=null&&(!isRecord(raw.world)||raw.world.version!==1||
+     !['backup-created','initialized'].includes(raw.world.status)))
+   return {ok:false,error:'invalid-career-state'};
   const career={version:VERSION,active:raw.active?{...raw.active}:null,
-   history:raw.history.map(x=>({...x})),offers};
+   history:raw.history.map(x=>({...x})),offers,
+   ...(raw.world?{world:raw.world}:{})};
   return {ok:true,career,active:career.active,history:career.history,offers:career.offers};
  }
  function eligibility(season,clubs,clubName){
@@ -186,7 +190,8 @@
    remainingMatches:target.remainingMatches,teamCount:target.teamCount,
    roundCount:target.roundCount,needsSchedule:target.needsSchedule,
    acceptedOffer:{...offer,status:'accepted'},
-   career:{version:VERSION,active,history:history.slice(-50),offers}};
+   career:{version:VERSION,active,history:history.slice(-50),offers,
+    ...(current.career.world?{world:current.career.world}:{})}};
  }
  function issueOffers(season,clubs,candidates,timestamp,reason){
   const current=read(season);
@@ -234,7 +239,8 @@
   }
   return {ok:true,created:next.length-existing.length,
    career:{version:VERSION,active:current.active?{...current.active}:null,
-    history:current.history.map(item=>({...item})),offers:next}};
+    history:current.history.map(item=>({...item})),offers:next,
+    ...(current.career.world?{world:current.career.world}:{})}};
  }
  function declineOffer(season,offerId){
   const current=read(season);
@@ -260,7 +266,8 @@
     appointedSeasonId:check.seasonId,appointedAt,status:'active',
     startRound:1,startMatchesPlayed:0
    },
-   history:current.history.map(x=>({...x})),offers:current.offers.map(x=>({...x}))
+   history:current.history.map(x=>({...x})),offers:current.offers.map(x=>({...x})),
+   ...(current.career.world?{world:current.career.world}:{})
   }};
  }
  function seasonCount(startId,endId){
@@ -287,7 +294,8 @@
   });
   return {ok:true,active:{...current.active},career:{
    version:VERSION,active:null,history:history.slice(-50),
-   offers:current.offers.map(x=>({...x}))
+   offers:current.offers.map(x=>({...x})),
+   ...(current.career.world?{world:current.career.world}:{})
   }};
  }
  function validateSubstitutionPlan(value){

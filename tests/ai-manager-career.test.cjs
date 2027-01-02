@@ -954,3 +954,18 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
  assert.deepEqual(Array.from(noWorldSchedule.season.managerCareerSchedules['League Two'].teams),beta,
   'an untouched league without a shared calendar gets a real-only Manager Career schedule');
 });
+
+
+test('Career World backup metadata survives appointment and resignation transitions',()=>{
+ const source=fixture();
+ const marker={version:1,status:'backup-created',careerId:'mc-test'};
+ source.managerCareer={version:1,active:null,history:[],offers:[],world:marker};
+ const appointed=Manager.takeOffice(source,clubs,'North FC',timestamp);
+ assert.equal(appointed.ok,true);
+ assert.deepEqual(appointed.career.world,marker);
+ const next={...source,managerCareer:appointed.career};
+ const resigned=Manager.resign(next,'2038-06-01T00:00:00.000Z');
+ assert.equal(resigned.ok,true);
+ assert.deepEqual(resigned.career.world,marker);
+ assert.deepEqual(Manager.read({...source,managerCareer:resigned.career}).career.world,marker);
+});
