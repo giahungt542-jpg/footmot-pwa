@@ -8,6 +8,8 @@ const path=require('node:path');
 const vm=require('node:vm');
 
 const seasonId='2037/38';
+const careerId='career-test-001',appointmentId='appointment-test-001';
+const managerScope=[seasonId,'Manager FC',careerId,appointmentId];
 const round3=value=>Math.round(Number(value)*1000)/1000;
 function squads(){
  const players=[];
@@ -41,17 +43,17 @@ function world(){
 }
 const teamStrengths={'Manager FC':86,'Buyer FC':89,'Seller FC':72};
 function market(){
- return Market.createState(seasonId,'Manager FC').state;
+ return Market.createState(seasonId,'Manager FC',careerId,appointmentId).state;
 }
 
 test('market state is save-scoped and rejects malformed or mismatched state',()=>{
- const created=Market.createState(seasonId,'Manager FC');
+ const created=Market.createState(seasonId,'Manager FC',careerId,appointmentId);
  assert.equal(created.ok,true);
  assert.equal(created.state.seasonId,seasonId);
  assert.equal(created.state.clubName,'Manager FC');
- assert.equal(Market.readState(created.state,seasonId,'Manager FC').ok,true);
- assert.equal(Market.readState(created.state,seasonId,'Buyer FC').error,'invalid-market-state');
- assert.equal(Market.readState({...created.state,version:99},seasonId,'Manager FC').error,'invalid-market-state');
+ assert.equal(Market.readState(created.state,...managerScope).ok,true);
+ assert.equal(Market.readState(created.state,seasonId,'Buyer FC',careerId,appointmentId).error,'invalid-market-state');
+ assert.equal(Market.readState({...created.state,version:99},...managerScope).error,'invalid-market-state');
 });
 
 test('transfer window opens only before every domestic league has started',()=>{
