@@ -152,7 +152,9 @@ test('checked-in league standings use real catalogue clubs plus private 20-slot 
   const freshSeason={...data.season,seasonId:'2036/37',
    phaseByLeague:{...(data.season.phaseByLeague||{}),[league]:1},
    standings:{...data.season.standings,[league]:rows.map(row=>({...row,played:0}))},
-   managerCareerSchedules:{},sched:{}};
+   managerCareerSchedules:{},
+   sched:{[league]:{season:String(data.season?.seasonId||'2035/36'),
+    teams:['stale schedule'],fill:[{club:'stale filler',played:38,str:70}]}}};
   const fresh=runLeagueHelpers(data.clubs,freshSeason);
   const scheduled=fresh.schedule(league,freshSeason.standings[league]);
   assert.equal(scheduled.ok,true,league+' should create a 20-slot schedule in a clean season');
