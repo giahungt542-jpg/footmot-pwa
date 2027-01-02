@@ -2281,7 +2281,7 @@ function managerCareerRealLeagueSchedule(league,rows,targetSeason=SEASON){
   sourceTeams.every(team=>realTeams.includes(team)||sourceFillNames.includes(team))&&
   (!Array.isArray(source.realTeams)||(
    source.realTeams.length===realTeams.length&&
-   source.realTeams.every((team,index)=>team===realTeams[index])
+   source.realTeams.every(team=>realTeams.includes(team))
   ))&&sourceFill.every(row=>
    Number.isSafeInteger(Number(row.played||0))&&Number(row.played||0)>=0&&
    Number(row.played||0)<=MANAGER_CAREER_ENGINE_MATCHES&&Number.isFinite(Number(row.str))
