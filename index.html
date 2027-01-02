@@ -2293,8 +2293,10 @@ function managerCareerRealLeagueSchedule(league,rows,targetSeason=SEASON){
  }else{
   const allUnplayed=rows.every(row=>Number(row?.played||0)===0);
   const legacyFill=Array.isArray(source?.fill)?source.fill:[];
-  const safeToReplaceLegacy=source&&source.season===targetSeason.seasonId&&
-   allUnplayed&&legacyFill.every(row=>Number(row?.played||0)===0);
+  const safeToReplaceLegacy=source&&(
+   source.season!==targetSeason.seasonId||
+   (allUnplayed&&legacyFill.every(row=>Number(row?.played||0)===0))
+  );
   if(!allUnplayed||(source&&!safeToReplaceLegacy))
    return {ok:false,error:'cannot-replace-started-real-league-schedule'};
   const fill=[];
