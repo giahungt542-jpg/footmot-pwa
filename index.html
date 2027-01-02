@@ -3398,6 +3398,9 @@ function managerCareerApplyTransfer(input){
  const incomingAuthorized=Boolean(incomingOffer&&incomingOffer.status==='pending'&&
   incomingOffer.playerId===String(input.playerId)&&incomingOffer.fromClub===from&&
   incomingOffer.toClub===to&&Number(incomingOffer.feeM)===fee&&
+  Number(incomingOffer.annualWageM)===Number(input.annualWageM)&&
+  Number(incomingOffer.contractYears)===Number(input.contractYears)&&
+  Number(incomingOffer.agentFeeRate)===Number(input.agentFeeRate)&&
   Date.parse(incomingOffer.expiresAt)>Date.now());
  const outgoingFee=outgoingOffer?.status==='countered'
   ?Number(outgoingOffer.counterFeeM):Number(outgoingOffer?.feeM);
@@ -3405,6 +3408,9 @@ function managerCareerApplyTransfer(input){
   ['accepted','countered'].includes(outgoingOffer.status)&&
   outgoingOffer.playerId===String(input.playerId)&&outgoingOffer.fromClub===from&&
   outgoingOffer.toClub===to&&outgoingFee===fee&&
+  Number(outgoingOffer.annualWageM)===Number(input.annualWageM)&&
+  Number(outgoingOffer.contractYears)===Number(input.contractYears)&&
+  Number(outgoingOffer.agentFeeRate)===Number(input.agentFeeRate)&&
   Date.parse(outgoingOffer.expiresAt)>Date.now());
  if(!incomingAuthorized&&!outgoingAuthorized)
   return {ok:false,error:'offer-required'};
