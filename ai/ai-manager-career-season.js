@@ -72,7 +72,7 @@
      !Array.isArray(board.history)||board.history.length!==calendar.fixturesPerClub)
    return {ok:false,error:'career-board-progress-invalid'};
   const otherLeagues=Object.entries(season.standings||{}).filter(([name])=>name!==league);
-  const unfinished=otherLeagues.filter(([,leagueRows])=>
+  const unfinished=otherLeagues.filter(([name,leagueRows])=>
    !Array.isArray(leagueRows)||!leagueRows.length||
    Number(season.phaseByLeague?.[name]||1)<4||
    leagueRows.some(row=>!Number.isSafeInteger(Number(row?.played))||Number(row.played)<38)
