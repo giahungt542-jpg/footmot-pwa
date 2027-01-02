@@ -140,9 +140,11 @@ function buildAppointmentHarness(options={}){
     baselineHash:scope.baselineHash,seasonId:scope.seasonId
    };
    context.window.FOOTMOTCareerScopeActive=true;
+   return {ok:true,kind:'career'};
   }else{
    context.window.FOOTMOTDataContext={kind:'ordinary'};
    context.window.FOOTMOTCareerScopeActive=false;
+   return {ok:true,kind:'ordinary'};
   }
  };
  const block=sourceBetween(html,'async function startManagerCareer(name){',
@@ -210,9 +212,11 @@ test('an interrupted backup-only migration discards only the Career store and ke
    context.window.FOOTMOTDataContext={kind:'career',careerId:scope.careerId,
     baselineHash:scope.baselineHash,seasonId:scope.seasonId};
    context.window.FOOTMOTCareerScopeActive=true;
+   return {ok:true,kind:'career'};
   }else{
    context.window.FOOTMOTDataContext={kind:'ordinary'};
    context.window.FOOTMOTCareerScopeActive=false;
+   return {ok:true,kind:'ordinary'};
   }
  };
  vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
@@ -251,9 +255,11 @@ test('a valid initialized Career World resumes from its own bundle without repla
    context.window.FOOTMOTDataContext={kind:'career',careerId:scope.careerId,
     baselineHash:scope.baselineHash,seasonId:scope.seasonId};
    context.window.FOOTMOTCareerScopeActive=true;
+   return {ok:true,kind:'career'};
   }else{
    context.window.FOOTMOTDataContext={kind:'ordinary'};
    context.window.FOOTMOTCareerScopeActive=false;
+   return {ok:true,kind:'ordinary'};
   }
  };
  vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
@@ -288,7 +294,7 @@ test('a tampered Career bundle is rejected before it can replace the ordinary in
  const ordinary={players:base.players,clubs:base.clubs,season:base.season};
  const block=sourceBetween(html,'async function reconcileManagerCareerWorldOnLoad(){',
   'function captureManagerCareerWorldForSave(){');
- const context={...ordinary,
+ const context={PLAYERS:ordinary.players,CLUBS:ordinary.clubs,SEASON:ordinary.season,
   window:{FOOTMOTManagerCareerWorld:World,FOOTMOTCareerScopeActive:false,FOOTMOTDataContext:{kind:'ordinary'}},
   loadManagerCareerBundle:async()=>bundle};
  context.setFootmotDataContext=scope=>{
@@ -296,9 +302,11 @@ test('a tampered Career bundle is rejected before it can replace the ordinary in
    context.window.FOOTMOTDataContext={kind:'career',careerId:scope.careerId,
     baselineHash:scope.baselineHash,seasonId:scope.seasonId};
    context.window.FOOTMOTCareerScopeActive=true;
+   return {ok:true,kind:'career'};
   }else{
    context.window.FOOTMOTDataContext={kind:'ordinary'};
    context.window.FOOTMOTCareerScopeActive=false;
+   return {ok:true,kind:'ordinary'};
   }
  };
  vm.runInNewContext(block+'\nthis.reconcile=reconcileManagerCareerWorldOnLoad;',context);
