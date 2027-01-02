@@ -5,6 +5,7 @@
 - The deployed PWA is a single large `index.html` with inline application code.
 - `footmot-data.json` is the current web data bundle and contains `players`, `clubs`, and `season`.
 - `footmot-sync.js` handles authenticated Supabase synchronization.
+- The current `main` save bundle contains 740 registered player profiles and 36 club records. Five domestic standings currently contain 29 club rows; World Intelligence now reports catalogue/table coverage gaps as read-only review findings rather than silently assuming every registered club is a current participant.
 - `main.js` is the Electron desktop main process; it reads split files under `data/`. It is not the browser app's main JavaScript bundle.
 - The current repository tree does not contain a server/backend or scheduled worker. GitHub Pages alone cannot run background jobs while the app is closed.
 
@@ -23,6 +24,14 @@
 `ai/ai-operations-core.js` is a pure, deterministic, read-only audit helper. It accepts a snapshot and returns a report. It does not write to localStorage, Supabase, or the supplied object.
 
 This is groundwork, not the full autonomous system. The UI integration, server-side scheduler, model provider, authentication/authorization and end-to-end tests remain separate implementation stages. No AI API key should be placed in frontend files.
+
+## AI World competition coverage review
+
+- World Intelligence compares each club's declared `domesticLeague` with the current season's standings tables.
+- It reports clubs that have league metadata but no row in the current table, table rows without a matching club record, league metadata mismatches, duplicate table entries, ambiguous duplicate club identities, and domestic leagues whose table is not loaded.
+- A registered club absent from a current table is an informational review item, not an automatic data error: a club may be inactive or not participating in that season. Unknown table rows, league mismatches, duplicates and ambiguous identities receive higher review priority.
+- Deterministic schedule fillers (for example, `League One · Đội 1`) are recognized separately when present in the saved league schedule or when generated for an active Manager Career appointment; they are not misreported as missing catalogue records.
+- The report keeps source rows and counts for review, uses stable evidence-derived IDs, and never edits clubs, standings, fixtures or player data. Competition coverage insights are analytical diagnostics, not Newsroom stories.
 
 ## AI World event and Task Center foundations
 
