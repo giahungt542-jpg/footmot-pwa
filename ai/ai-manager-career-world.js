@@ -23,6 +23,44 @@
    Array.isArray(snapshot.clubs)&&snapshot.clubs.every(isRecord)&&
    isRecord(snapshot.season)&&clean(snapshot.season.seasonId);
  }
+ function playerIdKey(player){
+  const id=player?.id;
+  if(typeof id==='string'&&id.trim())return id;
+  if(typeof id==='number'&&Number.isFinite(id))return String(id);
+  return null;
+ }
+ function additionalCareerPlayers(baselinePlayers,currentPlayers){
+  const remaining=new Map();
+  baselinePlayers.forEach(player=>{
+   const key=playerIdKey(player);
+   if(key!==null)remaining.set(key,(remaining.get(key)||0)+1);
+  });
+  const additions=[];
+  for(const player of currentPlayers){
+   const key=playerIdKey(player);
+   if(key===null)return null;
+   const count=remaining.get(key)||0;
+   if(count>0)remaining.set(key,count-1);
+   else additions.push(player);
+  }
+  if([...remaining.values()].some(count=>count>0))return null;
+  return additions;
+ }
+ function isAuthorizedYouthPlayer(player,careerId){
+  if(!isRecord(player)||!clean(player.name)||!clean(player.club)||
+     !clean(player.position)||!isRecord(player.youthScouting))return false;
+  const source=player.youthScouting;
+  const ovr=Number(player.ovr),potential=Number(player.potentialOvr??source.potentialOvr);
+  const age=Number(player.age);
+  return source.careerId===careerId&&String(source.prospectId||'')===String(player.id)&&
+   Number.isInteger(age)&&age>=15&&Number.isInteger(ovr)&&ovr>=60&&
+   Number.isInteger(potential)&&potential>=85&&potential<=92&&ovr<=potential;
+ }
+ function validCareerPlayerSet(world,players){
+  if(players.length<world.baselineCounts.players)return false;
+  const additions=additionalCareerPlayers(world.baseline.players,players);
+  return additions!==null&&additions.every(player=>isAuthorizedYouthPlayer(player,world.careerId));
+ }
  function validate(world){
   if(!isRecord(world)||world.version!==VERSION||
      !['backup-created','initialized'].includes(world.status)||
@@ -43,14 +81,16 @@
       world.data.season.seasonId!==clean(world.currentSeasonId||world.seasonId)||
       !isRecord(world.data.budgets)||
       !isRecord(world.financeSummary)||
-      world.data.players.length!==world.baselineCounts.players||
+      !validCareerPlayerSet(world,world.data.players)||
       world.data.clubs.length!==world.baselineCounts.clubs||
+      world.data.clubs.some((club,index)=>clean(club?.name)!==clean(world.baseline.clubs[index]?.name))||
       world.data.season.managerCareer!==undefined)
     return {ok:false,error:'invalid-initialized-career-world'};
   }
   return {ok:true,status:world.status,careerId:world.careerId,
    currentSeasonId:clean(world.currentSeasonId||world.seasonId),
-   players:world.baselineCounts.players,clubs:world.baselineCounts.clubs};
+   players:world.status==='initialized'?world.data.players.length:world.baselineCounts.players,
+   clubs:world.baselineCounts.clubs};
  }
  function createBackup(players,clubs,season,createdAt){
   if(!Array.isArray(players)||!Array.isArray(clubs)||!isRecord(season)||
