@@ -3260,10 +3260,10 @@ function startManagerCareerFromSelect(){
  return startManagerCareer(name);
 }
 async function startManagerCareer(name){
- if(window.FOOTMOTCareerScopeActive===true)
+ if(window.FOOTMOTCareerScopeActive===true||window.FOOTMOTDataContext?.kind==='career')
   return alert('Career World đang hoạt động. Hãy xóa hoặc kết thúc sự nghiệp hiện tại trước.');
  if(!await beginSeasonMutation('manager-career','Đang xác nhận hồ sơ nhận chức HLV…'))return;
- let rollbackSnapshot=null,careerStored=false;
+ let rollbackSnapshot=null,careerStored=false,careerCommitted=false,recoveryBundle=null;
  const restoreSnapshot=snapshot=>{
   if(!snapshot)return;
   PLAYERS=snapshot.players;CLUBS=snapshot.clubs;SEASON=snapshot.season;
@@ -3317,8 +3317,11 @@ async function startManagerCareer(name){
    clubs:cloneFootmotValue(rollbackSnapshot.clubs),
    season:careerSeason
   };
-  await persistManagerCareerBundle(backupBundle);
+  recoveryBundle=backupBundle;
+  // Mark the store as potentially written before awaiting the durable IPC.
+  // The catch path can then replace it with this backup-created recovery marker.
   careerStored=true;
+  await persistManagerCareerBundle(backupBundle);
 
   // Migration runs on a detached copy only after the durable backup exists.
   const initialized=worldApi.initialize(backup.world,financeApi,new Date().toISOString());
@@ -3335,19 +3338,44 @@ async function startManagerCareer(name){
   SEASON.managerCareer={...SEASON.managerCareer,world:captured.world};
   await persistManagerCareerBundle({players:PLAYERS,clubs:CLUBS,season:SEASON});
 
-  window.FOOTMOTCareerScopeActive=true;
-  openManagerCareer();
- }catch(error){
-  restoreSnapshot(rollbackSnapshot);
-  window.FOOTMOTCareerScopeActive=false;
-  let cleanupError=null;
-  if(careerStored){
-   try{await deleteManagerCareerBundle();}
-   catch(removeError){cleanupError=removeError;}
+  // This is the commit point: only a fully written and verified Career bundle
+  // may become the active application data context.
+  careerCommitted=true;
+  setFootmotDataContext({kind:'career',careerId:captured.world.careerId,
+   baselineHash:captured.world.baselineHash,seasonId:captured.world.seasonId});
+  try{openManagerCareer();}
+  catch(uiError){
+   console.error('Career World committed; initial UI render failed:',uiError);
+   alert('Career World đã được lưu an toàn nhưng không thể mở giao diện ngay lúc này. Hãy tải lại ứng dụng để tiếp tục.');
   }
-  alert('Không thể nhận chức HLV: '+(error?.message||'Lỗi không xác định.')+
-   (cleanupError?'\nKhông xóa được bản Career tạm: '+(cleanupError?.message||cleanupError)+
-    '. Save gốc vẫn chưa bị ghi đè; lần khởi động tiếp theo sẽ kiểm tra trạng thái backup.':''));
+ }catch(error){
+  if(careerCommitted){
+   // The durable Career commit succeeded. A later presentation error must not
+   // roll back or delete a valid, already-committed career.
+   setFootmotDataContext({kind:'career',careerId:SEASON?.managerCareer?.world?.careerId,
+    baselineHash:SEASON?.managerCareer?.world?.baselineHash,
+    seasonId:SEASON?.managerCareer?.world?.seasonId});
+   console.error('Career World is committed but a post-commit operation failed:',error);
+   alert('Career World đã được lưu an toàn. Có lỗi sau khi hoàn tất lưu: '+(error?.message||'Lỗi không xác định.')+
+    '\nHãy tải lại ứng dụng để tiếp tục sự nghiệp.');
+  }else{
+   restoreSnapshot(rollbackSnapshot);
+   setFootmotDataContext({kind:'ordinary'});
+   let cleanupError=null,recoveryError=null;
+   if(careerStored){
+    // Make a failed/interrupted appointment unambiguously recoverable before
+    // deleting it. If deletion is unavailable, boot sees backup-created and
+    // refuses to activate the incomplete Career copy.
+    try{if(recoveryBundle)await persistManagerCareerBundle(recoveryBundle);}
+    catch(markerError){recoveryError=markerError;}
+    try{await deleteManagerCareerBundle();}
+    catch(removeError){cleanupError=removeError;}
+   }
+   alert('Không thể nhận chức HLV: '+(error?.message||'Lỗi không xác định.')+
+    (cleanupError?'\nKhông xóa được bản Career tạm: '+(cleanupError?.message||cleanupError)+
+     '. '+(recoveryError?'Không xác nhận được marker phục hồi: '+(recoveryError?.message||recoveryError)+'. ':'')+
+     'Save thường vẫn được giữ nguyên; lần khởi động tiếp theo sẽ kiểm tra trạng thái backup.':''));
+  }
  }finally{
   endSeasonMutation('manager-career');
  }
@@ -3378,8 +3406,8 @@ async function deleteManagerCareer(){
    return alert('Không thể xác thực bản sao gốc: '+restored.error+'. Career World hiện tại được giữ nguyên.');
   // Remove only the isolated Career store. The ordinary bundle is untouched.
   await deleteManagerCareerBundle();
-  window.FOOTMOTCareerScopeActive=false;
   PLAYERS=restored.players;CLUBS=restored.clubs;SEASON=restored.season;
+  setFootmotDataContext({kind:'ordinary'});
   initFilters();
   switchView('home');
   alert('Đã xóa Career World riêng. Save FOOTMOT ban đầu không bị ghi đè.');
