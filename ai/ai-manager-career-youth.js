@@ -49,13 +49,16 @@
     item.prospects.some(prospect=>!validProspect(prospect)))return {ok:false,error:'invalid-youth-assignment'};
    assignmentIds.add(item.id);
   }
-  const loanIds=new Set();
+  const loanIds=new Set(),activeLoanPlayers=new Set();
   for(const loan of raw.loans){
-   if(!isRecord(loan)||!clean(loan.playerId)||!clean(loan.parentClub)||!clean(loan.loanClub)||
+   const id=String(loan?.id||'');
+   if(!isRecord(loan)||!id||loanIds.has(id)||!clean(loan.playerId)||!clean(loan.parentClub)||!clean(loan.loanClub)||
     loan.parentClub===loan.loanClub||!clean(loan.startSeasonId)||
-    !['active','completed','cancelled'].includes(loan.status)||loanIds.has(loan.playerId))
+    !['active','completed','cancelled'].includes(loan.status)||
+    (loan.status==='active'&&activeLoanPlayers.has(loan.playerId)))
     return {ok:false,error:'invalid-youth-loan'};
-   loanIds.add(loan.playerId);
+   loanIds.add(id);
+   if(loan.status==='active')activeLoanPlayers.add(loan.playerId);
   }
   return {ok:true,state:{version:VERSION,seasonId:raw.seasonId,careerId:raw.careerId,
    assignments:clone(raw.assignments),prospects:clone(raw.prospects),loans:clone(raw.loans),
