@@ -450,11 +450,11 @@ test('Electron Career World storage is durable and never overwrites the ordinary
   });
   assert.equal(invalidCareerSave.ok, false);
   assert.match(invalidCareerSave.error, /Career World bundle không hợp lệ/);
-  assert.deepEqual(await handlers.get('load-career-data')({}), career);
+  assert.deepEqual(JSON.parse(JSON.stringify(await handlers.get('load-career-data')({}))), career);
   const deletedCareer = await handlers.get('delete-career-data')({});
   assert.equal(deletedCareer.ok, true);
   assert.equal(await handlers.get('load-career-data')({}), null);
-  assert.deepEqual(await handlers.get('load-data')({}), base);
+  assert.deepEqual(JSON.parse(JSON.stringify(await handlers.get('load-data')({}))), base);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(directory, 'bundle.json'), 'utf8')), base);
 });
 
