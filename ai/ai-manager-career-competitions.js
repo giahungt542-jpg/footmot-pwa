@@ -336,7 +336,7 @@
   if(!validScore(homeGoals)||!validScore(awayGoals)||!validDate(playedAt))
    return {ok:false,error:'invalid-result'};
   const penalty=clean(penaltyWinner);
-  if(penalty&&(homeGoals!==awayGoals||![fixture.home,fixture.away].includes(penalty)))
+  if(penalty&&![fixture.home,fixture.away].includes(penalty))
    return {ok:false,error:'invalid-penalty-winner'};
   const next=fixtures.map((item,i)=>i===index?{...item,status:'played',
    result:{homeGoals,awayGoals,playedAt:clean(playedAt),...(penalty?{penaltyWinner:penalty}:{})}}:{...item});
