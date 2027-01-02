@@ -192,7 +192,7 @@ test('incoming offers can be accepted or rejected, and offer IDs cannot be repla
  assert.equal(accepted.state.incomingOffers[0].status,'accepted');
  assert.equal(Market.updateOffer(accepted.state,'incoming',offer.id,'rejected').error,'offer-already-processed');
  const duplicateSide={...offer,fromClub:'Buyer FC',toClub:'Manager FC',status:'countered'};
- assert.equal(Market.readState({...withOffer,outgoingOffers:[duplicateSide]},seasonId,'Manager FC').error,'duplicate-market-id');
+ assert.equal(Market.readState({...withOffer,outgoingOffers:[duplicateSide]},...managerScope).error,'duplicate-market-id');
 });
 
 test('transfer window has five completed deals and does not count unaccepted offers',()=>{
@@ -246,8 +246,8 @@ function managerTransferHarness(){
    'Ligue 1':[{club:'Seller FC',played:0},{club:'Seller Rival',played:0}]
   },
   budgets:Object.fromEntries(initialClubs.map(club=>[club.name,club.finance.transferBudgetM])),
-  managerCareer:{version:1,active:{clubName:'Manager FC',status:'active'}},
-  managerCareerMarket:Market.createState(seasonId,'Manager FC').state
+  managerCareer:{version:1,world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active'}},
+  managerCareerMarket:Market.createState(seasonId,'Manager FC',careerId,appointmentId).state
  };
  const context={
   Finance,Market,SEASON:season,PLAYERS:initialPlayers,CLUBS:initialClubs,
@@ -255,7 +255,8 @@ function managerTransferHarness(){
   managerCareerMarketApi:()=>Market,
   managerCareerApi:()=>({read:current=>({ok:true,active:current.managerCareer.active})}),
   managerCareerMarketRead:active=>Market.readState(
-   context.SEASON.managerCareerMarket,context.SEASON.seasonId,active.clubName
+   context.SEASON.managerCareerMarket,context.SEASON.seasonId,active.clubName,
+   context.SEASON.managerCareer.world.careerId,active.appointmentId
   ),
   mkStartYear:()=>2037,
   roundFinanceValue:value=>Math.round(Number(value)*1000)/1000
@@ -433,7 +434,7 @@ test('market records cannot contain offers or completed deals for two unrelated 
   feeM:2,annualWageM:1,contractYears:3,agentFeeRate:0.05,
   offeredAt:'2027-01-02T00:00:00.000Z',expiresAt:'2027-01-16T00:00:00.000Z',status:'pending'
  };
- assert.equal(Market.readState({...state,incomingOffers:[badIncoming]},seasonId,'Manager FC').error,'invalid-market-state');
+ assert.equal(Market.readState({...state,incomingOffers:[badIncoming]},...managerScope).error,'invalid-market-state');
  const externalDeal={
   id:'bad-deal',playerId:'p2',playerName:'P2',fromClub:'Other A',toClub:'Other B',
   feeM:2,completedAt:'2027-01-02T10:00:00.000Z',status:'completed'
@@ -474,7 +475,7 @@ function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={})
   agentFeeRate:0.05,offeredAt:'2027-01-02T00:00:00.000Z',
   expiresAt:'2027-01-16T00:00:00.000Z',status:'pending'
  };
- const createdState=Market.createState(seasonId,'Manager FC').state;
+ const createdState=Market.createState(seasonId,'Manager FC',careerId,appointmentId).state;
  const initialMarket={...createdState,incomingOffers:[offer]};
  const season={
   seasonId,standings:{
@@ -483,7 +484,7 @@ function buildIncomingOfferHandlerHarness({confirm=true,persistSuccess=true}={})
    'Ligue 1':[{club:'Seller FC',played:0},{club:'Seller Rival',played:0}]
   },
   budgets:Object.fromEntries(initialized.clubs.map(club=>[club.name,club.finance.transferBudgetM])),
-  managerCareer:{active:{clubName:'Manager FC',status:'active'}},
+  managerCareer:{world:{careerId},active:{clubName:'Manager FC',appointmentId,status:'active'}},
   managerCareerMarket:initialMarket
  };
  const alerts=[];
