@@ -2427,7 +2427,7 @@ function managerCareerCalendarHtml(active){
    : [];
   const preview=ready.ok?api.build(SEASON.seasonId,league,previewTeams):null;
   return '<div class="dsection"><h3>Lịch VĐQG · Match Engine</h3>'+
-   '<p style="color:var(--muted);margin-top:8px">'+rows.length+' CLB thật · 20 suất mô phỏng · 38 vòng · 380 trận toàn giải. Các suất thiếu được mô phỏng nội bộ, không được thêm vào danh mục CLB hay đội hình cầu thủ.</p>'+
+   '<p style="color:var(--muted);margin-top:8px">'+rows.length+' CLB thật · 20 suất thi đấu ('+(MANAGER_CAREER_ENGINE_SLOTS-rows.length)+' suất mô phỏng nội bộ) · 38 vòng · 380 trận toàn giải. Các suất thiếu được mô phỏng nội bộ, không được thêm vào danh mục CLB hay đội hình cầu thủ.</p>'+
    (rows.length>=2&&rows.every(row=>Number(row.played||0)===0)&&preview?.ok
     ? '<button class="btn sm primary" style="margin-top:10px" onclick="initializeManagerCareerCalendar()">Khởi tạo lịch 38 vòng</button>'
     : '<p style="font-size:12px;color:var(--muted);margin-top:8px">Chỉ có thể khởi tạo lịch trước khi giải bắt đầu và khi danh sách CLB thật hợp lệ.</p>')+
