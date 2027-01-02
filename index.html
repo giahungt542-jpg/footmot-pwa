@@ -2986,7 +2986,7 @@ async function startManagerCareer(name){
 
 async function switchManagerCareerClub(){
  if(!await beginSeasonMutation('manager-career','Đang chuyển hồ sơ HLV sang CLB mới…'))return;
- let rollbackSnapshot=null;
+ let rollbackSnapshot=null,committed=false;
  try{
   const api=managerCareerApi(),career=api?.read(SEASON);
   if(!api||!career?.ok||!career.active)return alert('Không có hồ sơ HLV hợp lệ để chuyển CLB.');
@@ -3056,11 +3056,12 @@ async function switchManagerCareerClub(){
    {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
    'Không thể lưu quyết định chuyển CLB'
   ))return;
+  committed=true;
   renderManagerCareer();
   syncManagerCareerUiControls();
   alert('Đã chuyển sang '+target.clubName+'. Các vòng đã đấu và lịch sử CLB cũ được giữ nguyên.');
  }catch(error){
-  if(rollbackSnapshot)SEASON=rollbackSnapshot;
+  if(rollbackSnapshot&&!committed)SEASON=rollbackSnapshot;
   alert('Không thể chuyển CLB: '+(error?.message||'Lỗi không xác định.'));
  }finally{
   endSeasonMutation('manager-career');
