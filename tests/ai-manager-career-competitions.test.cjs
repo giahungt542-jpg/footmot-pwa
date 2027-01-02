@@ -282,10 +282,11 @@ test('a tied C1 aggregate needs an explicit extra-time or penalty winner',()=>{
  const unresolved=Competitions.resolveTwoLegWinners(fixtures);
  assert.equal(unresolved.ok,false);
  assert.equal(unresolved.error,'aggregate-tie-needs-decider');
- const completed=Competitions.completeFixture(fixtures,fixtures[1].id,1,0,
-  '2038-05-01T18:00:00.000Z',{winner:fixtures[1].home});
- assert.equal(completed.ok,true);
- const resolved=Competitions.resolveTwoLegWinners(completed.fixtures);
+ const pending=fixtures.map(fixture=>({...fixture,status:'scheduled',result:null}));
+ const resolvedFixture=Competitions.completeFixture(pending,pending[1].id,1,0,
+  '2038-05-01T18:00:00.000Z',{winner:pending[1].home});
+ assert.equal(resolvedFixture.ok,true);
+ const resolved=Competitions.resolveTwoLegWinners(resolvedFixture.fixtures);
  assert.equal(resolved.ok,true);
 });
 
