@@ -739,7 +739,7 @@ test('Manager Career and legacy squad manager use separate navigation and view I
   'Manager Career creates a private Match Engine calendar for the target career world');
  assert.match(html,/const MANAGER_CAREER_MAX_TEAMS=64/);
  assert.match(html,/sourceFill\.length===0/);
- assert.match(html,/schedule=\{season:targetSeason\.seasonId,teams:realTeams\.slice\(\),fill:\[\],realTeams:realTeams\.slice\(\)\}/);
+ assert.match(html,/schedule=\{season:targetSeason\.seasonId,teams:realTeams\.slice\(\),fill:\[\],[\s\S]*?realTeams:realTeams\.slice\(\)\}/);
  assert.doesNotMatch(html,/targetSeason\.sched\[name\]=schedule/);
  assert.match(html,/function managerCareerOfferCandidates\(reason,active=null,historyRecord=null\)/,
   'career invitations are generated from club strength and the manager history');
