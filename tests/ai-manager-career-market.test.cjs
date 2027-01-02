@@ -53,6 +53,12 @@ test('market state is save-scoped and rejects malformed or mismatched state',()=
  assert.equal(created.state.clubName,'Manager FC');
  assert.equal(Market.readState(created.state,...managerScope).ok,true);
  assert.equal(Market.readState(created.state,seasonId,'Buyer FC',careerId,appointmentId).error,'invalid-market-state');
+ assert.equal(Market.readState(created.state,seasonId,'Manager FC','another-career',appointmentId).error,'invalid-market-state',
+  'offers from another Career World cannot be loaded');
+ assert.equal(Market.readState(created.state,seasonId,'Manager FC',careerId,'another-appointment').error,'invalid-market-state',
+  'offers from a previous appointment cannot be loaded even for the same club and season');
+ assert.equal(Market.readState(created.state,'2038/39','Manager FC',careerId,appointmentId).error,'invalid-market-state',
+  'offers cannot cross into another season');
  assert.equal(Market.readState({...created.state,version:99},...managerScope).error,'invalid-market-state');
 });
 
