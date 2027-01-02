@@ -960,6 +960,6 @@ test('Manager Career offer acceptance creates a real-only odd-team schedule and 
 
  const noWorldSchedule=await runCase({withWorldSchedule:false});
  assert.equal(noWorldSchedule.season.managerCareer.active.clubName,beta[0]);
- assert.deepEqual(noWorldSchedule.season.managerCareerSchedules['League Two'].teams,beta,
+ assert.deepEqual(Array.from(noWorldSchedule.season.managerCareerSchedules['League Two'].teams),beta,
   'an untouched league without a shared calendar gets a real-only Manager Career schedule');
 });
