@@ -2511,7 +2511,7 @@ async function managerCareerPlayRound(){
     throw new Error('Không thể cập nhật mục tiêu/độ tin tưởng ban lãnh đạo: '+(boardUpdate?.error||'dữ liệu không hợp lệ'));
   }
   SEASON.phaseByLeague=SEASON.phaseByLeague||{};
-  SEASON.phaseByLeague[league]=Math.min(4,Math.floor(roundState.round*4/calendar.roundCount)+1);
+  SEASON.phaseByLeague[league]=Math.min(4,Math.floor((roundState.round-1)*4/calendar.roundCount)+1);
   const snapshotRounds=[1,2,3].map(part=>Math.ceil(calendar.roundCount*part/3));
   if(snapshotRounds.includes(roundState.round)){
    SEASON.phaseSnap=SEASON.phaseSnap||{};
