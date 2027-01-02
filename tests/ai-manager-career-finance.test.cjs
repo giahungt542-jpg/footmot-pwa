@@ -197,10 +197,10 @@ test('FFP calculation fails closed when club revenue is missing or invalid',()=>
 });
 
 
-test('the app migrates all existing players and clubs and exposes their contract/finance summaries',()=>{
+test('ordinary saves stay untouched while Career World exposes contract and finance summaries',()=>{
  const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
- assert.match(source,/api\.initializeWorld\(PLAYERS,CLUBS,SEASON\.seasonId\)/,
-  'legacy saves receive global contracts and club finance during migration');
+ assert.doesNotMatch(source,/api\.initializeWorld\(PLAYERS,CLUBS,SEASON\.seasonId\)/,
+  'ordinary app startup must not initialize or mutate global contracts and club finance');
  assert.match(source,/syncManagerCareerFinanceBudgetSeason[\s\S]*?SEASON\.financeBudgetModelV1[\s\S]*?SEASON\.financeBudgetSeasonId=SEASON\.seasonId/,
   'legacy transfer budgets are seeded once per season without resetting completed deals');
  assert.match(source,/window\.fmYouth=async function\(\)[\s\S]*?mkManagerCareerBlocksWorldMarket/,
@@ -212,7 +212,7 @@ test('the app migrates all existing players and clubs and exposes their contract
  assert.match(source,/clubFinanceHtml\(club,true\)/,
   'the managed club dashboard shows the current financial position');
  assert.match(source,/const financeState=refreshManagerCareerFinanceWorld\(\)/,
-  'roster edits refresh the global contract and wage ledger transactionally');
+  'roster edits refresh the isolated Career World contract and wage ledger transactionally');
 });
 
 
