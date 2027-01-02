@@ -3276,21 +3276,21 @@ async function deleteManagerCareer(){
   const state=managerCareerApi()?.read(SEASON),world=state?.ok?state.career?.world:null;
   const worldApi=managerCareerWorldApi();
   if(!world||world.status!=='initialized'||!worldApi)
-   return alert('Không tìm thấy Career World đã khởi tạo hợp lệ. Dữ liệu chưa được thay đổi.');
-  if(!await askConfirm('Xóa toàn bộ sự nghiệp HLV, lịch sử, hợp đồng và giao dịch trong Career World? FOOTMOT sẽ khôi phục save gốc đã sao lưu trước khi bắt đầu.'))return;
-  const rollbackSnapshot={players:cloneFootmotValue(PLAYERS),
-   clubs:cloneFootmotValue(CLUBS),season:cloneFootmotValue(SEASON)};
+   return alert('Không tìm thấy Career World riêng đã khởi tạo hợp lệ. Dữ liệu chưa được thay đổi.');
+  if(!await askConfirm('Xóa toàn bộ sự nghiệp HLV, lịch sử, hợp đồng và giao dịch trong Career World? Save FOOTMOT ban đầu sẽ được giữ nguyên.'))return;
   const restored=worldApi.restore(world);
-  if(!restored.ok)return alert('Không thể xác thực bản sao gốc: '+restored.error+'. Save hiện tại được giữ nguyên.');
+  if(!restored.ok)
+   return alert('Không thể xác thực bản sao gốc: '+restored.error+'. Career World hiện tại được giữ nguyên.');
+  // Remove only the isolated Career store. The ordinary bundle is untouched.
+  await deleteManagerCareerBundle();
+  window.FOOTMOTCareerScopeActive=false;
   PLAYERS=restored.players;CLUBS=restored.clubs;SEASON=restored.season;
-  if(!await persistMutationOrRollback(rollbackSnapshot,snapshot=>{
-   PLAYERS=snapshot.players;CLUBS=snapshot.clubs;SEASON=snapshot.season;
-  },'Không thể lưu thao tác khôi phục vũ trụ gốc'))return;
   initFilters();
   switchView('home');
-  alert('Đã xóa sự nghiệp HLV và khôi phục vũ trụ FOOTMOT ban đầu.');
+  alert('Đã xóa Career World riêng. Save FOOTMOT ban đầu không bị ghi đè.');
  }catch(error){
-  alert('Không thể xóa sự nghiệp HLV: '+(error?.message||'Lỗi không xác định.'));
+  alert('Không thể xóa sự nghiệp HLV: '+(error?.message||'Lỗi không xác định.')+
+   '\nCareer World hiện tại được giữ nguyên nếu thao tác xóa chưa hoàn tất.');
  }finally{
   endSeasonMutation('manager-career-delete');
  }
