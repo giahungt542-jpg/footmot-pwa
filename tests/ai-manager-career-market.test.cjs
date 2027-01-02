@@ -590,7 +590,7 @@ test('accepting an incoming club bid persists player, contract, finance and mark
  const player=h.context.PLAYERS.find(item=>item.id===h.offer.playerId);
  const seller=h.context.CLUBS.find(club=>club.name==='Manager FC').finance;
  const buyer=h.context.CLUBS.find(club=>club.name==='Buyer FC').finance;
- assert.equal(player.club,'Buyer FC');
+ assert.equal(player.club,'Buyer FC','incoming offer transaction failed: '+h.alerts.join(' | '));
  assert.equal(player.contract.clubName,'Buyer FC');
  assert.equal(h.context.SEASON.managerCareerMarket.incomingOffers[0].status,'accepted');
  assert.equal(h.context.SEASON.managerCareerMarket.deals.length,1);
