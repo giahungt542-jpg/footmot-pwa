@@ -412,10 +412,10 @@
    const high=teams[index],low=teams[15-index];
    fixtures.push({id:fixtureId('c1-po',seasonId,index+1,low,high,1),
     competition:'Champions League',seasonId,phase:'playoff',tie:index+1,round:1,leg:1,
-    week:32,slot:'c1-midweek',home:low,away:high,status:'scheduled',result:null});
+    week:17,slot:'c1-midweek',home:low,away:high,status:'scheduled',result:null});
    fixtures.push({id:fixtureId('c1-po',seasonId,index+1,high,low,2),
     competition:'Champions League',seasonId,phase:'playoff',tie:index+1,round:1,leg:2,
-    week:34,slot:'c1-midweek',home:high,away:low,status:'scheduled',result:null});
+    week:18,slot:'c1-midweek',home:high,away:low,status:'scheduled',result:null});
   }
   return {ok:true,fixtures,direct:result.direct,playoff:teams,eliminated:result.eliminated};
  }
