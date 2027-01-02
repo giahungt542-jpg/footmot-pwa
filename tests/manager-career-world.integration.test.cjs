@@ -18,7 +18,7 @@ function sourceBetween(source,startText,endText){
 function runLeagueHelpers(clubs,season){
  const block=sourceBetween(html,'function managerCareerRealLeagueReadiness(league,rows){',
   'function managerCareerErrorMessage(code){');
- const context={CLUBS:clubs,SEASON:season};
+ const context={CLUBS:clubs,SEASON:season,cloneFootmotValue:value=>structuredClone(value)};
  vm.runInNewContext(block+
   '\nthis.readiness=managerCareerRealLeagueReadiness;this.schedule=managerCareerRealLeagueSchedule;',context);
  return context;
@@ -125,7 +125,7 @@ test('a valid initialized Career World resumes from its own bundle without repla
   'the ordinary base snapshot remains a separate object and is not mutated');
 });
 
-test('checked-in league standings use only registered real participants and reset seasons get adaptive calendars',()=>{
+test('checked-in league standings use real catalogue clubs plus private 20-slot Match Engine fillers',()=>{
  const leagues=Object.entries(data.season?.standings||{});
  assert.ok(leagues.length>0);
  for(const [league,rows] of leagues){
@@ -133,16 +133,17 @@ test('checked-in league standings use only registered real participants and rese
    String(club.domesticLeague||'').trim()===league
   );
   const teams=rows.map(row=>String(row?.club||'').trim());
-  assert.ok(teams.length>=2,league+' must contain at least two actual participants');
+  assert.ok(teams.length>=2&&teams.length<=20,league+' must have 2–20 real participants');
   assert.ok(teams.every(team=>registered.filter(club=>String(club.name||'').trim()===team).length===1),
    league+' standings participants must resolve to exactly one real catalogue club');
   const current=runLeagueHelpers(data.clubs,data.season);
   const ready=current.readiness(league,rows);
-  assert.equal(ready.ok,true,league+' must recognize its current standings roster');
-  assert.equal(ready.teamCount,teams.length);
+  assert.equal(ready.ok,true,league+' must recognize its current real standings roster');
+  assert.equal(ready.realTeamCount,teams.length);
+  assert.equal(ready.scheduleTeamCount,20);
   const historical=current.schedule(league,rows);
   assert.equal(historical.ok,false,
-   'a completed legacy season without an exact real-team calendar must not be silently rewritten');
+   'a completed legacy season without a verified 20-slot schedule must not be silently rewritten');
   assert.equal(historical.error,'cannot-replace-started-real-league-schedule');
 
   const freshSeason={...data.season,seasonId:'2036/37',
@@ -151,15 +152,21 @@ test('checked-in league standings use only registered real participants and rese
    managerCareerSchedules:{},sched:{}};
   const fresh=runLeagueHelpers(data.clubs,freshSeason);
   const scheduled=fresh.schedule(league,freshSeason.standings[league]);
-  assert.equal(scheduled.ok,true,league+' should create a clean calendar for the next unplayed season');
-  assert.deepEqual(Array.from(scheduled.teams),teams,
-   'catalogue-only clubs must not be injected into the active competition');
+  assert.equal(scheduled.ok,true,league+' should create a 20-slot schedule in a clean season');
+  assert.equal(scheduled.teams.length,20);
+  assert.equal(scheduled.realTeams.length,teams.length);
+  assert.deepEqual(new Set(scheduled.realTeams),new Set(teams));
+  assert.equal(scheduled.fill.length,20-teams.length);
+  assert.ok(scheduled.fill.every(row=>!teams.includes(row.club)));
+  assert.ok(scheduled.fill.every(row=>!data.clubs.some(club=>club.name===row.club)),
+   'filler rows must never be promoted into the real club catalogue');
   const calendar=Fixtures.build(freshSeason.seasonId,league,scheduled.teams);
-  const expectedRounds=teams.length%2===0?(teams.length-1)*2:teams.length*2;
-  assert.equal(calendar.teamCount,teams.length);
-  assert.equal(calendar.roundCount,expectedRounds);
-  assert.equal(calendar.fixtures.length,teams.length*(teams.length-1));
-  assert.ok(calendar.fixtures.every(fixture=>teams.includes(fixture.home)&&teams.includes(fixture.away)));
+  calendar.realTeams=scheduled.realTeams;
+  assert.equal(calendar.teamCount,20);
+  assert.equal(calendar.roundCount,38);
+  assert.equal(calendar.fixtures.length,380);
+  assert.equal(calendar.fixturesPerClub,38);
+  assert.ok(calendar.fixtures.every(fixture=>scheduled.teams.includes(fixture.home)&&scheduled.teams.includes(fixture.away)));
  }
 });
 
