@@ -2588,8 +2588,8 @@ async function managerCareerPlayRound(){
   }
   const confirmed=isBye
    ? await showManagerByePreview(club,roundState.round,calendar.roundCount,roundFixtures.length)
-   : await showManagerRoundPreview(managerFixture.home===club?managerFixture.away:managerFixture.home,
-      club,roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
+   : await showManagerRoundPreview(managerFixture.home,managerFixture.away,
+      roundState.round,calendar.roundCount,roundFixtures.length-1,substitutionPlan);
   if(!confirmed)return;
   rollbackSnapshot={season:cloneFootmotValue(SEASON),clubs:cloneFootmotValue(CLUBS)};
   const phase=managerCareerRoundPhase(roundState.round,calendar.roundCount);
@@ -3098,7 +3098,7 @@ async function acceptManagerCareerOffer(offerId){
   const decision=api.switchClub(SEASON,CLUBS,offer.id,new Date().toISOString());
   if(!decision.ok){SEASON=snapshot;return alert(managerCareerErrorMessage(decision.error));}
   const boardPlan=api.createBoardPlan(SEASON.seasonId,offer.clubName,offer.leagueName,
-   teamStrength(offer.clubName),targetCheck.scheduleTeamCount,MANAGER_CAREER_ENGINE_MATCHES);
+   teamStrength(offer.clubName),targetCheck.scheduleTeamCount,targetCheck.fixturesPerClub);
   if(!boardPlan?.ok){SEASON=snapshot;return alert('Không thể tạo mục tiêu ban lãnh đạo cho CLB mới.');}
   const board={...boardPlan.board,
    completedMatches:targetCheck.clubMatchesPlayed,
@@ -3182,7 +3182,7 @@ function renderManagerCareer(){
  const avgOvr=roster.length?(roster.reduce((sum,player)=>sum+Number(player.ovr||0),0)/roster.length).toFixed(1):'—';
  const managerTactic=getTactic(active.clubName);
  const played=Number(row?.played||0);
- const totalClubMatches=Number(active.calendar?.fixturesPerClub||MANAGER_CAREER_ENGINE_MATCHES);
+ const totalClubMatches=Number(active.calendar?.fixturesPerClub||0);
  const status=row?(played===0?'Chưa bắt đầu mùa giải':played+'/'+totalClubMatches+' trận đã đấu'):'Chưa có dữ liệu BXH';
  host.innerHTML='<div class="dsection">'+
   '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">'+
@@ -3250,16 +3250,17 @@ async function startManagerCareer(name){
   if(!schedule.ok)throw new Error(managerCareerErrorMessage(schedule.error));
   const calendar=fixturesApi.build(careerSeason.seasonId,leagueName,schedule.teams);
   if(calendar.ok)calendar.realTeams=schedule.realTeams.slice();
-  if(!calendar.ok||calendar.teamCount!==MANAGER_CAREER_ENGINE_SLOTS||
-     calendar.roundCount!==MANAGER_CAREER_ENGINE_MATCHES||
-     calendar.fixtures.length!==MANAGER_CAREER_ENGINE_SLOTS*MANAGER_CAREER_ENGINE_MATCHES/2||
-     schedule.fill.length!==MANAGER_CAREER_ENGINE_SLOTS-schedule.realTeamCount||
-     calendar.fixtures.some(fixture=>
-      !schedule.teams.includes(fixture.home)||!schedule.teams.includes(fixture.away)))
-   throw new Error('Lịch HLV không khớp lịch 20 suất/38 vòng của Match Engine.');
+  if(!calendar.ok||calendar.teamCount!==schedule.realTeamCount||
+     calendar.teamCount!==schedule.teams.length||
+     calendar.fixtures.length!==calendar.fixtureCount||
+     schedule.fill.length!==0||
+     schedule.realTeams.length!==calendar.teamCount||
+     calendar.teams.some(team=>!schedule.realTeams.includes(team))||
+     schedule.realTeams.some(team=>!calendar.teams.includes(team)))
+   throw new Error('Lịch HLV không khớp tuyệt đối với danh sách CLB thật của giải.');
   const boardPlan=api.createBoardPlan(
-   careerSeason.seasonId,name,leagueName,teamStrength(name),schedule.scheduleTeamCount,
-   MANAGER_CAREER_ENGINE_MATCHES
+   careerSeason.seasonId,name,leagueName,teamStrength(name),calendar.teamCount,
+   calendar.fixturesPerClub
   );
   if(!boardPlan?.ok)throw new Error('Không thể xác lập mục tiêu ban lãnh đạo.');
 
