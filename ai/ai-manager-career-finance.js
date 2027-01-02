@@ -122,6 +122,18 @@
    const signed=seasonStart(entry.signedSeasonId);
    return signed!==null&&start!==null&&start>=signed&&start<signed+Number(entry.contractYears);
   });
+  const seenSaleIds=new Set();
+  const saleLedger=Array.isArray(existing.saleLedger)
+   ? existing.saleLedger.filter(entry=>{
+     const id=String(entry?.id||'').trim();
+     if(!id||seenSaleIds.has(id)||!isRecord(entry)||
+        !Number.isFinite(Number(entry.feeM))||Number(entry.feeM)<0||
+        !Number.isFinite(Number(entry.wageReliefM))||Number(entry.wageReliefM)<0||
+        seasonStart(entry.seasonId)===null)return false;
+     seenSaleIds.add(id);
+     return true;
+    })
+   : [];
   return {
    ...base,
    ...(sameSeason?{
@@ -132,7 +144,8 @@
    }:{}),
    annualTransferAmortizationM:round(activeLedger.reduce((sum,item)=>sum+positive(item.annualAmortizationM),0),3),
    annualAgentFeesM:round(activeLedger.reduce((sum,item)=>sum+positive(item.annualAgentFeesM),0),3),
-   transferLedger:ledger
+   transferLedger:ledger,
+   saleLedger
   };
  }
  function calculateFFP(finance,annualWageBillM){
@@ -246,10 +259,35 @@
   next.ffp=calculateFFP(next);
   return {ok:true,finance:next,ledgerEntry};
  }
+ function recordTransferSale(finance,deal){
+  if(!isRecord(finance)||!isRecord(deal))return {ok:false,error:'invalid-sale'};
+  const id=String(deal.id||'').trim(),playerId=String(deal.playerId||'').trim();
+  const feeM=positive(deal.feeM,-1),wageReliefM=positive(deal.annualWageM,-1);
+  const seasonId=String(deal.seasonId||finance.seasonId||'');
+  if(!id||!playerId||feeM<0||wageReliefM<0||seasonStart(seasonId)===null)
+   return {ok:false,error:'invalid-sale'};
+  const sales=Array.isArray(finance.saleLedger)?finance.saleLedger:[];
+  if(sales.some(entry=>String(entry?.id||'')===id))
+   return {ok:false,error:'duplicate-sale'};
+  const ledgerEntry={
+   id,playerId,seasonId,feeM,wageReliefM,
+   buyerClubName:String(deal.buyerClubName||''),
+   recordedAt:String(deal.recordedAt||new Date().toISOString())
+  };
+  const next={
+   ...finance,
+   transferBudgetM:round(positive(finance.transferBudgetM)+feeM,3),
+   cashM:round(positive(finance.cashM)+feeM,3),
+   annualWageBillM:round(Math.max(0,positive(finance.annualWageBillM)-wageReliefM),3),
+   saleLedger:[...sales,ledgerEntry]
+  };
+  next.ffp=calculateFFP(next);
+  return {ok:true,finance:next,ledgerEntry};
+ }
  const api={
   VERSION,FFP_LIMIT,estimateAnnualWageM,createContract,isValidContract,contractStatusForSeason,
   estimateAnnualRevenueM,createClubFinance,calculateFFP,initializeWorld,
-  canRegisterTransfer,recordTransfer
+  canRegisterTransfer,recordTransfer,recordTransferSale
  };
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  root.FOOTMOTManagerCareerFinance=api;
