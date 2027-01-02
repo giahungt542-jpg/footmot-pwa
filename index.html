@@ -2186,6 +2186,12 @@ function managerCareerErrorMessage(code){
   'offer-no-longer-valid':'CLB gửi lời mời không còn đủ điều kiện để tiếp nhận HLV.',
   'not-dismissed':'Lời mời sau sa thải chỉ có thể xuất hiện sau khi ban lãnh đạo chấm dứt hợp đồng.',
   'fixture-module-unavailable':'Không tải được mô-đun lịch Manager Career.',
+  'inconsistent-league-schedule':'Lịch giải không khớp với danh sách CLB thật hoặc bảng xếp hạng. FOOTMOT không thay đổi dữ liệu.',
+  'offer-required':'Bạn chỉ được chuyển CLB khi có lời mời chính thức từ CLB khác.',
+  'offer-expired':'Lời mời làm HLV đã hết hạn. Bạn không thể nhận lời mời này nữa.',
+  'offer-no-longer-valid':'CLB gửi lời mời không còn đủ điều kiện để tiếp nhận HLV.',
+  'not-dismissed':'Lời mời sau sa thải chỉ có thể xuất hiện sau khi ban lãnh đạo chấm dứt hợp đồng.',
+  'fixture-module-unavailable':'Không tải được mô-đun lịch Manager Career.',
   'inconsistent-league-schedule':'Lịch giải không khớp với danh sách CLB thật hoặc bảng xếp hạng. FOOTMOT không thay đổi dữ liệu.'
  };
  return messages[code]||'Không thể thực hiện thao tác HLV. Dữ liệu chưa được thay đổi.';
@@ -2251,70 +2257,65 @@ function renderManagerHistory(history){
  return '<div class="dsection"><h3>Lịch sử cầm quân</h3>'+rows+'</div>';
 }
 function managerCareerCalendarHtml(active){
- const api=window.FOOTMOTManagerCareerFixtures;
- const league=active?.leagueName||'';
- if(!api)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--muted)">Không tải được mô-đun lịch thi đấu. Dữ liệu mùa giải chưa bị thay đổi.</p></div>';
- const calendar=active?.calendar;
+ const api=window.FOOTMOTManagerCareerFixtures,league=active?.leagueName||'';
+ if(!api)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--muted)">Không tải được mô-đun lịch thi đấu.</p></div>';
+ const calendar=active?.calendar,rows=SEASON?.standings?.[league]||[];
  if(!calendar){
-  const rows=SEASON?.standings?.[league]||[];
-  const canInitialize=rows.length>0&&rows.every(row=>Number(row.played||0)===0);
-  return '<div class="dsection"><h3>Lịch VĐQG · 38 vòng</h3>'+
-   '<p style="color:var(--muted);margin-top:8px">Lịch riêng của sự nghiệp HLV chưa được lưu trong bản mùa giải này.</p>'+
-   (canInitialize?'<button class="btn sm primary" style="margin-top:10px" onclick="initializeManagerCareerCalendar()">Khởi tạo lịch 38 vòng</button>':
-    '<p style="font-size:12px;color:var(--muted);margin-top:8px">Không tự tạo lại lịch vì giải đã có kết quả. FOOTMOT sẽ giữ nguyên dữ liệu hiện tại.</p>')+
+  const canInitialize=rows.length>=2&&rows.every(row=>Number(row.played||0)===0);
+  const preview=canInitialize?api.build(SEASON.seasonId,league,rows.map(row=>row.club)):null;
+  const rounds=preview?.ok?preview.roundCount:'—';
+  return '<div class="dsection"><h3>Lịch VĐQG · CLB thật</h3>'+
+   '<p style="color:var(--muted);margin-top:8px">Không tạo đội ảo. '+rows.length+' CLB thật'+
+   (rounds!=='—'?' · '+rounds+' vòng · '+preview.fixtureCount+' trận toàn giải':'')+
+   '.</p>'+
+   (canInitialize&&preview?.ok?'<button class="btn sm primary" style="margin-top:10px" onclick="initializeManagerCareerCalendar()">Khởi tạo lịch '+rounds+' vòng</button>':
+    '<p style="font-size:12px;color:var(--muted);margin-top:8px">Không thể tự tạo lịch mới vì giải đã bắt đầu hoặc danh sách CLB không hợp lệ.</p>')+
    '</div>';
  }
  if(calendar.seasonId!==SEASON?.seasonId||calendar.leagueName!==league)
-  return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch đang thuộc mùa giải hoặc giải đấu khác với hồ sơ HLV hiện tại. FOOTMOT đã khóa lịch thay vì hiển thị trận có thể sai.</p></div>';
+  return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch đang thuộc mùa giải hoặc giải đấu khác. FOOTMOT đã khóa lịch.</p></div>';
  const checked=api.validate(calendar);
- if(!checked.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch HLV không hợp lệ ('+escapeAttr(checked.error)+'). Trận đấu bị khóa để tránh ghi sai đối thủ hoặc kết quả.</p></div>';
+ if(!checked.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Lịch HLV không hợp lệ ('+escapeAttr(checked.error)+'). Trận đấu bị khóa.</p></div>';
  const fixtures=calendar.fixtures.filter(f=>f.home===active.clubName||f.away===active.clubName)
   .sort((a,b)=>a.round-b.round);
- const next=api.nextFixture(calendar,active.clubName);
- if(!next.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Không xác định được lịch của CLB đang dẫn dắt.</p></div>';
- const played=fixtures.filter(f=>f.status==='played'||f.status==='historical').length;
- const roundState=api.nextRound(calendar);
- if(!roundState.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Không xác định được vòng đấu hiện tại.</p></div>';
+ const next=api.nextFixture(calendar,active.clubName),roundState=api.nextRound(calendar);
+ if(!next.ok||!roundState.ok)return '<div class="dsection"><h3>Lịch thi đấu</h3><p style="color:var(--danger)">Không xác định được lịch CLB.</p></div>';
+ const total=calendar.fixturesPerClub,roundTotal=calendar.roundCount;
+ const played=Number(active.board?.matchesManaged??(active.board?.history?.length||0));
+ const matchProgress=Math.min(total,played);
  const roundAction=roundState.round===null
-  ? '<div style="margin-top:10px;color:var(--success);font-weight:750">Đã hoàn tất đủ 38 vòng.</div>'
+  ? '<div style="margin-top:10px;color:var(--success);font-weight:750">Đã hoàn tất '+roundTotal+' vòng.</div>'
   : '<div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:10px">'+
-    '<div style="font-weight:800">Vòng đang chờ: '+roundState.round+'/38</div>'+
-    '<div style="font-size:12px;color:var(--muted);margin:4px 0 8px">'+roundState.fixtures.length+' trận còn lại trong vòng này; trận của CLB bạn và các trận AI sẽ được xử lý cùng vòng.</div>'+
-    '<button class="btn sm primary" onclick="managerCareerPlayRound()">Chỉ đạo Vòng '+roundState.round+'</button></div>';
+    '<div style="font-weight:800">Vòng đang chờ: '+roundState.round+'/'+roundTotal+'</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin:4px 0 8px">'+roundState.fixtures.length+' trận trong vòng này'+
+    (roundState.byeTeams.includes(active.clubName)?' · CLB của bạn được nghỉ lượt.':'')+
+    '.</div><button class="btn sm primary" onclick="managerCareerPlayRound()">'+
+    (roundState.byeTeams.includes(active.clubName)?'Xử lý vòng nghỉ':'Chỉ đạo Vòng '+roundState.round)+'</button></div>';
  const nextHtml=next.fixture
   ? '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">'+
     '<div style="font-size:11px;font-weight:800;color:var(--accent);letter-spacing:.4px">TRẬN TIẾP THEO · VÒNG '+next.fixture.round+'</div>'+
     '<div style="font-size:17px;font-weight:900;margin-top:6px">'+
     (next.fixture.home===active.clubName?'Sân nhà · ':'Sân khách · ')+
-    (()=>{
-     const rival=next.fixture.home===active.clubName?next.fixture.away:next.fixture.home;
-     const prefix=league+' · Đội ';
-     return rival.startsWith(prefix)?'Đội bổ sung (AI '+escapeAttr(rival.slice(prefix.length))+')':escapeAttr(rival);
-    })()+'</div>'+
+    escapeAttr(next.fixture.home===active.clubName?next.fixture.away:next.fixture.home)+'</div>'+
     '<div style="font-size:12px;color:var(--muted);margin-top:4px">Chưa thi đấu · Chưa có kết quả</div></div>'
-  : '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">Đã hoàn tất toàn bộ 38 trận VĐQG.</div>';
- const rows=fixtures.map(f=>{
-  const home=f.home===active.clubName;
-  const opponent=home?f.away:f.home;
-  const fillerPrefix=league+' · Đội ';
-  const opponentLabel=opponent.startsWith(fillerPrefix)
-   ? 'Đội bổ sung (AI '+escapeAttr(opponent.slice(fillerPrefix.length))+')'
-   : escapeAttr(opponent);
+  : '<div style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)">Đã hoàn tất toàn bộ '+total+' trận của CLB.</div>';
+ const resultRows=fixtures.map(f=>{
+  const home=f.home===active.clubName,opponent=home?f.away:f.home;
   const result=f.status==='historical'?'Trước khi nhận chức':f.status==='played'&&f.result
-   ? f.result.homeGoals+' - '+f.result.awayGoals
-   : 'Chưa đá';
+   ? f.result.homeGoals+' - '+f.result.awayGoals:'Chưa đá';
   return '<div style="display:grid;grid-template-columns:52px 1fr auto;gap:8px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line);font-size:12px">'+
-   '<b>V'+f.round+'</b><span>'+(home?'vs ':'@ ')+opponentLabel+'</span>'+
+   '<b>V'+f.round+'</b><span>'+(home?'vs ':'@ ')+escapeAttr(opponent)+'</span>'+
    '<span style="color:'+(f.status==='played'?'var(--success)':'var(--muted)')+'">'+result+'</span></div>';
  }).join('');
  return '<div class="dsection"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">'+
-  '<div><h3>Lịch VĐQG · 38 vòng</h3><p style="font-size:12px;color:var(--muted);margin-top:4px">Lịch đã lưu ổn định · '+checked.fixtureCount+' trận toàn giải</p></div>'+
-  '<b style="font-size:14px">'+played+'/38 trận</b></div>'+
-  '<div style="height:7px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:10px"><div style="height:100%;width:'+Math.round(played/38*100)+'%;background:var(--accent)"></div></div>'+
+  '<div><h3>Lịch VĐQG · CLB thật</h3><p style="font-size:12px;color:var(--muted);margin-top:4px">'+
+  calendar.teamCount+' CLB thật · '+roundTotal+' vòng · '+checked.fixtureCount+' trận toàn giải</p></div>'+
+  '<b style="font-size:14px">'+matchProgress+'/'+total+' trận HLV chỉ đạo</b></div>'+
+  '<div style="height:7px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:10px"><div style="height:100%;width:'+Math.round(matchProgress/Math.max(1,total)*100)+'%;background:var(--accent)"></div></div>'+
   nextHtml+roundAction+
-  '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:750;padding:6px 0">Xem toàn bộ 38 vòng của CLB</summary>'+
-  '<div style="margin-top:8px">'+rows+'</div></details>'+
-  '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">Mỗi lần chỉ đạo vòng, trận của CLB bạn dùng đội hình/chiến thuật đã lưu; các trận còn lại do AI xử lý và đồng bộ vào BXH, thống kê, chấn thương và lịch sử. Thay người/đổi chiến thuật thủ công giữa trận và các giải knock-out sẽ được nối ở giai đoạn kế tiếp.</p></div>';
+  '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:750;padding:6px 0">Xem lịch '+total+' trận của CLB</summary>'+
+  '<div style="margin-top:8px">'+resultRows+'</div></details>'+
+  '<p style="font-size:11.5px;color:var(--muted);margin-top:10px">Chỉ các CLB có thật trong bảng xếp hạng tham gia. Nếu số đội lẻ, mỗi vòng sẽ có một CLB nghỉ; lượt nghỉ không được tính vào số trận đã đấu.</p></div>';
 }
 function managerSubstitutionPreviewHtml(plan){
  const orders=Array.isArray(plan?.orders)?plan.orders:[];
@@ -2330,17 +2331,28 @@ function managerSubstitutionPreviewHtml(plan){
  return '<div style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:9px;text-align:left">'+
   '<b style="font-size:12px">Kế hoạch thay người đã lưu</b>'+rows+'</div>';
 }
-async function showManagerRoundPreview(home,away,round,aiCount,substitutionPlan){
+async function showManagerRoundPreview(home,away,round,roundCount,otherMatchCount,substitutionPlan){
  const result=await popCard(
-  '<b style="font-size:18px">⚽ Vòng '+round+'/38 · Trận của bạn</b>'+
+  '<b style="font-size:18px">⚽ Vòng '+round+'/'+roundCount+' · Trận của bạn</b>'+
   renderPreMatchLineupHtml(home,away)+
   '<div style="margin-top:12px;padding:10px;border:1px solid rgba(150,170,200,.18);border-radius:10px;text-align:left">'+
-  '<b>'+aiCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận này sẽ do AI mô phỏng cùng vòng. Đội của bạn dùng đội hình và chiến thuật đã lưu; Match Engine tự xử lý sự kiện và thay người.</p>'+
-  '<p style="font-size:12px;color:var(--muted);margin-top:6px">Các lệnh thay người đã lưu sẽ được áp dụng đúng phút; thay người do chấn thương/thẻ đỏ vẫn do Match Engine xử lý. Đổi chiến thuật trực tiếp trong trận chưa có ở giai đoạn này.</p></div>'+
+  '<b>'+otherMatchCount+' trận còn lại</b><p style="font-size:12px;color:var(--muted);margin-top:4px">Các trận này giữa những CLB thật sẽ do AI mô phỏng cùng vòng. Đội của bạn dùng đội hình và chiến thuật đã lưu.</p>'+
+  '<p style="font-size:12px;color:var(--muted);margin-top:6px">Các lệnh thay người đã lưu sẽ được áp dụng đúng phút; thay người do chấn thương/thẻ đỏ vẫn do Match Engine xử lý.</p></div>'+
   managerSubstitutionPreviewHtml(substitutionPlan)+
   '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px">'+
   '<button class="btn" data-v="cancel">Quay lại</button>'+
   '<button class="btn primary" data-v="start">Bắt đầu vòng đấu</button></div>',
+  '#17314a'
+ );
+ return result?.v==='start';
+}
+async function showManagerByePreview(club,round,roundCount,matchCount){
+ const result=await popCard(
+  '<b style="font-size:18px">🗓️ Vòng '+round+'/'+roundCount+' · '+escapeAttr(club)+' nghỉ lượt</b>'+
+  '<p style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.6">Giải có số CLB lẻ nên đội của bạn không có trận ở vòng này. '+matchCount+' trận còn lại giữa các CLB thật sẽ được AI mô phỏng; lượt nghỉ không tính vào số trận đã chỉ đạo.</p>'+
+  '<div style="display:flex;gap:8px;justify-content:center;margin-top:14px">'+
+  '<button class="btn" data-v="cancel">Quay lại</button>'+
+  '<button class="btn primary" data-v="start">Tiếp tục vòng nghỉ</button></div>',
   '#17314a'
  );
  return result?.v==='start';
@@ -2616,15 +2628,13 @@ async function initializeManagerCareerCalendar(){
    return alert('Lịch hiện tại không hợp lệ. FOOTMOT giữ nguyên dữ liệu để tránh ghi đè.');
   }
   const rows=SEASON?.standings?.[state.active.leagueName]||[];
-  if(!rows.length||rows.some(row=>Number(row.played||0)>0))
+  if(rows.length<2||rows.some(row=>Number(row.played||0)>0))
    return alert('Không thể tự tạo lịch mới sau khi giải đã có kết quả. Dữ liệu mùa cũ được giữ nguyên.');
   const rollbackSnapshot=cloneFootmotValue(SEASON);
-  let schedule,calendar;
-  try{
-   schedule=leagueSchedule(state.active.leagueName,rows);
-   calendar=fixtureApi.build(SEASON.seasonId,state.active.leagueName,schedule.teams);
-  }catch(error){PLAYERS=rollbackSnapshot.players;CLUBS=rollbackSnapshot.clubs;SEASON=rollbackSnapshot.season;throw error;}
-  if(!calendar.ok){SEASON=rollbackSnapshot;return alert('Không thể tạo lịch 38 vòng: '+calendar.error);}
+  const builtSchedule=managerCareerRealLeagueSchedule(state.active.leagueName,rows);
+  if(!builtSchedule.ok)return alert(managerCareerErrorMessage(builtSchedule.error));
+  const calendar=fixtureApi.build(SEASON.seasonId,state.active.leagueName,builtSchedule.teams);
+  if(!calendar.ok){SEASON=rollbackSnapshot;return alert('Không thể tạo lịch CLB thật: '+calendar.error);}
   SEASON.managerCareer={...SEASON.managerCareer,active:{...state.active,calendar}};
   if(!await persistMutationOrRollback(
    {season:rollbackSnapshot},snapshot=>{SEASON=snapshot.season;},
@@ -2637,7 +2647,6 @@ async function initializeManagerCareerCalendar(){
   endSeasonMutation('manager-calendar');
  }
 }
-
 function managerSubstitutionPlanHtml(active){
  const api=managerCareerApi(),validated=api?.validateSubstitutionPlan(active?.substitutionPlan);
  if(!validated?.ok)return '<div class="dsection"><h3>Kế hoạch thay người</h3><p style="color:var(--danger)">Kế hoạch đã lưu không hợp lệ. Không thể sử dụng trước khi sửa lại.</p></div>';
