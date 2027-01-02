@@ -3161,7 +3161,7 @@ function renderManagerCareer(){
     (canStart?'':' · '+escapeAttr(managerCareerErrorMessage(readiness.error)))+'</option>';
   }).join('');
   const eligibilityMessage=available.length
-   ? 'Nhận chức trước vòng 1. Manager Career dùng 20 suất/38 vòng như Match Engine; suất thiếu được mô phỏng nội bộ.'
+   ? 'Nhận chức trước vòng 1. Lịch được tạo theo đúng số CLB thật của giải; giải có số CLB lẻ sẽ có lượt nghỉ.'
    : 'Chưa có giải nào đủ dữ liệu CLB thật hoặc giải đã bắt đầu mùa.';
   host.innerHTML='<div class="dsection">'+
    '<h2 style="margin-bottom:8px">Chưa có hồ sơ HLV</h2>'+
@@ -3171,7 +3171,7 @@ function renderManagerCareer(){
    '<button class="btn primary" '+(available.length?'':'disabled')+' onclick="startManagerCareerFromSelect()">Nhận chức HLV</button></div>'+
    '<p style="color:var(--muted);font-size:12px;margin-top:10px">'+escapeAttr(eligibilityMessage)+'</p></div>'+
    '<div class="dsection"><h3>Phạm vi Manager Career</h3>'+
-   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Manager Career dùng mô hình lịch Match Engine: 20 suất, 38 vòng và 380 trận. CLB thật được giữ trong danh mục; các suất còn thiếu chỉ được mô phỏng nội bộ trong Career World, không tạo CLB hay cầu thủ mới. Hợp đồng và tài chính chỉ khởi tạo sau khi bạn xác nhận nhận chức.</p></div>';
+   '<p style="color:var(--muted);margin-top:8px;line-height:1.6">Manager Career sử dụng lịch vòng tròn hai lượt theo đúng danh sách CLB thật của giải. Số vòng, số trận mỗi vòng và tổng số trận được tính từ quy mô giải; giải có số CLB lẻ sẽ có lượt nghỉ tự nhiên. Không thêm CLB giả hoặc cầu thủ giả vào giải. Hợp đồng và tài chính chỉ khởi tạo trong Career World sau khi bạn xác nhận nhận chức.</p></div>';
   return;
  }
  const club=CLUBS.find(item=>item.name===active.clubName);
@@ -3183,7 +3183,7 @@ function renderManagerCareer(){
  const managerTactic=getTactic(active.clubName);
  const played=Number(row?.played||0);
  const totalClubMatches=Number(active.calendar?.fixturesPerClub||0);
- const status=row?(played===0?'Chưa bắt đầu mùa giải':played+'/'+totalClubMatches+' trận đã đấu'):'Chưa có dữ liệu BXH';
+ const status=row?(played===0?'Chưa bắt đầu mùa giải':played+'/'+(totalClubMatches||'—')+' trận đã đấu'):'Chưa có dữ liệu BXH';
  host.innerHTML='<div class="dsection">'+
   '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">'+
   '<div><span class="status-badge" style="background:rgba(46,230,107,.12);color:#54e58a">ĐANG ĐƯƠNG NHIỆM</span>'+
