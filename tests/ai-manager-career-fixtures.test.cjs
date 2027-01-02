@@ -227,3 +227,39 @@ test('odd real-club leagues create byes without synthetic teams and infer unequa
  assert.equal(archived.calendar.fixtures.filter(row=>row.status==='historical').length,9);
  assert.equal(archived.calendar.fixtures.every(row=>row.result===null),true);
 });
+
+test('double round-robin calendars adapt across every supported league size',()=>{
+ for(let count=2;count<=64;count++){
+  const participants=Array.from({length:count},(_,index)=>'League '+count+' Club '+(index+1));
+  const calendar=Fixtures.build('2037/38','League '+count,participants);
+  const expectedRounds=count%2===0?(count-1)*2:count*2;
+  const expectedFixtures=count*(count-1);
+  assert.equal(calendar.ok,true,'league size '+count);
+  assert.equal(calendar.teamCount,count);
+  assert.equal(calendar.roundCount,expectedRounds);
+  assert.equal(calendar.fixtures.length,expectedFixtures);
+  assert.equal(Fixtures.validate(calendar).ok,true,'calendar size '+count);
+  const matchesByPair=new Map();
+  const appearances=new Map(participants.map(name=>[name,0]));
+  for(const fixture of calendar.fixtures){
+   const key=[fixture.home,fixture.away].sort().join('|');
+   matchesByPair.set(key,(matchesByPair.get(key)||[]).concat(fixture));
+   appearances.set(fixture.home,appearances.get(fixture.home)+1);
+   appearances.set(fixture.away,appearances.get(fixture.away)+1);
+  }
+  assert.equal(matchesByPair.size,count*(count-1)/2);
+  for(const [pair,meetings] of matchesByPair){
+   assert.equal(meetings.length,2,'two legs for '+pair+' in '+count+'-team league');
+   assert.equal(meetings[0].home,meetings[1].away);
+   assert.equal(meetings[0].away,meetings[1].home);
+  }
+  assert.ok([...appearances.values()].every(value=>value===2*(count-1)));
+  for(let round=1;round<=expectedRounds;round++){
+   const roundFixtures=calendar.fixtures.filter(item=>item.round===round);
+   assert.equal(roundFixtures.length,Math.floor(count/2));
+   const roundTeams=roundFixtures.flatMap(item=>[item.home,item.away]);
+   assert.equal(new Set(roundTeams).size,roundTeams.length);
+   assert.equal(roundTeams.length,count-(count%2));
+  }
+ }
+});
