@@ -23,6 +23,7 @@ function createLoader({ raw = null, desktopEnabled = false, desktopData = null }
   };
   const context = {
     LS_BUNDLE: 'footmot_v5_bundle',
+    LS_CAREER_BUNDLE: 'footmot_v5_career_bundle',
     PLAYERS: state.initialPlayers,
     CLUBS: [{ name: 'untouched-club' }],
     SEASON: { seasonId: 'untouched-season' },
@@ -39,17 +40,30 @@ function createLoader({ raw = null, desktopEnabled = false, desktopData = null }
     localStorage: {
       getItem(key) {
         state.reads.push(key);
-        return raw;
+        return key === 'footmot_v5_bundle' ? raw : null;
       },
       setItem(key, value) {
         state.writes.push({ key, value });
-      }
+      },
+      removeItem(key) { state.writes.push({ key, remove: true }); }
     },
     migrateData() { state.migrations += 1; },
     saveData: async options => { state.saves.push(options); },
     alert: message => state.alerts.push(message),
     console: { error() {} }
   };
+  context.setFootmotDataContext=scope=>{
+    if(scope?.kind==='career'){
+      context.window.FOOTMOTDataContext={kind:'career',careerId:scope.careerId,
+        baselineHash:scope.baselineHash,seasonId:scope.seasonId};
+      context.window.FOOTMOTCareerScopeActive=true;
+      return {ok:true,kind:'career'};
+    }
+    context.window.FOOTMOTDataContext={kind:'ordinary'};
+    context.window.FOOTMOTCareerScopeActive=false;
+    return {ok:true,kind:'ordinary'};
+  };
+  if(!context.window.FOOTMOTDataContext)context.window.FOOTMOTDataContext={kind:'ordinary'};
   const loadData = vm.runInNewContext(loaderSource + '\nloadData', context);
   return { loadData, context, state };
 }

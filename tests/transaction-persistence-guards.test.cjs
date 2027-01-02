@@ -41,6 +41,7 @@ function standingsResetHarness(season, clubs, saveData) {
     SEASON: season,
     CLUBS: clubs,
     blockedInSandbox: () => false,
+    managerCareerBlockAction: () => false,
     beginSeasonMutation: () => true,
     endSeasonMutation: () => true,
     askConfirm: async () => true,
@@ -229,7 +230,7 @@ test('standings auto-rank and award/history mutations require confirmed storage 
   assert.ok(awardWrapper.includes('await persistMutationOrRollback'));
   assert.ok(awardWrapper.includes('await rollbackMutationSnapshot'));
 
-  const history = section('view.onclick=async e=>', '\nconst tab=document.createElement');
+  const history = section("view.onclick=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;", '\nconst tab=document.createElement');
   assert.equal((history.match(/await persistMutationOrRollback/g) || []).length, 2);
   assert.doesNotMatch(history, /await saveData\(\)/);
 

@@ -69,7 +69,7 @@
   // Global async entry points that can mutate PLAYERS, CLUBS, or SEASON.
   [
     'resetDefaultData', 'savePlayer', 'deletePlayer', 'deleteClub', 'saveClub', 'saveStandings',
-    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason',
+    'advancePhase', 'resetStandingsZero', 'confirmCloseSeason', 'startManagerCareer', 'resignManagerCareer',
     'closeSandbox', 'openSandbox', 'simulateBracketMatch', 'uvPickBallon',
     'mkConfirmProposal', 'mkRejectProposal', 'mkManual',
     'applyChangeSeason', 'confirmDeleteAndChangeSeason', 'mkGenerateProposals',
@@ -428,6 +428,7 @@
   }
 
   async function pull(remote) {
+    if ((typeof window !== 'undefined' && window.FOOTMOTCareerScopeActive === true)) throw new Error('Không thể áp dụng dữ liệu cloud khi Career World riêng đang hoạt động.');
     const mine = snap(), mineHash = hashOf(mine), m = meta();
     if (mineHash !== hashOf(remote.payload)) {
       await saveOnDevice(mine, 'truoc-khi-tai-ve');
@@ -450,6 +451,7 @@
     } else setMeta(remote.updated_at, hash());
   }
   async function push(remote, reason) {
+    if ((typeof window !== 'undefined' && window.FOOTMOTCareerScopeActive === true)) throw new Error('Không thể tải Career World lên vùng cloud của AI World thường.');
     const data = snap(), h = hashOf(data);
     if (!valid(data)) throw new Error('Dữ liệu máy này trống, không ghi lên cloud');
     if (hasActiveEditor()) throw new Error('Đang mở trình chỉnh sửa. Hãy lưu hoặc đóng cửa sổ trước khi đồng bộ.');
@@ -516,6 +518,11 @@
   }
 
   async function sync(manual) {
+    if (typeof window !== 'undefined' && window.FOOTMOTDataReady === false)
+      return status('⏳ Đang nạp dữ liệu FOOTMOT…');
+    // Career World is a separate local save scope. Never upload it to the
+    // ordinary AI World cloud row or apply ordinary cloud data over it.
+    if ((typeof window !== 'undefined' && window.FOOTMOTCareerScopeActive === true)) return status('Career World riêng · đồng bộ cloud đang tạm khóa');
     // A pending dialog already owns the user's attention. Check this before
     // the busy/retry branch so timer ticks cannot queue a stale second sync.
     if (asking) return;
@@ -564,6 +571,7 @@
   const validOwnedBackupEntry = x => !!x && x.uid === user.id && validBackupEntry(x);
 
   async function history() {
+    if ((typeof window !== 'undefined' && window.FOOTMOTCareerScopeActive === true)) return alert('Bản sao lưu cloud thuộc vũ trụ FOOTMOT thường. Hãy xóa hoặc thoát Career World trước khi khôi phục cloud.');
     let cloud = [], note = '';
     const { data, error } = await db.from('footmot_backups').select('id,created_at,device,reason,players').eq('owner_id', user.id).order('created_at', { ascending: false }).limit(20);
     if (error) note = '\n(Không tải được danh sách trên cloud)';
@@ -578,6 +586,7 @@
     if (pick) await restore(pick);
   }
   async function restore({ x, where }) {
+    if ((typeof window !== 'undefined' && window.FOOTMOTCareerScopeActive === true)) return alert('Không thể khôi phục bản cloud vào Career World riêng.');
     if (!await ask('Khôi phục bản này?\\nDữ liệu hiện tại sẽ được sao lưu trước.', [['Khôi phục', 1]])) return;
     if (busy) return alert('Đang đồng bộ, thử lại sau vài giây.');
     busy = true;
@@ -653,7 +662,7 @@
   const later = () => { clearTimeout(wait); wait = setTimeout(sync, 3000); };
   saveData = async function (options = {}) {
     await queueLocalWrite(() => localSave(options));
-    if (user) later();
+    if (user && !(typeof window !== 'undefined' && window.FOOTMOTCareerScopeActive === true)) later();
   };
 
   // Supabase PKCE stores one pending verifier per auth client. Prevent a

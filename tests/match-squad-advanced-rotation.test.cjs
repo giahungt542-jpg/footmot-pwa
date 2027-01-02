@@ -874,3 +874,73 @@ test('a same-minute substitution cannot replace a player who was sent off', () =
   assert.equal(result.events.some(event=>event.type==='substitution'),false);
   assert.equal(result.sides.home.activePlayers.length,10);
 });
+
+
+test('a manager substitution order replaces automatic waves and executes the chosen players at the chosen minute',()=>{
+ const home=makeSquad('home'),away=makeSquad('away');
+ const result=Squad.runSubstitutionEngine({
+  events:[],
+  home:side('home',home),
+  away:side('away',away),
+  plannedSubstitutions:{
+   home:[{minute:57,playerOffId:'home-st',playerOnId:'home-st2',intent:'attack'}]
+  },
+  random:()=>0.5
+ });
+ const changes=result.sides.home.substitutions;
+ assert.equal(changes.length,1,
+  'a saved manager plan suppresses AI tactical waves for that side');
+ assert.equal(changes[0].minute,57);
+ assert.equal(changes[0].playerOffId,'home-st');
+ assert.equal(changes[0].playerOnId,'home-st2');
+ assert.equal(changes[0].managerPlanned,true);
+ assert.equal(changes[0].reason,'Theo kế hoạch HLV');
+ assert.equal(result.sides.home.minutes['home-st'],57);
+ assert.equal(result.sides.home.minutes['home-st2'],33);
+ assert.deepEqual(result.sides.home.plannedSubstitutionResults.map(item=>item.status),['applied']);
+ assert.ok(result.sides.away.substitutions.length>0,
+  'the unmanaged opponent still uses normal AI substitution behaviour');
+});
+
+test('manager plans can use half-time and three in-play windows within the five-sub cap',()=>{
+ const home=makeSquad('home'),away=makeSquad('away');
+ const result=Squad.runSubstitutionEngine({
+  events:[],
+  home:side('home',home),
+  away:side('away',away),
+  plannedSubstitutions:{
+   home:[
+    {minute:46,playerOffId:'home-lw',playerOnId:'home-wing2',intent:'attack'},
+    {minute:46,playerOffId:'home-st',playerOnId:'home-st2',intent:'attack'},
+    {minute:57,playerOffId:'home-cm1',playerOnId:'home-cam2',intent:'fresh'},
+    {minute:73,playerOffId:'home-rw',playerOnId:'home-young-lw',intent:'attack'},
+    {minute:83,playerOffId:'home-cdm',playerOnId:'home-cb3',intent:'defend'}
+   ]
+  },
+  random:()=>0.5
+ });
+ const homeResult=result.sides.home;
+ assert.equal(homeResult.substitutions.length,5);
+ assert.equal(homeResult.substitutionCount,5);
+ assert.equal(homeResult.halftimeSubstitutionCount,2);
+ assert.deepEqual(homeResult.substitutionWindows,[57,73,83]);
+ assert.equal(homeResult.plannedSubstitutionResults.filter(item=>item.status==='applied').length,5);
+ assert.ok(homeResult.substitutions.every(event=>event.managerPlanned===true));
+});
+
+test('invalid or unavailable manager substitution orders are reported and never replaced by random AI waves',()=>{
+ const home=makeSquad('home'),away=makeSquad('away');
+ const result=Squad.runSubstitutionEngine({
+  events:[],
+  home:side('home',home),
+  away:side('away',away),
+  plannedSubstitutions:{
+   home:[{minute:57,playerOffId:'home-not-on-pitch',playerOnId:'home-st2',intent:'attack'}]
+  },
+  random:()=>0.5
+ });
+ assert.equal(result.sides.home.substitutions.length,0);
+ assert.deepEqual(result.sides.home.plannedSubstitutionResults.map(item=>({
+  status:item.status,reason:item.reason
+ })),[{status:'skipped',reason:'player-not-on-pitch'}]);
+});

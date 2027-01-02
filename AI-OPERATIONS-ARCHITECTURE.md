@@ -414,3 +414,79 @@ The current application frequently mutates shared objects in place before callin
 - Match scoring is rebuilt from a chronological active-XI timeline in 15-minute phases, split again at substitutions, injuries and dismissals. A change displayed at minute M applies from minute M+1; each phase uses the players actually on the pitch, their role/OVR profile, available traits, team tactics and numerical advantage. The old starting-XI open-play sample is replaced rather than stacked with a second substitution-scoring modifier. Set-piece goals are retained, while red-card low-block tactics continue to affect later phases without double-applying the legacy scoring conversion.
 - Pre-match lineup previews use read-only availability and tactic lookups. Opening a preview must not create or normalize season-stat rows, persist an inferred club tactic, or otherwise mutate the saved season. The PWA cache revision is advanced when the app shell receives this match-engine behavior.
 
+
+
+## Manager Career foundation (incremental rollout)
+- The next Manager Career slice introduces a pure deterministic 38-round fixture-calendar module for a 20-team domestic league. It generates 380 fixtures with stable season/league/round/home/away IDs, exactly 10 matches per round, every club appearing once per round, and a home/away reversal for every pair across the two legs. Validation rejects duplicate fixture IDs, repeated teams in a round, malformed team lists and unbalanced pairings.
+- The fixture module is deliberately precached and independently tested but is not yet connected to live season state or match simulation. The integration step must reconcile the existing league schedule/filler teams, preserve prior results, and enforce one-time fixture transitions before the calendar is exposed in the HLV UI.
+
+
+- The first slice stores one active manager appointment and a capped history in `SEASON.managerCareer`. The profile travels with the existing `{ players, clubs, season }` save bundle and its backup/sync path.
+- `ai/ai-manager-career.js` is deterministic and side-effect-free. It validates exact club identity, current domestic-league membership and a zero-played league before accepting an appointment; it refuses a second simultaneous job and records resignation history.
+- The UI adds a Manager tab and a “Trở thành HLV” action on club profiles. The permission contract reserves lineup, tactics, substitutions and direction of the managed club's matches, while excluding edits to player profiles, OVR, traits, results, other clubs and global season data.
+- This is only the appointment/profile foundation. It does not yet simulate fixtures, alter league tables, create wages/contracts, award board trust or change the transfer market. Those systems will be added in separate validated stages.
+- Season rollover mutates the existing `SEASON` object and resets selected competition fields rather than replacing the whole object, so this profile is retained. Regression tests cover eligibility, one-job exclusivity, resignation history and least-privilege permissions.
+
+
+## Manager Career foundation — first implementation slice
+
+- `ai/ai-manager-career.js` stores a versioned manager profile under `SEASON.managerCareer`, including the active club, domestic league, appointment season/date, and a bounded history of previous jobs. The domain module is deterministic and does not mutate its input snapshot.
+- Appointment eligibility is checked against the selected club's unique record and its actual domestic-league standings. Every row in that league must have a valid `played` count of zero, and its `phaseByLeague` marker must be phase 1 (or absent, which defaults to phase 1). Progress in a different domestic league does not block an otherwise eligible appointment.
+- Appointment and resignation use the same durable persistence/rollback helper as season mutations. Both workflows are registered with the application-wide remote-apply mutation tracker.
+- The HLV tab and club-detail action expose the saved appointment profile. Ineligible clubs are visibly disabled; the current season is not reset to enable a late appointment.
+- This slice does **not** yet simulate the manager's 38 domestic fixtures, build a match-by-match season schedule, provide an in-match control UI, or enforce the full manager permission boundary across every player/club editor. Those are explicit follow-up stages. The current dashboard states these limits and appointment itself does not create match results.
+- Wages/contracts, board objectives/confidence, competitive transfer bidding, revenue accounting and FFP are not implemented by this slice. Do not infer or fabricate financial values until the all-club contract model is designed and migrated.
+
+
+- The legacy squad/formation editor is now reachable from the HLV dashboard but is restricted to the appointed club during an active career. Its pre-existing local formation save remains device-local in `footmot-squads-v1`; Match Engine already reads that formation, but cross-device lineup synchronization remains a separate follow-up.
+- The unrestricted global transfer window is hidden and its open/generate/accept/reject/manual deal handlers fail closed while a Manager Career appointment is active. A manager-specific market is not yet implemented, so the player cannot use generic transfers as a substitute.
+
+## Manager Career permission boundary — first enforcement pass
+
+- ai/ai-manager-career.js now exposes authorize(): without an active appointment it preserves existing app behavior; with an appointment it applies least-privilege checks. Only lineup management, tactics, substitutions and direct management of the appointed club's matches are declared as manager capabilities. Unknown, global-edit and other-club capabilities are not granted.
+- The main player CRUD entry points reject profile/OVR/trait edits and deletions while a manager appointment is active. Club CRUD similarly rejects edits and deletion, and non-managed club cards no longer expose those controls during an appointment.
+- Manual standings/result editing, rating/stat overrides, trait-role edits, bracket-team edits and manual knockout winner selection are blocked at their mutation entry points. The related global controls are disabled or hidden to make the restriction visible; the guards remain in place even if a stale UI or direct click reaches a handler.
+- The manager retains the existing coaching surface for the appointed club: tactic changes and lineup ordering are checked against the managed club. Repositioning a player's master profile is still treated as a global player-profile edit, not a lineup action.
+- Bulk phase simulation is blocked only when the selected domestic league is the manager's league, because the existing 7/24/38-phase flow would otherwise simulate the managed club's fixtures without the user. Other domestic leagues can still be advanced by AI World. A knockout fixture involving the managed club is held rather than auto-simulated until the Manager Career match controller is connected.
+- The PWA shell cache is advanced to footmot-v18 so installed clients refresh the updated permission behavior.
+- This is a first enforcement pass over the major editor, season, standings and knockout paths—not a claim that every mutation route or the full 38-round/cup match experience is finished. Continue the mutation-surface audit and add tests as each new manager workflow is connected.
+
+## Manager Career domestic matchday — first playable round flow
+
+- The dedicated deterministic fixture calendar is stored inside the active Manager Career record and is validated against the current season and domestic league. Its 38 rounds use the exact existing Match Engine home/away rotation.
+- A matchday can only start with exactly ten outstanding fixtures for the earliest pending round and exactly one fixture for the appointed club. The round's ten pairings and home/away order are checked against the Match Engine schedule before simulation.
+- Before any results are generated, all twenty teams must have a unique row and their played count must equal the previous completed round. Existing match-history fixture IDs are checked to prevent duplicate rounds.
+- The manager sees both starting lineups, formations and the bench before confirming the round. The manager's saved, save-backed XI and tactic are used for that club's match. The manager can also save up to five pre-planned substitutions across half-time and three in-play windows; the Match Engine validates and applies them chronologically, while injury/red-card exits remain automatic safety handling. Fully interactive live substitutions and tactical intervention during the match are still a later stage and are disclosed before kickoff.
+- The other nine matches in the round are simulated by AI in the same transaction. Real-team matches pass through the existing Match Engine and update standings, player-season statistics, availability/injury/suspension state, head-to-head and match history. Synthetic filler-vs-filler games continue to use the same lightweight score path as AI World.
+- Each played match detail is tagged with its stable fixture ID. Duplicate history and duplicate match-stat ledger writes abort the whole round. The immutable fixture calendar, match history, standings and related season data are committed together with strict persistence and rollback on failure.
+- The manager's match replay opens only after the round is durably saved. If the replay UI fails, the saved result remains intact and the user is told that only the replay failed.
+- This first playable flow covers domestic league matchdays only. Knockout/cup/Champions League control, live user-driven substitutions and tactical changes during a match, board objectives/confidence, contracts, wages, budgets, transfers and FFP remain staged work. The PR remains Draft and must not be described as the complete Manager Career mode.
+
+## Manager Career board objectives and confidence — domestic league
+
+- A board plan is created at appointment using the appointed club's current team strength. The domestic target scales by strength: elite teams are expected to challenge for the title, strong teams target the top four, then top six/top ten/top fourteen, while weaker teams target survival.
+- The short-term objective is at least one win in each rolling five-match window. The result window, completed/failed windows, season target and confidence are stored in the same save as the manager appointment.
+- Board confidence changes from the manager's result, current league position relative to the club's target, completion of five-match objectives, and the user-selected prestige opponent. The confidence value is bounded; dismissal risk only appears after confidence falls to a very low threshold and at least two five-match windows have failed. A single poor run does not automatically dismiss the manager.
+- Because the current club data has no authoritative derby/rivalry metadata, the HLV chooses one domestic opponent as a prestige rival. FOOTMOT labels it as a manager-selected prestige match, not an official derby. Its W/D/L record and confidence impact are tracked in the board plan.
+- The final domestic target is assessed when the manager completes round 38. This board system is domestic-only for now; continental/cup objectives will be connected when managed knockout fixtures are playable.
+
+- Manager Career knockout fixtures now use the appointed club's saved XI/tactic and saved substitution orders for quarter-finals, semi-finals and finals. The actual home/away orientation is previewed and must be explicitly confirmed for either leg.
+- A managed knockout result is immutable from the manager UI: a completed leg cannot be rerolled, and a malformed bracket with downstream results is rejected rather than silently deleting match history. Existing cup-stat and injury/suspension journals remain handled by the bracket transaction.
+- Knockout substitution instructions are forwarded to the same shared substitution engine used by league fixtures. The managed side follows the saved plan while the opponent remains AI-controlled; injury and dismissal safety handling remains automatic. The replay reports applied/skipped planned orders.
+
+
+## Global player contracts, club finance and FFP foundation
+
+- Every existing player receives a deterministic initial contract during save migration: annual/weekly wage, signing season, contract term and expiry. Valid saved contracts are preserved; moving a player through an approved transfer updates the club and creates the new club contract.
+- Every club receives a season finance record with estimated revenue, transfer budget, annual wage budget, cash, annual wage bill, transfer-fee amortization, agent fees and FFP status. The baseline is derived from club strength/value and domestic-league context.
+- Legacy transfer budgets are synchronized once with the new club-finance baseline only when the current season has no completed deals. If the save already contains completed transfers, its remaining budgets are preserved and reflected in the finance view.
+- The simplified FOOTMOT FFP rule is `(annual wages + annual transfer amortization + annual agent fees) / annual revenue <= 70%`. Transfer fees are amortized over the new contract term and agent fees are amortized over the same period. FFP checks are performed before a deal is committed.
+- Transfer acceptance updates the incoming player's contract, buyer/seller transfer budgets, buyer cash, annual wage bill, amortization and agent-fee ledger in one rollback-protected transaction. A deal that exceeds the transfer budget, wage budget or FFP limit is rejected.
+- Finance is displayed in player profiles, club profiles and the active Manager Career dashboard. Manual salary negotiation, contract renewal/expiry decisions, board-granted budget negotiations, competing bids and richer club revenue streams remain future stages; the current wages and budgets are a deterministic foundation, not a fully negotiated market.
+
+
+- Expired player contracts are marked as expired at season rollover and stop contributing to the club's annual wage bill. The transfer market treats those players as free agents: they can move on a zero-fee contract, while charging a transfer fee for an expired player is rejected. The receiving club still must pass wage-budget and FFP checks.
+- Finance initialization is idempotent across reloads and seasons. The budget map is synchronized once per season; existing completed deals preserve the remaining budget, while a new season receives a fresh baseline. Contract/finance refresh is also triggered for newly created players and clubs.
+
+
+- Board confidence first shows a dismissal warning at 15/100 or lower after at least two failed five-match windows. Actual termination is deliberately stricter: confidence must be 5/100 or lower after at least three failed windows. The dismissal is committed with the completed round, and career history records it separately from voluntary resignation.

@@ -35,6 +35,37 @@ function side(key, squad, tactic = 'balanced') {
   };
 }
 
+
+test('manager-planned substitution orders override AI tactical waves and return explicit feedback', () => {
+  const homeSquad = makeSquad();
+  const awaySquad = makeSquad();
+  const result = Squad.runSubstitutionEngine({
+    events: [],
+    home: side('home', homeSquad),
+    away: side('away', awaySquad),
+    plannedSubstitutions: {
+      home: [{
+        minute: 57,
+        playerOffId: 'cm1',
+        playerOnId: 'cm3',
+        intent: 'attack'
+      }]
+    },
+    random: () => 0.5
+  });
+
+  const managerOrder = result.sides.home.plannedSubstitutionResults;
+  assert.equal(managerOrder.length, 1);
+  assert.equal(managerOrder[0].status, 'applied');
+  assert.equal(managerOrder[0].playerOffId, 'cm1');
+  assert.equal(managerOrder[0].playerOnId, 'cm3');
+  assert.equal(result.sides.home.substitutions.filter(event => event.managerPlanned).length, 1);
+  assert.equal(result.sides.home.activePlayers.some(player => player.id === 'cm3'), true);
+  assert.equal(result.sides.home.activePlayers.some(player => player.id === 'cm1'), false);
+  assert.equal(result.sides.away.plannedSubstitutionResults.length, 0,
+    'the opponent remains under AI substitution control');
+});
+
 test('formation selector respects saved XI IDs and builds a distinct, position-aware bench', () => {
   const squad = makeSquad();
   const all = [...squad.starters, ...squad.bench];

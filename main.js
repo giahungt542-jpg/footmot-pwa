@@ -7,6 +7,7 @@ const { fileURLToPath } = require('node:url');
 const APP_HTML = path.resolve(__dirname, 'index.html');
 const DATA_DIR = process.env.FOOTMOT_DATA_DIR ? path.resolve(process.env.FOOTMOT_DATA_DIR) : path.join(app.isPackaged ? app.getPath('userData') : __dirname, 'data');
 const BUNDLE_FILE  = path.join(DATA_DIR, 'bundle.json');
+const CAREER_BUNDLE_FILE = path.join(DATA_DIR, 'career-bundle.json');
 const PLAYERS_FILE = path.join(DATA_DIR, 'players.json');
 const CLUBS_FILE   = path.join(DATA_DIR, 'clubs.json');
 const SEASON_FILE  = path.join(DATA_DIR, 'season.json');
@@ -24,6 +25,16 @@ function validDataBundle(data) {
     Array.from(data.clubs).every(club => club && typeof club === 'object' && !Array.isArray(club)) &&
     (data.season == null || (typeof data.season === 'object' && !Array.isArray(data.season)))
   );
+}
+
+function validCareerDataBundle(data) {
+  if (!validDataBundle(data) || !data.season || typeof data.season !== 'object') return false;
+  const world = data.season.managerCareer?.world;
+  return Boolean(world && typeof world === 'object' &&
+    world.version === 1 &&
+    ['backup-created', 'initialized'].includes(world.status) &&
+    typeof world.careerId === 'string' && world.careerId.trim() &&
+    typeof world.seasonId === 'string' && world.seasonId.trim());
 }
 
 function isTrustedRenderer(event) {
@@ -213,6 +224,46 @@ ipcMain.handle('save-data', (e, data) => {
     return { ok: true };
   } catch (err) {
     console.error('save-data error:', err);
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('load-career-data', (e) => {
+  try {
+    assertTrustedRenderer(e);
+    ensureDataDir();
+    if (!fs.existsSync(CAREER_BUNDLE_FILE)) return null;
+    const bundle = JSON.parse(fs.readFileSync(CAREER_BUNDLE_FILE, 'utf-8'));
+    if (!validCareerDataBundle(bundle)) throw new Error('Career World bundle không hợp lệ');
+    return bundle;
+  } catch (err) {
+    console.error('load-career-data error:', err);
+    throw err;
+  }
+});
+
+ipcMain.handle('save-career-data', (e, data) => {
+  try {
+    assertTrustedRenderer(e);
+    if (!validCareerDataBundle(data)) throw new Error('Career World bundle không hợp lệ');
+    ensureDataDir();
+    // Career data has its own durable file; never mirror it into the base save.
+    writeAtomicJson(CAREER_BUNDLE_FILE, data);
+    return { ok: true };
+  } catch (err) {
+    console.error('save-career-data error:', err);
+    return { ok: false, error: err.message };
+  }
+});
+
+ipcMain.handle('delete-career-data', (e) => {
+  try {
+    assertTrustedRenderer(e);
+    ensureDataDir();
+    if (fs.existsSync(CAREER_BUNDLE_FILE)) fs.unlinkSync(CAREER_BUNDLE_FILE);
+    return { ok: true };
+  } catch (err) {
+    console.error('delete-career-data error:', err);
     return { ok: false, error: err.message };
   }
 });

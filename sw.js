@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v16 adds active-lineup match phases and read-only pre-match previews.
-const C='footmot-v16';
+// FOOTMOT PWA cache - v28 adds the isolated Manager Career world store.
+const C='footmot-v28';
 const SHELL=[
   './',
   'index.html',
@@ -22,6 +22,10 @@ const SHELL=[
   'ai/ai-match-event-engine.js',
   'ai/ai-squad-match-engine.js',
   'ai/ai-roster-depth.js',
+  'ai/ai-manager-career-finance.js',
+  'ai/ai-manager-career-world.js',
+  'ai/ai-manager-career.js',
+  'ai/ai-manager-career-fixtures.js',
   'ai/ai-operations-tasks.js',
   'ai/ai-operations-ui.js'
 ];
