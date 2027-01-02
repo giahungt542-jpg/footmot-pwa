@@ -39,7 +39,7 @@
       !clean(world.initializedAt)||!Number.isFinite(Date.parse(world.initializedAt))||
       !isRecord(world.data)||!Array.isArray(world.data.players)||
       !Array.isArray(world.data.clubs)||!isRecord(world.data.season)||
-      !/^\\d{4}\\/\\d{2}$/.test(clean(world.currentSeasonId||world.seasonId))||
+      !/^\d{4}\/\d{2}$/.test(clean(world.currentSeasonId||world.seasonId))||
       world.data.season.seasonId!==clean(world.currentSeasonId||world.seasonId)||
       !isRecord(world.data.budgets)||
       !isRecord(world.financeSummary)||
@@ -107,7 +107,7 @@
   if(!Array.isArray(players)||!Array.isArray(clubs)||!isRecord(season))
    return {ok:false,error:'invalid-career-world-current-data'};
   const currentSeasonId=clean(season.seasonId);
-  if(!/^\\d{4}\\/\\d{2}$/.test(currentSeasonId))
+  if(!/^\d{4}\/\d{2}$/.test(currentSeasonId))
    return {ok:false,error:'invalid-career-world-current-season'};
   const dataSeason=clone(season);delete dataSeason.managerCareer;
   const next={...world,currentSeasonId,data:{players:clone(players),clubs:clone(clubs),
