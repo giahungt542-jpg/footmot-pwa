@@ -367,6 +367,8 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'the saved substitution plan is passed into the existing Match Engine rather than only displayed');
  assert.ok(html.includes("const isManagerFixture=Boolean(managerFixture&&managerFixture.id===fixture.id)"),
   'only the appointed club fixture is manager-controlled');
+ assert.ok(html.includes("managerSubstitutionResults:")||html.includes("plannedSubstitutionResults"),
+  'the Match Engine exposes whether each planned order was applied or skipped');
  assert.ok(html.includes("calendar.roundCount,roundFixtures.length-1,substitutionPlan"),
   'the match preview uses the actual number of league rounds');
  assert.ok(html.includes("schedule.teams.length!==calendar.teamCount"),
@@ -393,6 +395,113 @@ test('Manager Career UI protects legacy global editors and preserves managed-clu
   'real-club match history is persisted as one round transaction');
  assert.ok(html.includes("if(managedDetail&&typeof playLive==='function')"),
   'only a saved manager-controlled match is replayed');
+});
+ 
+test('Manager Career round controller applies a complete ten-match round and replays the saved manager match',async()=>{
+ const h=buildManagerRoundHarness();
+ await h.context.__runManagerCareerRound();
+ assert.equal(h.detailCalls,10,'all ten fixtures are simulated exactly once through the Match Engine');
+ assert.equal(h.season.managerCareer.active.clubName,'Round Club 01');
+ assert.equal(h.season.managerCareer.active.board.completedMatches,1);
+ assert.equal(h.season.managerCareer.active.board.shortTerm.results.length,1);
+ assert.equal(h.season.managerCareer.active.board.confidence,73);
+ assert.equal(h.season.matchHistory.length,10);
+ assert.ok(h.season.matchHistory.every(detail=>detail.fixtureId&&detail.id));
+ assert.equal(h.season.matchHistory.filter(detail=>detail.managerControlled).length,1);
+ assert.equal(h.season.standings['Premier League'].every(row=>row.played===1),true);
+ assert.equal(h.season.managerCareer.active.calendar.fixtures.filter(f=>f.status==='played').length,10);
+ assert.equal(Fixtures.validate(h.season.managerCareer.active.calendar).ok,true);
+ assert.equal(Fixtures.nextRound(h.season.managerCareer.active.calendar).round,2);
+ assert.equal(h.season.managerCareer.active.lastMatch.round,1);
+ assert.equal(h.liveReplayCalls,1);
+ assert.equal(h.liveReplay.managerControlled,true);
+ assert.ok(h.alerts.some(message=>message.includes('Vòng 1/38 đã hoàn tất')));
+ assert.equal(h.rollbackCalls,0);
+});
+
+
+test('Manager Career controls its knockout fixture with saved XI and substitution orders',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(html,/const isManagedFixture = Boolean\(managerActive[\s\S]*?\[node\.teamA,node\.teamB\]\.includes\(managerActive\.clubName\)\)/,
+  'only a knockout fixture containing the appointed club is treated as manager-controlled');
+ assert.match(html,/if \(old\)[\s\S]*?kết quả[\s\S]*?không thể mô phỏng lại/,
+  'a manager cannot silently reroll an already confirmed knockout result');
+ assert.match(html,/if \(leg === 0 && !isManagedFixture\)[\s\S]*?askPrediction/,
+  'a manager is not asked to predict the result of their own controlled match');
+ assert.match(html,/if \(!await showPreMatchLineup\(h,a,note,managerSubstitutionPlan\)\) return/,
+  'the manager must confirm the actual home/away XI and saved substitution plan before a knockout fixture starts');
+ assert.match(html,/managerSubstitutionPreviewHtml\(substitutionPlan\)/,
+  'the knockout pre-match preview displays the saved substitution orders');
+ assert.match(html,/opts\.managerClubName = managerActive\.clubName[\s\S]*?opts\.managerSubstitutionPlan = managerSubstitutionPlan/,
+  'the saved manager substitution plan is passed only into the managed knockout fixture');
+ assert.match(html,/plannedSubstitutions,/,
+  'the knockout Match Engine forwards manager instructions to the shared substitution engine');
+ assert.match(html,/managerSubstitutionResults: managerSide[\s\S]*?plannedSubstitutionResults/,
+  'the Match Engine returns applied/skipped substitution outcomes for the managed side');
+ assert.match(html,/managerControlsMatch\?['"]⚽ Chỉ đạo trận['"]:['"]⚡ Mô phỏng['"]/,
+  'knockout fixture controls visibly distinguish the appointed club match');
+});
+
+test('Manager Career cannot simulate any fixture without explicit matchday authorization',async()=>{
+ const h=buildManagerRoundHarness({denyMatchPermission:true});
+ await h.context.__runManagerCareerRound();
+ assert.equal(h.detailCalls,0);
+ assert.equal(h.rollbackCalls,0);
+ assert.deepEqual(h.season,h.initialSeason,
+  'missing matchday permission must leave the entire season unchanged');
+ assert.deepEqual(h.clubs,h.initialClubs);
+ assert.equal(h.liveReplayCalls,0);
+ assert.ok(h.alerts.some(message=>message.includes('không có quyền chỉ đạo')));
+});
+
+test('Manager Career rolls the entire round and club H2H back when a match fails mid-round',async()=>{
+ const h=buildManagerRoundHarness({failOnMatch:4});
+ await h.context.__runManagerCareerRound();
+ assert.equal(h.detailCalls,4);
+ assert.equal(h.rollbackCalls,1);
+ assert.deepEqual(h.season,h.initialSeason,
+  'partial table/fixture/history mutations must not remain after a mid-round error');
+ assert.deepEqual(h.clubs,h.initialClubs,
+  'club H2H records must be restored together with the league save');
+ assert.equal(h.liveReplayCalls,0,
+  'a failed round must never show a replay for an uncommitted result');
+});
+
+test('Manager Career does not show the match replay or retain results when durable save fails',async()=>{
+ const h=buildManagerRoundHarness({persistSuccess:false});
+ await h.context.__runManagerCareerRound();
+ assert.equal(h.detailCalls,10);
+ assert.equal(h.rollbackCalls,1);
+ assert.deepEqual(h.season,h.initialSeason,
+  'a failed persistence acknowledgement must restore the entire season snapshot');
+ assert.deepEqual(h.clubs,h.initialClubs,
+  'club H2H must roll back if the save cannot be committed');
+ assert.equal(h.liveReplayCalls,0,
+  'the manager must not be shown a result that the save did not commit');
+});
+
+test('board objectives scale with club strength and validate rival selections',()=>{
+ const cases=[[90,2],[86,4],[82,6],[78,10],[74,14],[68,17]];
+ for(const [strength,targetRank] of cases){
+  const built=Manager.createBoardPlan('2037/38','North FC','Premier League',strength);
+  assert.equal(built.ok,true);
+  assert.equal(built.board.seasonObjective.targetRank,targetRank);
+  assert.equal(built.board.confidence,70);
+  assert.equal(Manager.validateBoardPlan(built.board).ok,true);
+ }
+ assert.equal(Manager.createBoardPlan('2037/38','North FC','Premier League',0).error,'invalid-board-input');
+ const board=Manager.createBoardPlan('2037/38','North FC','Premier League',85).board;
+ assert.equal(Manager.setPrestigeRival(board,'South FC',['North FC','South FC']).ok,true);
+ assert.equal(Manager.setPrestigeRival(board,'North FC',['North FC','South FC']).error,'invalid-prestige-rival');
+ assert.equal(Manager.setPrestigeRival(board,'Unknown FC',['North FC','South FC']).error,'invalid-prestige-rival');
+});
+
+test('board confidence tracks wins, five-match objectives, prestige results and final position',()=>{
+ let board=Manager.createBoardPlan('2037/38','North FC','Premier League',85).board;
+ board=Manager.setPrestigeRival(board,'South FC',['North FC','South FC','Roma Blue']).board;
+ const first=Manager.recordBoardMatch(board,{
+  home:'North FC',away:'South FC',scoreHome:2,scoreAway:1,
+  round:1,rank:3,playedAt:'2037-08-01T15:00:00.000Z'
  });
  assert.equal(first.ok,true);
  assert.equal(first.delta,7,'win, target-rank progress and prestige win improve confidence');
