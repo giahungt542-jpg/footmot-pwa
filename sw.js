@@ -1,4 +1,4 @@
-// FOOTMOT PWA cache - v33 adds Career competition stats and youth scouting.
+// FOOTMOT PWA cache - v34 preserves last-season form for Career transfer scouting.
 const C='footmot-v34';
 const SHELL=[
   './',
