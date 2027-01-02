@@ -214,6 +214,16 @@ test('malformed or duplicated league rows fail closed',()=>{
  assert.equal(Manager.eligibility(duplicate,clubs,'North FC').error,'invalid-season');
 });
 
+test('appointment fails closed when any league participant is not registered uniquely in that league',()=>{
+ const unregisteredOpponent=fixture();
+ unregisteredOpponent.standings['Premier League'][1]={club:'Placeholder FC',played:0};
+ assert.equal(Manager.eligibility(unregisteredOpponent,clubs,'North FC').error,'real-club-list-mismatch');
+ assert.equal(Manager.takeOffice(unregisteredOpponent,clubs,'North FC',timestamp).error,'real-club-list-mismatch');
+
+ const duplicateCatalogue=[...clubs,{name:'South FC',domesticLeague:'Premier League'}];
+ assert.equal(Manager.eligibility(fixture(),duplicateCatalogue,'North FC').error,'real-club-list-mismatch');
+});
+
 test('progress in another domestic league does not block a fresh appointment',()=>{
  const season=fixture();
  season.phaseByLeague={'Serie A':3};
