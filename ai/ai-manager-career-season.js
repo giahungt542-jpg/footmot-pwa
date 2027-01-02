@@ -95,14 +95,20 @@
      championsLeagueComplete:competitionsCheck.c1Complete,
      globalClubWCComplete:competitionsCheck.gwcComplete};
   }
-  const otherLeagues=Object.entries(season.standings||{}).filter(([name])=>name!==league);
-  const unfinished=otherLeagues.filter(([name,leagueRows])=>
-   !Array.isArray(leagueRows)||!leagueRows.length||
-   Number(season.phaseByLeague?.[name]||1)<4||
-   leagueRows.some(row=>!Number.isSafeInteger(Number(row?.played))||Number(row.played)<38)
-  ).map(([name])=>name);
-  if(unfinished.length)
-   return {ok:false,error:'other-leagues-not-complete',leagues:unfinished};
+  // The dedicated 20-club Career League is a separate season format.
+  // Other domestic tables remain outside this Career competition and are not
+  // independently advanced by managerCareerPlayRound, so they must not block
+  // a valid Career season rollover.
+  if(!active.careerLeagueName&&!season.managerCareerCompetition){
+   const otherLeagues=Object.entries(season.standings||{}).filter(([name])=>name!==league);
+   const unfinished=otherLeagues.filter(([name,leagueRows])=>
+    !Array.isArray(leagueRows)||!leagueRows.length||
+    Number(season.phaseByLeague?.[name]||1)<4||
+    leagueRows.some(row=>!Number.isSafeInteger(Number(row?.played))||Number(row.played)<38)
+   ).map(([name])=>name);
+   if(unfinished.length)
+    return {ok:false,error:'other-leagues-not-complete',leagues:unfinished};
+  }
   const nextId=nextSeasonId(season.seasonId);
   if(!nextId||nextId===season.seasonId)
    return {ok:false,error:'invalid-next-season'};
