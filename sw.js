@@ -1,5 +1,5 @@
-// FOOTMOT PWA cache - v30 adds the isolated Manager Career season rollover.
-const C='footmot-v30';
+// FOOTMOT PWA cache - v31 adds the dedicated 20-club Manager Career League.
+const C='footmot-v31';
 const SHELL=[
   './',
   'index.html',

@@ -29,9 +29,9 @@
    return {ok:false,error:'fixture-module-unavailable'};
   if(!manager||typeof manager.validateBoardPlan!=='function')
    return {ok:false,error:'manager-module-unavailable'};
-  const league=clean(active.leagueName),club=clean(active.clubName);
-  const calendar=active.calendar;
-  if(!league||!club||!isRecord(calendar)||calendar.seasonId!==season.seasonId||
+  const domesticLeague=clean(active.leagueName),league=clean(active.careerLeagueName||active.leagueName);
+  const club=clean(active.clubName),calendar=active.calendar;
+  if(!domesticLeague||!league||!club||!isRecord(calendar)||calendar.seasonId!==season.seasonId||
      calendar.leagueName!==league)
    return {ok:false,error:'career-calendar-missing'};
   const calendarCheck=fixtures.validate(calendar);
@@ -65,7 +65,7 @@
   const board=active.board,boardCheck=manager.validateBoardPlan(board);
   const startMatchesPlayed=Number(active.startMatchesPlayed??0);
   if(!boardCheck.ok||board.seasonId!==season.seasonId||
-     board.clubName!==club||board.leagueName!==league||
+     board.clubName!==club||board.leagueName!==domesticLeague||
      Number(board.teamCount)!==calendar.teamCount||
      Number(board.totalMatches)!==calendar.fixturesPerClub||
      !Number.isSafeInteger(startMatchesPlayed)||startMatchesPlayed<0||
@@ -122,7 +122,7 @@
   if(!nextBoard?.ok)return {ok:false,error:'career-next-board-failed',detail:nextBoard?.error};
   const currentRow=rows.find(row=>row.club===club);
   const summary={
-   seasonId:season.seasonId,leagueName:league,clubName:club,
+   seasonId:season.seasonId,leagueName:domesticLeague,competitionName:league,clubName:club,
    finalRank:Number(currentRow?.rank||0),
    points:Number(currentRow?.points??(Number(currentRow?.win||0)*3+Number(currentRow?.draw||0))),
    wins:Number(currentRow?.win||0),draws:Number(currentRow?.draw||0),
